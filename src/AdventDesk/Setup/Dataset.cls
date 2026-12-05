@@ -51,6 +51,8 @@ ClassMethod LoadIfEmpty(dir As %String = "") As %Status
 {
     if ..IsLoaded() {
         write !, "[dataset] already loaded, ", ..Count("ProductInventory"), " lots in SC_Data.ProductInventory"
+        // An installation that stopped at the cube build finishes it on the next start
+        if ##class(AdventDesk.Config).Get("cubesBuilt") = "" quit ..BuildCubes()
         quit $$$OK
     }
     if dir = "" {
@@ -87,11 +89,32 @@ ClassMethod Load(dir As %String) As %Status
             $$$ThrowStatus($$$ERROR($$$GeneralError, "No rows were loaded into: "_empty))
         }
 
-        write !, "[dataset] building SCO analytics cubes"
-        $$$ThrowOnError(##class(SC.Core.Tasks.BuildCubes).%New().OnTask())
+        $$$ThrowOnError(..BuildCubes())
     } catch ex {
         set sc = ex.AsStatus()
     }
+    quit sc
+}
+
+/// Builds the SCO analytics cubes with SCO's own task. SCO synchronises the cubes
+/// every minute (SC_MasterTask) and holds their lock while it does, so a build that
+/// meets it fails with "Unable to obtain the lock on cube". The build is therefore
+/// tried again a few times before giving up.
+ClassMethod BuildCubes(attempts As %Integer = 6, pause As %Integer = 10) As %Status
+{
+    set sc = $$$OK
+    for attempt = 1:1:attempts {
+        write !, "[dataset] building SCO analytics cubes", $select(attempt > 1: ", attempt "_attempt, 1: "")
+        try {
+            set sc = ##class(SC.Core.Tasks.BuildCubes).%New().OnTask()
+        } catch ex {
+            set sc = ex.AsStatus()
+        }
+        quit:$$$ISOK(sc)
+        write !, "[dataset] cube build failed: ", $system.Status.GetOneErrorText(sc)
+        if attempt < attempts hang pause
+    }
+    if $$$ISOK(sc) do ##class(AdventDesk.Config).Set("cubesBuilt", $zdatetime($ztimestamp, 3, 1))
     quit sc
 }
 

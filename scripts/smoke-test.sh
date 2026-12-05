@@ -56,7 +56,7 @@ check "/lots/next" 400 '"code":"bad_request"'
 check "/lots/next?item=PART999" 404 '"code":"not_found"'
 check "/lots?item=PART003" 200 '"status":"pack-next"' '"usedInBaskets"'
 check "/suppliers/SUP-9999" 404 '"code":"not_found"'
-check "/shipments/inbound" 200 '"name":"LateDelivery"' '"lateChancePct":'
+check "/shipments/inbound" 200 '"name":"LateDelivery"' '"integratedML":true' '"sqlModel":"LateDelivery"' '"scoredAt":"20'
 check "/shipments/inbound?supplier=SUP-9999" 200 '"shipments":[]'
 check "/today" 200 '"code":"SUP"' '"code":"EXP"' '"todos"' '"revenueByBasket"'
 check "/baskets" 501 '"code":"not_implemented"'
@@ -69,6 +69,7 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   check "/suppliers" 200 '"deliveries":1667' '"onTime":994' '"onTimePct":59.6' '"weekOnTime":28' '"name":"this week"'
   check "/suppliers/SUP-0001" 200 '"weeks"' '"weekStart":"2026-12-07"' '"likelyLate":3'
   check "/shipments/inbound" 200 '"pastDue":true'
+  check "/shipments/inbound?supplier=SUP-0005" 200 '"lateChancePct":63'
   check "/stores" 200 '"delivered":3934' '"late":1054'
 else
   # Days written by the daily feed: the numbers move, the diary of the dataset stays

@@ -4,12 +4,14 @@ A Monday-morning desk for Sam, the warehouse manager at CrunchCo Distribution.
 Built on InterSystems Supply Chain Orchestrator (SCO) for the
 [InterSystems "Holiday Rush Supply Chain" contest](https://community.intersystems.com/post/intersystems-programming-contest-holiday-rush-supply-chain).
 
-Status: data API with a live calendar. The stack starts with one command, the contest
-dataset is loaded into the SCO data model, and the endpoints for lots, suppliers,
-stores and the Today screen answer from it. After the dataset ends (December 11, 2026)
-a Task Manager task writes one more day of warehouse life every night, so the desk
-shows the real date. The endpoints for humidity, issues, the advent calendar and
-baskets at risk are in the contract and answer `501` until they are built.
+Status: data API with a live calendar and real-time late-delivery risk. The stack
+starts with one command, the contest dataset is loaded into the SCO data model, and
+the endpoints for lots, suppliers, stores and the Today screen answer from it. After
+the dataset ends (December 11, 2026) a Task Manager task writes one more day of
+warehouse life every night, so the desk shows the real date. Every supply shipment
+gets its chance of arriving late from an IntegratedML model within seconds of being
+shipped. The endpoints for humidity, issues, the advent calendar and baskets at risk
+are in the contract and answer `501` until they are built.
 
 ## Quick start
 
@@ -67,12 +69,16 @@ scripts/fetch-dataset.sh  downloads the contest dataset and checks it against da
 src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Config.cls              application settings, first of all the application date
   Setup/Installer.cls     web applications, application user, settings, daily task
+  Setup/Production.cls    adds the scoring service and operation to the SCO production
   Setup/Dataset.cls       loads the CSV files into the SC_Data tables
   Core/Dates.cls          date helpers shared by every calculation
   Core/Lots.cls           lot statuses and the next-lot rule (contest task 2)
   API/Dispatch.cls        REST routes of /api/advent-desk/v1
   API/*.cls               one class per screen: Meta, Today, Lots, Suppliers, Shipments, Stores
-  ML/LateDelivery.cls     late-delivery model: features in SQL, fit in Embedded Python
+  ML/LateDelivery.cls     late-delivery model: features in SQL, fit in Embedded Python,
+                          published to IntegratedML as PMML
+  RealTimeML/*.cls        real-time IntegratedML utility: scoring operation, watcher
+                          service, functions for rules and transformations, result table
   Feed/Daily.cls          the daily feed: writes the days after the dataset ends
   Feed/Random.cls         seeded random numbers, so every installation writes the same days
   Tasks/DailyFeed.cls     Task Manager task that runs the feed every night
@@ -175,25 +181,97 @@ because those could not reach a store in time.
 ### The late-delivery model
 
 `GET /shipments/inbound` gives every supply shipment on the road a chance of arriving
-after its committed delivery date. IntegratedML cannot train in the SCO Community
-image, so the model is a logistic regression fitted in Embedded Python with numpy,
-which the image already has. Nothing is installed into the image.
+after its committed delivery date. The answer comes from an IntegratedML model, read
+with plain SQL:
+
+```sql
+SELECT shipmentId, PROBABILITY(LateDelivery FOR '1') AS lateChance
+FROM AdventDesk_ML.ShipmentFeatures
+WHERE status = 'Shipped'
+```
 
 - Features are the SQL view `AdventDesk_ML.ShipmentFeatures`: planned transit days,
   estimated against committed arrival, committed against requested arrival, lines,
   quantity, supplier and carrier. All of them are known on the day a shipment ships.
-- The installer trains the model on the delivered shipments and scores the ones on
-  the road into the table `AdventDesk_ML.LatePrediction`.
+- The SCO Community image has no AutoML provider, so IntegratedML cannot fit a model
+  there by itself. It does have the PMML provider. The installer fits a logistic
+  regression on the delivered shipments in Embedded Python with numpy, which the
+  image already has, writes it out as a PMML file and imports that file with
+  `CREATE MODEL LateDelivery ... USING {"file_name": ...}` and `TRAIN MODEL`.
+  Nothing is installed into the image.
 - A fifth of the delivered shipments is held out to measure quality. On the contest
   dataset the model is right about "late or not" for 79.3% of them, against 57.5% for
   always answering "on time" (AUC 0.887). `/shipments/inbound` reports these numbers.
 - A shipment that is already past its committed date gets no chance: it is late.
+- The nightly task retrains the model on the deliveries of the day. Each training is
+  a new trained version in IntegratedML (`LateDelivery_t1`, `_t2`, ...), listed in
+  `INFORMATION_SCHEMA.ML_TRAINED_MODELS`.
 
 To retrain and rescore by hand, in an IRIS terminal:
 
 ```
 do ##class(AdventDesk.ML.LateDelivery).Refresh(1)
 ```
+
+### Real-time IntegratedML utility
+
+Package `AdventDesk.RealTimeML` is our take on the InterSystems Ideas Portal idea
+[DP-I-110, Real-Time IntegratedML Utility](https://ideas.intersystems.com/ideas/DP-I-110).
+The idea asks for a way to run IntegratedML models on data as it arrives in IRIS,
+without writing the IntegratedML SQL by hand: pick the model from a dropdown, say
+where the result is stored, and use predictions in business rules and data
+transformations.
+
+What it gives Sam. A shipment used to get its chance of being late once a night.
+Now it gets one within seconds of being shipped, so the inbound list and the
+"call the supplier" item on the Today screen are already right when Sam opens the
+desk, and a shipment that left an hour ago is not a blind spot until tomorrow.
+When the model is retrained, every shipment on the road is scored again by the new
+version, so Sam never looks at a mix of old and new answers.
+
+What is in the package. None of it knows about shipments: the model, the table and
+the key column are settings.
+
+| Part | What it does |
+|---|---|
+| `ScoreOperation` | Business operation. Takes the key of a record, asks the model and stores the answer. Settings: **Model** (a dropdown of the IntegratedML models of the namespace), **ProbabilityOf** (the value whose probability is wanted), **SourceTable** (by default the table or view the model was created from), **KeyColumn**, **ResultTable** |
+| `NewRecordService` | Business service. Every few seconds finds the records the current trained version of the model has not answered for yet and sends them to the operation. Setting **Filter** is an SQL condition that says which records are of interest. It takes the model and tables from the operation it points to |
+| `Functions` | `MLProbability(model, key, keyColumn, value)` and `MLPredict(model, key, keyColumn)`. They extend `Ens.Rule.FunctionSet`, so they appear in the function lists of the rule editor and the DTL editor |
+| `Score` | The default result table `AdventDesk_RealTimeML.Score`: model, record key, trained version, predicted value, probability, time. One row per model and record, readable by SQL and by cubes |
+| `Engine` | The SQL behind all of the above, callable from any ObjectScript code |
+
+The installer adds two items to the SCO production `SC.Core.BP.SCDefaultProduction`:
+the service "Advent Desk new shipments" and the operation "Advent Desk late delivery
+risk". Open the production in the Management Portal (Interoperability, Configure,
+Production) to see them and their settings. Pointing the operation at another model
+is a change of settings, not of code.
+
+In a business rule the chance reads like any other function:
+
+```
+MLProbability("LateDelivery", Document.Key, "shipmentId") > 0.6
+```
+
+How it differs from scoring one PMML file in a business operation: the utility works
+with IntegratedML models whichever provider trained them, the model is chosen from a
+list instead of typed, the same prediction is available inside rules and
+transformations, a service feeds new records by itself, and answers are kept per
+trained version so a retrained model replaces them all.
+
+For the frontend: the dashboard widget "late-delivery risk" reads
+`GET /shipments/inbound`. Each shipment carries `lateChancePct` and `scoredAt`, and
+the `model` object says whether IntegratedML is in use and which trained version
+answered.
+
+## Bonus table
+
+| Bonus | Where |
+|---|---|
+| Community Idea Implementation | [DP-I-110, Real-Time IntegratedML Utility](https://ideas.intersystems.com/ideas/DP-I-110): package [`AdventDesk.RealTimeML`](src/AdventDesk/RealTimeML), see [Real-time IntegratedML utility](#real-time-integratedml-utility) |
+| Embedded Python | The late-delivery model is fitted in Embedded Python and turned into PMML there: [`AdventDesk.ML.LateDelivery`](src/AdventDesk/ML/LateDelivery.cls) |
+| Docker | `docker compose up -d`, see [Quick start](#quick-start) |
+
+Rows are added as the other bonuses are built.
 
 ## Development
 
@@ -211,7 +289,7 @@ docker compose exec sco tail -n 40 /durable/advent-desk/install.log
 ```
 
 Tests. The unit tests cover the date helpers, the next-lot rule, the late-delivery
-model and the daily feed. The smoke test calls every implemented endpoint. On
+model, the real-time IntegratedML utility and the daily feed. The smoke test calls every implemented endpoint. On
 December 11 it compares the answers with the contest dataset, on a later date it
 checks their shape:
 
