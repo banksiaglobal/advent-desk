@@ -1,0 +1,122 @@
+/// Installs Advent Desk into an InterSystems Supply Chain Orchestrator instance.
+/// Every step is idempotent, so Run() is called on each container start.
+/// It never deletes or reloads data that is already there.
+Class AdventDesk.Setup.Installer
+{
+
+/// URL of the REST API
+Parameter APIURL = "/api/advent-desk/v1";
+
+/// URL of the web interface (static files built by the frontend)
+Parameter UIURL = "/advent-desk";
+
+/// Default name of the application user
+Parameter APPUSER = "sam";
+
+/// Roles of the application user: the SCO business user role that ships with the product
+Parameter APPROLES = "SC_SC_Business_User";
+
+/// appDir: where the repository is on the IRIS server (holds frontend/dist).
+/// datasetDir: folder with the contest CSV files, empty to skip the data load.
+/// today: application date as YYYY-MM-DD, empty to keep the stored one.
+ClassMethod Run(appDir As %String = "", datasetDir As %String = "", today As %String = "") As %Status
+{
+    set sc = $$$OK
+    try {
+        write !, "[installer] namespace ", $namespace
+        write !, "[installer] web applications"
+        $$$ThrowOnError(..CreateWebApps(appDir))
+        write !, "[installer] application user"
+        $$$ThrowOnError(..EnsureAppUser())
+        write !, "[installer] settings"
+        $$$ThrowOnError(..InitConfig(today))
+        write !, "[installer] dataset"
+        $$$ThrowOnError(##class(AdventDesk.Setup.Dataset).LoadIfEmpty(datasetDir))
+        write !, "[installer] done"
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    quit sc
+}
+
+ClassMethod InitConfig(today As %String = "") As %Status
+{
+    if today '= "" {
+        quit ##class(AdventDesk.Config).SetToday(today)
+    }
+    quit $$$OK
+}
+
+ClassMethod CreateWebApps(appDir As %String = "") As %Status
+{
+    set ns = $namespace
+
+    // REST API, password authentication like the SCO APIs
+    kill props
+    set props("NameSpace") = ns
+    set props("DispatchClass") = "AdventDesk.API.Dispatch"
+    set props("AutheEnabled") = 32
+    set props("Enabled") = 1
+    set props("Description") = "Advent Desk REST API"
+    set sc = ..CreateWebApp(..#APIURL, .props)
+    quit:$$$ISERR(sc) sc
+
+    // Static files of the web interface, only when the location is known
+    if appDir '= "" {
+        kill props
+        set props("NameSpace") = ns
+        set props("Path") = ##class(%File).NormalizeDirectory("frontend/dist", appDir)
+        set props("ServeFiles") = 1
+        set props("Recurse") = 1
+        set props("AutheEnabled") = 32
+        set props("Enabled") = 1
+        set props("Description") = "Advent Desk web interface"
+        set sc = ..CreateWebApp(..#UIURL, .props)
+    }
+    quit sc
+}
+
+/// Creates the account the web interface and the API are used with.
+/// The default SCO accounts (SuperUser and others) must change their password in the
+/// Management Portal before they can call any REST API, so a fresh instance has no
+/// account that works out of the box. This one is a plain SCO business user.
+/// Name and password come from the environment (ADVENT_DESK_USER, ADVENT_DESK_PASSWORD).
+/// Without a password in the environment nothing is created or changed.
+ClassMethod EnsureAppUser(username As %String = "", password As %String = "") As %Status
+{
+    if username = "" set username = $system.Util.GetEnviron("ADVENT_DESK_USER")
+    if password = "" set password = $system.Util.GetEnviron("ADVENT_DESK_PASSWORD")
+    if username = "" set username = ..#APPUSER
+    if password = "" {
+        write !, "[installer] ADVENT_DESK_PASSWORD is not set, no application user created"
+        quit $$$OK
+    }
+
+    new $namespace
+    set $namespace = "%SYS"
+    if ##class(Security.Users).Exists(username) {
+        set props("Password") = password
+        set props("ChangePassword") = 0
+        set props("Enabled") = 1
+        set props("Roles") = ..#APPROLES
+        set sc = ##class(Security.Users).Modify(username, .props)
+        write !, "[installer] user ", username, " updated"
+    } else {
+        set sc = ##class(Security.Users).Create(username, ..#APPROLES, password, "Sam, CrunchCo warehouse manager (Advent Desk)", "SC", , , 0, 1, "Created by AdventDesk.Setup.Installer", , , , , 1, 1)
+        write !, "[installer] user ", username, " created with roles ", ..#APPROLES
+    }
+    quit sc
+}
+
+/// Creates the web application or updates it when it already exists
+ClassMethod CreateWebApp(name As %String, ByRef props) As %Status
+{
+    new $namespace
+    set $namespace = "%SYS"
+    if ##class(Security.Applications).Exists(name) {
+        quit ##class(Security.Applications).Modify(name, .props)
+    }
+    quit ##class(Security.Applications).Create(name, .props)
+}
+
+}

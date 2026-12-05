@@ -1,0 +1,110 @@
+# What we verified in the SCO image
+
+Checked on 2026-12-05 against
+`containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3`
+(IRIS 2026.1 build 234, SCO 1.7.3, namespace `SC`). Everything below was run on the
+live image, not read from documentation.
+
+## Platform
+
+| Question | Answer |
+|---|---|
+| Namespace and production | `SC`, production `SC.Core.BP.SCDefaultProduction` starts by itself |
+| REST APIs | `/api/SC/scdata/v1` (data), `/api/SC/scbi/v1` (KPI and issues), `/api/SC/scmodel/v1` (custom objects), `/api/deepsee/v1/SC` (cubes, MDX) |
+| Source code of SCO | `SC.Core.*` is deployed without source. `SC.Data.*` and `SC.Tasks.*` are readable |
+| Default accounts | `SuperUser` / `_SYSTEM` must change their password in the Management Portal before any REST call works (401 until then) |
+| Roles | SCO ships roles such as `SC_SC_Business_User` (read SC_Data, use KPI and issue APIs). Our `sam` user has only this role |
+| IPM (zpm) | Not installed in the image |
+| Vector Search | Works: `VECTOR(DOUBLE, n)` columns, `TO_VECTOR`, `VECTOR_COSINE` |
+| IntegratedML | `CREATE MODEL` is accepted, `TRAIN MODEL` fails: "ML Provider 'AutoML' is not available on this instance" |
+| SCO late-arrival prediction | `SC.Core.Tasks.PredictSupplyShipmentLateArrival` answers "SupplyShipTimeModel not yet supported" |
+| Embedded Python | Python 3.12 with pandas, numpy, requests. No scikit-learn, it has to be installed with pip |
+
+Consequence for the late-delivery model: train it in Embedded Python with scikit-learn
+(installed into the image at build time) and expose the score through SQL.
+
+## Dataset to SC_Data
+
+`SC.Core.Util.DataLoader.LoadData(dir)` ships with SCO and loads the contest CSV files
+as they are. It does not load the bill of materials: `LoadBOM` looks for `bom.csv`
+(the contest file is `BOM.csv`) and for header names without spaces (the file has
+`Parent Item Id`, `Unit of Measure`, `Is Alternate`), and it still returns success.
+`AdventDesk.Setup.Dataset` loads `BOM.csv` itself.
+
+| CSV | Table | Rows | Columns worth knowing |
+|---|---|---|---|
+| locations.csv | SC_Data.Location | 17 | `coordinates` is filled ("40.264070, -76.795410"), `latitude` and `longitude` stay empty |
+| carriers.csv | SC_Data.Carrier | 3 | |
+| products.csv | SC_Data.Product | 24 | `type` is `Product` (8 baskets) or `Part` (16 items), `productCategory`, `productFamily` |
+| customers.csv | SC_Data.Customer | 10 | |
+| suppliers.csv | SC_Data.Supplier | 6 | |
+| inventoryThresholds.csv | SC_Data.InventoryThreshold | 24 | `quantityLowerThreshold`, `quantityUpperThreshold` |
+| productInventory.csv | SC_Data.ProductInventory | 120 | One row is one lot: `uid`, `productId`, `quantity`, `expirationDate`. `lotNumber` is empty |
+| salesOrders.csv | SC_Data.SalesOrder | 3620 | `orderStatus`, `committedShipDate`, `committedDeliveryDate` |
+| salesOrderLines.csv | SC_Data.SalesOrderLine | 7161 | `salesOrderId`, `value` |
+| salesShipments.csv | SC_Data.SalesShipment | 4204 | same date columns as supply shipments |
+| salesShipmentLines.csv | SC_Data.SalesShipmentLine | 6625 | `quantityShipped` |
+| purchaseOrders.csv | SC_Data.PurchaseOrder | 1510 | No committed dates in the file, only requested ones |
+| purchaseOrderLines.csv | SC_Data.PurchaseOrderLine | 2974 | `purchaseOrderId` |
+| supplyShipments.csv | SC_Data.SupplyShipment | 1777 | `DeliveryDate` lands in `actualTimeOfArrival`, `CommittedDeliveryDate` in `committedTimeOfArrival`, `ETA` in `estimatedTimeOfArrival`, `ShipDate` in `actualShipDate`. `transportMode` and `latestCoordinate` are not loaded |
+| supplyShipmentLines.csv | SC_Data.SupplyShipmentLine | 2786 | `supplyShipmentId`, `purchaseOrderId`, `quantityShipped` |
+| demandPlan.csv | SC_Data.DemandPlan | 38 | `startDate`, `timeFrameDays`, `quantity` |
+| BOM.csv | SC_Data.BOM | 39 | `productId` (basket), `itemId` (part), `quantity` |
+
+Numbers from the plan, recomputed from the loaded data: 994 of 1667 delivered supply
+shipments on time (59.6%), 28 of 138 in Dec 7 to 11, 8 expired lots with 5,091 units,
+51 lots expiring within 21 days of Dec 11, 1,054 of 3,934 store deliveries late.
+
+## Cubes that already exist
+
+`SupplyShipmentCube`, `SalesShipmentCube`, `SalesOrderCube`, `SalesOrderLineCube`,
+`ProductInventoryCube`, `ConsolidatedInventoryCube`, `PredictedInventoryCube`, `IssueCube`.
+`SC.Core.Tasks.BuildCubes` rebuilds all of them in a few seconds.
+
+- `SupplyShipmentCube` has `[actualVsCommittedDelivery].[H1].[status]` with members
+  `Early`, `OnTime`, `Late`, plus `[supplier].[H1].[name]` and `[status].[H1].[status]`
+  (`Delivered`, `Shipped`). Shipments that have not arrived yet are also classified,
+  so a supplier KPI needs `[status].[H1].[status].&[Delivered]` as a condition.
+- `ProductInventoryCube` has `[expirationStatus].[H1].[status]` (`Expired`, `Expiring`,
+  `Good`). It is computed against the real clock, not the snapshot date, and its
+  "Expiring" window is not our 21 days. For stable numbers we need our own cube whose
+  status is computed against the Advent Desk application date.
+
+## Business KPI and issues
+
+Verified end to end with a throwaway KPI (deleted afterwards):
+
+1. `POST /api/SC/scbi/v1/kpi/definitions` with `type: DeepSee`, a cube, `kpiMeasure`,
+   `valueType`, `kpiConditions`, thresholds and `issueKpi: true` creates the KPI.
+2. `GET /api/SC/scbi/v1/kpi/values/{name}` returns
+   `{"kpiName":"...","values":[{"label":"kpi","value":6}]}`. A breakdown by one of the
+   KPI dimensions is `?expandDimension={dimensionName}`.
+3. `POST /api/SC/scbi/v1/kpiissues` with `{"kpi":"{name}"}` creates one issue per record
+   that matches the KPI conditions and answers
+   `{"totalImpactedRecords":6,"newIssue":6,"existIssue":0,"closedIssue":0}`.
+   The scheduled task `SC_MasterTask` does the same for every issue KPI
+   (`SynchCube`, `UpdateKPIIssue`, `SynchIssueCube`, `AnalyzeAllNewIssues`).
+4. `GET /api/SC/scdata/v1/issues` lists them: `uid`, `description` (the KPI description),
+   `triggerType: "KPI"`, `triggerObjectId` (KPI name), `impactedObjectType`,
+   `impactedObjectId`, `severity`, `status`.
+5. `POST /api/SC/scbi/v1/closeissue/{uid}` with `{"comment":"..."}` closes an issue
+   (`status: closed`, `resolutionType: manual`, `resolutionNote`). A closed issue is not
+   raised again for the same record on the next run.
+
+Things that differ from what we assumed:
+
+- An issue is raised per matching record, not when the KPI value crosses a threshold.
+  `watchingThreshold` and `warningThreshold` only colour the KPI. For the humidity
+  alert the threshold therefore has to decide which readings match the KPI condition
+  (a status on the reading or a cube level), not just sit in the KPI definition.
+- In SCO 1.7.3 a KPI condition is a single member key or the null key. No OR, no
+  EXCEPT. "On time" is two members (`Early`, `OnTime`), so the supplier KPI is defined
+  as the share of late deliveries, or we add our own cube level with `OnTime` and `Late` only.
+- `GET /api/SC/scbi/v1/kpi/listings/{name}` answered 500
+  (`<INVALID OREF> GetOrderByClause+2^SC.Core.API.ApiBaseImpl.1`) for a KPI that has values.
+
+## Candidates for SCO bug reports
+
+- `SC.Core.Util.DataLoader.LoadBOM` cannot load the contest `BOM.csv` and returns `$$$OK`.
+- `GET /kpi/listings/{name}` fails with `<INVALID OREF>`.
+- `SC.Core.Tasks.PredictSupplyShipmentLateArrival` fails with "SupplyShipTimeModel not yet supported".
