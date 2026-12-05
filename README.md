@@ -72,7 +72,8 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Setup/Production.cls    adds the scoring service and operation to the SCO production
   Setup/Dataset.cls       loads the CSV files into the SC_Data tables
   Core/Dates.cls          date helpers shared by every calculation
-  Core/Lots.cls           lot statuses and the next-lot rule (contest task 2)
+  Core/Lots.cls           lot statuses, the next-lot rule (contest task 2), write-off
+  Data/WriteOff.cls       the write-off log
   API/Dispatch.cls        REST routes of /api/advent-desk/v1
   API/*.cls               one class per screen: Meta, Today, Lots, Suppliers, Shipments, Stores
   ML/LateDelivery.cls     late-delivery model: features in SQL, fit in Embedded Python,
@@ -163,8 +164,8 @@ every endpoint. Paste it into https://editor.swagger.io to browse it.
 
 - Base URL: `http://localhost:52773/api/advent-desk/v1`
 - Authentication: HTTP Basic with the application account
-- Implemented: `/meta`, `/today`, `/items`, `/lots/next`, `/lots`, `/writeoff`,
-  `/suppliers`, `/suppliers/{id}`, `/shipments/inbound`, `/stores`
+- Implemented: `/meta`, `/today`, `/items`, `/lots/next`, `/lots`, `/writeoff`
+  (GET and POST), `/suppliers`, `/suppliers/{id}`, `/shipments/inbound`, `/stores`
 - Endpoints that are in the contract but not built yet answer `501` with
   `{"error":{"code":"not_implemented", ...}}`
 
@@ -177,6 +178,19 @@ curl -u sam "http://localhost:52773/api/advent-desk/v1/lots/next?item=PART003"
 It answers with the in-stock lot that expires first, after skipping lots that are
 expired and lots that expire in fewer than 21 days from the application date,
 because those could not reach a store in time.
+
+Expired lots are never written off by themselves. They stay on the shelves, in
+`GET /writeoff` and in the "expired" number of the Today screen until Sam presses the
+button, which is `POST /writeoff`: every expired lot, or only the ones named in
+`lotIds`.
+
+```bash
+curl -u sam -X POST http://localhost:52773/api/advent-desk/v1/writeoff
+```
+
+A written-off lot keeps its row in `SC_Data.ProductInventory` with quantity 0, and
+the table `AdventDesk_Data.WriteOff` remembers how many units it had, when it was
+written off and by whom. Nothing is deleted.
 
 ### The late-delivery model
 
@@ -288,10 +302,12 @@ idempotent. The install log is `/durable/advent-desk/install.log` in the contain
 docker compose exec sco tail -n 40 /durable/advent-desk/install.log
 ```
 
-Tests. The unit tests cover the date helpers, the next-lot rule, the late-delivery
-model, the real-time IntegratedML utility and the daily feed. The smoke test calls every implemented endpoint. On
-December 11 it compares the answers with the contest dataset, on a later date it
-checks their shape:
+Tests. The unit tests cover the date helpers, the next-lot rule, the write-off, the
+late-delivery model, the real-time IntegratedML utility and the daily feed. The
+smoke test calls every implemented endpoint. On December 11 it compares the answers
+with the contest dataset, on a later date it checks their shape. It changes nothing
+unless it is run with `SMOKE_WRITE=1`, which writes one expired lot off for real
+(GitHub Actions does that on its throwaway stack):
 
 ```bash
 docker compose exec -T sco /opt/advent-desk/scripts/run-tests.sh

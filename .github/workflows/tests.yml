@@ -48,7 +48,7 @@ jobs:
         run: docker compose exec -T sco /opt/advent-desk/scripts/run-tests.sh
 
       - name: API smoke test
-        run: EXPECT_TODAY="${{ matrix.today }}" scripts/smoke-test.sh
+        run: EXPECT_TODAY="${{ matrix.today }}" SMOKE_WRITE=1 scripts/smoke-test.sh
 
       - name: Web gateway log
         if: failure()

@@ -1,4 +1,5 @@
-/// Lot logic behind GET /lots/next (contest task 2), /lots, /items and /writeoff.
+/// Lot logic behind GET /lots/next (contest task 2), /lots, /items and /writeoff,
+/// and behind POST /writeoff, the button that takes expired lots off the shelves.
 /// A lot is one row of the SCO ProductInventory object. Every status is computed
 /// against the application date, not the clock.
 Class AdventDesk.Core.Lots
@@ -105,6 +106,111 @@ ClassMethod ForItem(item As %String, location As %String = "") As %DynamicObject
 {
     if location = "" set location = ##class(AdventDesk.Config).WarehouseId()
     quit ..Classify(..Rows(item, location), item, ##class(AdventDesk.Config).Today(), ##class(AdventDesk.Config).ShipWindowDays())
+}
+
+/// Expired lots that are still on the shelves, oldest first: an array of
+/// {lotId, lotCode, item, itemName, quantity, uom, expirationDate, daysAgo}
+ClassMethod Expired() As %DynamicArray
+{
+    set count = 0
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, name FROM SC_Data.Product WHERE type = 'Part' ORDER BY uid")
+    if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message)
+    while rs.%Next() {
+        set item = rs.%Get("uid")
+        set classified = ..ForItem(item)
+        set iterator = classified.lots.%GetIterator()
+        while iterator.%GetNext(.index, .lot) {
+            continue:lot.status'="expired"
+            set row = {"lotId": (lot.lotId), "lotCode": (lot.lotCode), "item": (item), "itemName": (rs.%Get("name"))}
+            do row.%Set("quantity", lot.quantity, "number")
+            set row.uom = lot.uom
+            set row.expirationDate = lot.expirationDate
+            do row.%Set("daysAgo", -lot.daysLeft, "number")
+            set sorted(lot.expirationDate, $increment(count)) = row
+        }
+    }
+
+    set lots = [], date = ""
+    for {
+        set date = $order(sorted(date))
+        quit:date=""
+        set n = ""
+        for {
+            set n = $order(sorted(date, n), 1, row)
+            quit:n=""
+            do lots.%Push(row)
+        }
+    }
+    quit lots
+}
+
+/// Writes expired lots off: the quantity of each lot becomes 0 in
+/// SC_Data.ProductInventory and the lot is recorded in AdventDesk_Data.WriteOff.
+/// Nothing is deleted. lotIds is an array of lot ids, "" for every expired lot on
+/// the shelves. Only an expired lot with stock can be written off: when lotIds
+/// names anything else, nothing changes and rejected lists those ids.
+/// done is what was written off, in the shape of Expired().
+ClassMethod WriteOff(lotIds As %DynamicArray = "", by As %String = "", Output done As %DynamicArray, Output rejected As %DynamicArray) As %Status
+{
+    set done = [], rejected = []
+    set sc = $$$OK, started = 0
+    try {
+        set expired = ..Expired()
+        set iterator = expired.%GetIterator()
+        while iterator.%GetNext(.index, .row) {
+            set known($zconvert(row.lotId, "U")) = 1
+        }
+        if $isobject(lotIds) {
+            set iterator = lotIds.%GetIterator()
+            while iterator.%GetNext(.index, .id) {
+                if $isobject(id) || (id = "") || '$data(known($zconvert(id, "U"))) {
+                    do rejected.%Push($select($isobject(id): "(not a lot id)", 1: id))
+                } else {
+                    set chosen($zconvert(id, "U")) = 1
+                }
+            }
+            if rejected.%Size() > 0 quit
+        }
+
+        set today = ##class(AdventDesk.Config).Today(), now = $zdatetime($ztimestamp, 3, 1)
+        tstart
+        set started = 1
+        set iterator = expired.%GetIterator()
+        while iterator.%GetNext(.index, .row) {
+            if $isobject(lotIds) && '$data(chosen($zconvert(row.lotId, "U"))) continue
+
+            // The lot as it is now, under a lock: the quantity may have changed since it was listed
+            set quantity = 0
+            set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM SC_Data.ProductInventory WHERE uid = ?", row.lotId)
+            if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message)
+            while rs.%Next() {
+                set lot = ##class(SC.Data.ProductInventory).%OpenId(rs.%Get("ID"), 4, .openSc)
+                $$$ThrowOnError(openSc)
+                set quantity = quantity + lot.quantity
+                set lot.quantity = 0
+                $$$ThrowOnError(lot.%Save())
+            }
+            continue:quantity'>0
+
+            set entry = ##class(AdventDesk.Data.WriteOff).%New()
+            set entry.lotId = row.lotId, entry.lotCode = row.lotCode
+            set entry.item = row.item, entry.itemName = row.itemName
+            set entry.quantity = quantity, entry.uom = row.uom
+            set entry.expirationDate = row.expirationDate
+            set entry.writtenOffOn = today, entry.writtenOffAt = now, entry.writtenOffBy = by
+            $$$ThrowOnError(entry.%Save())
+
+            do row.%Set("quantity", quantity, "number")
+            do done.%Push(row)
+        }
+        tcommit
+        set started = 0
+    } catch ex {
+        set sc = ex.AsStatus()
+        if started trollback 1
+        set done = []
+    }
+    quit sc
 }
 
 /// The lot to pack next for an item, "" when nothing is shippable

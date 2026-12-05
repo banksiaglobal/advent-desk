@@ -5,6 +5,8 @@
 # the answers is checked. Run it on the host after `docker compose up -d`:
 #   scripts/smoke-test.sh
 # EXPECT_TODAY=YYYY-MM-DD also checks that the application date is the given one.
+# SMOKE_WRITE=1 also writes one expired lot off for real. It changes the data for
+# good, so it is meant for a stack that is thrown away afterwards (GitHub Actions).
 # Credentials come from ADVENT_DESK_USER / ADVENT_DESK_PASSWORD, or from .env,
 # or from the local demo defaults in .env.example.
 set -uo pipefail
@@ -37,6 +39,24 @@ check() {
   echo "ok   $path ($status)"
 }
 
+# send <path> <json body> <expected status> [text the body must contain]...
+send() {
+  local path="$1" json="$2" expected="$3"; shift 3
+  local body status
+  body="$(curl -s -u "$AUTH" -X POST -H 'Content-Type: application/json' --data-raw "$json" -w $'\n%{http_code}' "$BASE$path")"
+  status="${body##*$'\n'}"
+  body="${body%$'\n'*}"
+  if [ "$status" != "$expected" ]; then
+    echo "FAIL POST $path $json: status $status, expected $expected"; FAILED=1; return
+  fi
+  for text in "$@"; do
+    if ! printf '%s' "$body" | grep -qF -- "$text"; then
+      echo "FAIL POST $path $json: body does not contain $text"; FAILED=1; return
+    fi
+  done
+  echo "ok   POST $path $json ($status)"
+}
+
 # The web gateway may need a few seconds after the SCO container is healthy
 for attempt in $(seq 1 30); do
   [ "$(curl -s -o /dev/null -u "$AUTH" -w '%{http_code}' "$BASE/meta")" = "200" ] && break
@@ -61,11 +81,21 @@ check "/shipments/inbound?supplier=SUP-9999" 200 '"shipments":[]'
 check "/today" 200 '"code":"SUP"' '"code":"EXP"' '"todos"' '"revenueByBasket"'
 check "/baskets" 501 '"code":"not_implemented"'
 
+# The write-off button refuses anything that is not an expired lot with stock
+send "/writeoff" '{"lotIds":"all"}' 400 '"code":"bad_request"'
+send "/writeoff" '{"lotIds":[]}' 400 '"code":"bad_request"'
+send "/writeoff" '{"lotIds":["no-such-lot"]}' 400 'Nothing was written off'
+WRITTEN_OFF="$(curl -s -u "$AUTH" "$BASE/writeoff" | sed -n 's/.*"writtenOff":{"lotCount":\([0-9]*\).*/\1/p')"
+
 if [ "$TODAY" = "$SNAPSHOT" ]; then
   # The contest dataset as it came
   check "/meta" 200 '"today":"2026-12-11"' '"lastDay":"2026-12-11"' '"daysGenerated":0'
   check "/lots/next?item=PART003" 200 '"lotCode":"LOT-003-006"' '"expirationDate":"2027-01-11"' '"tooCloseToShip":5'
-  check "/writeoff" 200 '"lotCount":8' '"totalQuantity":5091'
+  if [ "$WRITTEN_OFF" = "0" ]; then
+    check "/writeoff" 200 '"lotCount":8' '"totalQuantity":5091'
+  else
+    echo "skip /writeoff numbers: $WRITTEN_OFF lot(s) were written off on this stack"
+  fi
   check "/suppliers" 200 '"deliveries":1667' '"onTime":994' '"onTimePct":59.6' '"weekOnTime":28' '"name":"this week"'
   check "/suppliers/SUP-0001" 200 '"weeks"' '"weekStart":"2026-12-07"' '"likelyLate":3'
   check "/shipments/inbound" 200 '"pastDue":true'
@@ -75,10 +105,23 @@ else
   # Days written by the daily feed: the numbers move, the diary of the dataset stays
   check "/meta" 200 "\"lastDay\":\"$TODAY\""
   check "/lots/next?item=PART003" 200 '"lotCode":"LOT-003-' '"expirationDate":"' '"skipped"'
-  check "/writeoff" 200 '"lotCount":' '"totalQuantity":'
+  check "/writeoff" 200 '"lotCount":' '"totalQuantity":' '"writtenOff":{"lotCount":'
   check "/suppliers" 200 '"deliveries":' '"weekDeliveries":' '"name":"'
   check "/suppliers/SUP-0001" 200 '"weeks"' '"weekStart":"2026-12-07"' '"likelyLate":'
   check "/stores" 200 '"delivered":' '"late":'
+fi
+
+if [ "${SMOKE_WRITE:-}" = "1" ]; then
+  # Sam presses the button for the oldest expired lot. Last, because it changes the data.
+  LOT="$(curl -s -u "$AUTH" "$BASE/writeoff" | sed -n 's/.*"lots":\[{"lotId":"\([^"]*\)".*/\1/p')"
+  if [ -z "$LOT" ]; then
+    echo "skip POST /writeoff: no expired lot on the shelves"
+  else
+    send "/writeoff" "{\"lotIds\":[\"$LOT\"]}" 200 '"lotCount":1' "\"lotId\":\"$LOT\"" '"remaining":{"lotCount":'
+    send "/writeoff" "{\"lotIds\":[\"$LOT\"]}" 400 'Nothing was written off'
+    check "/writeoff" 200 "\"writtenOff\":{\"lotCount\":$((WRITTEN_OFF + 1))"
+    [ "$TODAY" = "$SNAPSHOT" ] && [ "$WRITTEN_OFF" = "0" ] && check "/writeoff" 200 '"lotCount":7' '"totalQuantity":4861'
+  fi
 fi
 
 if [ "$FAILED" = "0" ]; then echo "SMOKE_TEST=OK"; else echo "SMOKE_TEST=FAILED"; exit 1; fi
