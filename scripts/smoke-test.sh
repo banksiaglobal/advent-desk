@@ -14,7 +14,14 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 if [ -z "${ADVENT_DESK_PASSWORD:-}" ]; then
   for file in "$ROOT/.env" "$ROOT/.env.example"; do
-    if [ -f "$file" ]; then set -a; . "$file"; set +a; break; fi
+    [ -f "$file" ] || continue
+    # A setting given on the command line wins over the file. Otherwise WEB_PORT=...
+    # for a second stack would be replaced by the port of the main one.
+    while IFS='=' read -r key value; do
+      case "$key" in ''|\#*|*[!A-Za-z0-9_]*) continue ;; esac
+      [ -n "${!key+x}" ] || export "$key=$value"
+    done < "$file"
+    break
   done
 fi
 BASE="${ADVENT_DESK_URL:-http://localhost:${WEB_PORT:-52773}}/api/advent-desk/v1"
@@ -112,6 +119,7 @@ else
 fi
 
 if [ "${SMOKE_WRITE:-}" = "1" ]; then
+  echo "SMOKE_WRITE=1: writing one expired lot off at $BASE"
   # Sam presses the button for the oldest expired lot. Last, because it changes the data.
   LOT="$(curl -s -u "$AUTH" "$BASE/writeoff" | sed -n 's/.*"lots":\[{"lotId":"\([^"]*\)".*/\1/p')"
   if [ -z "$LOT" ]; then
