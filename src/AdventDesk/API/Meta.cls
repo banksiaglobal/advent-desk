@@ -5,10 +5,13 @@ Class AdventDesk.API.Meta Extends AdventDesk.API.Base
 ClassMethod Get() As %Status
 {
     set today = ##class(AdventDesk.Config).Today()
-    set eve = $extract(today, 1, 4)_"-12-24"
+    set eve = ##class(AdventDesk.Config).ChristmasEve(today)
 
-    set body = {"app": "advent-desk", "version": (##class(AdventDesk.Config).#VERSION), "today": (today), "christmasEve": (eve)}
+    set body = {"app": "advent-desk", "version": (##class(AdventDesk.Config).#VERSION), "today": (today), "clock": (##class(AdventDesk.Config).Clock()), "christmasEve": (eve)}
     do body.%Set("daysToChristmasEve", $zdateh(eve, 3) - $zdateh(today, 3), "number")
+    // Where the contest dataset ends and how far the daily feed has continued it
+    set body.data = {"snapshotDate": (##class(AdventDesk.Config).#SNAPSHOTDATE), "lastDay": ($zdate(##class(AdventDesk.Feed.Daily).LastDay(), 3))}
+    do body.data.%Set("daysGenerated", ##class(AdventDesk.Feed.Daily).DaysGenerated(), "number")
     do body.%Set("shipWindowDays", ##class(AdventDesk.Config).ShipWindowDays(), "number")
     do body.%Set("warehouse", ..Warehouse())
     do body.%Set("sco", ..Sco())

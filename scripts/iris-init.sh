@@ -49,5 +49,8 @@ if echo "$OUT" | grep -q "ADVENT_DESK_INSTALL=OK"; then
 else
   log "install FAILED, see $LOG"
   echo "$OUT" | tail -40
-  exit 1
+  # As the start hook of the container a failure must not stop IRIS: the container
+  # stays up and unhealthy, so the log can be read and the script run again.
+  # Run by hand with --strict to get a non-zero exit code.
+  if [ "${1:-}" = "--strict" ]; then exit 1; fi
 fi

@@ -4,9 +4,11 @@ A Monday-morning desk for Sam, the warehouse manager at CrunchCo Distribution.
 Built on InterSystems Supply Chain Orchestrator (SCO) for the
 [InterSystems "Holiday Rush Supply Chain" contest](https://community.intersystems.com/post/intersystems-programming-contest-holiday-rush-supply-chain).
 
-Status: data API. The stack starts with one command, the contest dataset is loaded
-into the SCO data model, and the endpoints for lots, suppliers, stores and the Today
-screen answer from it. The endpoints for humidity, issues, the advent calendar and
+Status: data API with a live calendar. The stack starts with one command, the contest
+dataset is loaded into the SCO data model, and the endpoints for lots, suppliers,
+stores and the Today screen answer from it. After the dataset ends (December 11, 2026)
+a Task Manager task writes one more day of warehouse life every night, so the desk
+shows the real date. The endpoints for humidity, issues, the advent calendar and
 baskets at risk are in the contract and answer `501` until they are built.
 
 ## Quick start
@@ -64,13 +66,16 @@ scripts/iris-init.sh      runs in the SCO container after IRIS starts: dataset, 
 scripts/fetch-dataset.sh  downloads the contest dataset and checks it against dataset.sha256
 src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Config.cls              application settings, first of all the application date
-  Setup/Installer.cls     web applications, application user, settings
+  Setup/Installer.cls     web applications, application user, settings, daily task
   Setup/Dataset.cls       loads the CSV files into the SC_Data tables
   Core/Dates.cls          date helpers shared by every calculation
   Core/Lots.cls           lot statuses and the next-lot rule (contest task 2)
   API/Dispatch.cls        REST routes of /api/advent-desk/v1
   API/*.cls               one class per screen: Meta, Today, Lots, Suppliers, Shipments, Stores
   ML/LateDelivery.cls     late-delivery model: features in SQL, fit in Embedded Python
+  Feed/Daily.cls          the daily feed: writes the days after the dataset ends
+  Feed/Random.cls         seeded random numbers, so every installation writes the same days
+  Tasks/DailyFeed.cls     Task Manager task that runs the feed every night
   Test/*.cls              %UnitTest classes and their runner
 scripts/run-tests.sh      runs the unit tests inside the SCO container
 scripts/smoke-test.sh     calls every implemented endpoint and checks the answers
@@ -99,12 +104,51 @@ tables is in [docs/sco-notes.md](docs/sco-notes.md).
 
 The installer loads the data once. It never deletes or reloads data that is already there.
 
-### The application date
+### The calendar
 
-The dataset is a snapshot of Friday, December 11, 2026. Every calculation uses the
-application date, which defaults to `2026-12-11` and can be changed with
-`ADVENT_DESK_TODAY` in `.env`. Without it nearly every lot would look expired a
-week later.
+The dataset is a diary of November 20 to December 11, 2026 and one picture of the
+shelves taken on December 11. Advent Desk continues it:
+
+- **The application date** is the date every calculation is made against (`today` in
+  `GET /meta`). It follows the server clock, which is UTC in the container, and is
+  never earlier than the last day the data covers. Started before December 11, the
+  desk shows December 11. Started later, it shows the real date.
+- **The daily feed** (`AdventDesk.Feed.Daily`) writes each day after December 11, in
+  the order a warehouse day goes: supply shipments on the road arrive and become new
+  lots, purchase orders that are due ship, new purchase orders are placed, shipments
+  to stores arrive, store orders that are due are packed from the shelves by the
+  next-lot rule, new store orders come in. How early or late a shipment arrives is
+  copied from what the same supplier or store did in the diary.
+- **The Task Manager task** "Advent Desk daily feed" runs the feed at 00:05 server
+  time and retrains the late-delivery model on the new deliveries. A stack that was
+  off for a few days, or is started for the first time on December 20, writes all
+  the missing days on start (a few seconds per day).
+
+What the feed guarantees:
+
+- It only adds and updates records. Nothing is ever deleted or reset, and the
+  records of the dataset stay as they were, apart from statuses that move on
+  (a shipment arrives, an order closes) and lot quantities that go down when packed.
+- It is deterministic. A day depends only on its date and on the days before it,
+  never on the clock or on `$random`, so two installations show the same December 15.
+- Its records are easy to tell apart: their ids start with `feed-`, new lots carry a
+  storage date and a lot number such as `FEED-20261212-001`.
+
+To freeze the date, set `ADVENT_DESK_TODAY` in `.env` and restart:
+
+```bash
+docker compose up -d
+```
+
+`ADVENT_DESK_TODAY=2026-12-11` on a fresh volume shows the contest dataset as it
+came. A later date makes the feed write the days up to it, which is how a demo of
+"a week later" is recorded. Because the feed never deletes, a date earlier than the
+last written day has no effect: to go back, start from a fresh volume
+(`docker compose down -v`).
+
+Two things follow from the live calendar. Numbers on the screens change from day to
+day, and lots that pass their expiration date stay on the shelves as "expired" until
+somebody writes them off: the feed does not do Sam's job for him.
 
 ## API
 
@@ -166,8 +210,10 @@ idempotent. The install log is `/durable/advent-desk/install.log` in the contain
 docker compose exec sco tail -n 40 /durable/advent-desk/install.log
 ```
 
-Tests. The unit tests cover the date helpers, the next-lot rule and the late-delivery model, the smoke test
-calls every implemented endpoint and compares the answers with the contest dataset:
+Tests. The unit tests cover the date helpers, the next-lot rule, the late-delivery
+model and the daily feed. The smoke test calls every implemented endpoint. On
+December 11 it compares the answers with the contest dataset, on a later date it
+checks their shape:
 
 ```bash
 docker compose exec -T sco /opt/advent-desk/scripts/run-tests.sh
@@ -177,7 +223,14 @@ docker compose exec -T sco /opt/advent-desk/scripts/run-tests.sh
 scripts/smoke-test.sh
 ```
 
-GitHub Actions runs both on every push (`.github/workflows/tests.yml`).
+GitHub Actions runs both on every push, once on December 11 and once three days
+later, after the feed has written three days (`.github/workflows/tests.yml`).
+
+To write the missing days by hand, in an IRIS terminal:
+
+```
+do ##class(AdventDesk.Feed.Daily).Run()
+```
 
 An IRIS terminal in the SCO namespace:
 

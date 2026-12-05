@@ -33,6 +33,17 @@ ClassMethod WeekStart(h As %Integer) As %Integer
     quit h - (($zdate(h, 10) + 6) # 7)
 }
 
+/// The week the desk reports on: from Monday to the application date. On a Monday
+/// only one day of the new week exists, too little to judge a supplier by, so the
+/// desk reports on the week that has just ended. Returns "this week" or "last week".
+ClassMethod ReportWeek(todayH As %Integer, Output from As %Integer, Output to As %Integer) As %String
+{
+    set from = ..WeekStart(todayH), to = todayH
+    if from < todayH quit "this week"
+    set from = from - 7, to = todayH - 1
+    quit "last week"
+}
+
 /// "Dec 7"
 ClassMethod ShortLabel(h As %Integer) As %String
 {

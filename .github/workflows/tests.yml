@@ -14,6 +14,15 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # The contest dataset as it came, and three days later (a Monday), when the
+        # daily feed has written three days after it.
+        today: ["2026-12-11", "2026-12-14"]
+    name: backend (${{ matrix.today }})
+    env:
+      ADVENT_DESK_TODAY: ${{ matrix.today }}
     steps:
       - uses: actions/checkout@v4
 
@@ -39,7 +48,7 @@ jobs:
         run: docker compose exec -T sco /opt/advent-desk/scripts/run-tests.sh
 
       - name: API smoke test
-        run: scripts/smoke-test.sh
+        run: EXPECT_TODAY="${{ matrix.today }}" scripts/smoke-test.sh
 
       - name: Web gateway log
         if: failure()

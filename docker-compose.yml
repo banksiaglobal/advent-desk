@@ -35,8 +35,10 @@ services:
       - "${SCO_SUPERSERVER_PORT:-1972}:1972"
     environment:
       ISC_DATA_DIRECTORY: /durable/iris
-      # Application date used by every calculation. The contest snapshot is 2026-12-11.
-      ADVENT_DESK_TODAY: ${ADVENT_DESK_TODAY:-2026-12-11}
+      # Empty: the application date follows the server clock (never earlier than the
+      # contest snapshot, 2026-12-11) and the daily feed writes the days after it.
+      # A date (YYYY-MM-DD) freezes the application date, for tests and demos.
+      ADVENT_DESK_TODAY: ${ADVENT_DESK_TODAY:-}
       # Account for the web interface and the API, created on start (see README).
       # These are local demo defaults. Set your own in .env for anything public.
       ADVENT_DESK_USER: ${ADVENT_DESK_USER:-sam}

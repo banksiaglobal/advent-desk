@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# Calls every implemented endpoint of the running stack and checks the answers
-# against the contest dataset. Run it on the host after `docker compose up -d`:
+# Calls every implemented endpoint of the running stack and checks the answers.
+# On the snapshot date (2026-12-11) the numbers are compared with the contest
+# dataset. On a later date the daily feed has added data, so only the shape of
+# the answers is checked. Run it on the host after `docker compose up -d`:
 #   scripts/smoke-test.sh
+# EXPECT_TODAY=YYYY-MM-DD also checks that the application date is the given one.
 # Credentials come from ADVENT_DESK_USER / ADVENT_DESK_PASSWORD, or from .env,
 # or from the local demo defaults in .env.example.
 set -uo pipefail
@@ -40,20 +43,41 @@ for attempt in $(seq 1 30); do
   sleep 2
 done
 
-check "/meta" 200 '"dataLoaded":true' '"today":"2026-12-11"'
+SNAPSHOT="2026-12-11"
+TODAY="$(curl -s -u "$AUTH" "$BASE/meta" | sed -n 's/.*"today":"\([0-9-]*\)".*/\1/p')"
+echo "application date: ${TODAY:-unknown}"
+if [ -n "${EXPECT_TODAY:-}" ] && [ "$TODAY" != "$EXPECT_TODAY" ]; then
+  echo "FAIL /meta: application date is ${TODAY:-unknown}, expected $EXPECT_TODAY"; FAILED=1
+fi
+
+check "/meta" 200 '"dataLoaded":true' '"clock":"' '"snapshotDate":"2026-12-11"' '"daysGenerated":'
 check "/items" 200 '"id":"PART003"'
-check "/lots/next?item=PART003" 200 '"lotCode":"LOT-003-006"' '"expirationDate":"2027-01-11"' '"tooCloseToShip":5'
 check "/lots/next" 400 '"code":"bad_request"'
 check "/lots/next?item=PART999" 404 '"code":"not_found"'
 check "/lots?item=PART003" 200 '"status":"pack-next"' '"usedInBaskets"'
-check "/writeoff" 200 '"lotCount":8' '"totalQuantity":5091'
-check "/suppliers" 200 '"deliveries":1667' '"onTime":994' '"onTimePct":59.6' '"weekOnTime":28'
-check "/suppliers/SUP-0001" 200 '"weeks"' '"weekStart":"2026-12-07"' '"likelyLate":3'
 check "/suppliers/SUP-9999" 404 '"code":"not_found"'
-check "/shipments/inbound" 200 '"name":"LateDelivery"' '"pastDue":true' '"lateChancePct":'
+check "/shipments/inbound" 200 '"name":"LateDelivery"' '"lateChancePct":'
 check "/shipments/inbound?supplier=SUP-9999" 200 '"shipments":[]'
-check "/stores" 200 '"delivered":3934' '"late":1054'
 check "/today" 200 '"code":"SUP"' '"code":"EXP"' '"todos"' '"revenueByBasket"'
 check "/baskets" 501 '"code":"not_implemented"'
+
+if [ "$TODAY" = "$SNAPSHOT" ]; then
+  # The contest dataset as it came
+  check "/meta" 200 '"today":"2026-12-11"' '"lastDay":"2026-12-11"' '"daysGenerated":0'
+  check "/lots/next?item=PART003" 200 '"lotCode":"LOT-003-006"' '"expirationDate":"2027-01-11"' '"tooCloseToShip":5'
+  check "/writeoff" 200 '"lotCount":8' '"totalQuantity":5091'
+  check "/suppliers" 200 '"deliveries":1667' '"onTime":994' '"onTimePct":59.6' '"weekOnTime":28' '"name":"this week"'
+  check "/suppliers/SUP-0001" 200 '"weeks"' '"weekStart":"2026-12-07"' '"likelyLate":3'
+  check "/shipments/inbound" 200 '"pastDue":true'
+  check "/stores" 200 '"delivered":3934' '"late":1054'
+else
+  # Days written by the daily feed: the numbers move, the diary of the dataset stays
+  check "/meta" 200 "\"lastDay\":\"$TODAY\""
+  check "/lots/next?item=PART003" 200 '"lotCode":"LOT-003-' '"expirationDate":"' '"skipped"'
+  check "/writeoff" 200 '"lotCount":' '"totalQuantity":'
+  check "/suppliers" 200 '"deliveries":' '"weekDeliveries":' '"name":"'
+  check "/suppliers/SUP-0001" 200 '"weeks"' '"weekStart":"2026-12-07"' '"likelyLate":'
+  check "/stores" 200 '"delivered":' '"late":'
+fi
 
 if [ "$FAILED" = "0" ]; then echo "SMOKE_TEST=OK"; else echo "SMOKE_TEST=FAILED"; exit 1; fi

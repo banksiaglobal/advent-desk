@@ -121,8 +121,28 @@ Things that differ from what we assumed:
 - Timestamps are `%TimeStamp` strings (`2026-12-11 09:00:00`). Every shipment time in
   the dataset is 09:00, so comparing days is enough.
 - The latest thing that actually happened in the dataset is dated 2026-12-11 (last
-  orders placed, last shipments sent and received). That is the snapshot date and the
-  default application date.
+  orders placed, last shipments sent and received). That is the snapshot date, the
+  earliest application date.
+- The tables have foreign keys from lines to headers (`purchaseOrderIdFK` and the
+  like): inserting an order line before its order fails with SQLCODE -121.
+- `recordCreatedTime` and `lastUpdatedTime` are set by SCO on insert and update.
+
+## What the dataset covers, for the daily feed
+
+- The diary runs from 2026-11-20 to 2026-12-11. Statuses are as of Dec 11: 110 supply
+  shipments on the road (22 past their committed date), 150 open purchase orders
+  with requested ship dates up to Jan 14, open store orders with committed ship
+  dates up to Jan 18.
+- Inventory is one picture of Dec 11: 120 lots, no history per day, `storageDate` empty.
+- Supply in the diary is far larger than demand: about 70 purchase orders a day of
+  550 units each against 165 store orders a day that take about 9 parts each. The
+  feed therefore places fewer and smaller purchase orders (6 to 10 a day, 30 to 200
+  units a line), or the shelves would only grow.
+- Deliveries thin out at the end of the diary (150 a day at the end of November, 10 on
+  Dec 11). The feed settles at around 10 supply deliveries and 90 store orders a day.
+- SCO's own `SC_MasterTask` runs every minute and synchronises the cubes, so records
+  written by the feed reach the cubes without a rebuild.
+- The server clock in the container is UTC. Task Manager times are server time.
 
 ## Candidates for SCO bug reports
 

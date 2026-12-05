@@ -18,7 +18,7 @@ Parameter APPROLES = "SC_SC_Business_User";
 
 /// appDir: where the repository is on the IRIS server (holds frontend/dist).
 /// datasetDir: folder with the contest CSV files, empty to skip the data load.
-/// today: application date as YYYY-MM-DD, empty to keep the stored one.
+/// today: YYYY-MM-DD to freeze the application date, empty to let it follow the server clock.
 ClassMethod Run(appDir As %String = "", datasetDir As %String = "", today As %String = "") As %Status
 {
     set sc = $$$OK
@@ -32,8 +32,13 @@ ClassMethod Run(appDir As %String = "", datasetDir As %String = "", today As %St
         $$$ThrowOnError(..InitConfig(today))
         write !, "[installer] dataset"
         $$$ThrowOnError(##class(AdventDesk.Setup.Dataset).LoadIfEmpty(datasetDir))
+        write !, "[installer] application date ", ##class(AdventDesk.Config).Today(), " (", ##class(AdventDesk.Config).Clock(), ")"
+        write !, "[installer] daily feed"
+        $$$ThrowOnError(##class(AdventDesk.Feed.Daily).CatchUp(.days))
+        write !, "[installer] ", days, " day(s) generated, data ends on ", $zdate(##class(AdventDesk.Feed.Daily).LastDay(), 3)
+        $$$ThrowOnError(##class(AdventDesk.Tasks.DailyFeed).Schedule())
         write !, "[installer] late-delivery model"
-        do ..RefreshModel()
+        do ..RefreshModel(days > 0)
         write !, "[installer] done"
     } catch ex {
         set sc = ex.AsStatus()
@@ -44,13 +49,13 @@ ClassMethod Run(appDir As %String = "", datasetDir As %String = "", today As %St
 /// Trains the late-delivery model when there is none and scores the shipments on
 /// the road. A failure here is reported but does not stop the installation: the
 /// API answers without the chance of being late until the model is there.
-ClassMethod RefreshModel()
+ClassMethod RefreshModel(retrain As %Boolean = 0)
 {
     if '##class(AdventDesk.Setup.Dataset).IsLoaded() {
         write !, "[installer] no data, model skipped"
         quit
     }
-    set sc = ##class(AdventDesk.ML.LateDelivery).Refresh()
+    set sc = ##class(AdventDesk.ML.LateDelivery).Refresh(retrain)
     if $$$ISERR(sc) {
         write !, "[installer] WARNING: late-delivery model: ", $system.Status.GetOneErrorText(sc)
         quit
@@ -61,10 +66,7 @@ ClassMethod RefreshModel()
 
 ClassMethod InitConfig(today As %String = "") As %Status
 {
-    if today '= "" {
-        quit ##class(AdventDesk.Config).SetToday(today)
-    }
-    quit $$$OK
+    quit ##class(AdventDesk.Config).SetToday(today)
 }
 
 ClassMethod CreateWebApps(appDir As %String = "") As %Status
