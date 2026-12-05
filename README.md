@@ -1,0 +1,150 @@
+# Advent Desk for Supply Chain
+
+A Monday-morning desk for Sam, the warehouse manager at CrunchCo Distribution.
+Built on InterSystems Supply Chain Orchestrator (SCO) for the
+[InterSystems "Holiday Rush Supply Chain" contest](https://community.intersystems.com/post/intersystems-programming-contest-holiday-rush-supply-chain).
+
+Status: backend scaffold. The stack starts with one command, the contest dataset is
+loaded into the SCO data model and the first API endpoint (`/meta`) answers.
+The other endpoints are in the contract and answer `501` until they are built.
+
+## Quick start
+
+Requires Docker with about 4 GB of memory for containers. The first start pulls the
+SCO image (6.5 GB).
+
+```bash
+git clone https://github.com/banksiaglobal/advent-desk.git
+cd advent-desk
+docker compose up -d
+```
+
+The first start takes about a minute after the images are pulled: it downloads the
+contest dataset, loads it into SCO and builds the analytics cubes. Wait until the
+`sco` service is healthy:
+
+```bash
+docker compose ps
+```
+
+Then check the API with the application account (see [Accounts](#accounts)):
+
+```bash
+curl -u sam http://localhost:52773/api/advent-desk/v1/meta
+```
+
+| What | Where |
+|---|---|
+| Advent Desk API | http://localhost:52773/api/advent-desk/v1 |
+| Advent Desk web interface | http://localhost:52773/advent-desk/index.html (after the frontend is built into `frontend/dist`) |
+| SCO Management Portal | http://localhost:52773/csp/sys/%25CSP.Portal.Home.zen?$NAMESPACE=SC |
+| SCO REST APIs | http://localhost:52773/api/SC/scdata/v1, `/api/SC/scbi/v1`, `/api/SC/scmodel/v1` |
+| IRIS superserver (JDBC, VS Code, SCO Workbench) | localhost:1972 |
+
+To stop: `docker compose down`. Data stays in the `sco-durable` volume.
+`docker compose down -v` also wipes the data, the next start installs from scratch.
+
+## Accounts
+
+- **Application account.** The installer creates the user from `ADVENT_DESK_USER` and
+  `ADVENT_DESK_PASSWORD` with the SCO role `SC_SC_Business_User`. The local demo
+  defaults are in [.env.example](.env.example). Copy it to `.env` and set your own
+  password for anything reachable from the internet.
+- **SCO administrator.** `SuperUser` with the default password of the SCO image. SCO
+  asks to change it on the first login to the Management Portal, and no REST API
+  accepts this account before that.
+
+## How it is put together
+
+```
+docker-compose.yml        SCO Community Edition + InterSystems Web Gateway
+webgateway/               Web Gateway configuration (from sco-community-setup-example)
+scripts/iris-init.sh      runs in the SCO container after IRIS starts: dataset, classes, installer
+scripts/fetch-dataset.sh  downloads the contest dataset and checks it against dataset.sha256
+src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
+  Config.cls              application settings, first of all the application date
+  Setup/Installer.cls     web applications, application user, settings
+  Setup/Dataset.cls       loads the CSV files into the SC_Data tables
+  API/Dispatch.cls        REST routes of /api/advent-desk/v1
+  API/Base.cls            JSON and error helpers
+  API/Meta.cls            GET /meta
+api/openapi.yaml          API contract shared with the frontend
+docs/sco-notes.md         what we verified inside the SCO image
+module.xml                IPM package definition
+```
+
+Packages planned next: `AdventDesk.API.*` (one class per screen), `AdventDesk.Analytics.*`
+(cubes and Business KPI definitions), `AdventDesk.Interop.*` (weather production),
+`AdventDesk.ML.*` (late-delivery model), `AdventDesk.Test.*` (%UnitTest).
+
+Everything runs inside the mandatory contest image
+`intersystems/supplychainorchestrator-community:2026.1-1.7.3`. Advent Desk uses the SCO
+data model (`SC_Data`), analytics cubes, Business KPIs and Issue Management, and adds
+its own REST API and web interface on top.
+
+### The dataset
+
+The contest dataset is not stored in this repository. `scripts/fetch-dataset.sh`
+downloads it from
+[sc-developer-contest-setup](https://github.com/isc-chlangle/sc-developer-contest-setup)
+at a pinned commit and verifies checksums. On the first start the SCO container runs
+the script by itself and loads the files into `SC_Data`. The mapping of files to
+tables is in [docs/sco-notes.md](docs/sco-notes.md).
+
+The installer loads the data once. It never deletes or reloads data that is already there.
+
+### The application date
+
+The dataset is a snapshot of Friday, December 11, 2026. Every calculation uses the
+application date, which defaults to `2026-12-11` and can be changed with
+`ADVENT_DESK_TODAY` in `.env`. Without it nearly every lot would look expired a
+week later.
+
+## API
+
+The contract is [api/openapi.yaml](api/openapi.yaml), with an example response for
+every endpoint. Paste it into https://editor.swagger.io to browse it.
+
+- Base URL: `http://localhost:52773/api/advent-desk/v1`
+- Authentication: HTTP Basic with the application account
+- `GET /meta` is implemented. Endpoints that are in the contract but not built yet
+  answer `501` with `{"error":{"code":"not_implemented", ...}}`
+
+## Development
+
+Backend. Edit classes under `src/`, then load them into the running instance:
+
+```bash
+docker compose exec sco /opt/advent-desk/scripts/iris-init.sh
+```
+
+The script recompiles the `AdventDesk` package and reruns the installer. It is
+idempotent. The install log is `/durable/advent-desk/install.log` in the container:
+
+```bash
+docker compose exec sco tail -n 40 /durable/advent-desk/install.log
+```
+
+An IRIS terminal in the SCO namespace:
+
+```bash
+docker compose exec sco iris session IRIS -U SC
+```
+
+Frontend. The web application `/advent-desk` serves static files from `frontend/dist`.
+Two things to keep in mind:
+
+- IRIS serves files as they are and has no fallback to `index.html` (even
+  `/advent-desk/` answers 404), so the React app needs hash routing
+  (`/advent-desk/index.html#/suppliers`) and a relative base path.
+- Static files are served without a login. Only the API asks for credentials.
+- During development run Vite on its own port and proxy `/api` to
+  `http://localhost:52773`, so the browser never makes a cross-origin call.
+
+SCO Workbench (cubes, KPIs, dashboards, issues without code) is not part of this
+compose file. Start it from the contest setup repository and point it at
+`localhost:52773`, namespace `SC`.
+
+## License
+
+[MIT](LICENSE)
