@@ -1,0 +1,46 @@
+name: tests
+
+# Starts the real stack (SCO image, contest dataset) and runs the %UnitTest
+# classes and the API smoke test against it.
+on:
+  push:
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start SCO and install Advent Desk
+        run: |
+          docker compose up -d
+          for attempt in $(seq 1 90); do
+            status="$(docker inspect --format '{{.State.Health.Status}}' "$(docker compose ps -q sco)" 2>/dev/null || true)"
+            echo "sco: ${status:-starting}"
+            [ "$status" = "healthy" ] && exit 0
+            sleep 10
+          done
+          echo "SCO did not become healthy"
+          exit 1
+
+      - name: Install log
+        if: always()
+        run: |
+          docker compose ps
+          docker compose exec -T sco cat /durable/advent-desk/install.log || docker compose logs --tail 200 sco
+
+      - name: Unit tests
+        run: docker compose exec -T sco /opt/advent-desk/scripts/run-tests.sh
+
+      - name: API smoke test
+        run: scripts/smoke-test.sh
+
+      - name: Web gateway log
+        if: failure()
+        run: docker compose logs --tail 100 webgateway

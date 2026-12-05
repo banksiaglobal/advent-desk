@@ -103,8 +103,25 @@ Things that differ from what we assumed:
 - `GET /api/SC/scbi/v1/kpi/listings/{name}` answered 500
   (`<INVALID OREF> GetOrderByClause+2^SC.Core.API.ApiBaseImpl.1`) for a KPI that has values.
 
+## SQL over SC_Data
+
+- Status columns keep the case of the file (`Delivered`, `Shipped`, `Open`, `Closed`)
+  and compare without case, so `WHERE status = 'Delivered'` works. `GROUP BY` returns
+  them in upper case.
+- `SELECT status, COUNT(*) FROM SC_Data.SalesShipment GROUP BY status` and the same
+  over `SC_Data.SalesOrder.orderStatus` do not compile: `<FRAMESTACK>lvtree^%qaqpnl`,
+  SQLCODE -400. `GROUP BY %EXACT(status)` works, and so does the same query over
+  `SC_Data.SupplyShipment`.
+- Timestamps are `%TimeStamp` strings (`2026-12-11 09:00:00`). Every shipment time in
+  the dataset is 09:00, so comparing days is enough.
+- The latest thing that actually happened in the dataset is dated 2026-12-11 (last
+  orders placed, last shipments sent and received). That is the snapshot date and the
+  default application date.
+
 ## Candidates for SCO bug reports
 
 - `SC.Core.Util.DataLoader.LoadBOM` cannot load the contest `BOM.csv` and returns `$$$OK`.
 - `GET /kpi/listings/{name}` fails with `<INVALID OREF>`.
 - `SC.Core.Tasks.PredictSupplyShipmentLateArrival` fails with "SupplyShipTimeModel not yet supported".
+- `GROUP BY status` over `SC_Data.SalesShipment` (and `orderStatus` over `SC_Data.SalesOrder`)
+  fails to compile with `<FRAMESTACK>`.
