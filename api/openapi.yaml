@@ -23,13 +23,13 @@ info:
 
     Availability
     - Implemented: `/meta`, `/today`, `/items`, `/lots/next`, `/lots`, `/writeoff`,
-      `/suppliers`, `/suppliers/{id}`, `/stores`. Their numbers come from `SC_Data` by
-      SQL (`source: sql`), and `likelyLate` is `null` until the late-delivery model exists.
+      `/suppliers`, `/suppliers/{id}`, `/shipments/inbound`, `/stores`. Their numbers come
+      from `SC_Data` by SQL (`source: sql`), the chance of a late arrival comes from the
+      late-delivery model.
     - `/today` sends the coupons and to-dos that can be computed so far. The coupons
       `BSK` and `HUM` and their to-dos appear when their screens are built, so render
       the coupons you receive rather than a fixed set of seven.
-    - By Dec 12: `/shipments/inbound`, SCO Business KPIs behind the coupons
-      (`source: sco-kpi`). By Dec 15: `/humidity*`, `/issues*`, `/advent`. By Dec 17: `/baskets*`.
+    - By Dec 12: SCO Business KPIs behind the coupons (`source: sco-kpi`). By Dec 15: `/humidity*`, `/issues*`, `/advent`. By Dec 17: `/baskets*`.
     - An endpoint that is not built yet answers `501` with code `not_implemented`.
 servers:
   - url: http://localhost:52773/api/advent-desk/v1
@@ -239,8 +239,8 @@ paths:
                 totals: { deliveries: 1667, onTime: 994, onTimePct: 59.6, weekDeliveries: 138, weekOnTime: 28, weekOnTimePct: 20.3 }
                 kpi: { name: SupplierOnTimeDelivery, watchingThreshold: 75, warningThreshold: 50 }
                 suppliers:
-                  - { id: SUP-0001, name: North Pole Confections, deliveries: 304, onTime: 169, onTimePct: 55.6, weekDeliveries: 20, weekOnTime: 1, weekOnTimePct: 5.0, avgDaysLate: 2.5, openOrders: 22, inbound: 13, overdue: 3, likelyLate: 10, status: warning, verdict: Naughty list this week. }
-                  - { id: SUP-0002, name: Golden Oven Bakery, deliveries: 292, onTime: 165, onTimePct: 56.5, weekDeliveries: 28, weekOnTime: 7, weekOnTimePct: 25.0, avgDaysLate: 2.4, openOrders: 20, inbound: 21, overdue: 3, likelyLate: 14, status: warning, verdict: Coal in the stocking this week. }
+                  - { id: SUP-0001, name: North Pole Confections, deliveries: 304, onTime: 169, onTimePct: 55.6, weekDeliveries: 20, weekOnTime: 1, weekOnTimePct: 5.0, avgDaysLate: 2.5, openOrders: 22, inbound: 13, overdue: 3, likelyLate: 3, status: warning, verdict: Naughty list this week. }
+                  - { id: SUP-0002, name: Golden Oven Bakery, deliveries: 292, onTime: 165, onTimePct: 56.5, weekDeliveries: 28, weekOnTime: 7, weekOnTimePct: 25.0, avgDaysLate: 2.4, openOrders: 20, inbound: 21, overdue: 3, likelyLate: 4, status: warning, verdict: Coal in the stocking this week. }
 
   /suppliers/{id}:
     get:
@@ -268,7 +268,7 @@ paths:
                 openOrders: 22
                 inbound: 13
                 overdue: 3
-                likelyLate: 10
+                likelyLate: 3
                 status: warning
                 verdict: Naughty list this week.
                 weeks:
@@ -288,15 +288,16 @@ paths:
         - { name: item, in: query, required: false, schema: { type: string }, example: PART008 }
       responses:
         "200":
-          description: Shipments that have shipped but not arrived, soonest first
+          description: Shipments that have shipped but not arrived, soonest estimated arrival first
           content:
             application/json:
               schema: { $ref: "#/components/schemas/InboundShipmentList" }
               example:
                 today: "2026-12-11"
-                model: { name: LateDelivery, provider: IntegratedML, trainedAt: "2026-12-11T06:00:00Z" }
+                model: { name: LateDelivery, provider: Embedded Python (numpy logistic regression), trainedAt: "2026-12-11T06:00:00Z", trainedOn: 1667, holdout: { shipments: 334, accuracyPct: 79.3, baselineAccuracyPct: 57.5, auc: 0.887 } }
                 shipments:
-                  - { id: f4d42743-8302-4e8e-b8ee-ae50ae402518, supplierId: SUP-0003, supplierName: Cocoa Ridge Chocolatiers, carrier: FedEx, shipDate: "2026-12-10", eta: "2026-12-14", committedDeliveryDate: "2026-12-21", pastDue: false, lateChancePct: 57, likelyLate: true, lines: [ { item: PART007, itemName: Milk Chocolate Truffles (12 ct), quantity: 235 } ] }
+                  - { id: a9666c60-74c4-42e7-b14b-50ac26084815, supplierId: SUP-0002, supplierName: Golden Oven Bakery, carrier: DHL, shipDate: "2026-12-01", eta: "2026-12-04", committedDeliveryDate: "2026-12-07", pastDue: true, lateChancePct: null, likelyLate: true, lines: [ { item: PART005, itemName: Gingerbread House Kit, quantity: 300 } ] }
+                  - { id: 12071144-abe7-454d-af11-00c8880ed942, supplierId: SUP-0005, supplierName: Prairie Crunch Snacks, carrier: FedEx, shipDate: "2026-12-11", eta: "2026-12-12", committedDeliveryDate: "2026-12-14", pastDue: false, lateChancePct: 63, likelyLate: true, lines: [ { item: PART002, itemName: Peppermint Bark (8 oz), quantity: 340 } ] }
 
   /stores:
     get:
@@ -804,7 +805,7 @@ components:
         openOrders: { type: integer, description: Open purchase orders }
         inbound: { type: integer, description: Shipments on the road }
         overdue: { type: integer, description: Inbound shipments whose committed date has passed }
-        likelyLate: { type: integer, nullable: true, description: "Inbound shipments the model expects late, null until the model is trained" }
+        likelyLate: { type: integer, nullable: true, description: "Inbound shipments that are past their committed date or that the model expects late, null until the model is trained" }
         status: { $ref: "#/components/schemas/Status" }
         verdict: { type: string, description: "One line for the row. `status` is the worse of the all-time and the this-week on-time share against the KPI thresholds." }
 
@@ -863,8 +864,17 @@ components:
           nullable: true
           properties:
             name: { type: string }
-            provider: { type: string, description: IntegratedML or scikit-learn (Embedded Python) }
+            provider: { type: string, description: How the model is fitted }
             trainedAt: { type: string, format: date-time }
+            trainedOn: { type: integer, description: Delivered shipments the model learned from }
+            holdout:
+              type: object
+              description: Quality on a fifth of the delivered shipments that were held out of the fit
+              properties:
+                shipments: { type: integer }
+                accuracyPct: { type: number, description: Share of held-out shipments where "late or not" was predicted right }
+                baselineAccuracyPct: { type: number, description: The same share for always answering the more frequent outcome }
+                auc: { type: number, nullable: true }
         shipments:
           type: array
           items:
@@ -877,10 +887,10 @@ components:
               carrier: { type: string, nullable: true }
               shipDate: { type: string, format: date, nullable: true }
               eta: { type: string, format: date, nullable: true }
-              committedDeliveryDate: { type: string, format: date }
+              committedDeliveryDate: { type: string, format: date, nullable: true }
               pastDue: { type: boolean, description: The committed date has already passed }
-              lateChancePct: { type: integer, nullable: true, description: Null when pastDue or when the model is not trained }
-              likelyLate: { type: boolean, nullable: true }
+              lateChancePct: { type: integer, nullable: true, description: "Chance of arriving after the committed date, 0 to 100. Null when pastDue or when the model is not trained" }
+              likelyLate: { type: boolean, nullable: true, description: "True when pastDue or when the chance is 50 or more, null when the model is not trained" }
               lines:
                 type: array
                 items:
