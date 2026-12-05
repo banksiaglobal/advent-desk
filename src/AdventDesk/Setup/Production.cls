@@ -1,0 +1,94 @@
+/// Adds the Advent Desk items to the SCO production. A namespace runs one
+/// production, and in SCO that is SC.Core.BP.SCDefaultProduction, so the items are
+/// added to it. Items that are already there are left as they are, with whatever
+/// settings they were given in the Management Portal.
+Class AdventDesk.Setup.Production
+{
+
+/// Scores a supply shipment with the late-delivery model
+Parameter OPERATION = "Advent Desk late delivery risk";
+
+/// Sends every supply shipment on the road that has no chance yet to the operation
+Parameter SERVICE = "Advent Desk new shipments";
+
+Parameter CATEGORY = "Advent Desk";
+
+/// The production of the namespace: the running one, or the one that ran last
+ClassMethod Name() As %String
+{
+    set name = ##class(Ens.Director).GetActiveProductionName()
+    if name = "" set name = $get(^Ens.Configuration("csp", "LastProduction"))
+    quit name
+}
+
+ClassMethod Install() As %Status
+{
+    set sc = $$$OK
+    try {
+        set name = ..Name()
+        if name = "" throw ##class(%Exception.General).%New("Production", 5001, , "The namespace has no production")
+        set production = ##class(Ens.Config.Production).%OpenId(name, , .sc)
+        $$$ThrowOnError(sc)
+
+        set added = 0
+        if '$isobject(production.FindItemByConfigName(..#OPERATION)) {
+            set item = ..NewItem(..#OPERATION, "AdventDesk.RealTimeML.ScoreOperation", "Asks the IntegratedML model LateDelivery for the chance that a supply shipment arrives late")
+            do ..Setting(item, "Host", "Model", ##class(AdventDesk.ML.LateDelivery).#NAME)
+            do ..Setting(item, "Host", "ProbabilityOf", ##class(AdventDesk.ML.LateDelivery).#LATEVALUE)
+            do ..Setting(item, "Host", "SourceTable", ##class(AdventDesk.ML.LateDelivery).#TABLE)
+            do ..Setting(item, "Host", "KeyColumn", ##class(AdventDesk.ML.LateDelivery).#KEYCOLUMN)
+            $$$ThrowOnError(production.Items.Insert(item))
+            set added = added + 1
+        }
+        if '$isobject(production.FindItemByConfigName(..#SERVICE)) {
+            set item = ..NewItem(..#SERVICE, "AdventDesk.RealTimeML.NewRecordService", "Watches the supply shipments on the road and has each new one scored")
+            do ..Setting(item, "Host", "TargetConfigName", ..#OPERATION)
+            do ..Setting(item, "Host", "Filter", ##class(AdventDesk.ML.LateDelivery).#FILTER)
+            do ..Setting(item, "Adapter", "CallInterval", 5)
+            $$$ThrowOnError(production.Items.Insert(item))
+            set added = added + 1
+        }
+        set running = ##class(Ens.Director).IsProductionRunning(name)
+        if added > 0 {
+            $$$ThrowOnError(production.%Save())
+            if running $$$ThrowOnError(##class(Ens.Director).UpdateProduction())
+        } elseif running {
+            // The classes may have just been compiled again: a running item keeps the
+            // old code until it is restarted. An item that was disabled by hand stays disabled.
+            for item = ..#OPERATION, ..#SERVICE {
+                continue:'##class(Ens.Director).IsItemEnabled(item)
+                $$$ThrowOnError(##class(Ens.Director).EnableConfigItem(item, 0))
+                $$$ThrowOnError(##class(Ens.Director).EnableConfigItem(item, 1))
+            }
+        }
+        write !, "[installer] production ", name, ": ", $select(added = 0: "items already there", 1: added_" item(s) added")
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    quit sc
+}
+
+/// True when the production runs and both items are enabled, so new shipments are scored by it
+ClassMethod IsScoring() As %Boolean
+{
+    set name = ..Name()
+    if (name = "") || '##class(Ens.Director).IsProductionRunning(name) quit 0
+    quit ##class(Ens.Director).IsItemEnabled(..#SERVICE) && ##class(Ens.Director).IsItemEnabled(..#OPERATION)
+}
+
+ClassMethod NewItem(name As %String, class As %String, comment As %String) As Ens.Config.Item [ Private ]
+{
+    set item = ##class(Ens.Config.Item).%New()
+    set item.Name = name, item.ClassName = class, item.Comment = comment
+    set item.Category = ..#CATEGORY, item.PoolSize = 1, item.Enabled = 1
+    quit item
+}
+
+ClassMethod Setting(item As Ens.Config.Item, target As %String, name As %String, value As %String) [ Private ]
+{
+    set setting = ##class(Ens.Config.Setting).%New()
+    set setting.Target = target, setting.Name = name, setting.Value = value
+    do item.Settings.Insert(setting)
+}
+
+}

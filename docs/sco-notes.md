@@ -16,13 +16,16 @@ live image, not read from documentation.
 | Roles | SCO ships roles such as `SC_SC_Business_User` (read SC_Data, use KPI and issue APIs). Our `sam` user has only this role |
 | IPM (zpm) | Not installed in the image |
 | Vector Search | Works: `VECTOR(DOUBLE, n)` columns, `TO_VECTOR`, `VECTOR_COSINE` |
-| IntegratedML | `CREATE MODEL` is accepted, `TRAIN MODEL` fails: "ML Provider 'AutoML' is not available on this instance" |
+| IntegratedML, AutoML provider | `CREATE MODEL` is accepted, `TRAIN MODEL` fails: "ML Provider 'AutoML' is not available on this instance" |
+| IntegratedML, PMML provider | Works: `SET ML CONFIGURATION %PMML`, `CREATE MODEL ... USING {"file_name": ...}`, `TRAIN MODEL` reads the file, then `PREDICT()` and `PROBABILITY()` answer. See "IntegratedML through PMML" below |
 | SCO late-arrival prediction | `SC.Core.Tasks.PredictSupplyShipmentLateArrival` answers "SupplyShipTimeModel not yet supported" |
 | Embedded Python | Python 3.12 with pandas, numpy, requests. No scikit-learn, it has to be installed with pip |
 
 Consequence for the late-delivery model: it is fitted in Embedded Python. numpy is
 enough for a logistic regression, so nothing has to be installed into the image
-(`AdventDesk.ML.LateDelivery`). The score is stored in a table and readable by SQL.
+(`AdventDesk.ML.LateDelivery`). The fitted model is written out as PMML and imported
+into IntegratedML, so the chance is read with `PROBABILITY()` in SQL. The answers are
+kept in the table `AdventDesk_RealTimeML.Score`.
 
 What predicts a late supply delivery in the dataset: the planned transit time (committed
 arrival minus ship date: under 2 days is late 3 times out of 4, over 5 days almost never),
@@ -143,6 +146,48 @@ Things that differ from what we assumed:
 - SCO's own `SC_MasterTask` runs every minute and synchronises the cubes, so records
   written by the feed reach the cubes without a rebuild.
 - The server clock in the container is UTC. Task Manager times are server time.
+
+## IntegratedML through PMML
+
+- `%ML.PMML.Provider` is in the image. A hand-written PMML 4.4 `RegressionModel`
+  (`functionName="classification"`, `normalizationMethod="softmax"`, one
+  `RegressionTable` per class) is accepted, with `NumericPredictor`,
+  `CategoricalPredictor` and `missingValueReplacement` in the mining schema.
+- `PROBABILITY(model FOR '1')` equals the same formula computed in ObjectScript to
+  14 decimal places (110 shipments compared).
+- The order of the `<Value>` elements of the target `DataField` decides what `PREDICT()`
+  answers. With `1` listed before `0` it answered 1 for every row. List `0` first.
+- `USING {"file_name": "..."}` lower-cases the file name. A file with capital letters
+  in its name is then not found, and the error says "does not contain a valid PMML
+  definition". Keep the name lower-case.
+- `TRAIN MODEL` on a PMML model only reads the file again. Each call adds a trained
+  version (`LateDelivery_t1`, `_t2`, ...) and makes it the default one.
+  `INFORMATION_SCHEMA.ML_MODELS` has `DEFAULT_TRAINED_MODEL_NAME` and
+  `DEFAULT_TRAINING_QUERY`, which is how the utility finds the table of a model.
+- `PREDICT()` and `PROBABILITY()` run under the SQL privileges of the caller. The
+  application user (`SC_SC_Business_User`) has none on our tables, so the API reads
+  stored answers through the class, not through SQL.
+
+## Our items in the SCO production
+
+- A namespace runs one production, and SCO needs `SC.Core.BP.SCDefaultProduction`, so
+  our service and operation are added to it (`AdventDesk.Setup.Production`). The class
+  has source and can be changed through `Ens.Config.Production`; after saving,
+  `Ens.Director.UpdateProduction()` starts the new items without a restart.
+- After a class of a running item is recompiled the item keeps running the old code
+  (the event log says so). The installer restarts our two items when they are
+  already there.
+- A full rescoring of about 110 shipments takes the production 6 to 7 seconds and
+  leaves two messages per shipment in the message store. SCO does not schedule a
+  purge of messages by itself.
+
+## Python packages for a PDF report
+
+Nothing for PDF is in the image (no reportlab, fpdf2, matplotlib or weasyprint).
+`pip install --dry-run fpdf2 matplotlib` resolves from inside the container, and
+`/durable/iris/mgr/python` is first in `sys.path` of Embedded Python and writable,
+so `pip install --target /durable/iris/mgr/python` from `scripts/iris-init.sh` is
+the way to add them. Not installed yet.
 
 ## Candidates for SCO bug reports
 

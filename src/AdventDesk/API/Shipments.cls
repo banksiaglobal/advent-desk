@@ -53,6 +53,12 @@ ClassMethod Inbound() As %Status
             do shipment.%Set("lateChancePct", +chance, "number")
             do shipment.%Set("likelyLate", chance >= ##class(AdventDesk.ML.LateDelivery).#LIKELYLATEPCT, "boolean")
         }
+        // When the model was asked about the shipment, UTC
+        if ##class(AdventDesk.RealTimeML.Engine).Kept(##class(AdventDesk.ML.LateDelivery).#NAME, id, .answer) && (answer("scoredAt") '= "") {
+            set shipment.scoredAt = $translate(answer("scoredAt"), " ", "T")_"Z"
+        } else {
+            do shipment.%Set("scoredAt", "", "null")
+        }
         set shipment.lines = lines
 
         // Soonest first: by the estimated arrival, or the committed date without one
@@ -64,6 +70,10 @@ ClassMethod Inbound() As %Status
     if $isobject(model) {
         set body.model = {"name": (model.name), "provider": (model.provider), "trainedAt": (model.trainedAt)}
         do body.model.%Set("trainedOn", model.trainedOn, "number")
+        // The IntegratedML model behind PROBABILITY() in SQL, null when the import failed
+        do body.model.%Set("integratedML", +model.integratedML, "boolean")
+        do ..SetOrNull(body.model, "sqlModel", model.sqlModel)
+        do ..SetOrNull(body.model, "trainedModel", model.trainedModel)
         set body.model.holdout = model.holdout
     } else {
         do body.%Set("model", "", "null")

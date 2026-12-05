@@ -1,16 +1,45 @@
 /// The late-delivery model: the chance that a supply shipment on the road arrives
 /// after its committed delivery date.
 /// 
-/// IntegratedML cannot train in the SCO Community image (no ML provider), so the
-/// model is a logistic regression fitted in Embedded Python with numpy, which the
-/// image already has. ObjectScript prepares the features and scores shipments,
-/// Python only does the fit, and the fitted model is kept as JSON in ^AdventDesk.ML.
+/// IntegratedML cannot train in the SCO Community image (no AutoML provider), but it
+/// can import a model. So the model is a logistic regression fitted in Embedded
+/// Python with numpy, which the image already has, then written as PMML and
+/// imported as the IntegratedML model "LateDelivery" through the PMML provider.
+/// From there on it is asked in SQL like any IntegratedML model:
+/// 
+///   SELECT PROBABILITY(LateDelivery FOR '1') FROM AdventDesk_ML.ShipmentFeatures WHERE shipmentId = ?
+/// 
+/// Shipments are scored by the real-time IntegratedML utility (AdventDesk.RealTimeML):
+/// a service in the SCO production sends every shipment on the road that has no
+/// answer yet to a scoring operation, and the answer is kept in
+/// AdventDesk_RealTimeML.Score. The fitted numbers are also kept as JSON in
+/// ^AdventDesk.ML, and Chance() scores with them in ObjectScript when the import
+/// is not available.
 Class AdventDesk.ML.LateDelivery
 {
 
+/// Name of the model, also the name of the IntegratedML model
 Parameter NAME = "LateDelivery";
 
-Parameter PROVIDER = "Embedded Python (numpy logistic regression)";
+Parameter PROVIDER = "IntegratedML, PMML import of a logistic regression fitted in Embedded Python (numpy)";
+
+/// Provider reported when the PMML import failed and scoring falls back to ObjectScript
+Parameter FALLBACKPROVIDER = "Embedded Python (numpy logistic regression)";
+
+/// The view the model learns from and scores
+Parameter TABLE = "AdventDesk_ML.ShipmentFeatures";
+
+/// Key of a shipment in the view
+Parameter KEYCOLUMN = "shipmentId";
+
+/// The target value whose probability is the chance of a late arrival
+Parameter LATEVALUE = 1;
+
+/// The shipments that get a chance: on the road, with their lines already there
+Parameter FILTER = "status = 'Shipped' AND late IS NULL AND lineCount > 0";
+
+/// Version marker of answers given by the ObjectScript fallback
+Parameter FALLBACKVERSION = "objectscript";
 
 /// A shipment is "likely late" at or above this chance, percent
 Parameter LIKELYLATEPCT = 50;
@@ -18,16 +47,48 @@ Parameter LIKELYLATEPCT = 50;
 /// Numeric features, columns of the view AdventDesk_ML.ShipmentFeatures
 Parameter NUMERIC = "plannedTransitDays,etaVsCommittedDays,committedVsRequestedDays,lineCount,quantity";
 
-/// Trains the model when there is none yet and scores the shipments on the road
-ClassMethod Refresh(retrain As %Boolean = 0) As %Status
+/// Trains the model when there is none yet, then makes sure every shipment on the
+/// road has a chance from the current version of the model. The production is
+/// given wait seconds to score them, what is left after that is scored here.
+/// byProduction and direct say how many shipments each of the two scored.
+ClassMethod Refresh(retrain As %Boolean = 0, wait As %Integer = 30, Output byProduction As %Integer, Output direct As %Integer) As %Status
 {
-    set sc = $$$OK
+    set sc = $$$OK, byProduction = 0, direct = 0
     try {
-        if retrain || '$isobject(..Model()) $$$ThrowOnError(..Train())
-        $$$ThrowOnError(..Score())
+        // Also train when the stored model has not made it into IntegratedML: try the import again
+        set model = ..Model()
+        if retrain || '$isobject(model) || 'model.integratedML $$$ThrowOnError(..Train())
+        $$$ThrowOnError(..Settle(wait, .byProduction, .direct))
     } catch ex {
         set sc = ex.AsStatus()
     }
+    quit sc
+}
+
+/// Waits until the production has scored the shipments on the road, at most wait
+/// seconds, then scores the rest directly.
+ClassMethod Settle(wait As %Integer = 30, Output byProduction As %Integer, Output direct As %Integer) As %Status
+{
+    set byProduction = 0, direct = 0
+    set model = ..Model()
+    if '$isobject(model) quit $$$ERROR($$$GeneralError, "The late-delivery model is not trained")
+    if 'model.integratedML quit ..Score(.direct)
+
+    set sc = ##class(AdventDesk.RealTimeML.Engine).Waiting(..#NAME, ..#KEYCOLUMN, ..#FILTER, ..#TABLE, , 0, .keys)
+    if $$$ISERR(sc) quit sc
+    set waiting = +$get(keys), left = waiting
+    if (waiting > 0) && ##class(AdventDesk.Setup.Production).IsScoring() {
+        for second = 1:1:wait {
+            hang 1
+            set sc = ##class(AdventDesk.RealTimeML.Engine).Waiting(..#NAME, ..#KEYCOLUMN, ..#FILTER, ..#TABLE, , 0, .keys)
+            quit:$$$ISERR(sc)
+            set left = +$get(keys)
+            quit:left=0
+        }
+        if $$$ISERR(sc) quit sc
+    }
+    set byProduction = waiting - left
+    if left > 0 set sc = ..Score(.direct)
     quit sc
 }
 
@@ -81,6 +142,16 @@ ClassMethod Train() As %Status
         set model.mean = fitted.mean, model.std = fitted.std, model.weights = fitted.weights
         do model.%Set("bias", fitted.bias, "number")
         set model.holdout = fitted.holdout
+
+        // Import into IntegratedML. When that fails the model still works, scored in ObjectScript.
+        set published = ..Publish(model, .trainedModel)
+        do model.%Set("integratedML", $$$ISOK(published), "boolean")
+        if $$$ISOK(published) {
+            set model.sqlModel = ..#NAME, model.trainedModel = trainedModel
+        } else {
+            set model.provider = ..#FALLBACKPROVIDER
+            set model.importError = $system.Status.GetOneErrorText(published)
+        }
         set ^AdventDesk.ML(..#NAME) = model.%ToJSON()
     } catch ex {
         set sc = ex.AsStatus()
@@ -88,29 +159,26 @@ ClassMethod Train() As %Status
     quit sc
 }
 
-/// Scores every shipment that is on the road and stores the chance in AdventDesk_ML.LatePrediction
-ClassMethod Score() As %Status
+/// Scores, without the production, every shipment on the road that has no chance
+/// from the current version of the model, and keeps the chance in
+/// AdventDesk_RealTimeML.Score. Asks IntegratedML, or computes the chance in
+/// ObjectScript when the model could not be imported.
+ClassMethod Score(Output scored As %Integer) As %Status
 {
-    set sc = $$$OK
+    set sc = $$$OK, scored = 0
     try {
         set model = ..Model()
         if '$isobject(model) throw ##class(%Exception.General).%New("LateDelivery", 5001, , "The model is not trained")
-        set now = $zdatetime($ztimestamp, 3, 1)
-        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT * FROM AdventDesk_ML.ShipmentFeatures WHERE late IS NULL AND status = 'Shipped'")
+        if model.integratedML {
+            $$$ThrowOnError(##class(AdventDesk.RealTimeML.Engine).ScoreWaiting(..#NAME, ..#KEYCOLUMN, ..#LATEVALUE, ..#FILTER, ..#TABLE, , .scored))
+            quit
+        }
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT * FROM "_..#TABLE_" WHERE "_..#FILTER)
         if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message)
         while rs.%Next() {
             set chance = ..Chance(model, ..Features(model.layout, rs))
-            set id = rs.%Get("shipmentId")
-            set prediction = ##class(AdventDesk.ML.LatePrediction).ShipmentIndexOpen(id)
-            if '$isobject(prediction) {
-                set prediction = ##class(AdventDesk.ML.LatePrediction).%New()
-                set prediction.shipmentId = id
-            }
-            set prediction.supplierId = rs.%Get("supplierId")
-            set prediction.lateChancePct = $fnumber(chance * 100, "", 0)
-            set prediction.likelyLate = (prediction.lateChancePct >= ..#LIKELYLATEPCT)
-            set prediction.scoredAt = now
-            $$$ThrowOnError(prediction.%Save())
+            $$$ThrowOnError(##class(AdventDesk.RealTimeML.Engine).Keep(, ..#NAME, rs.%Get(..#KEYCOLUMN), ..#FALLBACKVERSION, chance >= .5, +$fnumber(chance, "", 6)))
+            set scored = scored + 1
         }
     } catch ex {
         set sc = ex.AsStatus()
@@ -118,11 +186,104 @@ ClassMethod Score() As %Status
     quit sc
 }
 
-/// The stored prediction for a shipment: chance in percent, "" when there is none
+/// The chance kept for a shipment, in percent, "" when there is none
 ClassMethod ChancePct(shipmentId As %String) As %String
 {
-    set prediction = ##class(AdventDesk.ML.LatePrediction).ShipmentIndexOpen(shipmentId)
-    quit $select($isobject(prediction): prediction.lateChancePct, 1: "")
+    if '##class(AdventDesk.RealTimeML.Engine).Kept(..#NAME, shipmentId, .answer) quit ""
+    quit $select(answer("probability") = "": "", 1: +$fnumber(answer("probability") * 100, "", 0))
+}
+
+/// Imports the fitted model into IntegratedML through the PMML provider: writes
+/// the PMML file, creates the model "LateDelivery" on the feature view when it is
+/// not there, and trains it, which for this provider means "read the file".
+/// Training again adds a new trained version and makes it the one in use.
+ClassMethod Publish(model As %DynamicObject, Output trainedModel As %String) As %Status
+{
+    set sc = $$$OK, trainedModel = ""
+    try {
+        // Lower case: the USING clause of CREATE MODEL does not keep the case of the file name
+        set file = ##class(%File).NormalizeFilename("advent-desk-"_$zconvert(..#NAME, "L")_".pmml", $system.Util.ManagerDirectory())
+        set stream = ##class(%Stream.FileCharacter).%New()
+        set stream.TranslateTable = "UTF8"
+        $$$ThrowOnError(stream.LinkToFile(file))
+        $$$ThrowOnError(stream.Write(..Pmml(model)))
+        $$$ThrowOnError(stream.%Save())
+        kill stream
+
+        do ..Sql("SET ML CONFIGURATION %PMML")
+        if $$$ISERR(##class(AdventDesk.RealTimeML.Engine).Describe(..#NAME, .info)) {
+            do ..Sql("CREATE MODEL "_..#NAME_" PREDICTING (late) FROM "_..#TABLE_" USING {""file_name"":"""_$replace(file, "\", "\\")_"""}")
+        }
+        do ..Sql("TRAIN MODEL "_..#NAME)
+        $$$ThrowOnError(##class(AdventDesk.RealTimeML.Engine).Describe(..#NAME, .info))
+        set trainedModel = info("trainedModel")
+        if trainedModel = "" throw ##class(%Exception.General).%New("LateDelivery", 5001, , "TRAIN MODEL left no trained model")
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    quit sc
+}
+
+ClassMethod Sql(statement As %String) [ Private ]
+{
+    set rs = ##class(%SQL.Statement).%ExecDirect(, statement)
+    if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message_" ["_statement_"]")
+}
+
+/// The fitted model as a PMML regression model. The fit works on standardised
+/// columns, PMML on the columns of the view as they are, so every weight is
+/// divided by the standard deviation of its column and the means move into the
+/// intercept. The one-hot supplier and carrier columns become categorical predictors.
+ClassMethod Pmml(model As %DynamicObject) As %String
+{
+    set numeric = model.layout.numeric.%Size(), suppliers = model.layout.suppliers.%Size()
+    set intercept = model.bias, fields = "", mining = "", predictors = ""
+    for i = 0:1:model.weights.%Size() - 1 {
+        set coefficient = model.weights.%Get(i) / model.std.%Get(i)
+        set intercept = intercept - (coefficient * model.mean.%Get(i))
+        if i < numeric {
+            set name = model.layout.numeric.%Get(i)
+            set fields = fields_"    <DataField name="""_name_""" optype=""continuous"" dataType=""double""/>"_$char(10)
+            // A missing number counts as the mean, as in the fit
+            set mining = mining_"      <MiningField name="""_name_""" missingValueReplacement="""_..Number(model.mean.%Get(i))_"""/>"_$char(10)
+            set predictors = predictors_"      <NumericPredictor name="""_name_""" coefficient="""_..Number(coefficient)_"""/>"_$char(10)
+        } else {
+            set field = $select(i < (numeric + suppliers): "supplierId", 1: "carrierId")
+            set category = $select(i < (numeric + suppliers): model.layout.suppliers.%Get(i - numeric), 1: model.layout.carriers.%Get(i - numeric - suppliers))
+            set predictors = predictors_"      <CategoricalPredictor name="""_field_""" value="""_$zconvert(category, "O", "XML")_""" coefficient="""_..Number(coefficient)_"""/>"_$char(10)
+        }
+    }
+    for field = "supplierId", "carrierId" {
+        set fields = fields_"    <DataField name="""_field_""" optype=""categorical"" dataType=""string""/>"_$char(10)
+        set mining = mining_"      <MiningField name="""_field_"""/>"_$char(10)
+    }
+
+    set pmml = "<?xml version=""1.0"" encoding=""UTF-8""?>"_$char(10)
+    set pmml = pmml_"<PMML version=""4.4"" xmlns=""http://www.dmg.org/PMML-4_4"">"_$char(10)
+    set pmml = pmml_"  <Header description=""Advent Desk: chance that a supply shipment arrives after its committed date""/>"_$char(10)
+    set pmml = pmml_"  <DataDictionary numberOfFields="""_(numeric + 3)_""">"_$char(10)_fields
+    // The value that is listed first wins a tie, so "on time" comes first
+    set pmml = pmml_"    <DataField name=""late"" optype=""categorical"" dataType=""integer""><Value value=""0""/><Value value=""1""/></DataField>"_$char(10)
+    set pmml = pmml_"  </DataDictionary>"_$char(10)
+    set pmml = pmml_"  <RegressionModel modelName="""_..#NAME_""" functionName=""classification"" normalizationMethod=""softmax"">"_$char(10)
+    set pmml = pmml_"    <MiningSchema>"_$char(10)_mining_"      <MiningField name=""late"" usageType=""target""/>"_$char(10)_"    </MiningSchema>"_$char(10)
+    set pmml = pmml_"    <RegressionTable intercept="""_..Number(intercept)_""" targetCategory=""1"">"_$char(10)_predictors_"    </RegressionTable>"_$char(10)
+    set pmml = pmml_"    <RegressionTable intercept=""0"" targetCategory=""0""/>"_$char(10)
+    set pmml = pmml_"  </RegressionModel>"_$char(10)_"</PMML>"_$char(10)
+    quit pmml
+}
+
+/// A number for the PMML file: plain decimal notation with a leading zero
+ClassMethod Number(value As %Numeric) As %String
+{
+    set text = $fnumber(value, "", 15)
+    // Drop the zeros at the end, keep at least one digit after the point
+    for {
+        quit:$extract(text, *)'="0"
+        quit:$extract(text, *-1)="."
+        set text = $extract(text, 1, *-1)
+    }
+    quit text
 }
 
 /// Feature row for the model: numeric columns first, then one column per supplier
