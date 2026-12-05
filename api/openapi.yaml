@@ -16,7 +16,13 @@ info:
     - Percentages are numbers from 0 to 100 with one decimal (`59.6`), never strings.
     - Quantities are integers in units ("Each").
     - Every date-dependent number is computed against the application date ("today"),
-      which defaults to `2026-12-11`, the date of the contest data snapshot. See `/meta`.
+      see `/meta`. It follows the server clock (UTC) and is never earlier than
+      `2026-12-11`, the last day of the contest dataset. After that date a daily feed
+      adds one day of orders, shipments and lots every night, so the numbers change
+      from day to day. The `example` values below are the ones of `2026-12-11`.
+      The date can be frozen for tests and demos (`clock: frozen`).
+    - "The week" of the supplier numbers runs from Monday to the application date.
+      On a Monday it is the whole previous week (`week.name` is then `last week`).
     - `source` on a number says where it comes from: `sco-kpi` (SCO Business KPI API),
       `sql` (query over `SC_Data`), `model` (late-delivery model), `weather` (Open-Meteo).
     - Errors use the `Error` schema with a 4xx or 5xx status.
@@ -61,8 +67,10 @@ paths:
                 app: advent-desk
                 version: 0.1.0
                 today: "2026-12-11"
+                clock: live
                 christmasEve: "2026-12-24"
                 daysToChristmasEve: 13
+                data: { snapshotDate: "2026-12-11", lastDay: "2026-12-11", daysGenerated: 0 }
                 shipWindowDays: 21
                 warehouse: { id: LOC-WARE-001, name: CrunchCo Distribution Center, city: Harrisburg, state: PA, latitude: 40.26407, longitude: -76.79541 }
                 sco: { namespace: SC, version: "1.7.3", dataLoaded: true }
@@ -235,7 +243,7 @@ paths:
               schema: { $ref: "#/components/schemas/SupplierList" }
               example:
                 today: "2026-12-11"
-                week: { from: "2026-12-07", to: "2026-12-11", label: "Dec 7–11" }
+                week: { from: "2026-12-07", to: "2026-12-11", label: "Dec 7–11", name: this week }
                 totals: { deliveries: 1667, onTime: 994, onTimePct: 59.6, weekDeliveries: 138, weekOnTime: 28, weekOnTimePct: 20.3 }
                 kpi: { name: SupplierOnTimeDelivery, watchingThreshold: 75, warningThreshold: 50 }
                 suppliers:
@@ -599,13 +607,22 @@ components:
 
     Meta:
       type: object
-      required: [app, version, today, christmasEve, daysToChristmasEve, shipWindowDays, warehouse, sco]
+      required: [app, version, today, clock, christmasEve, daysToChristmasEve, data, shipWindowDays, warehouse, sco]
       properties:
         app: { type: string }
         version: { type: string }
         today: { type: string, format: date, description: Application date used by every calculation }
-        christmasEve: { type: string, format: date }
+        clock: { type: string, enum: [live, frozen], description: "`live` when the application date follows the server clock, `frozen` when it is fixed in the settings" }
+        christmasEve: { type: string, format: date, description: "The Christmas Eve the desk counts down to: next year's once this year's has passed" }
         daysToChristmasEve: { type: integer }
+        data:
+          type: object
+          description: Where the contest dataset ends and how far the daily feed has continued it
+          required: [snapshotDate, lastDay, daysGenerated]
+          properties:
+            snapshotDate: { type: string, format: date, description: Last day of the contest dataset }
+            lastDay: { type: string, format: date, description: Last day the data covers }
+            daysGenerated: { type: integer, description: Days written by the daily feed after the snapshot date }
         shipWindowDays: { type: integer, description: Lots expiring within this many days are too close to ship }
         warehouse:
           type: object
@@ -816,11 +833,12 @@ components:
         today: { type: string, format: date }
         week:
           type: object
-          required: [from, to, label]
+          required: [from, to, label, name]
           properties:
             from: { type: string, format: date }
             to: { type: string, format: date }
             label: { type: string }
+            name: { type: string, enum: [this week, last week], description: "`last week` on a Monday, when the numbers are of the week that has just ended" }
         totals:
           type: object
           required: [deliveries, onTime, onTimePct, weekDeliveries, weekOnTime, weekOnTimePct]
