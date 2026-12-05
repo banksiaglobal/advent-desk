@@ -32,11 +32,31 @@ ClassMethod Run(appDir As %String = "", datasetDir As %String = "", today As %St
         $$$ThrowOnError(..InitConfig(today))
         write !, "[installer] dataset"
         $$$ThrowOnError(##class(AdventDesk.Setup.Dataset).LoadIfEmpty(datasetDir))
+        write !, "[installer] late-delivery model"
+        do ..RefreshModel()
         write !, "[installer] done"
     } catch ex {
         set sc = ex.AsStatus()
     }
     quit sc
+}
+
+/// Trains the late-delivery model when there is none and scores the shipments on
+/// the road. A failure here is reported but does not stop the installation: the
+/// API answers without the chance of being late until the model is there.
+ClassMethod RefreshModel()
+{
+    if '##class(AdventDesk.Setup.Dataset).IsLoaded() {
+        write !, "[installer] no data, model skipped"
+        quit
+    }
+    set sc = ##class(AdventDesk.ML.LateDelivery).Refresh()
+    if $$$ISERR(sc) {
+        write !, "[installer] WARNING: late-delivery model: ", $system.Status.GetOneErrorText(sc)
+        quit
+    }
+    set model = ##class(AdventDesk.ML.LateDelivery).Model()
+    write !, "[installer] model trained on ", model.trainedOn, " deliveries, holdout accuracy ", model.holdout.accuracyPct, "%"
 }
 
 ClassMethod InitConfig(today As %String = "") As %Status

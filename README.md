@@ -69,7 +69,8 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Core/Dates.cls          date helpers shared by every calculation
   Core/Lots.cls           lot statuses and the next-lot rule (contest task 2)
   API/Dispatch.cls        REST routes of /api/advent-desk/v1
-  API/*.cls               one class per screen: Meta, Today, Lots, Suppliers, Stores
+  API/*.cls               one class per screen: Meta, Today, Lots, Suppliers, Shipments, Stores
+  ML/LateDelivery.cls     late-delivery model: features in SQL, fit in Embedded Python
   Test/*.cls              %UnitTest classes and their runner
 scripts/run-tests.sh      runs the unit tests inside the SCO container
 scripts/smoke-test.sh     calls every implemented endpoint and checks the answers
@@ -80,7 +81,7 @@ module.xml                IPM package definition
 ```
 
 Packages planned next: `AdventDesk.Analytics.*` (cubes and Business KPI definitions),
-`AdventDesk.Interop.*` (weather production), `AdventDesk.ML.*` (late-delivery model).
+`AdventDesk.Interop.*` (weather production).
 
 Everything runs inside the mandatory contest image
 `intersystems/supplychainorchestrator-community:2026.1-1.7.3`. Advent Desk uses the SCO
@@ -113,7 +114,7 @@ every endpoint. Paste it into https://editor.swagger.io to browse it.
 - Base URL: `http://localhost:52773/api/advent-desk/v1`
 - Authentication: HTTP Basic with the application account
 - Implemented: `/meta`, `/today`, `/items`, `/lots/next`, `/lots`, `/writeoff`,
-  `/suppliers`, `/suppliers/{id}`, `/stores`
+  `/suppliers`, `/suppliers/{id}`, `/shipments/inbound`, `/stores`
 - Endpoints that are in the contract but not built yet answer `501` with
   `{"error":{"code":"not_implemented", ...}}`
 
@@ -126,6 +127,29 @@ curl -u sam "http://localhost:52773/api/advent-desk/v1/lots/next?item=PART003"
 It answers with the in-stock lot that expires first, after skipping lots that are
 expired and lots that expire in fewer than 21 days from the application date,
 because those could not reach a store in time.
+
+### The late-delivery model
+
+`GET /shipments/inbound` gives every supply shipment on the road a chance of arriving
+after its committed delivery date. IntegratedML cannot train in the SCO Community
+image, so the model is a logistic regression fitted in Embedded Python with numpy,
+which the image already has. Nothing is installed into the image.
+
+- Features are the SQL view `AdventDesk_ML.ShipmentFeatures`: planned transit days,
+  estimated against committed arrival, committed against requested arrival, lines,
+  quantity, supplier and carrier. All of them are known on the day a shipment ships.
+- The installer trains the model on the delivered shipments and scores the ones on
+  the road into the table `AdventDesk_ML.LatePrediction`.
+- A fifth of the delivered shipments is held out to measure quality. On the contest
+  dataset the model is right about "late or not" for 79.3% of them, against 57.5% for
+  always answering "on time" (AUC 0.887). `/shipments/inbound` reports these numbers.
+- A shipment that is already past its committed date gets no chance: it is late.
+
+To retrain and rescore by hand, in an IRIS terminal:
+
+```
+do ##class(AdventDesk.ML.LateDelivery).Refresh(1)
+```
 
 ## Development
 
@@ -142,7 +166,7 @@ idempotent. The install log is `/durable/advent-desk/install.log` in the contain
 docker compose exec sco tail -n 40 /durable/advent-desk/install.log
 ```
 
-Tests. The unit tests cover the date helpers and the next-lot rule, the smoke test
+Tests. The unit tests cover the date helpers, the next-lot rule and the late-delivery model, the smoke test
 calls every implemented endpoint and compares the answers with the contest dataset:
 
 ```bash
