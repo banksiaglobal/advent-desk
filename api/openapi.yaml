@@ -302,10 +302,10 @@ paths:
               schema: { $ref: "#/components/schemas/InboundShipmentList" }
               example:
                 today: "2026-12-11"
-                model: { name: LateDelivery, provider: Embedded Python (numpy logistic regression), trainedAt: "2026-12-11T06:00:00Z", trainedOn: 1667, holdout: { shipments: 334, accuracyPct: 79.3, baselineAccuracyPct: 57.5, auc: 0.887 } }
+                model: { name: LateDelivery, provider: "IntegratedML, PMML import of a logistic regression fitted in Embedded Python (numpy)", trainedAt: "2026-12-11T06:00:00Z", trainedOn: 1667, integratedML: true, sqlModel: LateDelivery, trainedModel: LateDelivery_t1, holdout: { shipments: 334, accuracyPct: 79.3, baselineAccuracyPct: 57.5, auc: 0.887 } }
                 shipments:
-                  - { id: a9666c60-74c4-42e7-b14b-50ac26084815, supplierId: SUP-0002, supplierName: Golden Oven Bakery, carrier: DHL, shipDate: "2026-12-01", eta: "2026-12-04", committedDeliveryDate: "2026-12-07", pastDue: true, lateChancePct: null, likelyLate: true, lines: [ { item: PART005, itemName: Gingerbread House Kit, quantity: 300 } ] }
-                  - { id: 12071144-abe7-454d-af11-00c8880ed942, supplierId: SUP-0005, supplierName: Prairie Crunch Snacks, carrier: FedEx, shipDate: "2026-12-11", eta: "2026-12-12", committedDeliveryDate: "2026-12-14", pastDue: false, lateChancePct: 63, likelyLate: true, lines: [ { item: PART002, itemName: Peppermint Bark (8 oz), quantity: 340 } ] }
+                  - { id: a9666c60-74c4-42e7-b14b-50ac26084815, supplierId: SUP-0002, supplierName: Golden Oven Bakery, carrier: DHL, shipDate: "2026-12-01", eta: "2026-12-04", committedDeliveryDate: "2026-12-07", pastDue: true, lateChancePct: null, likelyLate: true, scoredAt: "2026-12-11T06:00:04Z", lines: [ { item: PART005, itemName: Gingerbread House Kit, quantity: 300 } ] }
+                  - { id: 12071144-abe7-454d-af11-00c8880ed942, supplierId: SUP-0005, supplierName: Prairie Crunch Snacks, carrier: FedEx, shipDate: "2026-12-11", eta: "2026-12-12", committedDeliveryDate: "2026-12-14", pastDue: false, lateChancePct: 63, likelyLate: true, scoredAt: "2026-12-11T06:00:04Z", lines: [ { item: PART002, itemName: Peppermint Bark (8 oz), quantity: 340 } ] }
 
   /stores:
     get:
@@ -882,9 +882,12 @@ components:
           nullable: true
           properties:
             name: { type: string }
-            provider: { type: string, description: How the model is fitted }
+            provider: { type: string, description: How the model is fitted and served }
             trainedAt: { type: string, format: date-time }
             trainedOn: { type: integer, description: Delivered shipments the model learned from }
+            integratedML: { type: boolean, description: "True when the model is an IntegratedML model, asked with PROBABILITY() in SQL. False when the PMML import failed and the chance is computed in ObjectScript" }
+            sqlModel: { type: string, nullable: true, description: Name of the IntegratedML model }
+            trainedModel: { type: string, nullable: true, description: The trained version of the IntegratedML model in use }
             holdout:
               type: object
               description: Quality on a fifth of the delivered shipments that were held out of the fit
@@ -909,6 +912,7 @@ components:
               pastDue: { type: boolean, description: The committed date has already passed }
               lateChancePct: { type: integer, nullable: true, description: "Chance of arriving after the committed date, 0 to 100. Null when pastDue or when the model is not trained" }
               likelyLate: { type: boolean, nullable: true, description: "True when pastDue or when the chance is 50 or more, null when the model is not trained" }
+              scoredAt: { type: string, format: date-time, nullable: true, description: "When the model was asked about the shipment. A new shipment is scored by the production within seconds, and every shipment again after the nightly training" }
               lines:
                 type: array
                 items:
