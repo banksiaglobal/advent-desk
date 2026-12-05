@@ -41,6 +41,8 @@ ClassMethod Run(appDir As %String = "", datasetDir As %String = "", today As %St
         do ..AddToProduction()
         write !, "[installer] late-delivery model"
         do ..RefreshModel(days > 0)
+        write !, "[installer] cubes and Business KPIs"
+        do ..SetUpAnalytics()
         write !, "[installer] done"
     } catch ex {
         set sc = ex.AsStatus()
@@ -55,6 +57,29 @@ ClassMethod AddToProduction()
 {
     set sc = ##class(AdventDesk.Setup.Production).Install()
     if $$$ISERR(sc) write !, "[installer] WARNING: production: ", $system.Status.GetOneErrorText(sc)
+}
+
+/// Builds the Advent Desk cubes and creates the SCO Business KPIs that are missing.
+/// A failure is reported but does not stop the installation: the Today screen then
+/// computes its numbers by SQL and says so (source: sql).
+ClassMethod SetUpAnalytics()
+{
+    if '##class(AdventDesk.Setup.Dataset).IsLoaded() {
+        write !, "[installer] no data, cubes and KPIs skipped"
+        quit
+    }
+    set sc = ##class(AdventDesk.Analytics.Kpi).Build()
+    if $$$ISERR(sc) write !, "[installer] WARNING: cubes: ", $system.Status.GetOneErrorText(sc)
+    set sc = ##class(AdventDesk.Analytics.Kpi).Install(.created)
+    if $$$ISERR(sc) write !, "[installer] WARNING: Business KPIs: ", $system.Status.GetOneErrorText(sc)
+    write !, "[installer] cubes built, ", created, " Business KPI(s) created"
+    for name = "SupplierOnTimeDelivery", "InventoryExpiringSoon", "InventoryExpired", "SalesOrdersLate" {
+        if ##class(AdventDesk.Analytics.Kpi).Value(name, .value, .raw, .base) {
+            write !, "[installer]   ", name, " = ", value, $select(base = "": "", 1: "% ("_raw_" of "_base_")")
+        } else {
+            write !, "[installer]   WARNING: ", name, " has no value"
+        }
+    }
 }
 
 /// Trains the late-delivery model when there is none and has the shipments on the
