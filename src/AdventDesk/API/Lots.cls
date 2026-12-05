@@ -1,4 +1,4 @@
-/// GET /items, /lots/next, /lots and /writeoff. The logic is in AdventDesk.Core.Lots.
+/// GET /items, /lots/next, /lots and /writeoff, POST /writeoff. The logic is in AdventDesk.Core.Lots.
 Class AdventDesk.API.Lots Extends AdventDesk.API.Base
 {
 
@@ -77,40 +77,66 @@ ClassMethod Writeoff() As %Status
 
 ClassMethod WriteoffBody() As %DynamicObject
 {
-    set today = ##class(AdventDesk.Config).Today()
-    set count = 0, total = 0
-    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, name FROM SC_Data.Product WHERE type = 'Part' ORDER BY uid")
-    while rs.%Next() {
-        set item = rs.%Get("uid")
-        set classified = ##class(AdventDesk.Core.Lots).ForItem(item)
-        set iterator = classified.lots.%GetIterator()
-        while iterator.%GetNext(.index, .lot) {
-            continue:lot.status'="expired"
-            set row = {"lotId": (lot.lotId), "lotCode": (lot.lotCode), "item": (item), "itemName": (rs.%Get("name"))}
-            do row.%Set("quantity", lot.quantity, "number")
-            set row.uom = lot.uom
-            set row.expirationDate = lot.expirationDate
-            do row.%Set("daysAgo", -lot.daysLeft, "number")
-            set sorted(lot.expirationDate, $increment(count)) = row
-            set total = total + lot.quantity
+    set body = ..Totals(##class(AdventDesk.Core.Lots).Expired())
+    do ##class(AdventDesk.Data.WriteOff).Totals(.lots, .quantity)
+    set body.writtenOff = {}
+    do body.writtenOff.%Set("lotCount", lots, "number")
+    do body.writtenOff.%Set("totalQuantity", quantity, "number")
+    quit body
+}
+
+/// POST /writeoff: Sam takes expired lots off the shelves. Without a body, every
+/// expired lot; with {"lotIds": [...]}, only those. Nothing is written off by itself.
+ClassMethod WriteoffPost() As %Status
+{
+    set lotIds = ""
+    set content = %request.Content
+    if $isobject(content) set content = content.Read(1000000)
+    if $zstrip(content, "<>W") '= "" {
+        try {
+            set request = {}.%FromJSON(content)
+        } catch ex {
+            set request = ""
+        }
+        if '$isobject(request) || 'request.%IsA("%DynamicObject") quit ..BadRequest("The body must be a JSON object, or empty to write off every expired lot.")
+        if request.%IsDefined("lotIds") {
+            set lotIds = request.lotIds
+            if '$isobject(lotIds) || 'lotIds.%IsA("%DynamicArray") quit ..BadRequest("'lotIds' must be an array of lot ids.")
+            if lotIds.%Size() = 0 quit ..BadRequest("'lotIds' is empty. Leave it out to write off every expired lot.")
         }
     }
 
-    set body = {"today": (today)}
-    do body.%Set("lotCount", count, "number")
-    do body.%Set("totalQuantity", total, "number")
-    set body.lots = []
-    set date = ""
-    for {
-        set date = $order(sorted(date))
-        quit:date=""
-        set n = ""
-        for {
-            set n = $order(sorted(date, n), 1, row)
-            quit:n=""
-            do body.lots.%Push(row)
+    set sc = ##class(AdventDesk.Core.Lots).WriteOff(lotIds, $username, .done, .rejected)
+    if $$$ISERR(sc) quit sc
+    if rejected.%Size() > 0 {
+        set list = ""
+        set iterator = rejected.%GetIterator()
+        while iterator.%GetNext(.index, .id) {
+            set list = list_$select(list = "": "", 1: ", ")_id
         }
+        quit ..BadRequest("Nothing was written off. Not expired lots with stock: "_list)
     }
+
+    set body = ..Totals(done)
+    set left = ..Totals(##class(AdventDesk.Core.Lots).Expired())
+    set body.remaining = {}
+    do body.remaining.%Set("lotCount", left.lotCount, "number")
+    do body.remaining.%Set("totalQuantity", left.totalQuantity, "number")
+    quit ..Send(body)
+}
+
+/// {today, lotCount, totalQuantity, lots} over an array of lots
+ClassMethod Totals(lots As %DynamicArray) As %DynamicObject
+{
+    set total = 0
+    set iterator = lots.%GetIterator()
+    while iterator.%GetNext(.index, .lot) {
+        set total = total + lot.quantity
+    }
+    set body = {"today": (##class(AdventDesk.Config).Today())}
+    do body.%Set("lotCount", lots.%Size(), "number")
+    do body.%Set("totalQuantity", total, "number")
+    set body.lots = lots
     quit body
 }
 

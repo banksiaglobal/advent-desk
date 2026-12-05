@@ -28,8 +28,8 @@ info:
     - Errors use the `Error` schema with a 4xx or 5xx status.
 
     Availability
-    - Implemented: `/meta`, `/today`, `/items`, `/lots/next`, `/lots`, `/writeoff`,
-      `/suppliers`, `/suppliers/{id}`, `/shipments/inbound`, `/stores`. Their numbers come
+    - Implemented: `/meta`, `/today`, `/items`, `/lots/next`, `/lots`, `/writeoff`
+      (GET and POST), `/suppliers`, `/suppliers/{id}`, `/shipments/inbound`, `/stores`. Their numbers come
       from `SC_Data` by SQL (`source: sql`), the chance of a late arrival comes from the
       late-delivery model.
     - `/today` sends the coupons and to-dos that can be computed so far. The coupons
@@ -229,6 +229,47 @@ paths:
                 lots:
                   - { lotId: 364c0237-587f-47e1-821e-b92595de7cc7, lotCode: LOT-015-001, item: PART015, itemName: Chocolate Covered Pretzels (8 oz), quantity: 230, uom: Each, expirationDate: "2026-11-21", daysAgo: 20 }
                   - { lotId: 43f3edb1-4122-441e-9223-88f96cc8233c, lotCode: LOT-013-001, item: PART013, itemName: Caramel Popcorn Tin, quantity: 1725, uom: Each, expirationDate: "2026-12-02", daysAgo: 9 }
+                writtenOff: { lotCount: 0, totalQuantity: 0 }
+    post:
+      tags: [Lots]
+      summary: Write expired lots off (the button on the write-off screen)
+      description: |
+        Expired lots are never written off by themselves: they stay on the shelves and
+        in `GET /writeoff` until Sam presses the button. Writing a lot off sets its
+        quantity to 0 in `SC_Data.ProductInventory` and records it in the write-off log.
+        Nothing is deleted, and it cannot be undone from the API.
+
+        Without a body every expired lot is written off. With `lotIds` only those lots.
+        Only an expired lot that still has stock can be written off: if `lotIds` names
+        anything else the answer is 400 and nothing changes.
+      operationId: postWriteoff
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                lotIds:
+                  type: array
+                  minItems: 1
+                  items: { type: string }
+                  description: Lot ids from `GET /writeoff`. Leave out to write off every expired lot.
+            example: { lotIds: [364c0237-587f-47e1-821e-b92595de7cc7] }
+      responses:
+        "200":
+          description: The lots that were written off, and what is still left to write off
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WriteoffResult" }
+              example:
+                today: "2026-12-11"
+                lotCount: 1
+                totalQuantity: 230
+                lots:
+                  - { lotId: 364c0237-587f-47e1-821e-b92595de7cc7, lotCode: LOT-015-001, item: PART015, itemName: Chocolate Covered Pretzels (8 oz), quantity: 230, uom: Each, expirationDate: "2026-11-21", daysAgo: 20 }
+                remaining: { lotCount: 7, totalQuantity: 4861 }
+        "400": { $ref: "#/components/responses/BadRequest" }
 
   /suppliers:
     get:
@@ -778,25 +819,52 @@ components:
 
     Writeoff:
       type: object
-      required: [today, lotCount, totalQuantity, lots]
+      required: [today, lotCount, totalQuantity, lots, writtenOff]
       properties:
         today: { type: string, format: date }
         lotCount: { type: integer }
         totalQuantity: { type: integer }
         lots:
           type: array
-          items:
-            type: object
-            required: [lotId, lotCode, item, itemName, quantity, uom, expirationDate, daysAgo]
-            properties:
-              lotId: { type: string }
-              lotCode: { type: string }
-              item: { type: string }
-              itemName: { type: string }
-              quantity: { type: integer }
-              uom: { type: string }
-              expirationDate: { type: string, format: date }
-              daysAgo: { type: integer }
+          items: { $ref: "#/components/schemas/ExpiredLot" }
+        writtenOff:
+          type: object
+          description: Everything Sam has written off so far
+          required: [lotCount, totalQuantity]
+          properties:
+            lotCount: { type: integer }
+            totalQuantity: { type: integer }
+
+    WriteoffResult:
+      type: object
+      required: [today, lotCount, totalQuantity, lots, remaining]
+      properties:
+        today: { type: string, format: date }
+        lotCount: { type: integer, description: Lots written off by this call }
+        totalQuantity: { type: integer, description: Units written off by this call }
+        lots:
+          type: array
+          items: { $ref: "#/components/schemas/ExpiredLot" }
+        remaining:
+          type: object
+          description: Expired lots still on the shelves after this call
+          required: [lotCount, totalQuantity]
+          properties:
+            lotCount: { type: integer }
+            totalQuantity: { type: integer }
+
+    ExpiredLot:
+      type: object
+      required: [lotId, lotCode, item, itemName, quantity, uom, expirationDate, daysAgo]
+      properties:
+        lotId: { type: string }
+        lotCode: { type: string }
+        item: { type: string }
+        itemName: { type: string }
+        quantity: { type: integer, description: "Units on the shelf, for a written-off lot the units it had" }
+        uom: { type: string }
+        expirationDate: { type: string, format: date }
+        daysAgo: { type: integer }
 
     KpiRef:
       type: object
