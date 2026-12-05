@@ -17,18 +17,18 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Routes>
   <Route Url="/meta" Method="GET" Call="AdventDesk.API.Meta:Get"/>
 
-  <!-- Stage 1, by Dec 9 -->
-  <Route Url="/today" Method="GET" Call="AdventDesk.API.Base:NotImplemented"/>
-  <Route Url="/items" Method="GET" Call="AdventDesk.API.Base:NotImplemented"/>
-  <Route Url="/lots/next" Method="GET" Call="AdventDesk.API.Base:NotImplemented"/>
-  <Route Url="/lots" Method="GET" Call="AdventDesk.API.Base:NotImplemented"/>
-  <Route Url="/writeoff" Method="GET" Call="AdventDesk.API.Base:NotImplemented"/>
+  <!-- Stage 1: data API -->
+  <Route Url="/today" Method="GET" Call="AdventDesk.API.Today:Get"/>
+  <Route Url="/items" Method="GET" Call="AdventDesk.API.Lots:Items"/>
+  <Route Url="/lots/next" Method="GET" Call="AdventDesk.API.Lots:Next"/>
+  <Route Url="/lots" Method="GET" Call="AdventDesk.API.Lots:List"/>
+  <Route Url="/writeoff" Method="GET" Call="AdventDesk.API.Lots:Writeoff"/>
+  <Route Url="/suppliers" Method="GET" Call="AdventDesk.API.Suppliers:List"/>
+  <Route Url="/suppliers/:id" Method="GET" Call="AdventDesk.API.Suppliers:Get"/>
+  <Route Url="/stores" Method="GET" Call="AdventDesk.API.Stores:List"/>
 
   <!-- Stage 2, by Dec 12 -->
-  <Route Url="/suppliers" Method="GET" Call="AdventDesk.API.Base:NotImplemented"/>
-  <Route Url="/suppliers/:id" Method="GET" Call="AdventDesk.API.Base:NotImplemented"/>
   <Route Url="/shipments/inbound" Method="GET" Call="AdventDesk.API.Base:NotImplemented"/>
-  <Route Url="/stores" Method="GET" Call="AdventDesk.API.Base:NotImplemented"/>
 
   <!-- Stage 3, by Dec 15 -->
   <Route Url="/humidity" Method="GET" Call="AdventDesk.API.Base:NotImplemented"/>

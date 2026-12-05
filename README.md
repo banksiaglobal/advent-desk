@@ -4,9 +4,10 @@ A Monday-morning desk for Sam, the warehouse manager at CrunchCo Distribution.
 Built on InterSystems Supply Chain Orchestrator (SCO) for the
 [InterSystems "Holiday Rush Supply Chain" contest](https://community.intersystems.com/post/intersystems-programming-contest-holiday-rush-supply-chain).
 
-Status: backend scaffold. The stack starts with one command, the contest dataset is
-loaded into the SCO data model and the first API endpoint (`/meta`) answers.
-The other endpoints are in the contract and answer `501` until they are built.
+Status: data API. The stack starts with one command, the contest dataset is loaded
+into the SCO data model, and the endpoints for lots, suppliers, stores and the Today
+screen answer from it. The endpoints for humidity, issues, the advent calendar and
+baskets at risk are in the contract and answer `501` until they are built.
 
 ## Quick start
 
@@ -65,17 +66,21 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Config.cls              application settings, first of all the application date
   Setup/Installer.cls     web applications, application user, settings
   Setup/Dataset.cls       loads the CSV files into the SC_Data tables
+  Core/Dates.cls          date helpers shared by every calculation
+  Core/Lots.cls           lot statuses and the next-lot rule (contest task 2)
   API/Dispatch.cls        REST routes of /api/advent-desk/v1
-  API/Base.cls            JSON and error helpers
-  API/Meta.cls            GET /meta
+  API/*.cls               one class per screen: Meta, Today, Lots, Suppliers, Stores
+  Test/*.cls              %UnitTest classes and their runner
+scripts/run-tests.sh      runs the unit tests inside the SCO container
+scripts/smoke-test.sh     calls every implemented endpoint and checks the answers
+.github/workflows/        the same two checks on every push
 api/openapi.yaml          API contract shared with the frontend
 docs/sco-notes.md         what we verified inside the SCO image
 module.xml                IPM package definition
 ```
 
-Packages planned next: `AdventDesk.API.*` (one class per screen), `AdventDesk.Analytics.*`
-(cubes and Business KPI definitions), `AdventDesk.Interop.*` (weather production),
-`AdventDesk.ML.*` (late-delivery model), `AdventDesk.Test.*` (%UnitTest).
+Packages planned next: `AdventDesk.Analytics.*` (cubes and Business KPI definitions),
+`AdventDesk.Interop.*` (weather production), `AdventDesk.ML.*` (late-delivery model).
 
 Everything runs inside the mandatory contest image
 `intersystems/supplychainorchestrator-community:2026.1-1.7.3`. Advent Desk uses the SCO
@@ -107,8 +112,20 @@ every endpoint. Paste it into https://editor.swagger.io to browse it.
 
 - Base URL: `http://localhost:52773/api/advent-desk/v1`
 - Authentication: HTTP Basic with the application account
-- `GET /meta` is implemented. Endpoints that are in the contract but not built yet
-  answer `501` with `{"error":{"code":"not_implemented", ...}}`
+- Implemented: `/meta`, `/today`, `/items`, `/lots/next`, `/lots`, `/writeoff`,
+  `/suppliers`, `/suppliers/{id}`, `/stores`
+- Endpoints that are in the contract but not built yet answer `501` with
+  `{"error":{"code":"not_implemented", ...}}`
+
+The lot to pack next (contest task 2):
+
+```bash
+curl -u sam "http://localhost:52773/api/advent-desk/v1/lots/next?item=PART003"
+```
+
+It answers with the in-stock lot that expires first, after skipping lots that are
+expired and lots that expire in fewer than 21 days from the application date,
+because those could not reach a store in time.
 
 ## Development
 
@@ -124,6 +141,19 @@ idempotent. The install log is `/durable/advent-desk/install.log` in the contain
 ```bash
 docker compose exec sco tail -n 40 /durable/advent-desk/install.log
 ```
+
+Tests. The unit tests cover the date helpers and the next-lot rule, the smoke test
+calls every implemented endpoint and compares the answers with the contest dataset:
+
+```bash
+docker compose exec -T sco /opt/advent-desk/scripts/run-tests.sh
+```
+
+```bash
+scripts/smoke-test.sh
+```
+
+GitHub Actions runs both on every push (`.github/workflows/tests.yml`).
 
 An IRIS terminal in the SCO namespace:
 

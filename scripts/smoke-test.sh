@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Calls every implemented endpoint of the running stack and checks the answers
+# against the contest dataset. Run it on the host after `docker compose up -d`:
+#   scripts/smoke-test.sh
+# Credentials come from ADVENT_DESK_USER / ADVENT_DESK_PASSWORD, or from .env,
+# or from the local demo defaults in .env.example.
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+if [ -z "${ADVENT_DESK_PASSWORD:-}" ]; then
+  for file in "$ROOT/.env" "$ROOT/.env.example"; do
+    if [ -f "$file" ]; then set -a; . "$file"; set +a; break; fi
+  done
+fi
+BASE="${ADVENT_DESK_URL:-http://localhost:${WEB_PORT:-52773}}/api/advent-desk/v1"
+AUTH="${ADVENT_DESK_USER:-sam}:${ADVENT_DESK_PASSWORD:-}"
+FAILED=0
+
+# check <path> <expected status> [text the body must contain]...
+check() {
+  local path="$1" expected="$2"; shift 2
+  local body status
+  body="$(curl -s -u "$AUTH" -w $'\n%{http_code}' "$BASE$path")"
+  status="${body##*$'\n'}"
+  body="${body%$'\n'*}"
+  if [ "$status" != "$expected" ]; then
+    echo "FAIL $path: status $status, expected $expected"; FAILED=1; return
+  fi
+  for text in "$@"; do
+    if ! printf '%s' "$body" | grep -qF -- "$text"; then
+      echo "FAIL $path: body does not contain $text"; FAILED=1; return
+    fi
+  done
+  echo "ok   $path ($status)"
+}
+
+# The web gateway may need a few seconds after the SCO container is healthy
+for attempt in $(seq 1 30); do
+  [ "$(curl -s -o /dev/null -u "$AUTH" -w '%{http_code}' "$BASE/meta")" = "200" ] && break
+  sleep 2
+done
+
+check "/meta" 200 '"dataLoaded":true' '"today":"2026-12-11"'
+check "/items" 200 '"id":"PART003"'
+check "/lots/next?item=PART003" 200 '"lotCode":"LOT-003-006"' '"expirationDate":"2027-01-11"' '"tooCloseToShip":5'
+check "/lots/next" 400 '"code":"bad_request"'
+check "/lots/next?item=PART999" 404 '"code":"not_found"'
+check "/lots?item=PART003" 200 '"status":"pack-next"' '"usedInBaskets"'
+check "/writeoff" 200 '"lotCount":8' '"totalQuantity":5091'
+check "/suppliers" 200 '"deliveries":1667' '"onTime":994' '"onTimePct":59.6' '"weekOnTime":28'
+check "/suppliers/SUP-0001" 200 '"weeks"' '"weekStart":"2026-12-07"'
+check "/suppliers/SUP-9999" 404 '"code":"not_found"'
+check "/stores" 200 '"delivered":3934' '"late":1054'
+check "/today" 200 '"code":"SUP"' '"code":"EXP"' '"todos"' '"revenueByBasket"'
+check "/baskets" 501 '"code":"not_implemented"'
+
+if [ "$FAILED" = "0" ]; then echo "SMOKE_TEST=OK"; else echo "SMOKE_TEST=FAILED"; exit 1; fi
