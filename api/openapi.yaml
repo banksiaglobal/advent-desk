@@ -21,9 +21,16 @@ info:
       `sql` (query over `SC_Data`), `model` (late-delivery model), `weather` (Open-Meteo).
     - Errors use the `Error` schema with a 4xx or 5xx status.
 
-    Availability by stage (see the plan): `/meta`, `/today`, `/items`, `/lots*`, `/writeoff`
-    by Dec 9; `/suppliers*`, `/stores`, `/shipments/inbound` by Dec 12; `/humidity*`,
-    `/issues*`, `/advent` by Dec 15; `/baskets*` by Dec 17.
+    Availability
+    - Implemented: `/meta`, `/today`, `/items`, `/lots/next`, `/lots`, `/writeoff`,
+      `/suppliers`, `/suppliers/{id}`, `/stores`. Their numbers come from `SC_Data` by
+      SQL (`source: sql`), and `likelyLate` is `null` until the late-delivery model exists.
+    - `/today` sends the coupons and to-dos that can be computed so far. The coupons
+      `BSK` and `HUM` and their to-dos appear when their screens are built, so render
+      the coupons you receive rather than a fixed set of seven.
+    - By Dec 12: `/shipments/inbound`, SCO Business KPIs behind the coupons
+      (`source: sco-kpi`). By Dec 15: `/humidity*`, `/issues*`, `/advent`. By Dec 17: `/baskets*`.
+    - An endpoint that is not built yet answers `501` with code `not_implemented`.
 servers:
   - url: http://localhost:52773/api/advent-desk/v1
     description: Local docker compose
@@ -77,13 +84,13 @@ paths:
                 coupons:
                   - { code: BSK, label: Baskets at risk by Dec 24, value: 6, total: 8, unit: count, display: "6 / 8", note: 2 short even if every truck arrives, status: warning, target: baskets, source: sql }
                   - { code: SUP, label: Suppliers on time, value: 59.6, unit: percent, display: "59.6%", note: "only 20.3% in Dec 7–11", status: watching, target: suppliers, source: sco-kpi, kpi: SupplierOnTimeDelivery }
-                  - { code: LOT, label: Lots expiring in 3 weeks, value: 51, total: 120, unit: count, display: "51 / 120", note: "38,112 units can't ship", status: watching, target: lots, source: sco-kpi, kpi: InventoryExpiringSoon }
+                  - { code: LOT, label: Lots expiring in 3 weeks, value: 51, total: 120, unit: count, display: "51 / 120", note: "61,189 units can't ship", status: watching, target: lots, source: sco-kpi, kpi: InventoryExpiringSoon }
                   - { code: EXP, label: "Expired, still on shelves", value: 8, unit: count, display: 8 lots, note: "5,091 units to write off", status: warning, target: writeoff, source: sco-kpi, kpi: InventoryExpired }
                   - { code: HUM, label: Dock humidity peak, value: 91, unit: percent, display: "91%", note: "Wed, forecast", status: warning, target: humidity, source: sco-kpi, kpi: WarehouseHumidityHigh }
-                  - { code: STR, label: Late store orders, value: 1054, total: 3934, unit: count, display: "1,054", note: "26.8% of 3,934 delivered", status: ok, target: stores, source: sco-kpi, kpi: SalesOrdersLate }
+                  - { code: STR, label: Late store deliveries, value: 1054, total: 3934, unit: count, display: "1,054", note: "26.8% of 3,934 delivered", status: ok, target: stores, source: sco-kpi, kpi: SalesOrdersLate }
                   - { code: ISS, label: Open issues, value: 2, unit: count, display: "2", note: in Supply Chain Orchestrator, status: ok, target: issues, source: sco-kpi }
                 todos:
-                  - { rank: 1, title: Pack Butter Sugar Cookies from LOT-003-006, why: "Good until Jan 9, 2027. 5 older lots (4,120 units) expire before they could reach a store.", status: watching, target: lots, params: { item: PART003 } }
+                  - { rank: 1, title: Pack Butter Sugar Cookies from LOT-003-006, why: "Good until Jan 11, 2027. 5 older lots (18,894 units) expire before they could reach a store.", status: watching, target: lots, params: { item: PART003 } }
                   - { rank: 2, title: "Order 1,969 more Dark Chocolate Santas today", why: "Chocolate Deluxe and Office Party Tray need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278.", status: warning, target: baskets, params: { basket: PROD003 } }
                   - { rank: 3, title: Pull 8 expired lots off the shelves, why: "5,091 units, oldest is Chocolate Covered Pretzels from Nov 21.", status: warning, target: writeoff, params: {} }
                   - { rank: 4, title: Call North Pole Confections, why: "1 of 20 deliveries on time last week. 13 shipments on the road, about 10 likely late.", status: watching, target: suppliers, params: { supplier: SUP-0001 } }
@@ -117,8 +124,8 @@ paths:
                     items: { $ref: "#/components/schemas/Item" }
               example:
                 items:
-                  - { id: PART001, name: Candy Canes (12 ct), category: Candy, lots: 8, usableQuantity: 60 }
-                  - { id: PART003, name: Butter Sugar Cookies (12 ct), category: Cookies, lots: 9, usableQuantity: 5280 }
+                  - { id: PART001, name: Candy Canes (12 ct), category: Candy, lots: 8, usableQuantity: 70 }
+                  - { id: PART003, name: Butter Sugar Cookies (12 ct), category: Cookies, lots: 8, usableQuantity: 9400 }
 
   /lots/next:
     get:
@@ -147,13 +154,13 @@ paths:
                     itemName: Butter Sugar Cookies (12 ct)
                     today: "2026-12-11"
                     shipWindowDays: 21
-                    lot: { lotId: 5f0c1c1e-6a57-4a5b-9d42-0f6d9b8f3a11, lotCode: LOT-003-006, quantity: 1320, uom: Each, expirationDate: "2027-01-09", daysLeft: 29, status: pack-next }
+                    lot: { lotId: 111f92ef-a269-4ef6-8e60-475015b0d418, lotCode: LOT-003-006, quantity: 2960, uom: Each, expirationDate: "2027-01-11", daysLeft: 31, status: pack-next }
                     skipped: { expired: 0, tooCloseToShip: 5, empty: 0 }
                 none:
-                  summary: Nothing shippable
+                  summary: Nothing shippable (an illustration, every item in the contest dataset has a shippable lot)
                   value:
                     item: PART012
-                    itemName: Chocolate Covered Pretzels
+                    itemName: Mixed Holiday Nuts (16 oz)
                     today: "2026-12-11"
                     shipWindowDays: 21
                     lot: null
@@ -181,17 +188,18 @@ paths:
                 itemName: Butter Sugar Cookies (12 ct)
                 today: "2026-12-11"
                 shipWindowDays: 21
-                nextLotId: 5f0c1c1e-6a57-4a5b-9d42-0f6d9b8f3a11
-                usableQuantity: 5280
+                nextLotId: 111f92ef-a269-4ef6-8e60-475015b0d418
+                usableQuantity: 9400
                 reorderPoint: 600
                 upperThreshold: 9290
                 usedInBaskets:
                   - { productId: PROD001, name: Classic Holiday Cookie Basket, quantityPerBasket: 2 }
                   - { productId: PROD007, name: Winter Wonderland Grand Basket, quantityPerBasket: 1 }
+                  - { productId: PROD008, name: Office Party Sharing Tray, quantityPerBasket: 3 }
                 lots:
-                  - { lotId: 0b9d2c8e-7a11-4c59-8a0e-1f6c4c2d9e01, lotCode: LOT-003-001, quantity: 900, uom: Each, expirationDate: "2026-12-14", daysLeft: 3, status: too-close }
-                  - { lotId: 5f0c1c1e-6a57-4a5b-9d42-0f6d9b8f3a11, lotCode: LOT-003-006, quantity: 1320, uom: Each, expirationDate: "2027-01-09", daysLeft: 29, status: pack-next }
-                  - { lotId: 9c1e44aa-0d3b-4f6e-b1a7-52f0f2a7c310, lotCode: LOT-003-007, quantity: 1980, uom: Each, expirationDate: "2027-01-20", daysLeft: 40, status: later }
+                  - { lotId: d9abe5f0-6cc5-4c2d-afac-3991f6893ea7, lotCode: LOT-003-001, quantity: 1690, uom: Each, expirationDate: "2026-12-14", daysLeft: 3, status: too-close }
+                  - { lotId: 111f92ef-a269-4ef6-8e60-475015b0d418, lotCode: LOT-003-006, quantity: 2960, uom: Each, expirationDate: "2027-01-11", daysLeft: 31, status: pack-next }
+                  - { lotId: 600db225-9dc2-4254-9517-b240f2a11b5e, lotCode: LOT-003-007, quantity: 2960, uom: Each, expirationDate: "2027-01-18", daysLeft: 38, status: later }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
 
@@ -211,8 +219,8 @@ paths:
                 lotCount: 8
                 totalQuantity: 5091
                 lots:
-                  - { lotId: 3a6f0d52-91c4-4a0b-8f55-7c2e1d0b9a44, lotCode: LOT-012-001, item: PART012, itemName: Chocolate Covered Pretzels, quantity: 230, uom: Each, expirationDate: "2026-11-21", daysAgo: 20 }
-                  - { lotId: 7d2b8c13-55e0-4d6a-a1f9-3b9c0e6f2d71, lotCode: LOT-013-001, item: PART013, itemName: Kettle Popcorn Tin, quantity: 1815, uom: Each, expirationDate: "2026-12-02", daysAgo: 9 }
+                  - { lotId: 364c0237-587f-47e1-821e-b92595de7cc7, lotCode: LOT-015-001, item: PART015, itemName: Chocolate Covered Pretzels (8 oz), quantity: 230, uom: Each, expirationDate: "2026-11-21", daysAgo: 20 }
+                  - { lotId: 43f3edb1-4122-441e-9223-88f96cc8233c, lotCode: LOT-013-001, item: PART013, itemName: Caramel Popcorn Tin, quantity: 1725, uom: Each, expirationDate: "2026-12-02", daysAgo: 9 }
 
   /suppliers:
     get:
@@ -297,15 +305,15 @@ paths:
       operationId: listStores
       responses:
         "200":
-          description: One row per store plus totals
+          description: One row per store, the store with the largest share of late deliveries first, plus totals
           content:
             application/json:
               schema: { $ref: "#/components/schemas/StoreList" }
               example:
                 today: "2026-12-11"
-                totals: { delivered: 3934, late: 1054, latePct: 26.8, lateOrders: 1054 }
+                totals: { delivered: 3934, late: 1054, latePct: 26.8, lateOrders: 1035 }
                 stores:
-                  - { id: CUST005, name: Hilltop General Store, delivered: 390, late: 118, latePct: 30.3, avgDaysLate: 2.0, worstDaysLate: 6 }
+                  - { id: CUST009, name: Hilltop General Store, delivered: 390, late: 118, latePct: 30.3, avgDaysLate: 2.0, worstDaysLate: 6 }
                   - { id: CUST001, name: Main Street Market, delivered: 378, late: 105, latePct: 27.8, avgDaysLate: 1.9, worstDaysLate: 4 }
 
   /humidity:
@@ -687,7 +695,7 @@ components:
     LotStatus:
       type: string
       description: |
-        `expired` the date has passed, `too-close` expires within the ship window,
+        `expired` the date has passed, `too-close` expires in fewer days than the ship window,
         `pack-next` the lot `/lots/next` returns, `later` shippable but not first, `empty` quantity is zero.
       enum: [expired, too-close, pack-next, later, empty]
 
@@ -699,8 +707,8 @@ components:
         lotCode: { type: string, description: "Short label for people, LOT-<item number>-<order by expiration>" }
         quantity: { type: integer }
         uom: { type: string }
-        expirationDate: { type: string, format: date }
-        daysLeft: { type: integer, description: Negative when expired }
+        expirationDate: { type: string, format: date, nullable: true, description: Null for a lot without an expiration date }
+        daysLeft: { type: integer, nullable: true, description: "Negative when expired, null without an expiration date" }
         status: { $ref: "#/components/schemas/LotStatus" }
 
     SkippedLots:
@@ -722,7 +730,7 @@ components:
         lot:
           nullable: true
           allOf: [ { $ref: "#/components/schemas/Lot" } ]
-        reason: { type: string, description: Present when lot is null }
+        reason: { type: string, description: "Present when lot is null: `no eligible lot` or `no lots in stock`" }
         skipped: { $ref: "#/components/schemas/SkippedLots" }
 
     LotList:
@@ -798,7 +806,7 @@ components:
         overdue: { type: integer, description: Inbound shipments whose committed date has passed }
         likelyLate: { type: integer, nullable: true, description: "Inbound shipments the model expects late, null until the model is trained" }
         status: { $ref: "#/components/schemas/Status" }
-        verdict: { type: string }
+        verdict: { type: string, description: "One line for the row. `status` is the worse of the all-time and the this-week on-time share against the KPI thresholds." }
 
     SupplierList:
       type: object

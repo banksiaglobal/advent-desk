@@ -58,4 +58,28 @@ ClassMethod WarehouseId() As %String
     quit ..Get("warehouse", ..#DEFAULTWAREHOUSE)
 }
 
+/// On-time share (percent) below which a supplier is "watching"
+ClassMethod SupplierWatchingPct() As %Numeric
+{
+    quit +..Get("supplierWatchingPct", 75)
+}
+
+/// On-time share (percent) below which a supplier is "warning"
+ClassMethod SupplierWarningPct() As %Numeric
+{
+    quit +..Get("supplierWarningPct", 50)
+}
+
+/// Traffic light for a share where higher is better (on-time deliveries)
+ClassMethod RateHigh(pct As %Numeric, watching As %Numeric, warning As %Numeric) As %String
+{
+    quit $select(pct >= watching: "ok", pct >= warning: "watching", 1: "warning")
+}
+
+/// Traffic light for a share where lower is better (late deliveries, lots at risk)
+ClassMethod RateLow(pct As %Numeric, watching As %Numeric, warning As %Numeric) As %String
+{
+    quit $select(pct >= warning: "warning", pct >= watching: "watching", 1: "ok")
+}
+
 }
