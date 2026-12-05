@@ -40,11 +40,10 @@ ClassMethod Get(id As %String) As %Status
 ClassMethod ListBody() As %DynamicObject
 {
     do ..Collect(.stats)
-    set todayH = ##class(AdventDesk.Config).TodayH()
-    set weekStart = ##class(AdventDesk.Core.Dates).WeekStart(todayH)
+    set weekName = ##class(AdventDesk.Core.Dates).ReportWeek(##class(AdventDesk.Config).TodayH(), .weekStart, .weekEnd)
 
     set body = {"today": (##class(AdventDesk.Config).Today())}
-    set body.week = {"from": (##class(AdventDesk.Core.Dates).ToISO(weekStart)), "to": (##class(AdventDesk.Core.Dates).ToISO(todayH)), "label": (##class(AdventDesk.Core.Dates).RangeLabel(weekStart, todayH))}
+    set body.week = {"from": (##class(AdventDesk.Core.Dates).ToISO(weekStart)), "to": (##class(AdventDesk.Core.Dates).ToISO(weekEnd)), "label": (##class(AdventDesk.Core.Dates).RangeLabel(weekStart, weekEnd)), "name": (weekName)}
 
     set totals = {}
     do totals.%Set("deliveries", +$get(stats("total", "deliveries")), "number")
@@ -74,7 +73,7 @@ ClassMethod Collect(Output stats)
 {
     kill stats
     set todayH = ##class(AdventDesk.Config).TodayH()
-    set weekStart = ##class(AdventDesk.Core.Dates).WeekStart(todayH)
+    set stats("weekName") = ##class(AdventDesk.Core.Dates).ReportWeek(todayH, .weekStart, .weekEnd)
 
     set scored = $isobject(##class(AdventDesk.ML.LateDelivery).Model())
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, supplierId, status, actualTimeOfArrival, committedTimeOfArrival FROM SC_Data.SupplyShipment")
@@ -97,7 +96,7 @@ ClassMethod Collect(Output stats)
                     do $increment(stats(key, "late"))
                     do $increment(stats(key, "lateDays"), arrived - committed)
                 }
-                if (arrived >= weekStart) && (arrived <= todayH) {
+                if (arrived >= weekStart) && (arrived <= weekEnd) {
                     do $increment(stats(key, "weekDeliveries"))
                     do $increment(stats(key, "weekOnTime"), onTime)
                 }
@@ -155,11 +154,11 @@ ClassMethod SupplierObject(id As %String, name As %String, ByRef stats) As %Dyna
 
     set status = ..Status(deliveries, onTimePct, weekDeliveries, weekOnTimePct)
     set supplier.status = status
-    set supplier.verdict = ..Verdict(status, deliveries, weekDeliveries, weekOnTimePct)
+    set supplier.verdict = ..Verdict(status, deliveries, weekDeliveries, weekOnTimePct, $get(stats("weekName"), "this week"))
     quit supplier
 }
 
-/// The worse of the all-time and the this-week rating
+/// The worse of the all-time rating and the rating of the reported week
 ClassMethod Status(deliveries As %Integer, onTimePct As %Numeric, weekDeliveries As %Integer, weekOnTimePct As %Numeric) As %String
 {
     set watching = ##class(AdventDesk.Config).SupplierWatchingPct(), warning = ##class(AdventDesk.Config).SupplierWarningPct()
@@ -169,13 +168,13 @@ ClassMethod Status(deliveries As %Integer, onTimePct As %Numeric, weekDeliveries
     quit ##class(AdventDesk.Config).RateHigh(pct, watching, warning)
 }
 
-ClassMethod Verdict(status As %String, deliveries As %Integer, weekDeliveries As %Integer, weekOnTimePct As %Numeric) As %String
+ClassMethod Verdict(status As %String, deliveries As %Integer, weekDeliveries As %Integer, weekOnTimePct As %Numeric, weekName As %String = "this week") As %String
 {
     if deliveries = 0 quit "No deliveries yet."
     if status = "ok" quit "Nice list."
     if status = "watching" quit "On thin ice."
-    if (weekDeliveries > 0) && (weekOnTimePct < 10) quit "Naughty list this week."
-    quit "Coal in the stocking this week."
+    if (weekDeliveries > 0) && (weekOnTimePct < 10) quit "Naughty list "_weekName_"."
+    quit "Coal in the stocking "_weekName_"."
 }
 
 }
