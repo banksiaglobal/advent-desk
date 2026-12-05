@@ -146,6 +146,10 @@ Things that differ from what we assumed:
 - SCO's own `SC_MasterTask` runs every minute and synchronises the cubes, so records
   written by the feed reach the cubes without a rebuild.
 - The server clock in the container is UTC. Task Manager times are server time.
+- The same `SC_MasterTask` holds the lock of a cube while it synchronises it. A cube
+  build that starts at that moment fails with "ERROR #20005: Unable to obtain the lock
+  on cube". It happened once in GitHub Actions during the first installation, so the
+  installer tries the build again (`AdventDesk.Setup.Dataset.BuildCubes`).
 
 ## IntegratedML through PMML
 
