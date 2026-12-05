@@ -20,8 +20,14 @@ live image, not read from documentation.
 | SCO late-arrival prediction | `SC.Core.Tasks.PredictSupplyShipmentLateArrival` answers "SupplyShipTimeModel not yet supported" |
 | Embedded Python | Python 3.12 with pandas, numpy, requests. No scikit-learn, it has to be installed with pip |
 
-Consequence for the late-delivery model: train it in Embedded Python with scikit-learn
-(installed into the image at build time) and expose the score through SQL.
+Consequence for the late-delivery model: it is fitted in Embedded Python. numpy is
+enough for a logistic regression, so nothing has to be installed into the image
+(`AdventDesk.ML.LateDelivery`). The score is stored in a table and readable by SQL.
+
+What predicts a late supply delivery in the dataset: the planned transit time (committed
+arrival minus ship date: under 2 days is late 3 times out of 4, over 5 days almost never),
+the estimated arrival against the committed one, and how far the committed date is from
+the requested one. Supplier, carrier and day of the week add little.
 
 ## Dataset to SC_Data
 
