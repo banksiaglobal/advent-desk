@@ -1,0 +1,27 @@
+# Contest dataset is downloaded by scripts/fetch-dataset.sh, never committed
+/dataset/
+
+# IRIS durable data and web gateway runtime files
+/external/
+/webgateway/durable/
+/webgateway/*.log
+
+# Local clones made by scripts (SCO Workbench)
+/.cache/
+
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+
+# Frontend
+node_modules/
+/frontend/dist/
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+*.swp

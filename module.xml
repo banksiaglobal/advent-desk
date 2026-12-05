@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Export generator="Cache" version="25">
+  <Document name="advent-desk.ZPM">
+    <Module>
+      <Name>advent-desk</Name>
+      <Version>0.1.0</Version>
+      <Description>Advent Desk for Supply Chain: a Monday-morning desk for a warehouse manager, built on InterSystems Supply Chain Orchestrator</Description>
+      <Keywords>supply chain,SCO,Supply Chain Orchestrator,KPI,analytics,REST</Keywords>
+      <Packaging>module</Packaging>
+      <SourcesRoot>src</SourcesRoot>
+      <Resource Name="AdventDesk.PKG"/>
+      <!-- Web applications, the application user and settings. The contest dataset is
+           not part of the package: load it with AdventDesk.Setup.Dataset.Load(dir). -->
+      <Invoke Class="AdventDesk.Setup.Installer" Method="Run" Phase="Activate" When="After">
+        <Arg>${root}</Arg>
+      </Invoke>
+    </Module>
+  </Document>
+</Export>
