@@ -1,0 +1,1139 @@
+openapi: 3.0.3
+info:
+  title: Advent Desk API
+  version: 0.1.0
+  description: |
+    REST API of Advent Desk, a Monday-morning desk for Sam, the warehouse manager at
+    CrunchCo Distribution. It runs inside InterSystems Supply Chain Orchestrator (SCO)
+    and reads the SCO data model (`SC_Data` tables), SCO Business KPIs and SCO issues.
+
+    This file is the contract between the backend (IRIS) and the frontend (React).
+    The frontend builds its mock data from the `example` values below.
+
+    Conventions
+    - JSON only, property names in camelCase.
+    - Dates are `YYYY-MM-DD`, timestamps are ISO 8601 in UTC (`2026-12-11T07:00:00Z`).
+    - Percentages are numbers from 0 to 100 with one decimal (`59.6`), never strings.
+    - Quantities are integers in units ("Each").
+    - Every date-dependent number is computed against the application date ("today"),
+      which defaults to `2026-12-11`, the date of the contest data snapshot. See `/meta`.
+    - `source` on a number says where it comes from: `sco-kpi` (SCO Business KPI API),
+      `sql` (query over `SC_Data`), `model` (late-delivery model), `weather` (Open-Meteo).
+    - Errors use the `Error` schema with a 4xx or 5xx status.
+
+    Availability by stage (see the plan): `/meta`, `/today`, `/items`, `/lots*`, `/writeoff`
+    by Dec 9; `/suppliers*`, `/stores`, `/shipments/inbound` by Dec 12; `/humidity*`,
+    `/issues*`, `/advent` by Dec 15; `/baskets*` by Dec 17.
+servers:
+  - url: http://localhost:52773/api/advent-desk/v1
+    description: Local docker compose
+tags:
+  - name: Meta
+  - name: Today
+  - name: Lots
+  - name: Suppliers
+  - name: Stores
+  - name: Humidity
+  - name: Issues
+  - name: Advent
+  - name: Baskets
+
+paths:
+  /meta:
+    get:
+      tags: [Meta]
+      summary: Application date, settings and backend health
+      operationId: getMeta
+      responses:
+        "200":
+          description: Settings the frontend needs before the first render
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Meta" }
+              example:
+                app: advent-desk
+                version: 0.1.0
+                today: "2026-12-11"
+                christmasEve: "2026-12-24"
+                daysToChristmasEve: 13
+                shipWindowDays: 21
+                warehouse: { id: LOC-WARE-001, name: CrunchCo Distribution Center, city: Harrisburg, state: PA, latitude: 40.26407, longitude: -76.79541 }
+                sco: { namespace: SC, version: "1.7.3", dataLoaded: true }
+
+  /today:
+    get:
+      tags: [Today]
+      summary: The Today screen, coupons, to-do list and revenue by basket
+      operationId: getToday
+      responses:
+        "200":
+          description: Everything the main screen shows
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Today" }
+              example:
+                today: "2026-12-11"
+                daysToChristmasEve: 13
+                coupons:
+                  - { code: BSK, label: Baskets at risk by Dec 24, value: 6, total: 8, unit: count, display: "6 / 8", note: 2 short even if every truck arrives, status: warning, target: baskets, source: sql }
+                  - { code: SUP, label: Suppliers on time, value: 59.6, unit: percent, display: "59.6%", note: "only 20.3% in Dec 7–11", status: watching, target: suppliers, source: sco-kpi, kpi: SupplierOnTimeDelivery }
+                  - { code: LOT, label: Lots expiring in 3 weeks, value: 51, total: 120, unit: count, display: "51 / 120", note: "38,112 units can't ship", status: watching, target: lots, source: sco-kpi, kpi: InventoryExpiringSoon }
+                  - { code: EXP, label: "Expired, still on shelves", value: 8, unit: count, display: 8 lots, note: "5,091 units to write off", status: warning, target: writeoff, source: sco-kpi, kpi: InventoryExpired }
+                  - { code: HUM, label: Dock humidity peak, value: 91, unit: percent, display: "91%", note: "Wed, forecast", status: warning, target: humidity, source: sco-kpi, kpi: WarehouseHumidityHigh }
+                  - { code: STR, label: Late store orders, value: 1054, total: 3934, unit: count, display: "1,054", note: "26.8% of 3,934 delivered", status: ok, target: stores, source: sco-kpi, kpi: SalesOrdersLate }
+                  - { code: ISS, label: Open issues, value: 2, unit: count, display: "2", note: in Supply Chain Orchestrator, status: ok, target: issues, source: sco-kpi }
+                todos:
+                  - { rank: 1, title: Pack Butter Sugar Cookies from LOT-003-006, why: "Good until Jan 9, 2027. 5 older lots (4,120 units) expire before they could reach a store.", status: watching, target: lots, params: { item: PART003 } }
+                  - { rank: 2, title: "Order 1,969 more Dark Chocolate Santas today", why: "Chocolate Deluxe and Office Party Tray need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278.", status: warning, target: baskets, params: { basket: PROD003 } }
+                  - { rank: 3, title: Pull 8 expired lots off the shelves, why: "5,091 units, oldest is Chocolate Covered Pretzels from Nov 21.", status: warning, target: writeoff, params: {} }
+                  - { rank: 4, title: Call North Pole Confections, why: "1 of 20 deliveries on time last week. 13 shipments on the road, about 10 likely late.", status: watching, target: suppliers, params: { supplier: SUP-0001 } }
+                  - { rank: 5, title: Clear the loading dock by Monday evening, why: "Humidity forecast 86% Tuesday and 91% Wednesday. Cookies and candy canes go stale first.", status: warning, target: humidity, params: {} }
+                revenueByBasket:
+                  - { productId: PROD007, name: Winter Wonderland Grand Basket, revenue: 79641, currency: USD }
+                  - { productId: PROD003, name: Chocolate Deluxe Basket, revenue: 53091, currency: USD }
+                  - { productId: PROD008, name: Office Party Sharing Tray, revenue: 50371, currency: USD }
+                  - { productId: PROD005, name: Nutcracker Nut Sampler, revenue: 43991, currency: USD }
+                  - { productId: PROD004, name: Gingerbread House Kit Basket, revenue: 38781, currency: USD }
+                  - { productId: PROD001, name: Classic Holiday Cookie Basket, revenue: 38510, currency: USD }
+                  - { productId: PROD002, name: Peppermint Lovers Basket, revenue: 31491, currency: USD }
+                  - { productId: PROD006, name: Fireside Snack Box, revenue: 26091, currency: USD }
+
+  /items:
+    get:
+      tags: [Lots]
+      summary: Items kept in the warehouse (parts that go into baskets)
+      operationId: listItems
+      responses:
+        "200":
+          description: Items for the picker on the Pick next lot screen
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Item" }
+              example:
+                items:
+                  - { id: PART001, name: Candy Canes (12 ct), category: Candy, lots: 8, usableQuantity: 60 }
+                  - { id: PART003, name: Butter Sugar Cookies (12 ct), category: Cookies, lots: 9, usableQuantity: 5280 }
+
+  /lots/next:
+    get:
+      tags: [Lots]
+      summary: The lot to pack next for an item (contest task 2)
+      description: |
+        Returns the in-stock lot of the item that expires next, skipping lots that are
+        already expired and lots that expire within the ship window (21 days from today
+        by default), because they could not reach a store in time. A lot is one row of
+        the SCO `ProductInventory` object, its `uid` is the lot id.
+      operationId: getNextLot
+      parameters:
+        - { name: item, in: query, required: true, schema: { type: string }, example: PART003, description: Item (product) id }
+        - { name: location, in: query, required: false, schema: { type: string, default: LOC-WARE-001 }, description: Warehouse location id }
+      responses:
+        "200":
+          description: "The next lot, or `lot: null` with a reason when nothing is shippable"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NextLot" }
+              examples:
+                found:
+                  summary: A shippable lot exists
+                  value:
+                    item: PART003
+                    itemName: Butter Sugar Cookies (12 ct)
+                    today: "2026-12-11"
+                    shipWindowDays: 21
+                    lot: { lotId: 5f0c1c1e-6a57-4a5b-9d42-0f6d9b8f3a11, lotCode: LOT-003-006, quantity: 1320, uom: Each, expirationDate: "2027-01-09", daysLeft: 29, status: pack-next }
+                    skipped: { expired: 0, tooCloseToShip: 5, empty: 0 }
+                none:
+                  summary: Nothing shippable
+                  value:
+                    item: PART012
+                    itemName: Chocolate Covered Pretzels
+                    today: "2026-12-11"
+                    shipWindowDays: 21
+                    lot: null
+                    reason: no eligible lot
+                    skipped: { expired: 2, tooCloseToShip: 3, empty: 0 }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /lots:
+    get:
+      tags: [Lots]
+      summary: All lots of an item with their status
+      operationId: listLots
+      parameters:
+        - { name: item, in: query, required: true, schema: { type: string }, example: PART003 }
+        - { name: location, in: query, required: false, schema: { type: string, default: LOC-WARE-001 } }
+      responses:
+        "200":
+          description: Lots sorted by expiration date, plus what the right-hand panel needs
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LotList" }
+              example:
+                item: PART003
+                itemName: Butter Sugar Cookies (12 ct)
+                today: "2026-12-11"
+                shipWindowDays: 21
+                nextLotId: 5f0c1c1e-6a57-4a5b-9d42-0f6d9b8f3a11
+                usableQuantity: 5280
+                reorderPoint: 600
+                upperThreshold: 9290
+                usedInBaskets:
+                  - { productId: PROD001, name: Classic Holiday Cookie Basket, quantityPerBasket: 2 }
+                  - { productId: PROD007, name: Winter Wonderland Grand Basket, quantityPerBasket: 1 }
+                lots:
+                  - { lotId: 0b9d2c8e-7a11-4c59-8a0e-1f6c4c2d9e01, lotCode: LOT-003-001, quantity: 900, uom: Each, expirationDate: "2026-12-14", daysLeft: 3, status: too-close }
+                  - { lotId: 5f0c1c1e-6a57-4a5b-9d42-0f6d9b8f3a11, lotCode: LOT-003-006, quantity: 1320, uom: Each, expirationDate: "2027-01-09", daysLeft: 29, status: pack-next }
+                  - { lotId: 9c1e44aa-0d3b-4f6e-b1a7-52f0f2a7c310, lotCode: LOT-003-007, quantity: 1980, uom: Each, expirationDate: "2027-01-20", daysLeft: 40, status: later }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /writeoff:
+    get:
+      tags: [Lots]
+      summary: Expired lots that are still on the shelves
+      operationId: getWriteoff
+      responses:
+        "200":
+          description: Expired lots with quantity above zero, oldest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Writeoff" }
+              example:
+                today: "2026-12-11"
+                lotCount: 8
+                totalQuantity: 5091
+                lots:
+                  - { lotId: 3a6f0d52-91c4-4a0b-8f55-7c2e1d0b9a44, lotCode: LOT-012-001, item: PART012, itemName: Chocolate Covered Pretzels, quantity: 230, uom: Each, expirationDate: "2026-11-21", daysAgo: 20 }
+                  - { lotId: 7d2b8c13-55e0-4d6a-a1f9-3b9c0e6f2d71, lotCode: LOT-013-001, item: PART013, itemName: Kettle Popcorn Tin, quantity: 1815, uom: Each, expirationDate: "2026-12-02", daysAgo: 9 }
+
+  /suppliers:
+    get:
+      tags: [Suppliers]
+      summary: Supplier on-time performance (contest task 1)
+      operationId: listSuppliers
+      responses:
+        "200":
+          description: One row per supplier plus the totals for the coupon
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SupplierList" }
+              example:
+                today: "2026-12-11"
+                week: { from: "2026-12-07", to: "2026-12-11", label: "Dec 7–11" }
+                totals: { deliveries: 1667, onTime: 994, onTimePct: 59.6, weekDeliveries: 138, weekOnTime: 28, weekOnTimePct: 20.3 }
+                kpi: { name: SupplierOnTimeDelivery, watchingThreshold: 75, warningThreshold: 50 }
+                suppliers:
+                  - { id: SUP-0001, name: North Pole Confections, deliveries: 304, onTime: 169, onTimePct: 55.6, weekDeliveries: 20, weekOnTime: 1, weekOnTimePct: 5.0, avgDaysLate: 2.5, openOrders: 22, inbound: 13, overdue: 3, likelyLate: 10, status: warning, verdict: Naughty list this week. }
+                  - { id: SUP-0002, name: Golden Oven Bakery, deliveries: 292, onTime: 165, onTimePct: 56.5, weekDeliveries: 28, weekOnTime: 7, weekOnTimePct: 25.0, avgDaysLate: 2.4, openOrders: 20, inbound: 21, overdue: 3, likelyLate: 14, status: warning, verdict: Coal in the stocking this week. }
+
+  /suppliers/{id}:
+    get:
+      tags: [Suppliers]
+      summary: One supplier with the weekly series for the chart
+      operationId: getSupplier
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string }, example: SUP-0001 }
+      responses:
+        "200":
+          description: Supplier card
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SupplierDetail" }
+              example:
+                id: SUP-0001
+                name: North Pole Confections
+                deliveries: 304
+                onTime: 169
+                onTimePct: 55.6
+                weekDeliveries: 20
+                weekOnTime: 1
+                weekOnTimePct: 5.0
+                avgDaysLate: 2.5
+                openOrders: 22
+                inbound: 13
+                overdue: 3
+                likelyLate: 10
+                status: warning
+                verdict: Naughty list this week.
+                weeks:
+                  - { weekStart: "2026-11-16", label: Nov 16, deliveries: 4, onTime: 4, onTimePct: 100.0 }
+                  - { weekStart: "2026-11-23", label: Nov 23, deliveries: 123, onTime: 75, onTimePct: 61.0 }
+                  - { weekStart: "2026-11-30", label: Nov 30, deliveries: 157, onTime: 89, onTimePct: 56.7 }
+                  - { weekStart: "2026-12-07", label: Dec 7, deliveries: 20, onTime: 1, onTimePct: 5.0 }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /shipments/inbound:
+    get:
+      tags: [Suppliers]
+      summary: Supply shipments on the road with the chance of being late
+      operationId: listInboundShipments
+      parameters:
+        - { name: supplier, in: query, required: false, schema: { type: string }, example: SUP-0001 }
+        - { name: item, in: query, required: false, schema: { type: string }, example: PART008 }
+      responses:
+        "200":
+          description: Shipments that have shipped but not arrived, soonest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InboundShipmentList" }
+              example:
+                today: "2026-12-11"
+                model: { name: LateDelivery, provider: IntegratedML, trainedAt: "2026-12-11T06:00:00Z" }
+                shipments:
+                  - { id: f4d42743-8302-4e8e-b8ee-ae50ae402518, supplierId: SUP-0003, supplierName: Cocoa Ridge Chocolatiers, carrier: FedEx, shipDate: "2026-12-10", eta: "2026-12-14", committedDeliveryDate: "2026-12-21", pastDue: false, lateChancePct: 57, likelyLate: true, lines: [ { item: PART007, itemName: Milk Chocolate Truffles (12 ct), quantity: 235 } ] }
+
+  /stores:
+    get:
+      tags: [Stores]
+      summary: Deliveries to stores and how many were late
+      operationId: listStores
+      responses:
+        "200":
+          description: One row per store plus totals
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoreList" }
+              example:
+                today: "2026-12-11"
+                totals: { delivered: 3934, late: 1054, latePct: 26.8, lateOrders: 1054 }
+                stores:
+                  - { id: CUST005, name: Hilltop General Store, delivered: 390, late: 118, latePct: 30.3, avgDaysLate: 2.0, worstDaysLate: 6 }
+                  - { id: CUST001, name: Main Street Market, delivered: 378, late: 105, latePct: 27.8, avgDaysLate: 1.9, worstDaysLate: 4 }
+
+  /humidity:
+    get:
+      tags: [Humidity]
+      summary: Humidity forecast for the warehouse and the alert threshold (contest task 3)
+      operationId: getHumidity
+      responses:
+        "200":
+          description: Seven days of forecast, the threshold and the goods that spoil first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Humidity" }
+              example:
+                today: "2026-12-11"
+                location: { id: LOC-WARE-001, name: CrunchCo Distribution Center, latitude: 40.26407, longitude: -76.79541 }
+                source: open-meteo
+                scenario: live
+                fetchedAt: "2026-12-11T06:00:00Z"
+                threshold: 80
+                kpi: { name: WarehouseHumidityHigh, watchingThreshold: 70, warningThreshold: 80 }
+                forecast:
+                  - { date: "2026-12-11", label: Fri 11, humidityPct: 64, above: false }
+                  - { date: "2026-12-12", label: Sat 12, humidityPct: 71, above: false }
+                  - { date: "2026-12-13", label: Sun 13, humidityPct: 76, above: false }
+                  - { date: "2026-12-14", label: Mon 14, humidityPct: 79, above: false }
+                  - { date: "2026-12-15", label: Tue 15, humidityPct: 86, above: true }
+                  - { date: "2026-12-16", label: Wed 16, humidityPct: 91, above: true }
+                  - { date: "2026-12-17", label: Thu 17, humidityPct: 83, above: true }
+                daysAbove: 3
+                peak: { date: "2026-12-16", humidityPct: 91 }
+                softGoods:
+                  - { item: PART003, itemName: Butter Sugar Cookies (12 ct), quantity: 9400 }
+                  - { item: PART004, itemName: Gingerbread Cookies (10 ct), quantity: 303 }
+                  - { item: PART006, itemName: Shortbread Tin, quantity: 2670 }
+                  - { item: PART001, itemName: Candy Canes (12 ct), quantity: 70 }
+
+  /humidity/threshold:
+    put:
+      tags: [Humidity]
+      summary: Change the humidity alert threshold
+      description: Writes the warning threshold of the SCO Business KPI behind the humidity alert.
+      operationId: setHumidityThreshold
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [threshold]
+              properties:
+                threshold: { type: integer, minimum: 40, maximum: 100 }
+            example: { threshold: 85 }
+      responses:
+        "200":
+          description: The stored threshold
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [threshold]
+                properties:
+                  threshold: { type: integer }
+              example: { threshold: 85 }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /issues:
+    get:
+      tags: [Issues]
+      summary: Issues from SCO Issue Management
+      operationId: listIssues
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, enum: [open, closed, all], default: all } }
+      responses:
+        "200":
+          description: Issues, newest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueList" }
+              example:
+                openCount: 2
+                issues:
+                  - { id: ISS-1041, title: "Chocolate Covered Pretzels: lot expired Nov 21, 230 units still on the shelf", source: expiry, sourceLabel: Expiry rule, severity: high, status: open, createdAt: "2026-12-11T07:00:00Z", impactedObjectType: ProductInventory, impactedObjectId: 3a6f0d52-91c4-4a0b-8f55-7c2e1d0b9a44, kpi: InventoryExpired, recommendation: "Pull the lot today and log the write-off. Donate if the food bank still takes it." }
+                  - { id: ISS-1040, title: "North Pole Confections: 1 of 20 deliveries on time, Dec 7–11", source: supplier, sourceLabel: Supplier KPI, severity: medium, status: open, createdAt: "2026-12-11T06:30:00Z", impactedObjectType: Supplier, impactedObjectId: SUP-0001, kpi: SupplierOnTimeDelivery, recommendation: null }
+    post:
+      tags: [Issues]
+      summary: Log an issue from one of the screens
+      operationId: createIssue
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewIssue" }
+            example: { title: "Write off 8 expired lots (5,091 units)", source: expiry, severity: high, impactedObjectType: ProductInventory, impactedObjectId: null }
+      responses:
+        "201":
+          description: The issue as stored in SCO
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Issue" }
+              example: { id: ISS-1042, title: "Write off 8 expired lots (5,091 units)", source: expiry, sourceLabel: Expiry rule, severity: high, status: open, createdAt: "2026-12-11T08:12:00Z", impactedObjectType: ProductInventory, impactedObjectId: null, kpi: null, recommendation: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /issues/{id}/resolve:
+    post:
+      tags: [Issues]
+      summary: Close an issue
+      operationId: resolveIssue
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string }, example: ISS-1041 }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                comment: { type: string }
+            example: { comment: Pulled and donated. }
+      responses:
+        "200":
+          description: The closed issue
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Issue" }
+              example: { id: ISS-1041, title: "Chocolate Covered Pretzels: lot expired Nov 21, 230 units still on the shelf", source: expiry, sourceLabel: Expiry rule, severity: high, status: closed, createdAt: "2026-12-11T07:00:00Z", closedAt: "2026-12-11T08:15:00Z", impactedObjectType: ProductInventory, impactedObjectId: 3a6f0d52-91c4-4a0b-8f55-7c2e1d0b9a44, kpi: InventoryExpired, recommendation: null }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /issues/{id}/similar:
+    get:
+      tags: [Issues]
+      summary: Similar past cases (optional, Vector Search)
+      description: Only if time allows. Until then the endpoint answers 501 and the frontend hides the panel.
+      operationId: listSimilarIssues
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string }, example: ISS-1040 }
+      responses:
+        "200":
+          description: Past cases ranked by similarity
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [cases]
+                properties:
+                  cases:
+                    type: array
+                    items: { $ref: "#/components/schemas/SimilarCase" }
+              example:
+                cases:
+                  - { when: "2025-12", what: Golden Oven Bakery missed 6 of 9 deliveries in a week, fix: "Moved 40% of the cookie order to Prairie Crunch for two weeks. On time again by Dec 19.", similarityPct: 91 }
+        "501":
+          description: Not implemented yet
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /advent:
+    get:
+      tags: [Advent]
+      summary: The advent calendar, one window per day of December 1 to 24
+      operationId: getAdvent
+      responses:
+        "200":
+          description: 24 windows
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Advent" }
+              example:
+                today: "2026-12-11"
+                windows:
+                  - date: "2026-12-02"
+                    day: 2
+                    weekday: Wed
+                    state: past
+                    expiring: { lots: 1, quantity: 1815, items: [ { item: PART013, itemName: Kettle Popcorn Tin, quantity: 1815 } ] }
+                    supply: { due: 153, onTime: 84, late: 68, missing: 1, topSupplier: North Pole Confections, likelyLate: null }
+                    storeOrders: { shipping: 250, value: 25410, currency: USD }
+                    humidityPct: null
+                    flag: expiring
+                  - date: "2026-12-16"
+                    day: 16
+                    weekday: Wed
+                    state: future
+                    expiring: { lots: 0, quantity: 0, items: [] }
+                    supply: { due: 12, onTime: null, late: null, missing: null, topSupplier: North Pole Confections, likelyLate: 7 }
+                    storeOrders: { shipping: 96, value: 9850, currency: USD }
+                    humidityPct: 91
+                    flag: supply
+
+  /baskets:
+    get:
+      tags: [Baskets]
+      summary: Baskets at risk before Christmas Eve
+      operationId: listBaskets
+      responses:
+        "200":
+          description: One row per basket, worst first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BasketList" }
+              example:
+                today: "2026-12-11"
+                horizon: "2026-12-24"
+                summary: { total: 8, short: 2, dependOnTrucks: 4, covered: 2 }
+                baskets:
+                  - { id: PROD003, name: Chocolate Deluxe Basket, demand: 517, canBuild: 240, short: 277, status: short, limitingItem: PART008, limitingItemName: Dark Chocolate Santas, limitingItemShared: true }
+                  - { id: PROD001, name: Classic Holiday Cookie Basket, demand: 146, canBuild: 146, short: 0, status: covered, limitingItem: null, limitingItemName: null, limitingItemShared: false }
+
+  /baskets/{id}:
+    get:
+      tags: [Baskets]
+      summary: One basket, its parts and the trucks it waits for
+      operationId: getBasket
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string }, example: PROD003 }
+      responses:
+        "200":
+          description: Basket card
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BasketDetail" }
+              example:
+                id: PROD003
+                name: Chocolate Deluxe Basket
+                demand: 517
+                canBuild: 240
+                short: 277
+                status: short
+                limitingItem: PART008
+                limitingItemName: Dark Chocolate Santas
+                limitingItemShared: true
+                verdict: "Even if all 8 trucks with Dark Chocolate Santas arrive on time, the warehouse is 1,969 units short across every basket that uses them. Order more today."
+                parts:
+                  - { item: PART007, itemName: Milk Chocolate Truffles (12 ct), quantityPerBasket: 2, needed: 1197, onShelf: 14468, onRoad: 2695, status: covered }
+                  - { item: PART008, itemName: Dark Chocolate Santas, quantityPerBasket: 3, needed: 4247, onShelf: 380, onRoad: 1898, status: short }
+                trucks:
+                  - { shipmentId: 8a1f6c0e-2c3d-4b7e-9f10-6d5e4c3b2a19, supplierId: SUP-0005, supplierName: Prairie Crunch Snacks, committedDeliveryDate: "2026-12-12", quantity: 60, pastDue: false, lateChancePct: 62 }
+                  - { shipmentId: 1c9e7d5b-3a2f-4e6d-8b0c-7f6a5e4d3c2b, supplierId: SUP-0004, supplierName: Harvest Hollow Nut Co., committedDeliveryDate: "2026-12-06", quantity: 110, pastDue: true, lateChancePct: null }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+components:
+  responses:
+    BadRequest:
+      description: A parameter is missing or invalid
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: bad_request, message: "Query parameter 'item' is required." } }
+    NotFound:
+      description: The item, supplier, issue or basket does not exist
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: not_found, message: "Item 'PART999' does not exist." } }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, enum: [bad_request, not_found, not_implemented, sco_unavailable, internal] }
+            message: { type: string }
+
+    Status:
+      type: string
+      description: Traffic light shared by coupons, suppliers and to-dos. Follows the SCO KPI thresholds where a KPI is behind the number.
+      enum: [ok, watching, warning]
+
+    Screen:
+      type: string
+      description: Frontend screen a coupon or a to-do opens
+      enum: [today, suppliers, lots, writeoff, humidity, stores, issues, baskets, advent]
+
+    Source:
+      type: string
+      enum: [sco-kpi, sql, model, weather]
+
+    Meta:
+      type: object
+      required: [app, version, today, christmasEve, daysToChristmasEve, shipWindowDays, warehouse, sco]
+      properties:
+        app: { type: string }
+        version: { type: string }
+        today: { type: string, format: date, description: Application date used by every calculation }
+        christmasEve: { type: string, format: date }
+        daysToChristmasEve: { type: integer }
+        shipWindowDays: { type: integer, description: Lots expiring within this many days are too close to ship }
+        warehouse:
+          type: object
+          required: [id, name]
+          properties:
+            id: { type: string }
+            name: { type: string }
+            city: { type: string }
+            state: { type: string }
+            latitude: { type: number }
+            longitude: { type: number }
+        sco:
+          type: object
+          required: [namespace, dataLoaded]
+          properties:
+            namespace: { type: string }
+            version: { type: string }
+            dataLoaded: { type: boolean, description: False until the contest dataset is loaded into SC_Data }
+
+    Coupon:
+      type: object
+      required: [code, label, value, unit, display, note, status, target, source]
+      properties:
+        code: { type: string, enum: [BSK, SUP, LOT, EXP, HUM, STR, ISS] }
+        label: { type: string }
+        value: { type: number }
+        total: { type: number, description: Denominator when the coupon shows "value / total" }
+        unit: { type: string, enum: [percent, count] }
+        display: { type: string, description: Value formatted for the big number }
+        note: { type: string }
+        status: { $ref: "#/components/schemas/Status" }
+        target: { $ref: "#/components/schemas/Screen" }
+        source: { $ref: "#/components/schemas/Source" }
+        kpi: { type: string, description: Name of the SCO Business KPI behind the number, when there is one }
+
+    Todo:
+      type: object
+      required: [rank, title, why, status, target, params]
+      properties:
+        rank: { type: integer }
+        title: { type: string }
+        why: { type: string }
+        status: { $ref: "#/components/schemas/Status" }
+        target: { $ref: "#/components/schemas/Screen" }
+        params:
+          type: object
+          description: What to preselect on the target screen
+          properties:
+            item: { type: string }
+            supplier: { type: string }
+            basket: { type: string }
+
+    BasketRevenue:
+      type: object
+      required: [productId, name, revenue, currency]
+      properties:
+        productId: { type: string }
+        name: { type: string }
+        revenue: { type: number }
+        currency: { type: string }
+
+    Today:
+      type: object
+      required: [today, daysToChristmasEve, coupons, todos, revenueByBasket]
+      properties:
+        today: { type: string, format: date }
+        daysToChristmasEve: { type: integer }
+        coupons:
+          type: array
+          items: { $ref: "#/components/schemas/Coupon" }
+        todos:
+          type: array
+          items: { $ref: "#/components/schemas/Todo" }
+        revenueByBasket:
+          type: array
+          items: { $ref: "#/components/schemas/BasketRevenue" }
+
+    Item:
+      type: object
+      required: [id, name, lots, usableQuantity]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        category: { type: string }
+        lots: { type: integer }
+        usableQuantity: { type: integer, description: Units in lots that are not expired and not too close to ship }
+
+    LotStatus:
+      type: string
+      description: |
+        `expired` the date has passed, `too-close` expires within the ship window,
+        `pack-next` the lot `/lots/next` returns, `later` shippable but not first, `empty` quantity is zero.
+      enum: [expired, too-close, pack-next, later, empty]
+
+    Lot:
+      type: object
+      required: [lotId, lotCode, quantity, uom, expirationDate, daysLeft, status]
+      properties:
+        lotId: { type: string, description: uid of the SCO ProductInventory record }
+        lotCode: { type: string, description: "Short label for people, LOT-<item number>-<order by expiration>" }
+        quantity: { type: integer }
+        uom: { type: string }
+        expirationDate: { type: string, format: date }
+        daysLeft: { type: integer, description: Negative when expired }
+        status: { $ref: "#/components/schemas/LotStatus" }
+
+    SkippedLots:
+      type: object
+      required: [expired, tooCloseToShip, empty]
+      properties:
+        expired: { type: integer }
+        tooCloseToShip: { type: integer }
+        empty: { type: integer }
+
+    NextLot:
+      type: object
+      required: [item, itemName, today, shipWindowDays, lot, skipped]
+      properties:
+        item: { type: string }
+        itemName: { type: string }
+        today: { type: string, format: date }
+        shipWindowDays: { type: integer }
+        lot:
+          nullable: true
+          allOf: [ { $ref: "#/components/schemas/Lot" } ]
+        reason: { type: string, description: Present when lot is null }
+        skipped: { $ref: "#/components/schemas/SkippedLots" }
+
+    LotList:
+      type: object
+      required: [item, itemName, today, shipWindowDays, nextLotId, usableQuantity, lots, usedInBaskets]
+      properties:
+        item: { type: string }
+        itemName: { type: string }
+        today: { type: string, format: date }
+        shipWindowDays: { type: integer }
+        nextLotId: { type: string, nullable: true }
+        usableQuantity: { type: integer }
+        reorderPoint: { type: integer, nullable: true, description: Lower inventory threshold }
+        upperThreshold: { type: integer, nullable: true }
+        usedInBaskets:
+          type: array
+          items:
+            type: object
+            required: [productId, name, quantityPerBasket]
+            properties:
+              productId: { type: string }
+              name: { type: string }
+              quantityPerBasket: { type: integer }
+        lots:
+          type: array
+          items: { $ref: "#/components/schemas/Lot" }
+
+    Writeoff:
+      type: object
+      required: [today, lotCount, totalQuantity, lots]
+      properties:
+        today: { type: string, format: date }
+        lotCount: { type: integer }
+        totalQuantity: { type: integer }
+        lots:
+          type: array
+          items:
+            type: object
+            required: [lotId, lotCode, item, itemName, quantity, uom, expirationDate, daysAgo]
+            properties:
+              lotId: { type: string }
+              lotCode: { type: string }
+              item: { type: string }
+              itemName: { type: string }
+              quantity: { type: integer }
+              uom: { type: string }
+              expirationDate: { type: string, format: date }
+              daysAgo: { type: integer }
+
+    KpiRef:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, description: SCO Business KPI name }
+        watchingThreshold: { type: number, nullable: true }
+        warningThreshold: { type: number, nullable: true }
+
+    Supplier:
+      type: object
+      required: [id, name, deliveries, onTime, onTimePct, weekDeliveries, weekOnTime, weekOnTimePct, avgDaysLate, openOrders, inbound, overdue, status, verdict]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        deliveries: { type: integer, description: Delivered supply shipments in the snapshot }
+        onTime: { type: integer, description: Delivered on or before the committed delivery date }
+        onTimePct: { type: number }
+        weekDeliveries: { type: integer }
+        weekOnTime: { type: integer }
+        weekOnTimePct: { type: number }
+        avgDaysLate: { type: number, description: Average days late among late deliveries }
+        openOrders: { type: integer, description: Open purchase orders }
+        inbound: { type: integer, description: Shipments on the road }
+        overdue: { type: integer, description: Inbound shipments whose committed date has passed }
+        likelyLate: { type: integer, nullable: true, description: "Inbound shipments the model expects late, null until the model is trained" }
+        status: { $ref: "#/components/schemas/Status" }
+        verdict: { type: string }
+
+    SupplierList:
+      type: object
+      required: [today, week, totals, suppliers]
+      properties:
+        today: { type: string, format: date }
+        week:
+          type: object
+          required: [from, to, label]
+          properties:
+            from: { type: string, format: date }
+            to: { type: string, format: date }
+            label: { type: string }
+        totals:
+          type: object
+          required: [deliveries, onTime, onTimePct, weekDeliveries, weekOnTime, weekOnTimePct]
+          properties:
+            deliveries: { type: integer }
+            onTime: { type: integer }
+            onTimePct: { type: number }
+            weekDeliveries: { type: integer }
+            weekOnTime: { type: integer }
+            weekOnTimePct: { type: number }
+        kpi: { $ref: "#/components/schemas/KpiRef" }
+        suppliers:
+          type: array
+          items: { $ref: "#/components/schemas/Supplier" }
+
+    SupplierDetail:
+      allOf:
+        - $ref: "#/components/schemas/Supplier"
+        - type: object
+          required: [weeks]
+          properties:
+            weeks:
+              type: array
+              items:
+                type: object
+                required: [weekStart, label, deliveries, onTime, onTimePct]
+                properties:
+                  weekStart: { type: string, format: date }
+                  label: { type: string }
+                  deliveries: { type: integer }
+                  onTime: { type: integer }
+                  onTimePct: { type: number }
+
+    InboundShipmentList:
+      type: object
+      required: [today, shipments]
+      properties:
+        today: { type: string, format: date }
+        model:
+          type: object
+          nullable: true
+          properties:
+            name: { type: string }
+            provider: { type: string, description: IntegratedML or scikit-learn (Embedded Python) }
+            trainedAt: { type: string, format: date-time }
+        shipments:
+          type: array
+          items:
+            type: object
+            required: [id, supplierId, supplierName, committedDeliveryDate, pastDue, lines]
+            properties:
+              id: { type: string }
+              supplierId: { type: string }
+              supplierName: { type: string }
+              carrier: { type: string, nullable: true }
+              shipDate: { type: string, format: date, nullable: true }
+              eta: { type: string, format: date, nullable: true }
+              committedDeliveryDate: { type: string, format: date }
+              pastDue: { type: boolean, description: The committed date has already passed }
+              lateChancePct: { type: integer, nullable: true, description: Null when pastDue or when the model is not trained }
+              likelyLate: { type: boolean, nullable: true }
+              lines:
+                type: array
+                items:
+                  type: object
+                  required: [item, itemName, quantity]
+                  properties:
+                    item: { type: string }
+                    itemName: { type: string }
+                    quantity: { type: integer }
+
+    StoreList:
+      type: object
+      required: [today, totals, stores]
+      properties:
+        today: { type: string, format: date }
+        totals:
+          type: object
+          required: [delivered, late, latePct, lateOrders]
+          properties:
+            delivered: { type: integer, description: Delivered sales shipments }
+            late: { type: integer }
+            latePct: { type: number }
+            lateOrders: { type: integer, description: Sales orders delivered late or still open past the committed date }
+        stores:
+          type: array
+          items:
+            type: object
+            required: [id, name, delivered, late, latePct, avgDaysLate, worstDaysLate]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              delivered: { type: integer }
+              late: { type: integer }
+              latePct: { type: number }
+              avgDaysLate: { type: number }
+              worstDaysLate: { type: integer }
+
+    Humidity:
+      type: object
+      required: [today, location, source, scenario, threshold, forecast, daysAbove, softGoods]
+      properties:
+        today: { type: string, format: date }
+        location:
+          type: object
+          required: [id, name]
+          properties:
+            id: { type: string }
+            name: { type: string }
+            latitude: { type: number }
+            longitude: { type: number }
+        source: { type: string, enum: [open-meteo, scenario-file] }
+        scenario: { type: string, enum: [live, storm], description: "storm replaces the live forecast with a file, so the alert can be shown on a dry week" }
+        fetchedAt: { type: string, format: date-time, nullable: true }
+        threshold: { type: integer }
+        kpi: { $ref: "#/components/schemas/KpiRef" }
+        forecast:
+          type: array
+          items:
+            type: object
+            required: [date, label, humidityPct, above]
+            properties:
+              date: { type: string, format: date }
+              label: { type: string }
+              humidityPct: { type: integer, description: Daily maximum relative humidity }
+              above: { type: boolean }
+        daysAbove: { type: integer }
+        peak:
+          type: object
+          nullable: true
+          properties:
+            date: { type: string, format: date }
+            humidityPct: { type: integer }
+        softGoods:
+          type: array
+          description: Goods that spoil first in damp air, with unexpired stock on hand
+          items:
+            type: object
+            required: [item, itemName, quantity]
+            properties:
+              item: { type: string }
+              itemName: { type: string }
+              quantity: { type: integer }
+
+    IssueSource:
+      type: string
+      description: Which rule or screen raised the issue
+      enum: [supplier, expiry, humidity, basket, manual]
+
+    Severity:
+      type: string
+      description: "Mapped from the SCO severity 1 to 5: 1–2 high, 3 medium, 4–5 low"
+      enum: [high, medium, low]
+
+    Issue:
+      type: object
+      required: [id, title, source, sourceLabel, severity, status, createdAt]
+      properties:
+        id: { type: string, description: uid of the SCO issue }
+        title: { type: string }
+        source: { $ref: "#/components/schemas/IssueSource" }
+        sourceLabel: { type: string }
+        severity: { $ref: "#/components/schemas/Severity" }
+        status: { type: string, enum: [open, closed] }
+        createdAt: { type: string, format: date-time }
+        closedAt: { type: string, format: date-time, nullable: true }
+        impactedObjectType: { type: string, nullable: true, description: SCO object the issue is about }
+        impactedObjectId: { type: string, nullable: true }
+        kpi: { type: string, nullable: true, description: SCO Business KPI that raised the issue }
+        recommendation: { type: string, nullable: true, description: Written by the SCO issue analysis process }
+
+    NewIssue:
+      type: object
+      required: [title, source, severity]
+      properties:
+        title: { type: string }
+        source: { $ref: "#/components/schemas/IssueSource" }
+        severity: { $ref: "#/components/schemas/Severity" }
+        impactedObjectType: { type: string, nullable: true }
+        impactedObjectId: { type: string, nullable: true }
+
+    IssueList:
+      type: object
+      required: [openCount, issues]
+      properties:
+        openCount: { type: integer }
+        issues:
+          type: array
+          items: { $ref: "#/components/schemas/Issue" }
+
+    SimilarCase:
+      type: object
+      required: [when, what, fix, similarityPct]
+      properties:
+        when: { type: string }
+        what: { type: string }
+        fix: { type: string }
+        similarityPct: { type: integer }
+
+    AdventWindow:
+      type: object
+      required: [date, day, weekday, state, expiring, supply, storeOrders, flag]
+      properties:
+        date: { type: string, format: date }
+        day: { type: integer, minimum: 1, maximum: 24 }
+        weekday: { type: string }
+        state: { type: string, enum: [past, today, future] }
+        expiring:
+          type: object
+          required: [lots, quantity, items]
+          properties:
+            lots: { type: integer }
+            quantity: { type: integer }
+            items:
+              type: array
+              items:
+                type: object
+                required: [item, itemName, quantity]
+                properties:
+                  item: { type: string }
+                  itemName: { type: string }
+                  quantity: { type: integer }
+        supply:
+          type: object
+          required: [due]
+          properties:
+            due: { type: integer, description: Supply shipments committed for this day }
+            onTime: { type: integer, nullable: true, description: Past days and today only }
+            late: { type: integer, nullable: true }
+            missing: { type: integer, nullable: true, description: Committed for this day and still not delivered }
+            topSupplier: { type: string, nullable: true }
+            likelyLate: { type: integer, nullable: true, description: "Future days only, from the model" }
+        storeOrders:
+          type: object
+          required: [shipping, value, currency]
+          properties:
+            shipping: { type: integer, description: Sales orders committed to ship this day }
+            value: { type: number }
+            currency: { type: string }
+        humidityPct: { type: integer, nullable: true }
+        flag:
+          type: string
+          description: "Dot on the window: expiring means stock expires, supply means deliveries are missing or likely late"
+          enum: [none, expiring, supply]
+
+    Advent:
+      type: object
+      required: [today, windows]
+      properties:
+        today: { type: string, format: date }
+        windows:
+          type: array
+          items: { $ref: "#/components/schemas/AdventWindow" }
+
+    BasketStatus:
+      type: string
+      description: "`covered` shelf stock is enough, `trucks` depends on shipments on the road, `short` short even if every truck arrives"
+      enum: [covered, trucks, short]
+
+    Basket:
+      type: object
+      required: [id, name, demand, canBuild, short, status]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        demand: { type: integer, description: Baskets needed from today to the horizon }
+        canBuild: { type: integer, description: Baskets that shelf stock with enough days left can cover }
+        short: { type: integer }
+        status: { $ref: "#/components/schemas/BasketStatus" }
+        limitingItem: { type: string, nullable: true }
+        limitingItemName: { type: string, nullable: true }
+        limitingItemShared: { type: boolean, description: The limiting item is also short for another basket }
+
+    BasketList:
+      type: object
+      required: [today, horizon, summary, baskets]
+      properties:
+        today: { type: string, format: date }
+        horizon: { type: string, format: date }
+        summary:
+          type: object
+          required: [total, short, dependOnTrucks, covered]
+          properties:
+            total: { type: integer }
+            short: { type: integer }
+            dependOnTrucks: { type: integer }
+            covered: { type: integer }
+        baskets:
+          type: array
+          items: { $ref: "#/components/schemas/Basket" }
+
+    BasketDetail:
+      allOf:
+        - $ref: "#/components/schemas/Basket"
+        - type: object
+          required: [verdict, parts, trucks]
+          properties:
+            verdict: { type: string }
+            parts:
+              type: array
+              items:
+                type: object
+                required: [item, itemName, quantityPerBasket, needed, onShelf, onRoad, status]
+                properties:
+                  item: { type: string }
+                  itemName: { type: string }
+                  quantityPerBasket: { type: integer }
+                  needed: { type: integer, description: Needed across all baskets that use the item }
+                  onShelf: { type: integer }
+                  onRoad: { type: integer }
+                  status: { $ref: "#/components/schemas/BasketStatus" }
+            trucks:
+              type: array
+              description: Shipments bringing the limiting item
+              items:
+                type: object
+                required: [shipmentId, supplierId, supplierName, committedDeliveryDate, quantity, pastDue]
+                properties:
+                  shipmentId: { type: string }
+                  supplierId: { type: string }
+                  supplierName: { type: string }
+                  committedDeliveryDate: { type: string, format: date }
+                  quantity: { type: integer }
+                  pastDue: { type: boolean }
+                  lateChancePct: { type: integer, nullable: true }

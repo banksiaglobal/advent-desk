@@ -1,0 +1,77 @@
+name: advent-desk
+
+# Advent Desk runs inside the mandatory contest image, InterSystems Supply Chain
+# Orchestrator (SCO) Community Edition. The layout follows
+# https://github.com/intersystems-community/sco-community-setup-example:
+# one SCO container plus the InterSystems Web Gateway in front of it.
+#
+#   docker compose up -d      start, install Advent Desk and load the contest dataset
+#   docker compose logs -f sco   follow the first-start installation
+#   docker compose down       stop (data stays in the sco-durable volume)
+#   docker compose down -v    stop and wipe everything
+
+services:
+  # The durable volume is created owned by root. IRIS runs as irisowner (uid 51773),
+  # so hand the volume over before the first start.
+  volume-init:
+    image: ${SCO_IMAGE:-containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3}
+    user: root
+    entrypoint: ["/bin/sh", "-c", "chown 51773:51773 /durable"]
+    volumes:
+      - sco-durable:/durable
+    restart: "no"
+
+  sco:
+    image: ${SCO_IMAGE:-containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3}
+    hostname: sco
+    depends_on:
+      volume-init:
+        condition: service_completed_successfully
+    # After IRIS starts, install or update Advent Desk (idempotent, see scripts/iris-init.sh).
+    command: ["--after", "/opt/advent-desk/scripts/iris-init.sh"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "${SCO_SUPERSERVER_PORT:-1972}:1972"
+    environment:
+      ISC_DATA_DIRECTORY: /durable/iris
+      # Application date used by every calculation. The contest snapshot is 2026-12-11.
+      ADVENT_DESK_TODAY: ${ADVENT_DESK_TODAY:-2026-12-11}
+      # Account for the web interface and the API, created on start (see README).
+      # These are local demo defaults. Set your own in .env for anything public.
+      ADVENT_DESK_USER: ${ADVENT_DESK_USER:-sam}
+      ADVENT_DESK_PASSWORD: ${ADVENT_DESK_PASSWORD:-cookies-before-coffee}
+      # Where the contest dataset is downloaded to (inside the durable volume).
+      DATASET_DIR: /durable/advent-desk/dataset
+      # Optional pinned commit of the contest dataset repository.
+      DATASET_REF: ${DATASET_REF:-}
+    volumes:
+      - sco-durable:/durable
+      - ./:/opt/advent-desk:ro
+    healthcheck:
+      # Healthy only when IRIS is up and Advent Desk has finished installing.
+      test: ["CMD-SHELL", "/irisHealth.sh && test -f /durable/advent-desk/installed"]
+      interval: 10s
+      timeout: 10s
+      retries: 60
+      start_period: 60s
+    restart: unless-stopped
+
+  webgateway:
+    image: ${WEBGATEWAY_IMAGE:-containers.intersystems.com/intersystems/webgateway:2026.1}
+    init: true
+    hostname: webgateway
+    depends_on:
+      - sco
+    ports:
+      - "${WEB_PORT:-52773}:80"
+    environment:
+      ISC_DATA_DIRECTORY: /webgateway-shared/durable
+      ISC_CSP_CONF_FILE: /webgateway-shared/CSP.conf
+      ISC_CSP_INI_FILE: /webgateway-shared/CSP.ini
+    volumes:
+      - ./webgateway:/webgateway-shared
+    restart: unless-stopped
+
+volumes:
+  sco-durable:
