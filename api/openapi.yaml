@@ -32,10 +32,14 @@ info:
       (GET and POST), `/suppliers`, `/suppliers/{id}`, `/shipments/inbound`, `/stores`. Their numbers come
       from `SC_Data` by SQL (`source: sql`), the chance of a late arrival comes from the
       late-delivery model.
+    - The coupons `SUP`, `LOT`, `EXP` and `STR` of `/today` are SCO Business KPIs
+      (`source: sco-kpi`, `kpi` holds the name). The supplier thresholds come from the
+      KPI definition as well. When SCO has no answer for a KPI the coupon is computed
+      by SQL and says `source: sql`, with the same fields.
     - `/today` sends the coupons and to-dos that can be computed so far. The coupons
       `BSK` and `HUM` and their to-dos appear when their screens are built, so render
       the coupons you receive rather than a fixed set of seven.
-    - By Dec 12: SCO Business KPIs behind the coupons (`source: sco-kpi`). By Dec 15: `/humidity*`, `/issues*`, `/advent`. By Dec 17: `/baskets*`.
+    - By Dec 15: `/humidity*`, `/issues*`, `/advent`. By Dec 17: `/baskets*`.
     - An endpoint that is not built yet answers `501` with code `not_implemented`.
 servers:
   - url: http://localhost:52773/api/advent-desk/v1

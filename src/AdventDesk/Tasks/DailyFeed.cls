@@ -1,5 +1,6 @@
 /// Task Manager task "Advent Desk daily feed": every night it writes the day that
-/// has just started (see AdventDesk.Feed.Daily) and refreshes the late-delivery model.
+/// has just started (see AdventDesk.Feed.Daily), refreshes the late-delivery model
+/// and brings the cubes behind the Business KPIs up to the new date.
 /// When the server was off for a few days, the next run writes all of them.
 Class AdventDesk.Tasks.DailyFeed Extends %SYS.Task.Definition
 {
@@ -8,7 +9,9 @@ Parameter TaskName = "Advent Desk daily feed";
 
 Method OnTask() As %Status
 {
-    quit ##class(AdventDesk.Feed.Daily).Run()
+    set sc = ##class(AdventDesk.Feed.Daily).Run()
+    // Also when the feed failed: the date has changed, and with it the status of the lots
+    quit $system.Status.AppendStatus(sc, ##class(AdventDesk.Analytics.Kpi).Synchronize())
 }
 
 /// Schedules the task to run every day a few minutes after midnight, server time.

@@ -74,6 +74,7 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Core/Dates.cls          date helpers shared by every calculation
   Core/Lots.cls           lot statuses, the next-lot rule (contest task 2), write-off
   Data/WriteOff.cls       the write-off log
+  Analytics/*.cls         two cubes on the application date and the SCO Business KPIs
   API/Dispatch.cls        REST routes of /api/advent-desk/v1
   API/*.cls               one class per screen: Meta, Today, Lots, Suppliers, Shipments, Stores
   ML/LateDelivery.cls     late-delivery model: features in SQL, fit in Embedded Python,
@@ -92,8 +93,7 @@ docs/sco-notes.md         what we verified inside the SCO image
 module.xml                IPM package definition
 ```
 
-Packages planned next: `AdventDesk.Analytics.*` (cubes and Business KPI definitions),
-`AdventDesk.Interop.*` (weather production).
+Package planned next: `AdventDesk.Interop.*` (weather production).
 
 Everything runs inside the mandatory contest image
 `intersystems/supplychainorchestrator-community:2026.1-1.7.3`. Advent Desk uses the SCO
@@ -191,6 +191,44 @@ curl -u sam -X POST http://localhost:52773/api/advent-desk/v1/writeoff
 A written-off lot keeps its row in `SC_Data.ProductInventory` with quantity 0, and
 the table `AdventDesk_Data.WriteOff` remembers how many units it had, when it was
 written off and by whom. Nothing is deleted.
+
+### Cubes and Business KPIs
+
+The numbers on the Today screen are SCO Business KPIs. Advent Desk defines them
+through SCO's own KPI API on installation and asks the same API for their values, so
+they are ordinary SCO KPIs: they are in SCO's list of KPI definitions, Advent Desk
+reads its supplier thresholds from the definition, and anyone can ask SCO for the
+values without Advent Desk.
+
+| KPI | What it says | Cube | On Dec 11 |
+| --- | --- | --- | --- |
+| `SupplierOnTimeDelivery` | share of deliveries that arrived on the committed day or earlier | `AdventDeskDeliveries` | 59.6% (994 of 1,667) |
+| `InventoryExpiringSoon` | share of warehouse lots too close to their expiration to ship | `AdventDeskLots` | 51 of 120 |
+| `InventoryExpired` | expired lots that still have stock | `AdventDeskLots` | 8 |
+| `SalesOrdersLate` | share of store deliveries that arrived late | `SalesShipmentCube` (SCO) | 26.8% (1,054 of 3,934) |
+
+```bash
+curl -u sam "http://localhost:52773/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier"
+```
+
+The supplier KPI can be expanded by `supplier`, `supplierName` and `week`, the store
+KPI by `store`. SCO answers with a percentage rounded up to a whole number and with the
+two counts behind it (`rawValue`, `baseValue`); Advent Desk shows one decimal computed
+from the counts.
+
+Two of the cubes are ours, because the cubes that ship with SCO measure against the
+real clock and Advent Desk lives on its application date:
+
+- `AdventDeskDeliveries` holds the delivered supply shipments with a level that says
+  `On time` or `Late` by calendar day, the supplier and the week of arrival.
+- `AdventDeskLots` holds the lots with the status of the next-lot rule (`Expired`,
+  `Too close to ship`, `Shippable`, `Empty`). The status depends on the date, so the
+  nightly task rebuilds the cube after the feed has written the new day, and a
+  write-off synchronises it at once.
+
+If SCO cannot answer for a KPI (a cube is being rebuilt, the KPI was deleted), the
+coupon is computed by SQL and marked `source: sql` instead of `sco-kpi`. The unit
+tests check that both ways give the same numbers.
 
 ### The late-delivery model
 
@@ -303,7 +341,8 @@ docker compose exec sco tail -n 40 /durable/advent-desk/install.log
 ```
 
 Tests. The unit tests cover the date helpers, the next-lot rule, the write-off, the
-late-delivery model, the real-time IntegratedML utility and the daily feed. The
+late-delivery model, the real-time IntegratedML utility, the cubes and Business KPIs
+(against the SQL numbers of the API) and the daily feed. The
 smoke test calls every implemented endpoint. On December 11 it compares the answers
 with the contest dataset, on a later date it checks their shape. It changes nothing
 unless it is run with `SMOKE_WRITE=1`, which writes one expired lot off for real

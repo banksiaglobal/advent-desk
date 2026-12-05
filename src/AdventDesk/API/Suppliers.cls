@@ -1,8 +1,10 @@
 /// GET /suppliers and /suppliers/{id}: supplier on-time performance (contest task 1).
 /// A delivery is on time when it arrived on or before the committed delivery date.
-/// Numbers come from SC_Data by SQL at this stage, the SCO Business KPI behind them
-/// (SupplierOnTimeDelivery) comes with stage 2. "likelyLate" counts the shipments on
-/// the road that are past their committed date or that the late-delivery model expects late.
+/// The list is computed from SC_Data by SQL. The SCO Business KPI SupplierOnTimeDelivery
+/// measures the same thing on the cube AdventDeskDeliveries: it gives the thresholds
+/// here and the number of the Today screen, and a unit test checks that the two agree
+/// supplier by supplier. "likelyLate" counts the shipments on the road that are past
+/// their committed date or that the late-delivery model expects late.
 Class AdventDesk.API.Suppliers Extends AdventDesk.API.Base
 {
 

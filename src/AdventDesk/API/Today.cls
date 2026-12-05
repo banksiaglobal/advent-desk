@@ -65,12 +65,15 @@ ClassMethod Inventory(Output inventory)
     }
 }
 
-ClassMethod Coupon(code As %String, label As %String, value As %Numeric, unit As %String, display As %String, note As %String, status As %String, target As %String, source As %String = "sql") As %DynamicObject
+/// kpi is the name of the SCO Business KPI the value was read from, "" when it was computed by SQL
+ClassMethod Coupon(code As %String, label As %String, value As %Numeric, unit As %String, display As %String, note As %String, status As %String, target As %String, kpi As %String = "") As %DynamicObject
 {
     set coupon = {"code": (code), "label": (label)}
     do coupon.%Set("value", value, "number")
     set coupon.unit = unit, coupon.display = display, coupon.note = note
-    set coupon.status = status, coupon.target = target, coupon.source = source
+    set coupon.status = status, coupon.target = target
+    set coupon.source = $select(kpi = "": "sql", 1: "sco-kpi")
+    if kpi '= "" set coupon.kpi = kpi
     quit coupon
 }
 
@@ -79,35 +82,42 @@ ClassMethod SupplierCoupon(suppliers As %DynamicObject) As %DynamicObject
     set totals = suppliers.totals
     set note = $select(totals.weekDeliveries = 0: "no deliveries in "_suppliers.week.label, 1: "only "_..Percent(totals.weekOnTimePct)_" in "_suppliers.week.label)
     if totals.weekOnTimePct >= totals.onTimePct set note = ..Percent(totals.weekOnTimePct)_" in "_suppliers.week.label
-    set status = ##class(AdventDesk.Config).RateHigh(totals.onTimePct, ##class(AdventDesk.Config).SupplierWatchingPct(), ##class(AdventDesk.Config).SupplierWarningPct())
-    quit ..Coupon("SUP", "Suppliers on time", totals.onTimePct, "percent", ..Percent(totals.onTimePct), note, status, "suppliers")
+    // The number is the SCO Business KPI; the SQL figure stands in while SCO has no answer
+    set pct = totals.onTimePct, kpi = ""
+    if ##class(AdventDesk.Analytics.Kpi).Value("SupplierOnTimeDelivery", .value) set pct = value, kpi = "SupplierOnTimeDelivery"
+    set status = ##class(AdventDesk.Config).RateHigh(pct, suppliers.kpi.watchingThreshold, suppliers.kpi.warningThreshold)
+    quit ..Coupon("SUP", "Suppliers on time", pct, "percent", ..Percent(pct), note, status, "suppliers", kpi)
 }
 
 ClassMethod ExpiringCoupon(ByRef inventory) As %DynamicObject
 {
-    set lots = inventory("lots"), tooClose = inventory("tooClose")
+    set lots = inventory("lots"), tooClose = inventory("tooClose"), kpi = ""
+    if ##class(AdventDesk.Analytics.Kpi).Value("InventoryExpiringSoon", .value, .raw, .base) set tooClose = raw, lots = base, kpi = "InventoryExpiringSoon"
     // Half of the lots stuck is a warning, any stuck lot is worth watching
     set status = $select(tooClose = 0: "ok", (tooClose * 2) >= lots: "warning", 1: "watching")
     set weeks = ##class(AdventDesk.Config).ShipWindowDays() / 7
     set label = "Lots expiring in "_$select(weeks = (weeks \ 1): weeks_" weeks", 1: ##class(AdventDesk.Config).ShipWindowDays()_" days")
-    set coupon = ..Coupon("LOT", label, tooClose, "count", tooClose_" / "_lots, ..Count(inventory("tooCloseUnits"))_" units can't ship", status, "lots")
+    set coupon = ..Coupon("LOT", label, tooClose, "count", tooClose_" / "_lots, ..Count(inventory("tooCloseUnits"))_" units can't ship", status, "lots", kpi)
     do coupon.%Set("total", lots, "number")
     quit coupon
 }
 
 ClassMethod ExpiredCoupon(writeoff As %DynamicObject) As %DynamicObject
 {
-    set count = writeoff.lotCount
-    quit ..Coupon("EXP", "Expired, still on shelves", count, "count", count_" lot"_$select(count = 1: "", 1: "s"), ..Count(writeoff.totalQuantity)_" units to write off", $select(count = 0: "ok", 1: "warning"), "writeoff")
+    set count = writeoff.lotCount, kpi = ""
+    if ##class(AdventDesk.Analytics.Kpi).Value("InventoryExpired", .value) set count = value, kpi = "InventoryExpired"
+    quit ..Coupon("EXP", "Expired, still on shelves", count, "count", count_" lot"_$select(count = 1: "", 1: "s"), ..Count(writeoff.totalQuantity)_" units to write off", $select(count = 0: "ok", 1: "warning"), "writeoff", kpi)
 }
 
 ClassMethod StoreCoupon(stores As %DynamicObject) As %DynamicObject
 {
     set totals = stores.totals
     // A third of the deliveries late is worth watching, half is a warning
-    set status = ##class(AdventDesk.Config).RateLow(totals.latePct, 33.3, 50)
-    set coupon = ..Coupon("STR", "Late store deliveries", totals.late, "count", ..Count(totals.late), ..Percent(totals.latePct)_" of "_..Count(totals.delivered)_" delivered", status, "stores")
-    do coupon.%Set("total", totals.delivered, "number")
+    set late = totals.late, delivered = totals.delivered, latePct = totals.latePct, kpi = ""
+    if ##class(AdventDesk.Analytics.Kpi).Value("SalesOrdersLate", .value, .raw, .base) set late = raw, delivered = base, latePct = value, kpi = "SalesOrdersLate"
+    set status = ##class(AdventDesk.Config).RateLow(latePct, ##class(AdventDesk.Analytics.Kpi).Threshold("SalesOrdersLate", "watching", 33.3), ##class(AdventDesk.Analytics.Kpi).Threshold("SalesOrdersLate", "warning", 50))
+    set coupon = ..Coupon("STR", "Late store deliveries", late, "count", ..Count(late), ..Percent(latePct)_" of "_..Count(delivered)_" delivered", status, "stores", kpi)
+    do coupon.%Set("total", delivered, "number")
     quit coupon
 }
 
