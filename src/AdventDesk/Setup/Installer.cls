@@ -37,6 +37,8 @@ ClassMethod Run(appDir As %String = "", datasetDir As %String = "", today As %St
         $$$ThrowOnError(##class(AdventDesk.Feed.Daily).CatchUp(.days))
         write !, "[installer] ", days, " day(s) generated, data ends on ", $zdate(##class(AdventDesk.Feed.Daily).LastDay(), 3)
         $$$ThrowOnError(##class(AdventDesk.Tasks.DailyFeed).Schedule())
+        write !, "[installer] production"
+        do ..AddToProduction()
         write !, "[installer] late-delivery model"
         do ..RefreshModel(days > 0)
         write !, "[installer] done"
@@ -46,8 +48,17 @@ ClassMethod Run(appDir As %String = "", datasetDir As %String = "", today As %St
     quit sc
 }
 
-/// Trains the late-delivery model when there is none and scores the shipments on
-/// the road. A failure here is reported but does not stop the installation: the
+/// Adds the scoring service and operation to the SCO production. A failure is
+/// reported but does not stop the installation: shipments are then scored
+/// directly, on installation and by the nightly task.
+ClassMethod AddToProduction()
+{
+    set sc = ##class(AdventDesk.Setup.Production).Install()
+    if $$$ISERR(sc) write !, "[installer] WARNING: production: ", $system.Status.GetOneErrorText(sc)
+}
+
+/// Trains the late-delivery model when there is none and has the shipments on the
+/// road scored. A failure here is reported but does not stop the installation: the
 /// API answers without the chance of being late until the model is there.
 ClassMethod RefreshModel(retrain As %Boolean = 0)
 {
@@ -55,13 +66,19 @@ ClassMethod RefreshModel(retrain As %Boolean = 0)
         write !, "[installer] no data, model skipped"
         quit
     }
-    set sc = ##class(AdventDesk.ML.LateDelivery).Refresh(retrain)
+    set sc = ##class(AdventDesk.ML.LateDelivery).Refresh(retrain, 60, .byProduction, .direct)
     if $$$ISERR(sc) {
         write !, "[installer] WARNING: late-delivery model: ", $system.Status.GetOneErrorText(sc)
         quit
     }
     set model = ##class(AdventDesk.ML.LateDelivery).Model()
     write !, "[installer] model trained on ", model.trainedOn, " deliveries, holdout accuracy ", model.holdout.accuracyPct, "%"
+    if model.integratedML {
+        write !, "[installer] IntegratedML model ", model.sqlModel, " (", model.trainedModel, ") imported from PMML"
+    } else {
+        write !, "[installer] WARNING: PMML import failed, scoring in ObjectScript: ", model.importError
+    }
+    write !, "[installer] shipments scored: ", byProduction, " by the production, ", direct, " directly"
 }
 
 ClassMethod InitConfig(today As %String = "") As %Status
