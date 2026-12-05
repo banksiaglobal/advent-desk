@@ -146,7 +146,9 @@ ClassMethod SupplierTodo(suppliers As %DynamicObject) As %DynamicObject
     }
     if '$isobject(worst) quit ""
     set why = worst.weekOnTime_" of "_worst.weekDeliveries_" deliveries on time this week. "
-    set why = why_worst.inbound_" shipment"_$select(worst.inbound = 1: "", 1: "s")_" on the road, "_worst.overdue_" already past the committed date."
+    set why = why_worst.inbound_" shipment"_$select(worst.inbound = 1: "", 1: "s")_" on the road, "_worst.overdue_" already past the committed date"
+    if (worst.%GetTypeOf("likelyLate") = "number") && (worst.likelyLate > worst.overdue) set why = why_", "_(worst.likelyLate - worst.overdue)_" more likely late"
+    set why = why_"."
     quit {"rank": 0, "title": ("Call "_worst.name), "why": (why), "status": (worst.status), "target": "suppliers", "params": {"supplier": (worst.id)}}
 }
 

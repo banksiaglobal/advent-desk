@@ -1,7 +1,8 @@
 /// GET /suppliers and /suppliers/{id}: supplier on-time performance (contest task 1).
 /// A delivery is on time when it arrived on or before the committed delivery date.
-/// Numbers come from SC_Data by SQL at this stage. The SCO Business KPI behind
-/// them (SupplierOnTimeDelivery) and the late-delivery model come with stage 2.
+/// Numbers come from SC_Data by SQL at this stage, the SCO Business KPI behind them
+/// (SupplierOnTimeDelivery) comes with stage 2. "likelyLate" counts the shipments on
+/// the road that are past their committed date or that the late-delivery model expects late.
 Class AdventDesk.API.Suppliers Extends AdventDesk.API.Base
 {
 
@@ -75,7 +76,8 @@ ClassMethod Collect(Output stats)
     set todayH = ##class(AdventDesk.Config).TodayH()
     set weekStart = ##class(AdventDesk.Core.Dates).WeekStart(todayH)
 
-    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT supplierId, status, actualTimeOfArrival, committedTimeOfArrival FROM SC_Data.SupplyShipment")
+    set scored = $isobject(##class(AdventDesk.ML.LateDelivery).Model())
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, supplierId, status, actualTimeOfArrival, committedTimeOfArrival FROM SC_Data.SupplyShipment")
     if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message)
     while rs.%Next() {
         set supplier = rs.%Get("supplierId")
@@ -104,12 +106,17 @@ ClassMethod Collect(Output stats)
             }
             set stats("weeks", week) = 1
         } elseif status = "SHIPPED" {
+            set overdue = (committed '= "") && (committed < todayH)
+            set likelyLate = overdue || (scored && (##class(AdventDesk.ML.LateDelivery).ChancePct(rs.%Get("uid")) >= ##class(AdventDesk.ML.LateDelivery).#LIKELYLATEPCT))
             for key = supplier, "total" {
                 do $increment(stats(key, "inbound"))
-                if (committed '= "") && (committed < todayH) do $increment(stats(key, "overdue"))
+                do $increment(stats(key, "overdue"), overdue)
+                do $increment(stats(key, "likelyLate"), likelyLate)
             }
         }
     }
+
+    set stats("scored") = scored
 
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT supplierId, COUNT(*) AS orders FROM SC_Data.PurchaseOrder WHERE orderStatus = 'Open' GROUP BY supplierId")
     while rs.%Next() {
@@ -139,8 +146,12 @@ ClassMethod SupplierObject(id As %String, name As %String, ByRef stats) As %Dyna
     do supplier.%Set("openOrders", +$get(stats(id, "openOrders")), "number")
     do supplier.%Set("inbound", +$get(stats(id, "inbound")), "number")
     do supplier.%Set("overdue", +$get(stats(id, "overdue")), "number")
-    // Filled by the late-delivery model (stage 2)
-    do supplier.%Set("likelyLate", "", "null")
+    // Null until the late-delivery model is trained
+    if $get(stats("scored")) {
+        do supplier.%Set("likelyLate", +$get(stats(id, "likelyLate")), "number")
+    } else {
+        do supplier.%Set("likelyLate", "", "null")
+    }
 
     set status = ..Status(deliveries, onTimePct, weekDeliveries, weekOnTimePct)
     set supplier.status = status
