@@ -29,10 +29,12 @@ AUTH="${ADVENT_DESK_USER:-sam}:${ADVENT_DESK_PASSWORD:-}"
 FAILED=0
 
 # check <path> <expected status> [text the body must contain]...
+# A path that starts with /api/ is taken from the root of the server, for the SCO APIs.
 check() {
   local path="$1" expected="$2"; shift 2
-  local body status
-  body="$(curl -s -u "$AUTH" -w $'\n%{http_code}' "$BASE$path")"
+  local body status url="$BASE$path"
+  case "$path" in /api/*) url="${BASE%/api/advent-desk/v1}$path" ;; esac
+  body="$(curl -s -u "$AUTH" -w $'\n%{http_code}' "$url")"
   status="${body##*$'\n'}"
   body="${body%$'\n'*}"
   if [ "$status" != "$expected" ]; then
@@ -86,6 +88,12 @@ check "/suppliers/SUP-9999" 404 '"code":"not_found"'
 check "/shipments/inbound" 200 '"name":"LateDelivery"' '"integratedML":true' '"sqlModel":"LateDelivery"' '"scoredAt":"20'
 check "/shipments/inbound?supplier=SUP-9999" 200 '"shipments":[]'
 check "/today" 200 '"code":"SUP"' '"code":"EXP"' '"todos"' '"revenueByBasket"'
+# The numbers of the Today screen are SCO Business KPIs, and SCO answers for them itself
+check "/today" 200 '"source":"sco-kpi"' '"kpi":"SupplierOnTimeDelivery"' '"kpi":"InventoryExpiringSoon"' '"kpi":"InventoryExpired"' '"kpi":"SalesOrdersLate"'
+check "/api/SC/scbi/v1/kpi/definitions/SupplierOnTimeDelivery" 200 '"cube":"AdventDeskDeliveries"' '"valueType":"percentage"'
+check "/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier" 200 '"label":"SUP-0001"' '"baseValue":'
+check "/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=week" 200 '"label":"2026-11-23"' '"rawValue":448,"baseValue":648'
+check "/api/SC/scbi/v1/kpi/values/InventoryExpired" 200 '"kpiName":"InventoryExpired"' '"value":'
 check "/baskets" 501 '"code":"not_implemented"'
 
 # The write-off button refuses anything that is not an expired lot with stock
@@ -98,8 +106,11 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   # The contest dataset as it came
   check "/meta" 200 '"today":"2026-12-11"' '"lastDay":"2026-12-11"' '"daysGenerated":0'
   check "/lots/next?item=PART003" 200 '"lotCode":"LOT-003-006"' '"expirationDate":"2027-01-11"' '"tooCloseToShip":5'
+  check "/today" 200 '"display":"59.6%"' '"display":"51 / 120"' '"display":"1,054"' '"note":"26.8% of 3,934 delivered"'
+  check "/api/SC/scbi/v1/kpi/values/SalesOrdersLate" 200 '"rawValue":1054,"baseValue":3934'
   if [ "$WRITTEN_OFF" = "0" ]; then
     check "/writeoff" 200 '"lotCount":8' '"totalQuantity":5091'
+    check "/today" 200 '"display":"8 lots"'
   else
     echo "skip /writeoff numbers: $WRITTEN_OFF lot(s) were written off on this stack"
   fi
@@ -129,6 +140,10 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
     send "/writeoff" "{\"lotIds\":[\"$LOT\"]}" 400 'Nothing was written off'
     check "/writeoff" 200 "\"writtenOff\":{\"lotCount\":$((WRITTEN_OFF + 1))"
     [ "$TODAY" = "$SNAPSHOT" ] && [ "$WRITTEN_OFF" = "0" ] && check "/writeoff" 200 '"lotCount":7' '"totalQuantity":4861'
+    # The KPI of the Today screen has heard of it already
+    LEFT="$(curl -s -u "$AUTH" "$BASE/writeoff" | sed -n 's/.*"today":"[0-9-]*","lotCount":\([0-9]*\).*/\1/p')"
+    check "/today" 200 "\"display\":\"$LEFT lot" '"kpi":"InventoryExpired"'
+    check "/api/SC/scbi/v1/kpi/values/InventoryExpired" 200 "\"value\":$LEFT"
   fi
 fi
 

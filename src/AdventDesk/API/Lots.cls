@@ -117,6 +117,9 @@ ClassMethod WriteoffPost() As %Status
         quit ..BadRequest("Nothing was written off. Not expired lots with stock: "_list)
     }
 
+    // The lot cube learns about it now, so the KPI numbers of the Today screen agree with this answer
+    if done.%Size() > 0 do ##class(AdventDesk.Analytics.Kpi).SynchronizeLots()
+
     set body = ..Totals(done)
     set left = ..Totals(##class(AdventDesk.Core.Lots).Expired())
     set body.remaining = {}

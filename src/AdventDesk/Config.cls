@@ -95,16 +95,18 @@ ClassMethod WarehouseId() As %String
     quit ..Get("warehouse", ..#DEFAULTWAREHOUSE)
 }
 
-/// On-time share (percent) below which a supplier is "watching"
+/// On-time share (percent) below which a supplier is "watching": the watching
+/// threshold of the SCO Business KPI SupplierOnTimeDelivery, 75 until SCO has it
 ClassMethod SupplierWatchingPct() As %Numeric
 {
-    quit +..Get("supplierWatchingPct", 75)
+    quit ##class(AdventDesk.Analytics.Kpi).Threshold("SupplierOnTimeDelivery", "watching", +..Get("supplierWatchingPct", 75))
 }
 
-/// On-time share (percent) below which a supplier is "warning"
+/// On-time share (percent) below which a supplier is "warning": the warning
+/// threshold of the same KPI, 50 until SCO has it
 ClassMethod SupplierWarningPct() As %Numeric
 {
-    quit +..Get("supplierWarningPct", 50)
+    quit ##class(AdventDesk.Analytics.Kpi).Threshold("SupplierOnTimeDelivery", "warning", +..Get("supplierWarningPct", 50))
 }
 
 /// Traffic light for a share where higher is better (on-time deliveries)

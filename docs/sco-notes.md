@@ -112,6 +112,29 @@ Things that differ from what we assumed:
 - `GET /api/SC/scbi/v1/kpi/listings/{name}` answered 500
   (`<INVALID OREF> GetOrderByClause+2^SC.Core.API.ApiBaseImpl.1`) for a KPI that has values.
 
+What we learned while building our own KPIs (`AdventDesk.Analytics.Kpi`):
+
+- A `valueType: percentage` KPI is "records that match `kpiConditions`" out of "records
+  that match `baseConditions`". The answer is
+  `{"label":"kpi","value":60,"details":{"rawValue":994,"baseValue":1667}}`: the
+  percentage is rounded up to a whole number (59.6 gives 60, 20.3 gives 21), so we
+  compute our own figure from `rawValue` and `baseValue`.
+- A base condition is needed even when the base is "everything in the cube". Our
+  delivery cube has a level with one member (`Delivered`) for that.
+- The API class behind the REST API is `SC.Core.API.KPI.KpiApiImpl`
+  (`CreateKpiDefinition`, `GetKpiValue`, `GetKpiIdByName`, `GetKpiDefinitionByName`).
+  Called in-process, outside a web request, it needs `%request` and `%response`
+  objects to exist, and it writes a dump of the request to the current device.
+  We give it stub objects and the null device.
+- `CreateKpiDefinition(body)` takes the body object apart: after the call `body.name`
+  is empty. Keep the name aside and check with `GetKpiIdByName`.
+- We found no query parameter of `/kpi/values/{name}` that filters by a dimension
+  member. `expandDimension` is the only way to get a number per supplier or per week.
+- SCO's own cubes are synchronised every minute by `SC_MasterTask`. Ours are
+  synchronised by our nightly task and after a write-off. A cube whose level depends
+  on the date (`AdventDeskLots`) has to be rebuilt when the date changes; until then
+  we do not use its KPIs and fall back to SQL.
+
 ## SQL over SC_Data
 
 - Status columns keep the case of the file (`Delivered`, `Shipped`, `Open`, `Closed`)
@@ -197,6 +220,14 @@ the way to add them. Not installed yet.
 
 - `SC.Core.Util.DataLoader.LoadBOM` cannot load the contest `BOM.csv` and returns `$$$OK`.
 - `GET /kpi/listings/{name}` fails with `<INVALID OREF>`.
+- `GET /kpi/values/{name}?expandDimension=...` on a percentage KPI fails with
+  `<DIVIDE> ConstructKpiValueResponse+20` when one member of the dimension has no
+  record in the base (base value 0). We met it with a week level that had a member
+  for shipments not delivered yet.
+- A percentage KPI value is rounded up, not to the nearest whole number
+  (448 of 648 is 69.1% and comes back as 70).
+- `SC.Core.API.KPI.KpiApiImpl.GetKpiValue` writes a dump of `%request` to the current
+  device, and `DeleteKpiDefinition` fails with `<UNDEFINED> %response` outside a web request.
 - `SC.Core.Tasks.PredictSupplyShipmentLateArrival` fails with "SupplyShipTimeModel not yet supported".
 - `GROUP BY status` over `SC_Data.SalesShipment` (and `orderStatus` over `SC_Data.SalesOrder`)
   fails to compile with `<FRAMESTACK>`.
