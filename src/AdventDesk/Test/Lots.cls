@@ -100,11 +100,12 @@ Method TestFollowsApplicationDate()
 }
 
 /// Against the contest dataset as loaded into SC_Data. Skipped when it is not loaded
-/// or when the application date was moved away from the snapshot date.
+/// or when the application date has moved on from the snapshot date (the daily feed
+/// has added lots and packed some since).
 Method TestContestDataset()
 {
-    if '##class(AdventDesk.Setup.Dataset).IsLoaded() || (##class(AdventDesk.Config).Today() '= ##class(AdventDesk.Config).#DEFAULTTODAY) || (##class(AdventDesk.Config).ShipWindowDays() '= 21) {
-        do $$$AssertSkipped("the contest dataset is not loaded or the application date is not the snapshot date")
+    if '##class(AdventDesk.Setup.Dataset).IsLoaded() || (##class(AdventDesk.Config).Today() '= ##class(AdventDesk.Config).#SNAPSHOTDATE) || (##class(AdventDesk.Config).ShipWindowDays() '= 21) {
+        do $$$AssertSkipped("the contest dataset is not loaded, or the application date has moved on from the snapshot date")
         quit
     }
     set result = ##class(AdventDesk.Core.Lots).ForItem("PART003")

@@ -6,6 +6,11 @@ Class AdventDesk.API.Today Extends AdventDesk.API.Base
 
 ClassMethod Get() As %Status
 {
+    quit ..Send(..Body())
+}
+
+ClassMethod Body() As %DynamicObject
+{
     set today = ##class(AdventDesk.Config).Today()
     set todayH = ##class(AdventDesk.Config).TodayH()
 
@@ -15,7 +20,7 @@ ClassMethod Get() As %Status
     set writeoff = ##class(AdventDesk.API.Lots).WriteoffBody()
 
     set body = {"today": (today)}
-    do body.%Set("daysToChristmasEve", $zdateh($extract(today, 1, 4)_"-12-24", 3) - todayH, "number")
+    do body.%Set("daysToChristmasEve", $zdateh(##class(AdventDesk.Config).ChristmasEve(today), 3) - todayH, "number")
 
     set body.coupons = []
     do body.coupons.%Push(..SupplierCoupon(suppliers))
@@ -32,7 +37,7 @@ ClassMethod Get() As %Status
     }
 
     set body.revenueByBasket = ..Revenue()
-    quit ..Send(body)
+    quit body
 }
 
 /// Lot counters over every part, and the part with the most units stuck in lots that are too close to ship
@@ -145,7 +150,7 @@ ClassMethod SupplierTodo(suppliers As %DynamicObject) As %DynamicObject
         if '$isobject(worst) || (supplier.weekOnTimePct < worst.weekOnTimePct) set worst = supplier
     }
     if '$isobject(worst) quit ""
-    set why = worst.weekOnTime_" of "_worst.weekDeliveries_" deliveries on time this week. "
+    set why = worst.weekOnTime_" of "_worst.weekDeliveries_" deliveries on time "_suppliers.week.name_". "
     set why = why_worst.inbound_" shipment"_$select(worst.inbound = 1: "", 1: "s")_" on the road, "_worst.overdue_" already past the committed date"
     if (worst.%GetTypeOf("likelyLate") = "number") && (worst.likelyLate > worst.overdue) set why = why_", "_(worst.likelyLate - worst.overdue)_" more likely late"
     set why = why_"."

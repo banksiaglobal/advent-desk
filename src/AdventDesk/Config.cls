@@ -1,14 +1,17 @@
 /// Application settings of Advent Desk, kept in the global ^AdventDesk.Config.
 /// The most important one is the application date ("today"): every calculation
-/// is made against it, and it defaults to the date of the contest data snapshot.
+/// is made against it. It follows the server clock, but never goes back before the
+/// last day the data covers: the contest dataset ends on the snapshot date, and the
+/// daily feed (AdventDesk.Feed.Daily) adds one day at a time after it.
+/// The date can be frozen, for tests and for recording a demo.
 Class AdventDesk.Config
 {
 
 /// Version of the application, reported by GET /meta
 Parameter VERSION = "0.1.0";
 
-/// Date of the contest data snapshot
-Parameter DEFAULTTODAY = "2026-12-11";
+/// Last day of the contest dataset: the latest date anything happened in it
+Parameter SNAPSHOTDATE = "2026-12-11";
 
 /// Lots expiring within this many days are too close to ship
 Parameter DEFAULTSHIPWINDOWDAYS = 21;
@@ -30,22 +33,56 @@ ClassMethod Set(name As %String, value As %String) As %Status
 /// Application date as YYYY-MM-DD
 ClassMethod Today() As %String
 {
-    quit ..Get("today", ..#DEFAULTTODAY)
+    quit $zdate(..TodayH(), 3)
 }
 
-/// Application date in $HOROLOG day format
+/// Application date in $HOROLOG day format: the frozen date when there is one,
+/// the server date otherwise, and in both cases not earlier than the data goes
 ClassMethod TodayH() As %Integer
 {
-    quit $zdateh(..Today(), 3)
+    quit ..Resolve(..Get("today"), +$horolog, ..DataEndH())
 }
 
-/// Sets the application date. Accepts YYYY-MM-DD only.
+/// The rule behind TodayH(), separated so that it can be tested with any clock
+ClassMethod Resolve(frozen As %String, clockH As %Integer, dataEndH As %Integer) As %Integer
+{
+    set day = $select(frozen = "": clockH, 1: $zdateh(frozen, 3, , , , , , , clockH))
+    quit $select(day < dataEndH: dataEndH, 1: day)
+}
+
+/// "frozen" when the application date is fixed, "live" when it follows the server clock
+ClassMethod Clock() As %String
+{
+    quit $select(..Get("today") = "": "live", 1: "frozen")
+}
+
+/// Last day the data covers: the snapshot date, or the last day the daily feed generated
+ClassMethod DataEndH() As %Integer
+{
+    set snapshot = $zdateh(..#SNAPSHOTDATE, 3)
+    set last = +$get(^AdventDesk.Feed("lastDay"))
+    quit $select(last > snapshot: last, 1: snapshot)
+}
+
+/// Freezes the application date at YYYY-MM-DD. An empty date lets it follow the clock again.
 ClassMethod SetToday(date As %String) As %Status
 {
+    if date = "" {
+        kill ^AdventDesk.Config("today")
+        quit $$$OK
+    }
     if $zdateh(date, 3, , , , , , , "") = "" {
         quit $$$ERROR($$$GeneralError, "Invalid date '"_date_"', expected YYYY-MM-DD")
     }
     quit ..Set("today", date)
+}
+
+/// The Christmas Eve the desk counts down to: this year's, or next year's once it has passed
+ClassMethod ChristmasEve(today As %String = "") As %String
+{
+    if today = "" set today = ..Today()
+    set eve = $extract(today, 1, 4)_"-12-24"
+    quit $select(today ] eve: ($extract(today, 1, 4) + 1)_"-12-24", 1: eve)
 }
 
 ClassMethod ShipWindowDays() As %Integer
