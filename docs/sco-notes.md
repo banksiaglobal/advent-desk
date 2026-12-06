@@ -263,10 +263,15 @@ Release 1.1.0 of https://github.com/intersystems-community/sco-workbench, read f
   system and the SCO container had to be restarted. IRIS recovered from its journal and
   the numbers of the smoke test were the same afterwards.
 
-## Candidates for SCO bug reports
+## SCO bug reports
 
-- `SC.Core.Util.DataLoader.LoadBOM` cannot load the contest `BOM.csv` and returns `$$$OK`.
-- `GET /kpi/listings/{name}` fails with `<INVALID OREF>`.
+The problems below are written up with steps to reproduce in
+[sco-bug-reports/](sco-bug-reports/README.md), one file per issue. Most were
+reproduced on the plain SCO image, with no Advent Desk code in it.
+
+- `SC.Core.Util.DataLoader`: `LoadData` never calls `LoadBOM`; `LoadBOM` opens `bom.csv`,
+  expects header names without spaces and cannot take `NO` in `Is Alternate`; every
+  loader prints "... Loaded." and returns `$$$OK` even when the file does not exist.
 - `GET /kpi/values/{name}?expandDimension=...` on a percentage KPI fails with
   `<DIVIDE> ConstructKpiValueResponse+20` when one member of the dimension has no
   record in the base (base value 0). We met it with a week level that had a member
@@ -274,11 +279,16 @@ Release 1.1.0 of https://github.com/intersystems-community/sco-workbench, read f
 - A percentage KPI value is rounded up, not to the nearest whole number
   (448 of 648 is 69.1% and comes back as 70).
 - `GET /api/SC/scdata/v1/backend-version` is documented as "requires SC_Data_API:READ",
-  but for a user with the role `SC_SC_Business_User` (which has it) it answers 500
-  with `SQLCODE -99`: no SELECT privilege on `SC_Core.Version`. SCO Workbench cannot be
-  opened with such a user.
-- `SC.Core.API.KPI.KpiApiImpl.GetKpiValue` writes a dump of `%request` to the current
-  device, and `DeleteKpiDefinition` fails with `<UNDEFINED> %response` outside a web request.
-- `SC.Core.Tasks.PredictSupplyShipmentLateArrival` fails with "SupplyShipTimeModel not yet supported".
+  but no SCO role has SELECT on `SC_Core.Version`, so anyone but a superuser gets 500
+  with `SQLCODE -99`. SCO Workbench cannot be opened with such a user.
+- `GET /kpi/listings/{name}` answers 500 "Server error" for a user with the role
+  `SC_SC_Business_User` (`<INVALID OREF>GetOrderByClause+2^SC.Core.API.ApiBaseImpl.1`
+  inside); for a superuser it works.
 - `GROUP BY status` over `SC_Data.SalesShipment` (and `orderStatus` over `SC_Data.SalesOrder`)
   fails to compile with `<FRAMESTACK>`.
+
+Smaller things, most of them listed at the end of that README: `GetKpiValue` writes a dump of
+`%request` to the current device and `DeleteKpiDefinition` fails with
+`<UNDEFINED> %response` outside a web request;
+`SC.Core.Tasks.PredictSupplyShipmentLateArrival` fails with "SupplyShipTimeModel not
+yet supported"; the limits on a custom object's description.
