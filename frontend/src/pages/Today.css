@@ -1,0 +1,241 @@
+.today__intro {
+  margin: var(--s4) 0 var(--s6);
+}
+
+.today__intro h1 {
+  font-size: 40px;
+}
+
+.today__lead {
+  margin-top: var(--s2);
+  color: var(--ink-soft);
+  font-size: 17px;
+}
+
+.today__coupons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: var(--s5);
+}
+
+.today__columns {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: var(--s5);
+  margin-top: var(--s8);
+}
+
+@media (max-width: 960px) {
+  .today__columns {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Before the 9 a.m. huddle */
+.huddle__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s2);
+}
+
+.huddle__item {
+  display: grid;
+  grid-template-columns: 34px 1fr auto;
+  align-items: center;
+  gap: var(--s4);
+  padding: var(--s3) var(--s4) var(--s3) var(--s3);
+  border-radius: var(--radius);
+  text-decoration: none;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid transparent;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.huddle__item:hover {
+  background: rgba(255, 122, 92, 0.08);
+  border-color: rgba(255, 122, 92, 0.35);
+}
+
+.huddle__rank {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  background: var(--peach);
+  color: var(--paper-ink);
+}
+
+.huddle__text {
+  display: grid;
+  gap: 2px;
+}
+
+.huddle__title {
+  font-weight: 600;
+}
+
+.huddle__why {
+  font-size: 13.5px;
+  color: var(--ink-soft);
+}
+
+/* Revenue by basket */
+.revenue__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s3);
+}
+
+.revenue__list li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: 'name value' 'bar bar';
+  gap: 4px var(--s3);
+  font-size: 14px;
+}
+
+.revenue__name { grid-area: name; }
+.revenue__value { grid-area: value; color: var(--peach); font-size: 13px; }
+
+.revenue__bar {
+  grid-area: bar;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.revenue__bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--violet-500), var(--coral));
+}
+
+/* Monday-morning test */
+.monday {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  gap: var(--s8);
+  margin-top: var(--s8);
+  padding: var(--s8);
+}
+
+@media (max-width: 860px) {
+  .monday {
+    grid-template-columns: 1fr;
+  }
+}
+
+.monday__sub {
+  margin: var(--s1) 0 var(--s4);
+  color: var(--paper-ink-soft);
+}
+
+.monday__checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s2);
+}
+
+.monday__checks li {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.monday__checks li.todo {
+  color: var(--paper-ink-soft);
+}
+
+.monday__box {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 5px;
+  border: 2px solid var(--paper-ink);
+  font-weight: 700;
+  color: var(--coral-deep);
+}
+
+.todo .monday__box {
+  border-style: dashed;
+  border-color: var(--paper-ink-soft);
+}
+
+.monday__soon {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--paper-ink-soft);
+}
+
+.monday__sam {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s4);
+  text-align: center;
+}
+
+.monday__stamp {
+  display: grid;
+  place-items: center;
+  width: 170px;
+  height: 170px;
+  border-radius: 50%;
+  border: 4px double var(--red-deep);
+  color: var(--red-deep);
+  transform: rotate(-12deg);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 22px;
+  line-height: 1.05;
+  text-transform: uppercase;
+  align-content: center;
+  opacity: 0.88;
+}
+
+.monday__stamp small {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  text-transform: none;
+}
+
+.monday__stamp--pending {
+  border-color: var(--paper-ink-soft);
+  color: var(--paper-ink-soft);
+  opacity: 0.5;
+}
+
+.monday__quote {
+  margin: 0;
+  max-width: 320px;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 17px;
+}
+
+.monday__ask {
+  color: var(--paper-ink);
+  border-color: var(--paper-line);
+}
+
+.monday__ask:hover {
+  background: var(--paper-2);
+  border-color: var(--paper-ink-soft);
+}

@@ -1,0 +1,66 @@
+.inbound__supplier {
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.inbound__supplier:hover {
+  color: var(--peach);
+}
+
+.inbound__lines {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.inbound__row--past {
+  background: rgba(255, 77, 94, 0.06);
+}
+
+.chance {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: 13px;
+}
+
+.chance__bar {
+  width: 70px;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.chance__bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--ice);
+}
+
+.chance--likely .chance__bar i {
+  background: var(--amber);
+  box-shadow: 0 0 6px rgba(255, 200, 97, 0.6);
+}
+
+.chance--likely .chance__pct {
+  color: var(--amber);
+}
+
+.chance--late {
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-weight: 500;
+  color: #ff8b96;
+  background: rgba(255, 77, 94, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(255, 77, 94, 0.5);
+}
+
+.chance--none {
+  color: var(--ink-mute);
+  font-style: italic;
+}
+
+.model-note {
+  margin-top: var(--s4);
+  font-size: 13px;
+}

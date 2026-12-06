@@ -1,0 +1,67 @@
+/* Design tokens of Advent Desk. Night blue and blue-violet ground, coral and peach
+   accents, red for alarms. Every component takes colours, fonts and spacing from here. */
+
+:root {
+  /* Ground */
+  --night-900: #0a0f26;
+  --night-800: #0e1430;
+  --night-700: #151c42;
+  --night-600: #1e2656;
+  --violet-600: #2c2f6e;
+  --violet-500: #3d3f8a;
+  --line: rgba(196, 204, 255, 0.14);
+  --line-strong: rgba(196, 204, 255, 0.28);
+
+  /* Text on the night ground */
+  --ink: #f4f1ff;
+  --ink-soft: #bcc1e6;
+  --ink-mute: #8a90bd;
+
+  /* Paper: coupons and cards */
+  --paper: #fff7ee;
+  --paper-2: #f6eadb;
+  --paper-ink: #1b1d3a;
+  --paper-ink-soft: #5a5872;
+  --paper-line: rgba(27, 29, 58, 0.14);
+
+  /* Accents */
+  --coral: #ff7a5c;
+  --coral-deep: #e85d3f;
+  --peach: #ffd2b3;
+  --ice: #8fd3ff;
+  --ice-deep: #3fa7e6;
+  --mint: #7fe0b5;
+  --amber: #ffc861;
+  --red: #ff4d5e;
+  --red-deep: #d42f43;
+
+  /* Status: ok / watching / warning, the traffic light of the API */
+  --status-ok: var(--mint);
+  --status-watching: var(--amber);
+  --status-warning: var(--red);
+
+  /* Type */
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  /* Spacing, 4 px steps */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+  --s8: 32px;
+  --s10: 40px;
+  --s12: 48px;
+
+  --radius-s: 6px;
+  --radius: 12px;
+  --radius-l: 18px;
+
+  --shadow-card: 0 10px 30px rgba(3, 6, 24, 0.45);
+  --glow-coral: 0 0 18px rgba(255, 122, 92, 0.55);
+
+  --page-width: 1240px;
+}

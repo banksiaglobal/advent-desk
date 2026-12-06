@@ -1,0 +1,187 @@
+.lots__sample-note {
+  max-width: 760px;
+  margin: calc(-1 * var(--s2)) 0 var(--s5);
+  padding: var(--s2) var(--s3);
+  border: 1px dashed var(--amber);
+  border-radius: var(--radius-s);
+  color: var(--amber);
+  font-size: 13px;
+}
+
+.lots__picker {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  margin-bottom: var(--s5);
+}
+
+.lots__picker select {
+  min-width: 320px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  background: var(--night-700);
+  color: var(--ink);
+  font: inherit;
+}
+
+.lots__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  gap: var(--s5);
+  align-items: start;
+}
+
+.lots__main,
+.lots__side {
+  display: grid;
+  gap: var(--s5);
+}
+
+@media (max-width: 960px) {
+  .lots__layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* The lot to pack, big */
+.next-lot {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s8);
+  border-top: 6px solid var(--coral);
+}
+
+.next-lot__eyebrow {
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--paper-ink-soft);
+}
+
+.next-lot__code {
+  font-size: 52px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+
+.next-lot__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s8);
+  margin-top: var(--s2);
+}
+
+.next-lot__facts div {
+  display: grid;
+}
+
+.next-lot__facts span {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.next-lot__facts small {
+  font-size: 13px;
+  color: var(--paper-ink-soft);
+}
+
+.next-lot__why {
+  color: var(--paper-ink-soft);
+}
+
+.next-lot--none {
+  border-top-color: var(--red);
+}
+
+.next-lot--none .next-lot__code {
+  font-family: var(--font-display);
+  font-size: 36px;
+}
+
+.lots__stock {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  margin: var(--s3) 0 var(--s2);
+}
+
+.lots__stock-value {
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 700;
+}
+
+.lots__stock-note {
+  margin-top: var(--s2);
+  font-size: 13px;
+}
+
+.lots__baskets-title {
+  margin-top: var(--s6);
+}
+
+.lots__baskets {
+  list-style: none;
+  margin: var(--s3) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s2);
+  font-size: 14px;
+}
+
+.lots__baskets li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+
+.lots__api-note {
+  margin: var(--s1) 0 var(--s3);
+  font-size: 13px;
+}
+
+.lots__json {
+  margin: var(--s3) 0 0;
+  padding: var(--s3);
+  max-height: 320px;
+  overflow: auto;
+  border-radius: var(--radius);
+  background: var(--night-900);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+/* Long curl lines and JSON scroll inside their panel instead of widening the column */
+.lots__main > *,
+.lots__side > * {
+  min-width: 0;
+}
+
+@media (max-width: 720px) {
+  .lots__picker {
+    flex-wrap: wrap;
+  }
+
+  .lots__picker select {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .next-lot {
+    padding: var(--s6);
+  }
+
+  .next-lot__code {
+    font-size: 34px;
+    white-space: nowrap;
+  }
+
+  .next-lot__facts {
+    gap: var(--s5);
+  }
+}
