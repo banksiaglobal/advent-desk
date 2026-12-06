@@ -19,13 +19,14 @@ Parameter APPROLES = "SC_SC_Business_User";
 /// appDir: where the repository is on the IRIS server (holds frontend/dist).
 /// datasetDir: folder with the contest CSV files, empty to skip the data load.
 /// today: YYYY-MM-DD to freeze the application date, empty to let it follow the server clock.
-ClassMethod Run(appDir As %String = "", datasetDir As %String = "", today As %String = "") As %Status
+/// ui: 0 when there is no built web interface in appDir, so no web application is made for it.
+ClassMethod Run(appDir As %String = "", datasetDir As %String = "", today As %String = "", ui As %Boolean = 1) As %Status
 {
     set sc = $$$OK
     try {
         write !, "[installer] namespace ", $namespace
         write !, "[installer] web applications"
-        $$$ThrowOnError(..CreateWebApps(appDir))
+        $$$ThrowOnError(..CreateWebApps(appDir, ui))
         write !, "[installer] application user"
         $$$ThrowOnError(..EnsureAppUser())
         do ..AllowVersionCheck()
@@ -50,6 +51,39 @@ ClassMethod Run(appDir As %String = "", datasetDir As %String = "", today As %St
     } catch ex {
         set sc = ex.AsStatus()
     }
+    quit sc
+}
+
+/// What IPM calls once it has loaded the package (see module.xml). appDir is where
+/// the package put its files: own-dataset/ and, when the package was made from a
+/// folder with a built web interface, frontend/dist/.
+/// There is no shell script around this installation, so the contest dataset is
+/// downloaded here when SC_Data has none.
+ClassMethod RunPackage(appDir As %String = "") As %Status
+{
+    // IPM calls this inside its own transaction. Changing the production ends that
+    // transaction anyway, and loading the data, training the model and building the
+    // cubes should not sit in one. So it is closed here and opened again for IPM.
+    set level = $tlevel
+    while $tlevel > 0 { tcommit }
+
+    set datasetDir = ""
+    if (appDir '= "") && '##class(AdventDesk.Setup.Dataset).IsLoaded() {
+        set datasetDir = ##class(%File).NormalizeDirectory("dataset", appDir)
+        write !, "[installer] downloading the contest dataset to ", datasetDir
+        set sc = ##class(AdventDesk.Setup.Dataset).Fetch(datasetDir, .downloaded)
+        if $$$ISERR(sc) {
+            write !, "[installer] WARNING: dataset: ", $system.Status.GetOneErrorText(sc)
+            write !, "[installer] Advent Desk is installed without data. Check the network and install again."
+            set datasetDir = ""
+        } else {
+            write !, "[installer] ", downloaded, " file(s) downloaded"
+        }
+    }
+    set ui = (appDir '= "") && ##class(%File).Exists(##class(%File).NormalizeDirectory("frontend/dist", appDir)_"index.html")
+    set sc = ..Run(appDir, datasetDir, "", ui)
+
+    while $tlevel < level { tstart }
     quit sc
 }
 
@@ -122,7 +156,7 @@ ClassMethod InitConfig(today As %String = "") As %Status
     quit ##class(AdventDesk.Config).SetToday(today)
 }
 
-ClassMethod CreateWebApps(appDir As %String = "") As %Status
+ClassMethod CreateWebApps(appDir As %String = "", ui As %Boolean = 1) As %Status
 {
     set ns = $namespace
 
@@ -137,7 +171,7 @@ ClassMethod CreateWebApps(appDir As %String = "") As %Status
     quit:$$$ISERR(sc) sc
 
     // Static files of the web interface, only when the location is known
-    if appDir '= "" {
+    if (appDir '= "") && ui {
         kill props
         set props("NameSpace") = ns
         set props("Path") = ##class(%File).NormalizeDirectory("frontend/dist", appDir)

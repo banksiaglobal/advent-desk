@@ -1,6 +1,7 @@
 /// Loads the Holiday Rush contest dataset (CSV files) into the SCO data model,
-/// the SC_Data tables. The files are downloaded by scripts/fetch-dataset.sh and
-/// are never stored in the repository.
+/// the SC_Data tables. The files are downloaded by scripts/fetch-dataset.sh, or by
+/// Fetch() when Advent Desk is installed as an IPM package, and are never stored in
+/// the repository.
 /// 
 /// Sixteen of the seventeen files are loaded by the loader that ships with SCO,
 /// SC.Core.Util.DataLoader. BOM.csv is loaded here, because the SCO loader looks
@@ -29,6 +30,105 @@ Class AdventDesk.Setup.Dataset
 
 /// Tables the dataset fills, used to check the load
 Parameter TABLES = "Location,Carrier,Product,Customer,Supplier,InventoryThreshold,ProductInventory,SalesOrder,SalesOrderLine,SalesShipment,SalesShipmentLine,PurchaseOrder,PurchaseOrderLine,SupplyShipment,SupplyShipmentLine,DemandPlan,BOM";
+
+/// Commit of https://github.com/isc-chlangle/sc-developer-contest-setup the dataset is
+/// downloaded from by Fetch(). scripts/fetch-dataset.sh has the same one.
+Parameter REF = "90f15b90705043aab2cd79092db925acc3604a62";
+
+/// SHA-256 of every file of the dataset at that commit, as in scripts/dataset.sha256
+XData Checksums [ MimeType = text/plain ]
+{
+840d398e22e3787031881cc6ba788cf7108c64499f54f41ca6bff1e911a77c16  BOM.csv
+d695064972435872dfd46cdd3e29888eba22b99d1dc3c247952b970f65859d34  carriers.csv
+b81852662e326fd924b3231fe566041f185a6e4264d051e755691530128526f3  customers.csv
+a2dba63922291d3984ebfdd737bc74f3830248ce4d3fb9bd367d3c8c4fcd95d3  demandPlan.csv
+43ce0abefbb8a17e045eb98ae79722fa1f2767dc8fde9300d0399d1c90497047  inventoryThresholds.csv
+d11d1ab784af399a3680ebda2fd6a6583256a9888f6579a7f300c7bbad6e6b45  locations.csv
+18791bc28acfb60d9817953a66834a31b1417be0d794702c0a09ca5274315104  productInventory.csv
+f94d761d56e7a3d0efee4edc5bdb36565413592c5e1f941d370077978b98de52  products.csv
+7a3a2ff748127ff2f2e4744740a2c31e927806a5fd913aa55aa6a8753246de08  purchaseOrderLines.csv
+86835e24850b17af4c3d89dbeb044234d479276cff82198ef716b465b89788a3  purchaseOrders.csv
+3f3366b587f2eb19a53517fe208662f3e0b62023d812f618ec6ce438ece23496  salesOrderLines.csv
+c69f348703a51cf5eddb7a8397734d513f77bf786a12e9806473c65badaad0f1  salesOrders.csv
+77244e2237fb9b971f25c6221fa4e8ae69796a2efd84e772ec76907fd8731c53  salesShipmentLines.csv
+36029ccddf1173d4a2b91f51c79fbbd0cdad23180e7912ed8c4f27e4f24dc705  salesShipments.csv
+dcda6dc4e0ec31760853ec4651e1a1b28d5cb7ed8fd6bd1bbfe87755a12d7db9  suppliers.csv
+74df38c647adc75e397775025e56079981e613de021ce441bb2d8fe25ae28967  supplyShipmentLines.csv
+e36b47be75ba9384c4f289753d9b31daa949ffcf823e5a4809be90283b7cdf88  supplyShipments.csv
+}
+
+/// Downloads the contest dataset into a folder on the IRIS server. For an
+/// installation with no shell script around it (IPM); the Docker installation uses
+/// scripts/fetch-dataset.sh, which does the same. A file that is already there with
+/// the right checksum is kept, a file with a wrong checksum is an error.
+ClassMethod Fetch(dir As %String, Output downloaded As %Integer) As %Status
+{
+    set sc = $$$OK, downloaded = 0
+    try {
+        set dir = ##class(%File).NormalizeDirectory(dir)
+        if '##class(%File).DirectoryExists(dir) && '##class(%File).CreateDirectoryChain(dir) {
+            $$$ThrowStatus($$$ERROR($$$GeneralError, "cannot create the folder "_dir))
+        }
+        set ssl = ..SSLConfig()
+        set sums = ##class(%Dictionary.CompiledXData).%OpenId($classname()_"||Checksums").Data
+        do sums.Rewind()
+        while 'sums.AtEnd {
+            set line = $zstrip(sums.ReadLine(), "<>W")
+            continue:line=""
+            set sum = $piece(line, " ", 1), name = $piece(line, " ", *)
+            continue:..Sha256(dir_name)=sum
+
+            set request = ##class(%Net.HttpRequest).%New()
+            set request.Server = "raw.githubusercontent.com", request.Https = 1
+            set request.SSLConfiguration = ssl, request.Timeout = 60
+            // The bytes as they are on the server: the checksum is taken over them
+            set request.ReadRawMode = 1
+            set part = ##class(%Stream.FileBinary).%New()
+            $$$ThrowOnError(part.LinkToFile(dir_name_".part"))
+            set request.ResponseStream = part
+            $$$ThrowOnError(request.Get("/isc-chlangle/sc-developer-contest-setup/"_..#REF_"/dataset/"_name))
+            if request.HttpResponse.StatusCode '= 200 {
+                $$$ThrowStatus($$$ERROR($$$GeneralError, name_": HTTP "_request.HttpResponse.StatusCode_" from raw.githubusercontent.com"))
+            }
+            $$$ThrowOnError(part.%Save())
+            kill part, request
+            if ..Sha256(dir_name_".part") '= sum {
+                do ##class(%File).Delete(dir_name_".part")
+                $$$ThrowStatus($$$ERROR($$$GeneralError, name_": the downloaded file does not match its checksum"))
+            }
+            if '##class(%File).Rename(dir_name_".part", dir_name) {
+                $$$ThrowStatus($$$ERROR($$$GeneralError, "cannot write "_dir_name))
+            }
+            set downloaded = downloaded + 1
+        }
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    quit sc
+}
+
+/// SHA-256 of a file in lower-case hexadecimal, "" when the file is not there
+ClassMethod Sha256(file As %String) As %String
+{
+    if '##class(%File).Exists(file) quit ""
+    set stream = ##class(%Stream.FileBinary).%New()
+    if $$$ISERR(stream.LinkToFile(file)) quit ""
+    set hash = $system.Encryption.SHAHashStream(256, stream, .sc)
+    if $$$ISERR(sc) quit ""
+    set hex = ""
+    for i = 1:1:$length(hash) set hex = hex_$translate($justify($zhex($ascii(hash, i)), 2), " ", "0")
+    quit $zconvert(hex, "L")
+}
+
+/// Name of a TLS configuration for outgoing HTTPS, created when it is missing
+ClassMethod SSLConfig() As %String [ Private ]
+{
+    new $namespace
+    set $namespace = "%SYS"
+    set name = "AdventDesk"
+    if '##class(Security.SSLConfigs).Exists(name) $$$ThrowOnError(##class(Security.SSLConfigs).Create(name))
+    quit name
+}
 
 /// True when the contest data is already in SC_Data
 ClassMethod IsLoaded() As %Boolean
