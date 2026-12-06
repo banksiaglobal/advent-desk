@@ -1,0 +1,110 @@
+.garland {
+  --bulb: var(--status-ok);
+  position: relative;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  align-items: start;
+  width: 100%;
+  min-width: 90px;
+  height: 18px;
+}
+
+.garland--watching { --bulb: var(--status-watching); }
+.garland--warning { --bulb: var(--status-warning); }
+
+.garland__wire {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: 10px;
+}
+
+.garland__wire path {
+  fill: none;
+  stroke: rgba(188, 193, 230, 0.35);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.garland i {
+  justify-self: center;
+  width: 6px;
+  height: 9px;
+  margin-top: 5px;
+  border-radius: 50% 50% 45% 45%;
+  background: rgba(188, 193, 230, 0.18);
+}
+
+.garland i.on {
+  background: var(--bulb);
+  box-shadow: 0 0 6px var(--bulb);
+  animation: twinkle 2.4s ease-in-out infinite;
+}
+
+@keyframes twinkle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.7; }
+}
+
+.lollipops {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  font-family: var(--font-mono);
+}
+
+.lollipops__base {
+  stroke: var(--line-strong);
+}
+
+.lollipops__threshold line {
+  stroke: var(--red);
+  stroke-dasharray: 4 4;
+  opacity: 0.7;
+}
+
+.lollipops__threshold text {
+  font-size: 11px;
+  fill: #ff8b96;
+}
+
+.lollipops__stick {
+  stroke: var(--paper);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.lollipops__candy {
+  fill: var(--ice);
+  filter: drop-shadow(0 0 6px rgba(143, 211, 255, 0.6));
+}
+
+.lollipops__swirl {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.75);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.lollipops__item--alarm .lollipops__candy {
+  fill: var(--red);
+  filter: drop-shadow(0 0 8px rgba(255, 77, 94, 0.7));
+}
+
+.lollipops__value {
+  font-size: 12px;
+  fill: var(--ink);
+}
+
+.lollipops__sub {
+  font-size: 10.5px;
+  fill: var(--ink-mute);
+  opacity: 0.8;
+}
+
+.lollipops__label {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  fill: var(--ink-mute);
+}

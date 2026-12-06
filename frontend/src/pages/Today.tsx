@@ -1,0 +1,145 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useToday } from '../api/hooks'
+import type { Today as TodayData } from '../api/types'
+import { Coupon } from '../components/Coupon'
+import { ErrorState, Loading, SampleBadge, StatusDot } from '../components/ui'
+import { fmtLongDay, fmtMoney } from '../lib/format'
+import { screenPath } from '../lib/routes'
+import './Today.css'
+
+export function TodayPage() {
+  const today = useToday()
+
+  if (today.isPending) return <div className="page"><Loading what="Opening the desk" /></div>
+  if (today.isError) return <div className="page"><ErrorState error={today.error} /></div>
+
+  const { data, sample } = today.data
+  return (
+    <div className="page today">
+      <div className="today__intro">
+        <h1>Good morning, Sam.</h1>
+        <p className="today__lead">
+          {fmtLongDay(data.today)}. Here is what needs you before the trucks come in.
+          {sample && <> <SampleBadge /></>}
+        </p>
+      </div>
+
+      <section className="today__coupons" aria-label="Key numbers">
+        {data.coupons.map((c) => <Coupon key={c.code} coupon={c} sample={sample} />)}
+      </section>
+
+      <div className="today__columns">
+        <Huddle todos={data.todos} />
+        <Revenue baskets={data.revenueByBasket} />
+      </div>
+
+      <MondayTest coupons={data.coupons.map((c) => c.code)} />
+    </div>
+  )
+}
+
+function Huddle({ todos }: { todos: TodayData['todos'] }) {
+  return (
+    <section className="panel huddle">
+      <div className="section-title">
+        <h2>Before the 9 a.m. huddle</h2>
+        <span className="hint">{todos.length} things, most urgent first</span>
+      </div>
+      {todos.length === 0 ? (
+        <p className="muted">Nothing urgent. Enjoy the coffee while it is hot.</p>
+      ) : (
+        <ol className="huddle__list">
+          {todos.map((t) => (
+            <li key={t.rank}>
+              <Link to={screenPath(t.target, t.params)} className="huddle__item">
+                <span className="huddle__rank num">{t.rank}</span>
+                <span className="huddle__text">
+                  <span className="huddle__title">{t.title}</span>
+                  <span className="huddle__why">{t.why}</span>
+                </span>
+                <StatusDot status={t.status} />
+              </Link>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  )
+}
+
+function Revenue({ baskets }: { baskets: TodayData['revenueByBasket'] }) {
+  const max = Math.max(1, ...baskets.map((b) => b.revenue))
+  const total = baskets.reduce((a, b) => a + b.revenue, 0)
+  return (
+    <section className="panel revenue">
+      <div className="section-title">
+        <h2>Revenue by basket</h2>
+        <span className="hint">{fmtMoney(total)} in store orders</span>
+      </div>
+      <ul className="revenue__list">
+        {baskets.map((b) => (
+          <li key={b.productId}>
+            <span className="revenue__name">{b.name}</span>
+            <span className="revenue__bar"><i style={{ width: `${(b.revenue / max) * 100}%` }} /></span>
+            <span className="revenue__value num mono">{fmtMoney(b.revenue, b.currency)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+const SAM_SAYS = [
+  'Tell me which lot to pack and I will stop arguing with the label printer.',
+  'If North Pole Confections is late again, I am telling the reindeer.',
+  'Fewer spreadsheets, more cookies. That was the deal.',
+  'I read the coupons before my coffee. Then I read them again after.',
+  'A cookie that went soft on the dock is a cookie nobody buys.',
+  'Expired is expired. Pull it, log it, move on.',
+]
+
+const CHECKS: { code: string; text: string }[] = [
+  { code: 'LOT', text: 'I know which lot to pack first' },
+  { code: 'SUP', text: 'I know which supplier to call' },
+  { code: 'EXP', text: 'I know what comes off the shelves' },
+  { code: 'HUM', text: 'I know if the dock gets damp this week' },
+  { code: 'STR', text: 'I know which stores got their boxes late' },
+  { code: 'BSK', text: 'I know which baskets we cannot build' },
+]
+
+function MondayTest({ coupons }: { coupons: string[] }) {
+  const [line, setLine] = useState(0)
+  const passed = CHECKS.filter((c) => coupons.includes(c.code)).length
+  return (
+    <section className="monday paper">
+      <div className="monday__text">
+        <h2>Monday-morning test</h2>
+        <p className="monday__sub">Would Sam use this on Monday at 7:45? Sam's own checklist:</p>
+        <ul className="monday__checks">
+          {CHECKS.map((c) => {
+            const ok = coupons.includes(c.code)
+            return (
+              <li key={c.code} className={ok ? 'ok' : 'todo'}>
+                <span className="monday__box" aria-hidden>{ok ? '✓' : ''}</span>
+                {c.text}
+                {!ok && <span className="monday__soon">coming soon</span>}
+              </li>
+            )
+          })}
+          <li className="ok"><span className="monday__box" aria-hidden>✓</span>I did not open a single spreadsheet</li>
+        </ul>
+      </div>
+      <div className="monday__sam">
+        <div className={`monday__stamp ${passed >= 4 ? '' : 'monday__stamp--pending'}`}>
+          <span>Sam approved</span>
+          <small>after coffee #2</small>
+        </div>
+        <blockquote className="monday__quote">“{SAM_SAYS[line]}”</blockquote>
+        <button type="button" className="btn btn-small monday__ask" onClick={() => setLine((line + 1) % SAM_SAYS.length)}>
+          Ask Sam again
+        </button>
+      </div>
+    </section>
+  )
+}

@@ -1,0 +1,50 @@
+.iss-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  margin-bottom: var(--s5);
+}
+
+.iss-filter {
+  display: inline-flex;
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--night-900);
+}
+
+.iss-filter__btn {
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.iss-filter__btn .num {
+  margin-left: 4px;
+  opacity: 0.7;
+}
+
+.iss-filter__btn--on {
+  background: var(--coral);
+  color: #1a0f14;
+  font-weight: 600;
+}
+
+.iss-new {
+  margin-bottom: var(--s5);
+}
+
+.iss-list {
+  display: grid;
+  gap: var(--s4);
+  max-width: 900px;
+}
+
+.iss-empty {
+  color: var(--ink-soft);
+}

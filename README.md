@@ -41,7 +41,7 @@ curl -u sam http://localhost:52773/api/advent-desk/v1/meta
 | What | Where |
 |---|---|
 | Advent Desk API | http://localhost:52773/api/advent-desk/v1 |
-| Advent Desk web interface | http://localhost:52773/advent-desk/index.html (after the frontend is built into `frontend/dist`) |
+| Advent Desk web interface | http://localhost:52773/ (sign in with the application account) |
 | SCO Management Portal | http://localhost:52773/csp/sys/%25CSP.Portal.Home.zen?$NAMESPACE=SC |
 | SCO REST APIs | http://localhost:52773/api/SC/scdata/v1, `/api/SC/scbi/v1`, `/api/SC/scmodel/v1` |
 | IRIS superserver (JDBC, VS Code, SCO Workbench) | localhost:1972 |
@@ -88,6 +88,7 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
 scripts/run-tests.sh      runs the unit tests inside the SCO container
 scripts/smoke-test.sh     calls every implemented endpoint and checks the answers
 .github/workflows/        the same two checks on every push
+frontend/                 web interface: React + Vite + TypeScript, built into frontend/dist
 api/openapi.yaml          API contract shared with the frontend
 docs/sco-notes.md         what we verified inside the SCO image
 module.xml                IPM package definition
@@ -371,15 +372,36 @@ An IRIS terminal in the SCO namespace:
 docker compose exec sco iris session IRIS -U SC
 ```
 
-Frontend. The web application `/advent-desk` serves static files from `frontend/dist`.
-Two things to keep in mind:
+Frontend. React, Vite and TypeScript in `frontend/`. The web application
+`/advent-desk` serves the built files from `frontend/dist`. `docker compose up` builds
+them in the one-shot `frontend` service (Node 22, packages in a volume of their own),
+so running Advent Desk needs no Node on the host; `docker compose logs frontend`
+shows the build. Node is needed only to develop.
 
-- IRIS serves files as they are and has no fallback to `index.html` (even
-  `/advent-desk/` answers 404), so the React app needs hash routing
-  (`/advent-desk/index.html#/suppliers`) and a relative base path.
-- Static files are served without a login. Only the API asks for credentials.
-- During development run Vite on its own port and proxy `/api` to
-  `http://localhost:52773`, so the browser never makes a cross-origin call.
+```bash
+cd frontend
+npm install
+npm run dev:mock   # no backend needed: every answer is the example from api/openapi.yaml
+npm run dev        # against the running stack: Vite proxies /api to localhost:52773 as sam
+npm run build      # type-check and build into frontend/dist, then open
+                   # http://localhost:52773/ (or: docker compose up frontend)
+```
+
+- `src/api/schema.d.ts` is generated from the contract. After a change to
+  `api/openapi.yaml` run `npm run gen:types` and commit the result (CI checks it).
+- An endpoint that answers `501` is shown with its example from the contract and a
+  `sample` mark, so a screen can be built before its endpoint.
+- IRIS serves files as they are and has no fallback to `index.html`, so the app uses
+  hash routing (`/advent-desk/index.html#/suppliers`) and a relative base path. The
+  Web Gateway redirects `/` and `/advent-desk/` to `index.html`
+  ([webgateway/CSP.conf](webgateway/CSP.conf)).
+- Static files are served without a login. The API answers `401` without a
+  `WWW-Authenticate` challenge, so the browser never asks for a password: the app
+  shows its own sign-in form, keeps the account for the browser tab and sends it as
+  HTTP Basic with every call. `npm run dev` signs in with `ADVENT_DESK_USER` and
+  `ADVENT_DESK_PASSWORD` from `frontend/.env.local`, or the defaults of
+  `docker-compose.yml`.
+- Fonts (Fraunces, IBM Plex) are bundled, the page loads nothing from the internet.
 
 SCO Workbench (cubes, KPIs, dashboards, issues without code) is not part of this
 compose file. Start it from the contest setup repository and point it at

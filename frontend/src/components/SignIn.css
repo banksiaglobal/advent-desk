@@ -1,0 +1,56 @@
+.signin {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: var(--s6);
+}
+
+.signin__card {
+  width: min(380px, 100%);
+  display: grid;
+  gap: var(--s4);
+  padding: var(--s8);
+  border-top: 6px solid var(--coral);
+}
+
+.signin__logo {
+  font-size: 34px;
+  line-height: 1;
+}
+
+.signin__lead {
+  color: var(--paper-ink-soft);
+}
+
+.signin__field {
+  display: grid;
+  gap: var(--s1);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--paper-ink-soft);
+}
+
+.signin__field input {
+  padding: 10px 12px;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--paper-line);
+  background: #fff;
+  color: var(--paper-ink);
+  font: inherit;
+  font-weight: 400;
+  font-size: 15px;
+}
+
+.signin__error {
+  color: var(--red-deep);
+  font-size: 14px;
+}
+
+.signin__go {
+  justify-content: center;
+}
+
+.signin__hint {
+  font-size: 12px;
+  color: var(--paper-ink-soft);
+}

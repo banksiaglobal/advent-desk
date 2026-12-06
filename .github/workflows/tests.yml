@@ -53,3 +53,24 @@ jobs:
       - name: Web gateway log
         if: failure()
         run: docker compose logs --tail 100 webgateway
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Types match the API contract
+        run: |
+          npm run gen:types
+          git diff --exit-code -- src/api/schema.d.ts || { echo "api/openapi.yaml changed: run npm run gen:types in frontend/ and commit"; exit 1; }
+      - name: Type-check and build
+        run: npm run build

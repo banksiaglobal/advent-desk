@@ -1,0 +1,132 @@
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { useInbound, useSuppliers } from '../api/hooks'
+import type { SupplierList } from '../api/types'
+import { Garland } from '../components/charts'
+import { InboundTable, ModelNote } from '../components/Inbound'
+import { ErrorState, Loading, PageHeader, StatusDot } from '../components/ui'
+import { fmtInt, fmtPct } from '../lib/format'
+import { onTimeStatus } from '../lib/status'
+import './Suppliers.css'
+
+/** Shipments on the road shown before "show all": the daily feed keeps adding them */
+const INBOUND_ROWS = 15
+
+export function SuppliersPage() {
+  const suppliers = useSuppliers()
+  const inbound = useInbound()
+  const [showAll, setShowAll] = useState(false)
+
+  if (suppliers.isPending) return <div className="page"><Loading /></div>
+  if (suppliers.isError) return <div className="page"><ErrorState error={suppliers.error} /></div>
+
+  const { data, sample } = suppliers.data
+  const { totals, week, kpi } = data
+  const likelyLate = data.suppliers.reduce((a, s) => a + (s.likelyLate ?? 0), 0)
+  const onRoad = data.suppliers.reduce((a, s) => a + s.inbound, 0)
+
+  return (
+    <div className="page">
+      <PageHeader code="SUP" title="Suppliers" sample={sample}>
+        On time means delivered on the committed day or earlier.
+        {kpi && <> Below {kpi.watchingThreshold ?? 75}% is worth watching, below {kpi.warningThreshold ?? 50}% is a problem (thresholds of the SCO Business KPI <span className="mono">{kpi.name}</span>).</>}
+      </PageHeader>
+
+      <section className="sup-summary">
+        <Stat label="On time, all deliveries" value={fmtPct(totals.onTimePct)} sub={`${fmtInt(totals.onTime)} of ${fmtInt(totals.deliveries)}`} status={onTimeStatus(totals.onTimePct, kpi)} pct={totals.onTimePct} />
+        <Stat label={`On time, ${week.name} (${week.label})`} value={fmtPct(totals.weekOnTimePct)} sub={`${fmtInt(totals.weekOnTime)} of ${fmtInt(totals.weekDeliveries)}`} status={onTimeStatus(totals.weekOnTimePct, kpi)} pct={totals.weekOnTimePct} />
+        <Stat label="On the road now" value={fmtInt(onRoad)} sub={`${fmtInt(likelyLate)} past due or likely late`} status={likelyLate > onRoad / 2 ? 'warning' : likelyLate > 0 ? 'watching' : 'ok'} />
+      </section>
+
+      <section className="panel">
+        <div className="section-title">
+          <h2>Who delivers</h2>
+          <span className="hint">Click a supplier for the weekly chart</span>
+        </div>
+        <SupplierTable list={data} />
+      </section>
+
+      <section className="panel sup-inbound">
+        <div className="section-title">
+          <h2>On the road</h2>
+          <span className="hint">Soonest arrival first</span>
+        </div>
+        {inbound.isPending ? <Loading /> : inbound.isError ? <ErrorState error={inbound.error} /> : (
+          <>
+            <InboundTable shipments={inbound.data.data.shipments} limit={showAll ? undefined : INBOUND_ROWS} />
+            {!showAll && inbound.data.data.shipments.length > INBOUND_ROWS && (
+              <button type="button" className="btn btn-small sup-more" onClick={() => setShowAll(true)}>
+                Show all {inbound.data.data.shipments.length} shipments
+              </button>
+            )}
+            <ModelNote model={inbound.data.data.model} />
+          </>
+        )}
+      </section>
+    </div>
+  )
+}
+
+function Stat({ label, value, sub, status, pct }: {
+  label: string
+  value: string
+  sub: string
+  status: 'ok' | 'watching' | 'warning'
+  pct?: number
+}) {
+  return (
+    <div className={`sup-stat sup-stat--${status}`}>
+      <span className="sup-stat__label">{label}</span>
+      <span className="sup-stat__value num">{value}</span>
+      {pct !== undefined && <Garland pct={pct} status={status} bulbs={25} />}
+      <span className="sup-stat__sub">{sub}</span>
+    </div>
+  )
+}
+
+function SupplierTable({ list }: { list: SupplierList }) {
+  const navigate = useNavigate()
+  const cols = { ['--cols' as string]: '16px 1.8fr 1.7fr 1.2fr 0.8fr 0.7fr 0.7fr 0.8fr' }
+  return (
+    <div className="grid-table sup-table">
+      <div className="grid-table__row grid-table__row--head" style={cols}>
+        <span />
+        <span>Supplier</span>
+        <span>On time</span>
+        <span>{list.week.label}</span>
+        <span className="right">Avg late</span>
+        <span className="right">Open POs</span>
+        <span className="right">On road</span>
+        <span className="right">Likely late</span>
+      </div>
+      {list.suppliers.map((s) => (
+        // The whole row answers the mouse; the keyboard and screen readers use the
+        // link on the name, so there is one tab stop per supplier
+        <div
+          key={s.id}
+          className="grid-table__row sup-table__row"
+          style={cols}
+          onClick={() => navigate(`/suppliers/${encodeURIComponent(s.id)}`)}
+        >
+          <StatusDot status={s.status} />
+          <span className="sup-table__name">
+            <Link to={`/suppliers/${encodeURIComponent(s.id)}`} onClick={(e) => e.stopPropagation()}>{s.name}</Link>
+            <em>{s.verdict}</em>
+          </span>
+          <span className="sup-table__pct">
+            <Garland pct={s.onTimePct} status={onTimeStatus(s.onTimePct, list.kpi)} bulbs={16} />
+            <span className="num mono">{fmtPct(s.onTimePct)}</span>
+          </span>
+          <span className="sup-table__week">
+            <span className={`num mono sup-table__week-pct sup-table__week-pct--${onTimeStatus(s.weekOnTimePct, list.kpi)}`}>{fmtPct(s.weekOnTimePct)}</span>
+            <span className="muted">{s.weekOnTime} of {s.weekDeliveries}</span>
+          </span>
+          <span className="right num">{s.avgDaysLate.toFixed(1)} d</span>
+          <span className="right num">{fmtInt(s.openOrders)}</span>
+          <span className="right num">{fmtInt(s.inbound)}</span>
+          <span className={`right num ${s.likelyLate ? 'sup-table__likely' : 'muted'}`}>{s.likelyLate ?? '–'}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
