@@ -26,6 +26,9 @@ Gateway in front of it. Dataset: `dataset/` of
 https://github.com/isc-chlangle/sc-developer-contest-setup. The KPI is on SCO's own
 `SalesShipmentCube`.
 
+The answers below were taken on an instance that also has our application installed
+(it creates the user and the KPI). The cube, the KPI API and the role are SCO's own.
+
 ## Steps to reproduce
 
 1. Load the contest dataset (`do ##class(SC.Core.Util.DataLoader).LoadData("/dataset/")`).

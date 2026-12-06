@@ -23,6 +23,9 @@ Gateway in front of it as in
 https://github.com/intersystems-community/sco-community-setup-example.
 SCO Workbench 1.1.0 (https://github.com/intersystems-community/sco-workbench).
 
+The HTTP answers below were taken on an instance that also has our application
+installed (it creates the user). The privilege check of step 4 was run on the plain image.
+
 ## Steps to reproduce
 
 1. Start SCO and the Web Gateway (`docker compose up -d` in sco-community-setup-example).
