@@ -13,8 +13,9 @@ bonus). The first line of each file is the issue title, the rest is the issue bo
 | 4 | [`GET /backend-version` answers 500 for every SCO role](04-backend-version-roles.md) | SCO Workbench cannot be opened with a business user |
 | 5 | [`GET /kpi/listings/{name}` answers 500 for a business user](05-kpi-listing-business-user.md) | The records behind a KPI cannot be listed by the user the KPI is for |
 | 6 | [`GROUP BY status` on SC_Data.SalesShipment fails with `<FRAMESTACK>`](06-group-by-status-framestack.md) | A plain SQL count by status does not compile |
+| 7 | [IPM cannot be installed into the SC namespace of the SCO image](07-ipm-install-sc-namespace.md) | The usual IPM installer fails, and no package can be loaded |
 
-Reports 1 to 3 and 6 were reproduced on SCO as it comes out of the image, with no
+Reports 1 to 3, 6 and 7 were reproduced on SCO as it comes out of the image, with no
 Advent Desk code in it. Reports 4 and 5 need a user who is not a superuser: the
 privileges were checked on the plain image, the HTTP answers were taken from the
 Advent Desk stack, where the application user holds the role `SC_SC_Business_User`.

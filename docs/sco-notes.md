@@ -263,6 +263,29 @@ Release 1.1.0 of https://github.com/intersystems-community/sco-workbench, read f
   system and the SCO container had to be restarted. IRIS recovered from its journal and
   the numbers of the smoke test were the same afterwards.
 
+## IPM on the SCO image
+
+- The image has no IPM, but SCO itself was installed with it: `zpm "list"` in `SC`
+  shows `isc-supply-chain 1.7.3` and `isc-supply-chain-ai-assistant 1.0.1` once IPM is back.
+- `iris.cpf` of the image still maps the routines `%IPM.*` of `SC` and `USER` to
+  IRISSYS, without the package mapping. The usual IPM installer run in `SC` therefore
+  puts the classes into the SC database and their routines into IRISSYS, the embedded
+  SQL of IPM is compiled for `%SYS`, where the tables are not visible (SQLCODE -30),
+  and the installer stops with "Object open failed because 'Name' key value of 'zpm'
+  was not found". Nothing can be loaded after that.
+- What works: run the installer in `%SYS`, then `zpm "enable -map -globally"` there.
+  IPM 0.10.11 is then available in `SC`.
+- IPM runs the module's installer inside a transaction. Adding our items to the
+  production (`AdventDesk.Setup.Production.Install`: saving `Ens.Config.Production`
+  and the `Ens.Director` calls) commits that transaction, and IPM then fails at its
+  own commit with `<COMMAND> LoadNewModule+170^%IPM.Utils.Module.1 *NoTransaction`.
+  `AdventDesk.Setup.Installer.RunPackage` closes the transaction on purpose and opens
+  one again before it returns.
+- `zpm "<module> package"` puts into the package only what `module.xml` names: the
+  classes, `module.xml`, README and LICENSE. Other files need `<FileCopy>`; that is
+  how `own-dataset/` gets to `<mgr>/advent-desk/own-dataset/`.
+- `scripts/ipm-check.sh` repeats the whole installation on throwaway containers.
+
 ## SCO bug reports
 
 The problems below are written up with steps to reproduce in
@@ -286,6 +309,8 @@ reproduced on the plain SCO image, with no Advent Desk code in it.
   inside); for a superuser it works.
 - `GROUP BY status` over `SC_Data.SalesShipment` (and `orderStatus` over `SC_Data.SalesOrder`)
   fails to compile with `<FRAMESTACK>`.
+- IPM cannot be installed into the `SC` namespace of the image, because of routine
+  mappings left from the IPM the image was built with (see "IPM on the SCO image").
 
 Smaller things, most of them listed at the end of that README: `GetKpiValue` writes a dump of
 `%request` to the current device and `DeleteKpiDefinition` fails with
