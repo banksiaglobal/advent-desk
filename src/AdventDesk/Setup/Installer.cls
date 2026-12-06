@@ -33,6 +33,8 @@ ClassMethod Run(appDir As %String = "", datasetDir As %String = "", today As %St
         $$$ThrowOnError(..InitConfig(today))
         write !, "[installer] dataset"
         $$$ThrowOnError(##class(AdventDesk.Setup.Dataset).LoadIfEmpty(datasetDir))
+        write !, "[installer] own dataset"
+        do ..LoadOwnDataset(appDir)
         write !, "[installer] application date ", ##class(AdventDesk.Config).Today(), " (", ##class(AdventDesk.Config).Clock(), ")"
         write !, "[installer] daily feed"
         $$$ThrowOnError(##class(AdventDesk.Feed.Daily).CatchUp(.days))
@@ -58,6 +60,14 @@ ClassMethod AddToProduction()
 {
     set sc = ##class(AdventDesk.Setup.Production).Install()
     if $$$ISERR(sc) write !, "[installer] WARNING: production: ", $system.Status.GetOneErrorText(sc)
+}
+
+/// Adds the humidity object to the SCO data model and loads the humidity history
+/// of the own dataset. A failure is reported but does not stop the installation.
+ClassMethod LoadOwnDataset(appDir As %String = "")
+{
+    set sc = ##class(AdventDesk.Setup.OwnDataset).Load(appDir)
+    if $$$ISERR(sc) write !, "[installer] WARNING: own dataset: ", $system.Status.GetOneErrorText(sc)
 }
 
 /// Builds the Advent Desk cubes and creates the SCO Business KPIs that are missing.
