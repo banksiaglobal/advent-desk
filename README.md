@@ -96,6 +96,7 @@ workbench/dashboard.json  the Advent Desk dashboard for SCO Workbench
 frontend/                 web interface: React + Vite + TypeScript, built into frontend/dist
 api/openapi.yaml          API contract shared with the frontend
 docs/sco-notes.md         what we verified inside the SCO image
+docs/sco-bug-reports/     SCO problems we met, written up as issues with steps to reproduce
 module.xml                IPM package definition
 ```
 
@@ -395,6 +396,7 @@ answered.
 | Embedded Python | The late-delivery model is fitted in Embedded Python and turned into PMML there: [`AdventDesk.ML.LateDelivery`](src/AdventDesk/ML/LateDelivery.cls) |
 | Docker | `docker compose up -d`, see [Quick start](#quick-start) |
 | Own dataset | Humidity history of the warehouse and lots for the next-lot rule: [own-dataset/](own-dataset/README.md), see [The own dataset](#the-own-dataset) |
+| Find a bug in SCO | Six problems with steps to reproduce, written up for [sco-bug-reports](https://github.com/intersystems-community/sco-bug-reports): [docs/sco-bug-reports/](docs/sco-bug-reports/README.md). The issue links go here once they are filed |
 
 Rows are added as the other bonuses are built.
 
