@@ -32,7 +32,10 @@ fi
 
 # ObjectScript run through 'iris session' cannot return an exit code reliably,
 # so the installer prints a marker line and we look for it.
+# The cube classes were renamed to carry the names of their cubes. On an instance
+# installed before that, the old classes go first: two classes cannot define one cube.
 OUT="$(iris session "$INSTANCE" -U "$NAMESPACE" <<EOF 2>&1
+for old="DeliveryCube:AdventDeskDeliveries","LotCube:AdventDeskLots" { set class="AdventDesk.Analytics."_\$piece(old,":",1) if ##class(%Dictionary.ClassDefinition).%ExistsId(class) { do ##class(%DeepSee.Utils).%KillCube(\$piece(old,":",2),0) do \$system.OBJ.Delete(class,"-d") write !,"[advent-desk] removed the old cube class ",class } }
 set sc=\$system.OBJ.ImportDir("$APP_DIR/src","*.cls;*.inc;*.mac","ck",.errors,1)
 if 'sc { do \$system.Status.DisplayError(sc) write !,"ADVENT_DESK_INSTALL=FAILED",! halt }
 set sc=##class(AdventDesk.Setup.Installer).Run("$APP_DIR","$DATASET_DIR","${ADVENT_DESK_TODAY:-}")

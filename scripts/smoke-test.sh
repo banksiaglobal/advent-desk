@@ -96,6 +96,16 @@ check "/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=week" 2
 check "/api/SC/scbi/v1/kpi/values/InventoryExpired" 200 '"kpiName":"InventoryExpired"' '"value":'
 check "/baskets" 501 '"code":"not_implemented"'
 
+# The dashboard for SCO Workbench (workbench/dashboard.json): SCO has every KPI,
+# breakdown and cube its tiles ask for. Workbench itself is not started here.
+DASHBOARD="$ROOT/workbench/dashboard.json"
+for tile in $(tr -d ' \n' < "$DASHBOARD" | grep -o '"source":"kpi","kpi":"[A-Za-z]*"\(,"expandDimension":"[A-Za-z]*"\)\{0,1\}' | sed 's/"source":"kpi","kpi":"\([A-Za-z]*\)"/\1/; s/,"expandDimension":"\([A-Za-z]*\)"/?expandDimension=\1/' | sort -u); do
+  check "/api/SC/scbi/v1/kpi/values/$tile" 200 '"values":[{"label":"'
+done
+for cube in $(tr -d ' \n' < "$DASHBOARD" | grep -o '"cube":"[A-Za-z]*"' | sed 's/"cube":"\([A-Za-z]*\)"/\1/' | sort -u); do
+  check "/api/deepsee/v3/SC/Info/Measures/$cube" 200 '"name":"%COUNT"'
+done
+
 # The write-off button refuses anything that is not an expired lot with stock
 send "/writeoff" '{"lotIds":"all"}' 400 '"code":"bad_request"'
 send "/writeoff" '{"lotIds":[]}' 400 '"code":"bad_request"'
