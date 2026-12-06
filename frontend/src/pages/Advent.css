@@ -1,0 +1,276 @@
+.adv-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) minmax(280px, 1fr);
+  gap: var(--s6);
+  align-items: start;
+}
+
+@media (max-width: 1080px) {
+  .adv-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* The house: the facade keeps its 4:3 shape, windows are placed in percent */
+.adv-house {
+  position: relative;
+  aspect-ratio: 1200 / 900;
+  container-type: inline-size;
+}
+
+.adv-house__facade {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.adv-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+.adv-dot--expiring { background: var(--red); box-shadow: 0 0 8px var(--red); }
+.adv-dot--supply { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+
+/* A window: the inside, and a door that swings open on its left hinge */
+.adv-window {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  perspective: 600px;
+  font-size: clamp(9px, 1.6cqi, 15px);
+}
+
+.adv-window__inside {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  padding: 0.4em 0.6em;
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--paper-ink);
+  text-align: left;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 2px rgba(27, 29, 58, 0.12);
+}
+
+.adv-window__day {
+  font-family: var(--font-display);
+  font-size: 1.6em;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.adv-window__inside .adv-dot {
+  position: absolute;
+  top: 0.6em;
+  right: 0.6em;
+}
+
+.adv-window__glance {
+  align-self: end;
+  display: grid;
+  font-family: var(--font-display);
+  font-size: 1.35em;
+  font-weight: 700;
+  line-height: 1.05;
+}
+
+.adv-window__glance small {
+  font-family: var(--font-sans);
+  font-size: 0.6em;
+  font-weight: 500;
+  color: var(--paper-ink-soft);
+}
+
+.adv-window__door {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--violet-500);
+  border: 2px dashed rgba(255, 210, 179, 0.6);
+  transform-origin: left center;
+  transition: transform 0.7s cubic-bezier(0.3, 0.7, 0.3, 1), opacity 0.7s;
+  backface-visibility: hidden;
+}
+
+.adv-window__number {
+  font-family: var(--font-display);
+  font-size: 2.2em;
+  font-weight: 700;
+  color: var(--peach);
+}
+
+.adv-window:hover .adv-window__door {
+  transform: rotateY(-18deg);
+}
+
+.adv-window--open .adv-window__door,
+.adv-window--open:hover .adv-window__door {
+  transform: rotateY(-105deg);
+  opacity: 0;
+}
+
+/* Past days are faded, today glows */
+.adv-window--past .adv-window__inside {
+  background: var(--paper-2);
+  opacity: 0.82;
+}
+
+.adv-window--today .adv-window__inside {
+  background: var(--coral);
+  color: #1a0f14;
+  box-shadow: 0 0 0 3px var(--peach), 0 0 24px rgba(255, 122, 92, 0.8);
+  animation: today-glow 2.4s ease-in-out infinite;
+}
+
+.adv-window--today .adv-window__glance {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+
+.adv-window--future.adv-window--open .adv-window__inside {
+  background: #fff3e2;
+}
+
+.adv-window--selected .adv-window__inside {
+  outline: 3px solid var(--ice);
+  outline-offset: 2px;
+}
+
+.adv-window:focus-visible {
+  outline: none;
+}
+
+.adv-window:focus-visible .adv-window__inside,
+.adv-window:focus-visible .adv-window__door {
+  outline: 2px solid var(--coral);
+  outline-offset: 3px;
+}
+
+@keyframes today-glow {
+  0%, 100% { box-shadow: 0 0 0 3px var(--peach), 0 0 18px rgba(255, 122, 92, 0.6); }
+  50% { box-shadow: 0 0 0 3px var(--peach), 0 0 34px rgba(255, 122, 92, 0.95); }
+}
+
+/* The card of the chosen day */
+.adv-card {
+  --accent: var(--ice-deep);
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s6) var(--s6) var(--s8);
+  border-top: 6px solid var(--accent);
+}
+
+.adv-card--expiring { --accent: var(--red); }
+.adv-card--supply { --accent: var(--amber); }
+
+.adv-card__eyebrow {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--paper-ink-soft);
+}
+
+.adv-card__date {
+  font-size: 26px;
+}
+
+.adv-card__caption {
+  font-family: var(--font-display);
+  font-style: italic;
+  color: var(--paper-ink-soft);
+}
+
+.adv-card__empty {
+  font-size: 14px;
+  color: var(--paper-ink-soft);
+}
+
+.adv-card__facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s4) var(--s5);
+  margin: var(--s2) 0 0;
+}
+
+.adv-card__facts div {
+  display: grid;
+}
+
+.adv-card__facts dt {
+  font-size: 12px;
+  color: var(--paper-ink-soft);
+}
+
+.adv-card__facts dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.adv-card__facts small {
+  font-size: 12px;
+  color: var(--paper-ink-soft);
+}
+
+.adv-card__items {
+  list-style: none;
+  margin: var(--s2) 0 0;
+  padding: var(--s3) 0 0;
+  border-top: 1px solid var(--paper-line);
+  display: grid;
+  gap: var(--s1);
+  font-size: 14px;
+}
+
+.adv-card__items li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+
+.adv-card__go {
+  justify-self: start;
+  margin-top: var(--s2);
+  color: var(--paper-ink);
+  border-color: var(--paper-line);
+}
+
+.adv-card__go:hover {
+  background: var(--paper-2);
+  border-color: var(--paper-ink-soft);
+}
+
+@media (max-width: 720px) {
+  .adv-window__glance,
+  .adv-window__inside .adv-dot {
+    display: none;
+  }
+
+  .adv-window__inside {
+    grid-template-rows: 1fr;
+    place-items: center;
+    padding: 0;
+  }
+
+  .adv-window__day {
+    font-size: 1.4em;
+  }
+}

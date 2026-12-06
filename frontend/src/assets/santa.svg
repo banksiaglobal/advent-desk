@@ -1,0 +1,228 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240">
+  <g id="santa-wheel-back">
+    <circle cx="250" cy="200" r="24" fill="#0e1430"></circle>
+    <circle cx="250" cy="200" r="16" fill="#ffd2b3"></circle>
+    <circle cx="250" cy="200" r="7" fill="#151c42"></circle>
+    <path d="M250 184 V193 M250 207 V216 M234 200 H243 M257 200 H266" stroke="#151c42" stroke-width="3" stroke-linecap="round"></path>
+    <circle cx="250" cy="200" r="3" fill="#ffc861"></circle>
+  </g>
+
+  <g id="santa-wheel-front">
+    <circle cx="70" cy="200" r="24" fill="#0e1430"></circle>
+    <circle cx="70" cy="200" r="16" fill="#ffd2b3"></circle>
+    <circle cx="70" cy="200" r="7" fill="#151c42"></circle>
+    <path d="M70 184 V193 M70 207 V216 M54 200 H63 M77 200 H86" stroke="#151c42" stroke-width="3" stroke-linecap="round"></path>
+    <circle cx="70" cy="200" r="3" fill="#ffc861"></circle>
+  </g>
+
+  <g id="santa-scooter">
+    <!-- Rear mudguard and body -->
+    <path d="M230 169
+      Q241 151 258 157
+      Q276 163 278 184
+      L278 194
+      Q275 201 265 201
+      L231 201
+      Q220 195 220 183 Z" fill="#e85d3f"></path>
+    <path d="M224 174
+      Q231 155 251 158
+      Q267 160 272 178
+      L273 190
+      Q269 195 260 195
+      L230 195
+      Q221 191 224 174 Z" fill="#ff7a5c"></path>
+    <path d="M228 190 Q246 196 270 190" fill="none" stroke="#ffd2b3" stroke-width="3" stroke-linecap="round"></path>
+
+    <!-- Main scooter body -->
+    <path d="M74 170
+      Q83 158 104 156
+      L145 153
+      Q163 148 178 155
+      L224 163
+      Q238 166 242 180
+      L244 194
+      Q239 202 226 202
+      L91 202
+      Q73 200 67 190
+      Q63 181 74 170 Z" fill="#ff7a5c" stroke="#e85d3f" stroke-width="4" stroke-linejoin="round"></path>
+    <path d="M81 176
+      Q103 165 132 166
+      L178 166
+      Q195 166 212 177
+      L224 190
+      L94 190
+      Q79 190 75 183 Z" fill="#e85d3f"></path>
+    <path d="M93 174 Q111 169 133 170 L161 170" fill="none" stroke="#ffd2b3" stroke-width="3" stroke-linecap="round"></path>
+
+    <!-- Front shield and fender -->
+    <path d="M72 143
+      Q58 150 54 168
+      L47 188
+      Q48 195 57 197
+      L76 198
+      Q83 193 83 183
+      L91 158
+      Q91 148 83 144 Z" fill="#ff7a5c" stroke="#e85d3f" stroke-width="4" stroke-linejoin="round"></path>
+    <path d="M52 188 Q63 195 77 191" fill="none" stroke="#ffd2b3" stroke-width="4" stroke-linecap="round"></path>
+
+    <!-- Front fork and handlebar column -->
+    <path d="M70 200 L84 113 M78 201 L92 114" fill="none" stroke="#ffd2b3" stroke-width="6" stroke-linecap="round"></path>
+    <path d="M77 114 L91 91" fill="none" stroke="#151c42" stroke-width="6" stroke-linecap="round"></path>
+    <path d="M75 91 L103 91" fill="none" stroke="#151c42" stroke-width="6" stroke-linecap="round"></path>
+    <path d="M77 91 L70 91" fill="none" stroke="#0e1430" stroke-width="8" stroke-linecap="round"></path>
+    <path d="M101 91 L108 91" fill="none" stroke="#0e1430" stroke-width="8" stroke-linecap="round"></path>
+
+    <!-- Headlight -->
+    <circle cx="85" cy="103" r="10" fill="#ffc861" stroke="#ffd2b3" stroke-width="4"></circle>
+    <circle cx="85" cy="103" r="4" fill="#fff7ee"></circle>
+
+    <!-- Front trim and details -->
+    <path d="M58 151 Q69 142 84 146" fill="none" stroke="#ffd2b3" stroke-width="4" stroke-linecap="round"></path>
+    <path d="M108 197 H216" fill="none" stroke="#ffd2b3" stroke-width="3" stroke-linecap="round"></path>
+
+    <!-- Rear rack -->
+    <path d="M229 158 L286 158 M235 153 L235 164 M281 153 L281 164" fill="none" stroke="#151c42" stroke-width="4" stroke-linecap="round"></path>
+  </g>
+
+  <g id="santa-tree" transform="translate(0 13)">
+    <path d="M278 100 L278 128" stroke="#8a5a3b" stroke-width="5" stroke-linecap="round"></path>
+    <polygon points="278,39 263,62 270,62 255,82 266,82 249,104 307,104 291,82 302,82 286,62 293,62" fill="#2a8f66"></polygon>
+    <polygon points="278,49 269,64 274,64 261,82 272,82 259,99 298,99 285,82 295,82 282,64 287,64" fill="#3fbf8a"></polygon>
+    <path d="M263 80 Q278 86 294 80 M257 99 Q278 105 300 99" fill="none" stroke="#fff7ee" stroke-width="4" stroke-linecap="round"></path>
+    <polygon points="278,29 281,36 289,37 283,42 285,50 278,46 271,50 273,42 267,37 275,36" fill="#ffc861"></polygon>
+  </g>
+
+  <g id="santa-parcel">
+    <path d="M238 117 L284 117 L289 158 L235 158 Z" fill="#ffd2b3" stroke="#e85d3f" stroke-width="3" stroke-linejoin="round"></path>
+    <path d="M258 117 L263 117 L265 158 L259 158 Z" fill="#ff4d5e"></path>
+    <path d="M238 132 L285 132 L286 138 L237 138 Z" fill="#ff4d5e"></path>
+    <path d="M261 117
+      C245 105 248 97 257 100
+      C262 102 263 109 262 116
+      C267 104 276 102 278 108
+      C280 114 270 118 261 119 Z" fill="#ff4d5e" stroke="#d42f43" stroke-width="2" stroke-linejoin="round"></path>
+    <path d="M261 118 L254 124 M262 118 L270 124" fill="none" stroke="#d42f43" stroke-width="2" stroke-linecap="round"></path>
+  </g>
+
+  <g id="santa-santa">
+    <!-- Leg: thigh forward from the seat, knee bent, boot on the floorboard -->
+    <path d="M178 150 Q160 145 140 149 L124 153 Q112 158 116 169 Q120 176 132 173 L152 169 Q171 167 180 162 Z M117 161 Q112 172 114 183 L134 184 Q132 173 135 165 Z" fill="#d42f43" stroke="#d42f43" stroke-width="6" stroke-linejoin="round"></path>
+    <path d="M178 150 Q160 145 140 149 L124 153 Q112 158 116 169 Q120 176 132 173 L152 169 Q171 167 180 162 Z M117 161 Q112 172 114 183 L134 184 Q132 173 135 165 Z" fill="#ff4d5e"></path>
+    <path d="M150 158 Q136 160 126 166" fill="none" stroke="#d42f43" stroke-width="3" stroke-linecap="round"></path>
+    <rect x="109" y="176" width="30" height="9" rx="4.5" fill="#fff7ee"></rect>
+    <path d="M113 184 Q100 184 96 190 Q95 196 103 196 L137 196 Q140 188 135 184 Z" fill="#0e1430"></path>
+    <path d="M100 192 H134" fill="none" stroke="#151c42" stroke-width="2" stroke-linecap="round"></path>
+
+    <!-- Seated body -->
+    <path d="M137 92
+      Q151 82 177 89
+      Q198 94 205 114
+      L215 151
+      Q215 163 204 169
+      L163 168
+      Q150 165 145 151
+      L128 119
+      Q124 103 137 92 Z" fill="#ff4d5e" stroke="#d42f43" stroke-width="3" stroke-linejoin="round"></path>
+    <path d="M139 145 Q164 153 207 151 L211 163 Q184 173 157 161 Z" fill="#d42f43"></path>
+    <path d="M144 92 Q158 103 165 123" fill="none" stroke="#d42f43" stroke-width="4" stroke-linecap="round"></path>
+
+    <!-- Fur collar and suit trim -->
+    <path d="M133 91 Q145 82 158 88 Q170 96 168 106
+      Q156 112 144 106 Q135 103 133 91 Z" fill="#fff7ee"></path>
+    <path d="M145 105 Q155 112 167 106" fill="none" stroke="#f6eadb" stroke-width="3" stroke-linecap="round"></path>
+    <path d="M156 158 Q179 164 210 158" fill="none" stroke="#fff7ee" stroke-width="8" stroke-linecap="round"></path>
+
+    <!-- Belt -->
+    <path d="M148 135 Q176 145 207 137 L210 147 Q178 156 152 146 Z" fill="#1b1d3a"></path>
+    <rect x="174" y="139" width="17" height="13" rx="2" fill="#ffc861" stroke="#1b1d3a" stroke-width="2"></rect>
+    <rect x="179" y="142" width="7" height="7" rx="1" fill="#1b1d3a"></rect>
+
+    <!-- Head and face, looking left -->
+    <path d="M145 50
+      Q150 31 171 30
+      Q187 28 196 41
+      Q204 52 199 69
+      Q197 85 184 92
+      Q169 99 155 91
+      Q143 83 141 68
+      Q139 57 145 50 Z" fill="#ffd9c2"></path>
+    <path d="M185 63 Q191 55 197 62 Q201 68 194 74 Q188 77 184 70 Z" fill="#ffd9c2"></path>
+    <path d="M190 64 Q195 61 196 66" fill="none" stroke="#f6c9ad" stroke-width="3" stroke-linecap="round"></path>
+    <ellipse cx="158" cy="60" rx="3" ry="4" fill="#151c42"></ellipse>
+    <circle cx="157" cy="58" r="1" fill="#fff7ee"></circle>
+    
+
+    <!-- Big white beard -->
+    <path d="M145 71
+      Q151 80 162 77
+      Q173 86 185 76
+      Q195 72 198 82
+      Q197 95 184 105
+      Q174 114 160 104
+      Q146 99 140 86
+      Q137 77 145 71 Z" fill="#fff7ee"></path>
+    <path d="M151 84 Q158 94 169 94 Q177 96 184 86" fill="none" stroke="#f6eadb" stroke-width="4" stroke-linecap="round"></path>
+    <path d="M161 101 Q168 105 176 101" fill="none" stroke="#f6eadb" stroke-width="3" stroke-linecap="round"></path>
+
+    <!-- Moustache -->
+    <path d="M143 70
+      Q153 63 162 71
+      Q169 77 176 70
+      Q186 63 194 71
+      Q188 83 176 82
+      Q168 79 164 79
+      Q154 84 145 78 Z" fill="#fff7ee" stroke="#f6eadb" stroke-width="2" stroke-linejoin="round"></path>
+    <circle cx="142" cy="66" r="7" fill="#f6c9ad"></circle>
+    
+    <circle cx="140" cy="63" r="2" fill="#fff7ee"></circle>
+
+    <!-- Hat, swept back to the right -->
+    <path d="M139 48
+      Q148 22 173 19
+      Q190 16 207 28
+      Q196 34 186 41
+      Q168 46 141 48 Z" fill="#ff4d5e" stroke="#d42f43" stroke-width="3" stroke-linejoin="round"></path>
+    <path d="M170 30 Q188 27 205 29" fill="none" stroke="#d42f43" stroke-width="3" stroke-linecap="round"></path>
+    <path d="M140 47
+      Q145 41 152 43
+      Q158 39 165 43
+      Q172 40 178 44
+      Q185 43 190 49
+      L189 53
+      Q184 57 179 53
+      Q173 58 167 54
+      Q160 59 154 54
+      Q147 58 142 53 Z" fill="#fff7ee"></path>
+    <path d="M146 47 Q158 43 170 47 Q180 45 186 49" fill="none" stroke="#f6eadb" stroke-width="3" stroke-linecap="round"></path>
+    <circle cx="208" cy="28" r="10" fill="#fff7ee"></circle>
+    <circle cx="211" cy="25" r="4" fill="#f6eadb"></circle>
+
+    <!-- Handlebar arm -->
+    <path d="M143 100 Q125 103 112 96 L96 91" fill="none" stroke="#ff4d5e" stroke-width="13" stroke-linecap="round"></path>
+    <path d="M143 100 Q125 103 112 96 L96 91" fill="none" stroke="#fff7ee" stroke-width="4" stroke-linecap="round"></path>
+    <path d="M91 90 Q88 84 93 82 Q100 80 103 87 L102 94 Q97 99 91 95 Z" fill="#fff7ee"></path>
+  </g>
+
+  <g id="santa-arm">
+    <!-- Raised waving arm, pivot at (190, 105) -->
+    <path d="M190 105
+      Q201 91 207 75
+      L218 55
+      Q222 47 230 51
+      Q237 56 231 65
+      L217 88
+      Q210 105 198 116 Z" fill="#ff4d5e" stroke="#d42f43" stroke-width="3" stroke-linejoin="round"></path>
+    <path d="M204 91 Q212 81 219 67" fill="none" stroke="#d42f43" stroke-width="4" stroke-linecap="round"></path>
+    <path d="M219 57
+      Q220 47 228 45
+      Q235 43 239 49
+      Q243 55 238 61
+      L233 66
+      Q238 70 233 75
+      Q228 80 223 75
+      L215 68
+      Q211 63 215 59 Z" fill="#fff7ee" stroke="#f6eadb" stroke-width="3" stroke-linejoin="round"></path>
+    <path d="M229 48 Q234 52 232 57 M237 57 Q241 63 235 67" fill="none" stroke="#f6eadb" stroke-width="3" stroke-linecap="round"></path>
+    <path d="M217 61 Q211 56 214 51" fill="none" stroke="#fff7ee" stroke-width="5" stroke-linecap="round"></path>
+  </g>
+</svg>

@@ -1,0 +1,101 @@
+.santa {
+  position: fixed;
+  right: var(--s6);
+  bottom: var(--s4);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-decoration: none;
+  animation: ride-in 1.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.santa__bubble {
+  position: relative;
+  max-width: 220px;
+  padding: 10px 14px;
+  margin-right: 40px;
+  margin-bottom: 4px;
+  border-radius: 16px;
+  background: var(--paper);
+  color: var(--paper-ink);
+  font-size: 13.5px;
+  line-height: 1.35;
+  box-shadow: var(--shadow-card);
+}
+
+.santa__bubble::after {
+  content: '';
+  position: absolute;
+  right: 36px;
+  bottom: -8px;
+  border: 8px solid transparent;
+  border-top-color: var(--paper);
+  border-bottom: 0;
+}
+
+.santa__bubble strong {
+  color: var(--coral-deep);
+}
+
+.santa__art {
+  display: block;
+  width: 170px;
+  animation: bob 1.6s ease-in-out infinite;
+}
+
+.santa__art svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.santa:hover .santa__art {
+  animation-duration: 0.8s;
+}
+
+/* The shoulder is at (190, 105) in the drawing's own coordinates */
+.santa__art #santa-arm {
+  transform-box: view-box;
+  transform-origin: 190px 105px;
+  animation: wave 1.2s ease-in-out infinite;
+}
+
+/* He rides to the left, so the wheels turn counter-clockwise */
+.santa__art #santa-wheel-front,
+.santa__art #santa-wheel-back {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes ride-in {
+  from { transform: translateX(140%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+@keyframes wave {
+  0%, 100% { transform: rotate(8deg); }
+  50% { transform: rotate(-14deg); }
+}
+
+@keyframes spin {
+  to { transform: rotate(-360deg); }
+}
+
+/* On a phone Santa does not ride over the content: he waits at the end of the page */
+@media (max-width: 720px) {
+  .santa {
+    position: static;
+    align-items: center;
+    margin: 0 auto var(--s8);
+    width: max-content;
+  }
+  .santa__bubble { display: none; }
+  .santa__art { width: 130px; }
+}
