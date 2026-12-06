@@ -4,7 +4,9 @@
 /// ship window (21 days), the same rule as GET /lots/next. Because the status of a
 /// lot changes with the date and not with the record, the cube is built again every
 /// night and at every start (AdventDesk.Analytics.Kpi).
-Class AdventDesk.Analytics.LotCube Extends %DeepSee.CubeDefinition [ DependsOn = (SC.Data.ProductInventory, AdventDesk.Analytics.Facts) ]
+/// The class carries the name of its cube, as the cubes of SCO do: SCO Workbench
+/// finds a cube by the last part of its class name.
+Class AdventDesk.Analytics.AdventDeskLots Extends %DeepSee.CubeDefinition [ DependsOn = (SC.Data.ProductInventory, AdventDesk.Analytics.Facts) ]
 {
 
 Parameter DOMAIN = "AdventDesk";

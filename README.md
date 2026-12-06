@@ -87,6 +87,8 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Test/*.cls              %UnitTest classes and their runner
 scripts/run-tests.sh      runs the unit tests inside the SCO container
 scripts/smoke-test.sh     calls every implemented endpoint and checks the answers
+scripts/workbench.sh      starts SCO Workbench and loads the dashboard into it
+workbench/dashboard.json  the Advent Desk dashboard for SCO Workbench
 .github/workflows/        the same two checks on every push
 api/openapi.yaml          API contract shared with the frontend
 docs/sco-notes.md         what we verified inside the SCO image
@@ -229,6 +231,48 @@ real clock and Advent Desk lives on its application date:
 If SCO cannot answer for a KPI (a cube is being rebuilt, the KPI was deleted), the
 coupon is computed by SQL and marked `source: sql` instead of `sco-kpi`. The unit
 tests check that both ways give the same numbers.
+
+### Dashboard in SCO Workbench
+
+The same KPIs and cubes are on a dashboard in
+[SCO Workbench](https://github.com/intersystems-community/sco-workbench), the tool the
+contest ships for cubes, KPIs, dashboards and issues. With the stack running:
+
+```bash
+scripts/workbench.sh
+```
+
+The script gets Workbench at release 1.1.0, builds and starts it, and loads
+[workbench/dashboard.json](workbench/dashboard.json) into it. Then open
+http://localhost:3000 and choose Dashboard. The tiles:
+
+| Tile | Source |
+| --- | --- |
+| Suppliers on time, with the watching and warning thresholds | KPI `SupplierOnTimeDelivery` |
+| Warehouse lots too close to ship | KPI `InventoryExpiringSoon` |
+| Late store deliveries | KPI `SalesOrdersLate` |
+| Expired lots still on the shelves | KPI `InventoryExpired` |
+| On-time deliveries by supplier and by week | KPI `SupplierOnTimeDelivery`, expanded |
+| Late deliveries by store | KPI `SalesOrdersLate`, expanded |
+| Lots by status | cube `AdventDeskLots` |
+| Units on the shelves by product and lot status | cube `AdventDeskLots` |
+
+Things to know:
+
+- Workbench keeps one dashboard in its own storage, not in SCO. The script loads ours
+  only when Workbench has none. `scripts/workbench.sh --replace` replaces the one
+  that is there, `scripts/workbench.sh --down` stops Workbench.
+- Workbench signs in to SCO with the application account. That is enough to look at
+  everything and to build dashboards. To change cubes, KPIs or processes from
+  Workbench, start it with an account that has more rights:
+  `WORKBENCH_SCO_USER=... WORKBENCH_SCO_PASSWORD=... scripts/workbench.sh`.
+- Workbench shows the percentage as SCO sends it, rounded up to a whole number
+  (60% where Advent Desk says 59.6%).
+- The first run builds the Workbench image, which is heavy on memory. On a Docker
+  machine with 3 GB it left IRIS without memory. With little memory, stop the SCO
+  container while the image builds (`docker compose stop sco`) and start it again after.
+- Workbench finds a cube by the last part of its class name, so the cube classes are
+  named after their cubes (`AdventDesk.Analytics.AdventDeskLots`).
 
 ### The late-delivery model
 
@@ -381,9 +425,9 @@ Two things to keep in mind:
 - During development run Vite on its own port and proxy `/api` to
   `http://localhost:52773`, so the browser never makes a cross-origin call.
 
-SCO Workbench (cubes, KPIs, dashboards, issues without code) is not part of this
-compose file. Start it from the contest setup repository and point it at
-`localhost:52773`, namespace `SC`.
+SCO Workbench (cubes, KPIs, dashboards, issues without code) is not part of the
+compose file. `scripts/workbench.sh` starts it next to the stack, see
+[Dashboard in SCO Workbench](#dashboard-in-sco-workbench).
 
 ## License
 
