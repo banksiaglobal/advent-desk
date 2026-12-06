@@ -40,7 +40,7 @@
           "cube": "AdventDeskLots",
           "measures": ["%COUNT"],
           "dimensions": [{ "name": "LotStatus", "role": "category" }],
-          "chartType": "pie"
+          "chartType": "bar"
         }
       },
       {
