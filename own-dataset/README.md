@@ -1,0 +1,70 @@
+# Advent Desk own dataset
+
+Data that the contest dataset does not have. Advent Desk loads it into Supply Chain
+Orchestrator next to the contest data. Both files are built by
+[scripts/build-own-dataset.py](../scripts/build-own-dataset.py).
+
+## humidity-history.csv
+
+Hourly air humidity at the CrunchCo warehouse (`LOC-WARE-001`, 40.26407, -76.79541,
+the coordinates in `locations.csv` of the contest dataset), from 2026-10-01 to
+2026-12-05: 1,584 readings.
+
+| Column | Meaning |
+| --- | --- |
+| `ReadingTime` | start of the hour, UTC, `YYYY-MM-DD HH:MM:SS` |
+| `LocationId` | uid of the location in `SC_Data.Location` |
+| `RelativeHumidity` | relative humidity 2 m above ground, percent |
+| `Temperature` | air temperature 2 m above ground, degrees Celsius |
+| `DewPoint` | dew point 2 m above ground, degrees Celsius |
+| `Precipitation` | rain and snow in the hour, millimetres |
+
+Source: the [Historical Weather API](https://open-meteo.com/en/docs/historical-weather-api)
+of Open-Meteo, which serves the ERA5 reanalysis of the Copernicus Climate Change
+Service. It is outdoor air at the address of the warehouse, not a sensor inside the
+building.
+
+Licence: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), as Open-Meteo
+offers its data. Weather data by [Open-Meteo.com](https://open-meteo.com/)
+(Zippenfenig, P., 2023, Open-Meteo.com Weather API). ERA5: Hersbach, H. et al., 2023,
+ERA5 hourly data on single levels from 1940 to present, Copernicus Climate Change
+Service. The values are unchanged; rows are one per hour instead of one array per
+variable.
+
+Where it goes: the object `HumidityReading`, which the installer adds to the SCO data
+model (`SC_Data.HumidityReading`, `GET /api/SC/scdata/v1/humidityreadings`), with
+`kind` = `history` and `source` = `open-meteo-archive`. It is loaded on every
+installation; a reading that is already there is left alone.
+
+## lots.csv
+
+48 lots, three for each of the 16 parts of the contest dataset, in the format of its
+`productInventory.csv` (`id,LocationId,ProductId,Quantity,UoM,ExpirationDate`).
+
+They are laid out so that every edge of the next-lot rule has a lot on it, counted
+from 2026-12-11, the last day of the contest dataset: expired 40, 12 and 1 days ago, expiring on the day itself,
+tomorrow, in 7, 14 and 20 days (too close to ship, the window is 21 days), in exactly
+21 days, in 22, 30, 45, 60, 90, 180 and 365 days. Every case is there three times,
+every part has three different cases. Quantities are multiples of ten between 40 and
+600, from a seeded generator, so the file is the same on every build.
+
+Licence: MIT, like the rest of the repository.
+
+Where it goes: `SC_Data.ProductInventory`, on request only, because it is extra stock
+and changes every number of the application:
+
+```bash
+docker compose exec -T sco iris session IRIS -U SC '##class(AdventDesk.Setup.OwnDataset).LoadLotsNow()'
+```
+
+Like all data in Advent Desk, the lots cannot be taken out again. The unit tests load
+them inside a transaction and roll it back.
+
+## Rebuilding
+
+```bash
+python3 scripts/build-own-dataset.py
+```
+
+`--from` and `--to` choose another period for the humidity history, `--offline`
+builds `lots.csv` only. Only the Python standard library is needed.

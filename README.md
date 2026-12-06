@@ -71,6 +71,7 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Setup/Installer.cls     web applications, application user, settings, daily task
   Setup/Production.cls    adds the scoring service and operation to the SCO production
   Setup/Dataset.cls       loads the CSV files into the SC_Data tables
+  Setup/OwnDataset.cls    adds the humidity object to the SCO data model, loads the own dataset
   Core/Dates.cls          date helpers shared by every calculation
   Core/Lots.cls           lot statuses, the next-lot rule (contest task 2), write-off
   Data/WriteOff.cls       the write-off log
@@ -88,6 +89,8 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
 scripts/run-tests.sh      runs the unit tests inside the SCO container
 scripts/smoke-test.sh     calls every implemented endpoint and checks the answers
 scripts/workbench.sh      starts SCO Workbench and loads the dashboard into it
+scripts/build-own-dataset.py  builds the files of the own dataset
+own-dataset/              our own data: humidity history of the warehouse, lots for the next-lot rule
 workbench/dashboard.json  the Advent Desk dashboard for SCO Workbench
 .github/workflows/        the same two checks on every push
 frontend/                 web interface: React + Vite + TypeScript, built into frontend/dist
@@ -113,6 +116,29 @@ the script by itself and loads the files into `SC_Data`. The mapping of files to
 tables is in [docs/sco-notes.md](docs/sco-notes.md).
 
 The installer loads the data once. It never deletes or reloads data that is already there.
+
+### The own dataset
+
+The contest dataset has no weather, and contest task 3 is about humidity. Advent Desk
+therefore brings data of its own, in [own-dataset/](own-dataset/README.md):
+
+- `humidity-history.csv`: 1,584 hourly readings of the air humidity at the warehouse
+  from October 1 to December 5, 2026, taken from the historical weather data of
+  [Open-Meteo](https://open-meteo.com/) (CC BY 4.0). The installer adds an object
+  `HumidityReading` to the SCO data model through SCO's data model API and loads
+  the readings into it. SCO then serves them itself:
+
+  ```bash
+  curl -u sam http://localhost:52773/api/SC/scdata/v1/humidityreadings
+  ```
+
+- `lots.csv`: 48 lots with expiration dates around every edge of the next-lot rule
+  (expired yesterday, expires today, 20, 21 and 22 days left and so on). They are
+  extra stock and change every number, so they are loaded on request only, see
+  [own-dataset/README.md](own-dataset/README.md). The unit tests check the rule
+  against them.
+
+`scripts/build-own-dataset.py` builds both files again.
 
 ### The calendar
 
@@ -368,6 +394,7 @@ answered.
 | Community Idea Implementation | [DP-I-110, Real-Time IntegratedML Utility](https://ideas.intersystems.com/ideas/DP-I-110): package [`AdventDesk.RealTimeML`](src/AdventDesk/RealTimeML), see [Real-time IntegratedML utility](#real-time-integratedml-utility) |
 | Embedded Python | The late-delivery model is fitted in Embedded Python and turned into PMML there: [`AdventDesk.ML.LateDelivery`](src/AdventDesk/ML/LateDelivery.cls) |
 | Docker | `docker compose up -d`, see [Quick start](#quick-start) |
+| Own dataset | Humidity history of the warehouse and lots for the next-lot rule: [own-dataset/](own-dataset/README.md), see [The own dataset](#the-own-dataset) |
 
 Rows are added as the other bonuses are built.
 
@@ -387,7 +414,7 @@ docker compose exec sco tail -n 40 /durable/advent-desk/install.log
 ```
 
 Tests. The unit tests cover the date helpers, the next-lot rule, the write-off, the
-late-delivery model, the real-time IntegratedML utility, the cubes and Business KPIs
+late-delivery model, the real-time IntegratedML utility, the own dataset, the cubes and Business KPIs
 (against the SQL numbers of the API) and the daily feed. The
 smoke test calls every implemented endpoint. On December 11 it compares the answers
 with the contest dataset, on a later date it checks their shape. It changes nothing
