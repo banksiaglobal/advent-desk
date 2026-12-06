@@ -1,0 +1,120 @@
+// One hook per endpoint. Screens read data only through these.
+
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { request, type Loaded, type Query } from './client'
+import type {
+  Advent, Issue, IssueList, IssueSource, ItemList, LotList, Meta, NewIssue, NextLot, StoreList, SupplierDetail,
+  SupplierList, InboundShipmentList, Today, Writeoff, WriteoffResult,
+} from './types'
+
+function useGet<T>(path: string, query?: Query, enabled = true) {
+  return useQuery({
+    queryKey: [path, query ?? {}],
+    queryFn: () => request<T>('GET', path, { query }),
+    enabled,
+  })
+}
+
+export const useMeta = () => useGet<Meta>('/meta')
+export const useToday = () => useGet<Today>('/today')
+export const useItems = () => useGet<ItemList>('/items')
+export const useLots = (item?: string) => useGet<LotList>('/lots', { item }, !!item)
+export const useNextLot = (item?: string) => useGet<NextLot>('/lots/next', { item }, !!item)
+export const useWriteoff = () => useGet<Writeoff>('/writeoff')
+export const useSuppliers = () => useGet<SupplierList>('/suppliers')
+export const useSupplier = (id?: string) => useGet<SupplierDetail>(`/suppliers/${encodeURIComponent(id ?? '')}`, undefined, !!id)
+export const useInbound = (supplier?: string) => useGet<InboundShipmentList>('/shipments/inbound', { supplier })
+export const useStores = () => useGet<StoreList>('/stores')
+export const useAdvent = () => useGet<Advent>('/advent')
+// All issues, open and closed: the screen filters them, so one list stays in the cache
+export const useIssues = () => useGet<IssueList>('/issues')
+
+/**
+ * POST /writeoff with the lots Sam ticked. The screen never sends the form without
+ * lotIds ("every expired lot"): that is for API users who know what they ask for.
+ */
+export function useWriteoffAction() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (lotIds: string[]) =>
+      request<WriteoffResult>('POST', '/writeoff', { body: { lotIds } }),
+    // Lots, items and the coupons on Today all change after a write-off
+    onSuccess: () => client.invalidateQueries(),
+  })
+}
+
+/**
+ * After logging or closing an issue the list in the cache is patched with the answer,
+ * so the screen changes at once. With the real API the list is then read again (the
+ * open-issue coupon on Today changes too). A sample answer (mock mode) is the same
+ * example whatever was sent, so it is merged with what Sam sent and nothing is re-read:
+ * re-reading would bring back the unchanged example.
+ */
+function useIssueMutation<A>(
+  send: (arg: A) => Promise<Loaded<Issue>>,
+  apply: (issue: Issue, arg: A, list: IssueList) => IssueList,
+  merge: (answer: Issue, arg: A) => Issue,
+) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: send,
+    onSuccess: ({ data, sample }, arg) => {
+      const issue = sample ? merge(data, arg) : data
+      client.setQueriesData<Loaded<IssueList>>({ queryKey: ['/issues'] }, (old) =>
+        old ? { ...old, data: apply(issue, arg, old.data) } : old,
+      )
+      if (!sample) client.invalidateQueries()
+    },
+  })
+}
+
+// What the backend calls each source; only needed to fill a sample answer
+const SOURCE_LABEL: Record<IssueSource, string> = {
+  supplier: 'Supplier KPI',
+  expiry: 'Expiry rule',
+  humidity: 'Humidity',
+  basket: 'Basket at risk',
+  manual: 'Logged by Sam',
+}
+
+// Issues logged in mock mode get ISS-1042, ISS-1043, ... after the example of the contract
+let mockLogged = 0
+
+const openCount = (issues: Issue[]) => issues.filter((i) => i.status === 'open').length
+
+/** POST /issues: log an issue in SCO Issue Management */
+export function useCreateIssue() {
+  return useIssueMutation<NewIssue>(
+    (body) => request<Issue>('POST', '/issues', { body }),
+    (issue, _arg, list) => {
+      const issues = [issue, ...list.issues.filter((i) => i.id !== issue.id)]
+      return { issues, openCount: openCount(issues) }
+    },
+    (answer, sent) => ({
+      ...answer,
+      ...sent,
+      sourceLabel: SOURCE_LABEL[sent.source],
+      kpi: null,
+      recommendation: null,
+      id: `ISS-${(Number(answer.id.replace(/\D/g, '')) || 1042) + mockLogged++}`,
+      createdAt: new Date().toISOString(),
+      status: 'open',
+      closedAt: null,
+    }),
+  )
+}
+
+/** POST /issues/{id}/resolve: close an issue, with an optional comment */
+export function useResolveIssue() {
+  return useIssueMutation<{ issue: Issue; comment?: string }>(
+    ({ issue, comment }) =>
+      request<Issue>('POST', `/issues/${encodeURIComponent(issue.id)}/resolve`, {
+        body: comment ? { comment } : {},
+      }),
+    (closed, _arg, list) => {
+      const issues = list.issues.map((i) => (i.id === closed.id ? closed : i))
+      return { issues, openCount: openCount(issues) }
+    },
+    (answer, { issue }) => ({ ...issue, status: 'closed', closedAt: answer.closedAt ?? new Date().toISOString() }),
+  )
+}

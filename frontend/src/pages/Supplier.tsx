@@ -1,0 +1,118 @@
+import { useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { useInbound, useIssues, useSupplier, useSuppliers } from '../api/hooks'
+import type { Severity, Status, SupplierDetail } from '../api/types'
+import { Lollipops } from '../components/charts'
+import { InboundTable, ModelNote } from '../components/Inbound'
+import { IssueForm } from '../components/Issues'
+import { ErrorState, Loading, PageHeader, StatusDot } from '../components/ui'
+import { fmtInt, fmtPct } from '../lib/format'
+import { onTimeStatus } from '../lib/status'
+import './Suppliers.css'
+
+export function SupplierPage() {
+  const { id } = useParams()
+  const supplier = useSupplier(id)
+  // The list carries the KPI thresholds and the name of the week
+  const list = useSuppliers()
+  const inbound = useInbound(id)
+
+  if (supplier.isPending) return <div className="page"><Loading /></div>
+  if (supplier.isError) return <div className="page"><ErrorState error={supplier.error} /></div>
+
+  const { data: s, sample } = supplier.data
+  const kpi = list.data?.data.kpi
+  const week = list.data?.data.week
+
+  return (
+    <div className="page">
+      <PageHeader code="SUP" title={s.name} sample={sample}>
+        <Link to="/suppliers" className="sup-back">← All suppliers</Link>
+      </PageHeader>
+
+      <div className="sup-card">
+        <Verdict s={s} weekLabel={week ? `${week.name}, ${week.label}` : 'this week'} weekShort={week?.label ?? 'this week'} />
+
+        <section className="panel sup-chart">
+          <div className="section-title">
+            <h2>On time by week</h2>
+            <span className="hint">Red candy: below the {kpi?.warningThreshold ?? 50}% warning line</span>
+          </div>
+          <Lollipops
+            points={s.weeks.map((w) => ({
+              label: w.label,
+              value: w.onTimePct,
+              text: `${Math.round(w.onTimePct)}%`,
+              alarm: onTimeStatus(w.onTimePct, kpi) === 'warning',
+              hint: `${w.onTime} of ${w.deliveries} on time`,
+              sub: `${w.deliveries} del.`,
+            }))}
+            threshold={kpi?.warningThreshold ?? 50}
+            height={230}
+            label="On time by week"
+          />
+        </section>
+      </div>
+
+      <section className="panel sup-inbound">
+        <div className="section-title">
+          <h2>On the road from {s.name}</h2>
+          <span className="hint">{s.inbound} shipments, {s.overdue} past due</span>
+        </div>
+        {inbound.isPending ? <Loading /> : inbound.isError ? <ErrorState error={inbound.error} /> : (
+          <>
+            <InboundTable shipments={inbound.data.data.shipments.filter((x) => x.supplierId === s.id)} showSupplier={false} />
+            <ModelNote model={inbound.data.data.model} />
+          </>
+        )}
+      </section>
+    </div>
+  )
+}
+
+const SEVERITY_OF: Record<Status, Severity> = { warning: 'high', watching: 'medium', ok: 'low' }
+
+function Verdict({ s, weekLabel, weekShort }: { s: SupplierDetail; weekLabel: string; weekShort: string }) {
+  const [logging, setLogging] = useState(false)
+  // An issue about this supplier that is still open, so Sam does not log it twice
+  const issues = useIssues()
+  const already = issues.data?.data.issues.find(
+    (i) => i.status === 'open' && i.impactedObjectType === 'Supplier' && i.impactedObjectId === s.id,
+  )
+
+  return (
+    <section className={`sup-verdict paper sup-verdict--${s.status}`}>
+      <span className="sup-verdict__eyebrow"><StatusDot status={s.status} /> Verdict</span>
+      <p className="sup-verdict__text">{s.verdict}</p>
+      <dl className="sup-verdict__facts">
+        <div><dt>On time, all</dt><dd className="num">{fmtPct(s.onTimePct)}</dd><small>{fmtInt(s.onTime)} of {fmtInt(s.deliveries)}</small></div>
+        <div><dt>On time, {weekLabel}</dt><dd className="num">{fmtPct(s.weekOnTimePct)}</dd><small>{s.weekOnTime} of {s.weekDeliveries}</small></div>
+        <div><dt>When late</dt><dd className="num">{s.avgDaysLate.toFixed(1)}</dd><small>days on average</small></div>
+        <div><dt>Open orders</dt><dd className="num">{fmtInt(s.openOrders)}</dd><small>purchase orders</small></div>
+        <div><dt>On the road</dt><dd className="num">{fmtInt(s.inbound)}</dd><small>{s.overdue} past due</small></div>
+        <div><dt>Likely late</dt><dd className="num">{s.likelyLate ?? '–'}</dd><small>past due or by the model</small></div>
+      </dl>
+      {already && (
+        <p className="sup-verdict__open">
+          Already open: <Link to="/issues">{already.id}</Link>, {already.title}
+        </p>
+      )}
+      {logging ? (
+        <IssueForm
+          draft={{
+            title: `${s.name}: ${s.weekOnTime} of ${s.weekDeliveries} deliveries on time, ${weekShort}`,
+            source: 'supplier',
+            severity: SEVERITY_OF[s.status],
+            impactedObjectType: 'Supplier',
+            impactedObjectId: s.id,
+          }}
+          onCancel={() => setLogging(false)}
+        />
+      ) : (
+        <button type="button" className="btn btn-primary sup-verdict__issue" onClick={() => setLogging(true)}>
+          Log a late-delivery issue
+        </button>
+      )}
+    </section>
+  )
+}

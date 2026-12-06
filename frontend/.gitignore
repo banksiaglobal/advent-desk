@@ -1,0 +1,6 @@
+node_modules/
+dist/
+# local settings, e.g. ADVENT_DESK_PASSWORD for the dev proxy
+*.local
+/test-results/
+/playwright-report/
