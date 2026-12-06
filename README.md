@@ -244,7 +244,11 @@ scripts/workbench.sh
 
 The script gets Workbench at release 1.1.0, builds and starts it, and loads
 [workbench/dashboard.json](workbench/dashboard.json) into it. Then open
-http://localhost:3000 and choose Dashboard. The tiles:
+http://localhost:3000 and choose Dashboard.
+
+![The Advent Desk dashboard in SCO Workbench](docs/img/workbench-dashboard.png)
+
+The tiles:
 
 | Tile | Source |
 | --- | --- |
@@ -268,9 +272,6 @@ Things to know:
   `WORKBENCH_SCO_USER=... WORKBENCH_SCO_PASSWORD=... scripts/workbench.sh`.
 - Workbench shows the percentage as SCO sends it, rounded up to a whole number
   (60% where Advent Desk says 59.6%).
-- The first run builds the Workbench image, which is heavy on memory. On a Docker
-  machine with 3 GB it left IRIS without memory. With little memory, stop the SCO
-  container while the image builds (`docker compose stop sco`) and start it again after.
 - Workbench finds a cube by the last part of its class name, so the cube classes are
   named after their cubes (`AdventDesk.Analytics.AdventDeskLots`).
 

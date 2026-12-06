@@ -10,9 +10,6 @@
 # on http://localhost:3000. That account can look at everything and build
 # dashboards. To change cubes or processes from Workbench give it an account with
 # more rights: WORKBENCH_SCO_USER and WORKBENCH_SCO_PASSWORD.
-# The first run builds the Workbench image, and the build is heavy on memory: on a
-# Docker machine with 3 GB it left IRIS without memory and SCO had to be restarted.
-# With little memory, stop the SCO container while the image builds.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
