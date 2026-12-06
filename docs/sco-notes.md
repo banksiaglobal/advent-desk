@@ -216,6 +216,34 @@ Nothing for PDF is in the image (no reportlab, fpdf2, matplotlib or weasyprint).
 so `pip install --target /durable/iris/mgr/python` from `scripts/iris-init.sh` is
 the way to add them. Not installed yet.
 
+## SCO Workbench
+
+Release 1.1.0 of https://github.com/intersystems-community/sco-workbench, read from its source and tried against our stack.
+
+- Workbench keeps its dashboard in its own SQLite file (one dashboard, id `default`),
+  not in SCO. `GET` and `PUT /api/dashboard/layout` read and replace it. The body is
+  `{"config":{"schemaVersion":1,"tiles":[...]}}`; a tile is a chart over a KPI
+  (`{"source":"kpi","kpi":...,"expandDimension":...}`) or over a cube
+  (`{"source":"cube","cube":...,"measures":[...],"dimensions":[{"name":...,"role":"category"|"series"|"filter"}]}`),
+  with `layout` `w` 1 to 3 and `h` 1 to 2.
+- Every `/api` call of Workbench needs `Authorization: Bearer <token>`. Without
+  `WORKBENCH_API_TOKEN` a token is made at every start; `GET /config.json` hands it out.
+- Workbench reads SCO over REST only for a dashboard: `/api/deepsee/v3/SC` (cube
+  structure and MDX), `/api/SC/scbi/v1/kpi` and `/api/atelier`. The SCO business user
+  role is enough for all three.
+- Before it shows anything Workbench calls `GET /api/SC/scdata/v1/backend-version`.
+  For a user with the role `SC_SC_Business_User` SCO answers 500, `SQLCODE -99`: the
+  role may call the API but not read `SC_Core.Version`. The installer grants the
+  application user that one read privilege.
+- Workbench takes the last part of a cube's class name for the cube's name. A cube
+  whose class is named differently shows up under the class name with 0 measures and
+  cannot be picked for a chart. Hence `AdventDesk.Analytics.AdventDeskLots`.
+- At its first start Workbench adds four example business processes to its own storage.
+- Building the image (Ubuntu, Node 22, npm install, Angular build) on a Docker machine
+  with 3 GB of memory: IRIS processes were terminated, the write daemon froze the
+  system and the SCO container had to be restarted. IRIS recovered from its journal and
+  the numbers of the smoke test were the same afterwards.
+
 ## Candidates for SCO bug reports
 
 - `SC.Core.Util.DataLoader.LoadBOM` cannot load the contest `BOM.csv` and returns `$$$OK`.
@@ -226,6 +254,10 @@ the way to add them. Not installed yet.
   for shipments not delivered yet.
 - A percentage KPI value is rounded up, not to the nearest whole number
   (448 of 648 is 69.1% and comes back as 70).
+- `GET /api/SC/scdata/v1/backend-version` is documented as "requires SC_Data_API:READ",
+  but for a user with the role `SC_SC_Business_User` (which has it) it answers 500
+  with `SQLCODE -99`: no SELECT privilege on `SC_Core.Version`. SCO Workbench cannot be
+  opened with such a user.
 - `SC.Core.API.KPI.KpiApiImpl.GetKpiValue` writes a dump of `%request` to the current
   device, and `DeleteKpiDefinition` fails with `<UNDEFINED> %response` outside a web request.
 - `SC.Core.Tasks.PredictSupplyShipmentLateArrival` fails with "SupplyShipTimeModel not yet supported".

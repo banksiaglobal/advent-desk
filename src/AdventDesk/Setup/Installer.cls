@@ -28,6 +28,7 @@ ClassMethod Run(appDir As %String = "", datasetDir As %String = "", today As %St
         $$$ThrowOnError(..CreateWebApps(appDir))
         write !, "[installer] application user"
         $$$ThrowOnError(..EnsureAppUser())
+        do ..AllowVersionCheck()
         write !, "[installer] settings"
         $$$ThrowOnError(..InitConfig(today))
         write !, "[installer] dataset"
@@ -170,6 +171,30 @@ ClassMethod EnsureAppUser(username As %String = "", password As %String = "") As
         write !, "[installer] user ", username, " created with roles ", ..#APPROLES
     }
     quit sc
+}
+
+/// Lets the application user read the SCO table of package versions.
+/// SCO Workbench asks SCO for its version (GET /api/SC/scdata/v1/backend-version)
+/// before it shows anything. The SCO business user role may call that API but not
+/// read the table behind it, so the call fails with SQLCODE -99 and Workbench stays
+/// on its setup page. This one read privilege is all the application user gets on
+/// top of the role. A failure is reported and does not stop the installation.
+ClassMethod AllowVersionCheck(username As %String = "")
+{
+    if username = "" set username = $system.Util.GetEnviron("ADVENT_DESK_USER")
+    if username = "" set username = ..#APPUSER
+    if $system.Util.GetEnviron("ADVENT_DESK_PASSWORD") = "" quit
+    // The name goes into the statement text, so only a plain user name is let through
+    if username '? 1A.(1AN,1"_",1".") {
+        write !, "[installer] WARNING: user name '", username, "' is not a plain name, version check not allowed"
+        quit
+    }
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "GRANT SELECT ON SC_Core.Version TO "_username)
+    if rs.%SQLCODE < 0 {
+        write !, "[installer] WARNING: version check for SCO Workbench: SQLCODE ", rs.%SQLCODE, " ", rs.%Message
+    } else {
+        write !, "[installer] user ", username, " may read the SCO version (for SCO Workbench)"
+    }
 }
 
 /// Creates the web application or updates it when it already exists
