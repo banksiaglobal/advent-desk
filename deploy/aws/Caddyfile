@@ -1,0 +1,42 @@
+# The public door of the online demo (deploy/aws/README.md).
+#
+# The Web Gateway behind it serves everything IRIS has: the Management Portal, the
+# SCO APIs that write data, the web applications of every namespace. On a local
+# stack that is the point. On the internet the demo shows Advent Desk only, so this
+# proxy passes a short list of paths and answers 404 to the rest.
+#
+# https is added in front of this proxy by CloudFront, so it listens on plain http.
+{
+	admin off
+	auto_https off
+}
+
+:80 {
+	encode zstd gzip
+
+	# Checked from top to bottom, the first match answers
+	route {
+		# No tricks with the path: nothing here needs "..", an encoded dot or
+		# slash, or a backslash before the question mark.
+		@odd expression `{http.request.uri}.matches("^[^?]*(\\.\\.|%2[eEfF]|%5[cC]|\\\\)")`
+		respond @odd "Bad request" 400
+
+		# The address of the site is the root, as on a local stack (webgateway/CSP.conf)
+		@front path / /advent-desk /advent-desk/
+		redir @front /advent-desk/index.html 302
+
+		# The web interface and its API
+		@adventdesk path /advent-desk/* /api/advent-desk/*
+		reverse_proxy @adventdesk webgateway:80
+
+		# The numbers of the Today screen are SCO Business KPIs. Anyone with the
+		# demo account can ask SCO for them without Advent Desk (read only).
+		@kpi {
+			method GET HEAD
+			path /api/SC/scbi/v1/kpi/definitions /api/SC/scbi/v1/kpi/definitions/* /api/SC/scbi/v1/kpi/values/*
+		}
+		reverse_proxy @kpi webgateway:80
+
+		respond "Not found" 404
+	}
+}
