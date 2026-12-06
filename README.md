@@ -59,6 +59,74 @@ To stop: `docker compose down`. Data stays in the `sco-durable` volume.
   asks to change it on the first login to the Management Portal, and no REST API
   accepts this account before that.
 
+## Install with IPM
+
+Advent Desk is also an [IPM](https://github.com/intersystems/ipm) package
+([module.xml](module.xml)): its SCO components and the REST API, for an SCO instance
+that is already running, without Docker Compose.
+
+**1. IPM.** The SCO image has no IPM in it. Install it in the `%SYS` namespace and map
+it to the others (in `SC` itself the IPM installer fails on this image, see
+[docs/sco-notes.md](docs/sco-notes.md)):
+
+```bash
+docker exec -it <sco container> iris session IRIS -U %SYS
+```
+
+```objectscript
+s r=##class(%Net.HttpRequest).%New(),r.Server="pm.community.intersystems.com",r.SSLConfiguration="ISC.FeatureTracker.SSL.Config" d r.Get("/packages/zpm/latest/installer"),$system.OBJ.LoadStream(r.HttpResponse.Data,"c")
+zpm "enable -map -globally"
+```
+
+**2. Advent Desk.** In the `SC` namespace, from a copy of this repository on the server
+(for a container: `docker cp advent-desk <sco container>:/tmp/advent-desk`):
+
+```objectscript
+zn "SC"
+zpm "load /tmp/advent-desk"
+```
+
+Once the package is in the registry of the Developer Community, the command is
+`zpm "install advent-desk"`, and no copy of the repository is needed.
+
+The installation takes a couple of minutes and needs the server to reach
+raw.githubusercontent.com. It
+
+- compiles the `AdventDesk` classes and creates the web application `/api/advent-desk/v1`;
+- downloads the contest dataset (17 files, checked against their SHA-256) and loads
+  it, when `SC_Data` has no data yet;
+- loads the own dataset, which travels inside the package;
+- adds the scoring service and operation to the SCO production, trains the
+  late-delivery model, builds the cubes and creates the four Business KPIs.
+
+The package does not carry the web interface (it is built by Docker Compose) and does
+not create a user. Call the API with any SCO user, or create the application account
+of the Docker installation:
+`do ##class(AdventDesk.Setup.Installer).EnsureAppUser("sam", "<password>")`.
+
+**3. Check that it worked.**
+
+- `zpm "list"` shows `advent-desk 0.1.0` next to `isc-supply-chain 1.7.3`.
+- The installation ends with the KPI values of the contest dataset and
+  `Activate SUCCESS`:
+
+  ```
+  [installer]   SupplierOnTimeDelivery = 59.6% (994 of 1667)
+  [installer]   InventoryExpiringSoon = 42.5% (51 of 120)
+  [installer]   InventoryExpired = 8
+  [installer]   SalesOrdersLate = 26.8% (1054 of 3934)
+  ```
+
+- `do ##class(AdventDesk.Test.Runner).Run()` runs the unit tests against the installed
+  package and ends with `ADVENT_DESK_TESTS=OK`.
+- With a Web Gateway in front of SCO:
+  `curl -u <user> http://localhost:52773/api/advent-desk/v1/meta`.
+
+`scripts/ipm-check.sh` does all of this on throwaway containers: it starts the plain
+SCO image, installs IPM, builds the package from this folder, installs that package on
+a second plain SCO that has nothing else of this repository, and runs the unit tests
+there. It prints `IPM_CHECK=OK`.
+
 ## How it is put together
 
 ```
@@ -90,6 +158,7 @@ scripts/run-tests.sh      runs the unit tests inside the SCO container
 scripts/smoke-test.sh     calls every implemented endpoint and checks the answers
 scripts/workbench.sh      starts SCO Workbench and loads the dashboard into it
 scripts/build-own-dataset.py  builds the files of the own dataset
+scripts/ipm-check.sh      installs the IPM package on a plain SCO image and runs the tests there
 own-dataset/              our own data: humidity history of the warehouse, lots for the next-lot rule
 workbench/dashboard.json  the Advent Desk dashboard for SCO Workbench
 .github/workflows/        the same two checks on every push
@@ -97,7 +166,7 @@ frontend/                 web interface: React + Vite + TypeScript, built into f
 api/openapi.yaml          API contract shared with the frontend
 docs/sco-notes.md         what we verified inside the SCO image
 docs/sco-bug-reports/     SCO problems we met, written up as issues with steps to reproduce
-module.xml                IPM package definition
+module.xml                IPM package definition, see Install with IPM
 ```
 
 Package planned next: `AdventDesk.Interop.*` (weather production).
@@ -395,8 +464,9 @@ answered.
 | Community Idea Implementation | [DP-I-110, Real-Time IntegratedML Utility](https://ideas.intersystems.com/ideas/DP-I-110): package [`AdventDesk.RealTimeML`](src/AdventDesk/RealTimeML), see [Real-time IntegratedML utility](#real-time-integratedml-utility) |
 | Embedded Python | The late-delivery model is fitted in Embedded Python and turned into PMML there: [`AdventDesk.ML.LateDelivery`](src/AdventDesk/ML/LateDelivery.cls) |
 | Docker | `docker compose up -d`, see [Quick start](#quick-start) |
+| IPM package | [module.xml](module.xml): `zpm "load <folder>"` installs the SCO components and the REST API, see [Install with IPM](#install-with-ipm). `scripts/ipm-check.sh` repeats the installation on a plain SCO image |
 | Own dataset | Humidity history of the warehouse and lots for the next-lot rule: [own-dataset/](own-dataset/README.md), see [The own dataset](#the-own-dataset) |
-| Find a bug in SCO | Six problems with steps to reproduce, written up for [sco-bug-reports](https://github.com/intersystems-community/sco-bug-reports): [docs/sco-bug-reports/](docs/sco-bug-reports/README.md). The issue links go here once they are filed |
+| Find a bug in SCO | Seven problems with steps to reproduce, written up for [sco-bug-reports](https://github.com/intersystems-community/sco-bug-reports): [docs/sco-bug-reports/](docs/sco-bug-reports/README.md). The issue links go here once they are filed |
 
 Rows are added as the other bonuses are built.
 

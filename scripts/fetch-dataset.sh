@@ -10,7 +10,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DEST="${DATASET_DIR:-$ROOT/dataset}"
 SUMS="$ROOT/scripts/dataset.sha256"
 
-# Pinned commit of https://github.com/isc-chlangle/sc-developer-contest-setup
+# Pinned commit of https://github.com/isc-chlangle/sc-developer-contest-setup.
+# AdventDesk.Setup.Dataset (REF and Checksums) has the same commit and checksums.
 DATASET_REF="${DATASET_REF:-90f15b90705043aab2cd79092db925acc3604a62}"
 BASE_URL="https://raw.githubusercontent.com/isc-chlangle/sc-developer-contest-setup/${DATASET_REF}/dataset"
 

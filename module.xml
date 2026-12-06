@@ -9,10 +9,13 @@
       <Packaging>module</Packaging>
       <SourcesRoot>src</SourcesRoot>
       <Resource Name="AdventDesk.PKG"/>
-      <!-- Web applications, the application user and settings. The contest dataset is
-           not part of the package: load it with AdventDesk.Setup.Dataset.Load(dir). -->
-      <Invoke Class="AdventDesk.Setup.Installer" Method="Run" Phase="Activate" When="After">
-        <Arg>${root}</Arg>
+      <!-- The own dataset travels with the package -->
+      <FileCopy Name="own-dataset/" Target="${mgrdir}advent-desk/own-dataset/"/>
+      <!-- Web application of the REST API, production items, own dataset, cubes and
+           Business KPIs. The contest dataset is not part of the package: the installer
+           downloads it when SC_Data has none. -->
+      <Invoke Class="AdventDesk.Setup.Installer" Method="RunPackage" Phase="Activate" When="After">
+        <Arg>${mgrdir}advent-desk/</Arg>
       </Invoke>
     </Module>
   </Document>
