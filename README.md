@@ -89,7 +89,8 @@ scripts/run-tests.sh      runs the unit tests inside the SCO container
 scripts/smoke-test.sh     calls every implemented endpoint and checks the answers
 scripts/workbench.sh      starts SCO Workbench and loads the dashboard into it
 workbench/dashboard.json  the Advent Desk dashboard for SCO Workbench
-.github/workflows/        the same two checks on every push
+.github/workflows/        the same two checks on every push, and the deploy of the online demo
+deploy/aws/               online demo: CloudFormation template, the proxy in front of it, deploy script
 frontend/                 web interface: React + Vite + TypeScript, built into frontend/dist
 api/openapi.yaml          API contract shared with the frontend
 docs/sco-notes.md         what we verified inside the SCO image
@@ -370,6 +371,15 @@ answered.
 | Docker | `docker compose up -d`, see [Quick start](#quick-start) |
 
 Rows are added as the other bonuses are built.
+
+## Online demo
+
+The online demo is this same stack on one server in AWS, behind an `https://` address.
+Every commit of `main` that passes the tests is shipped to it by GitHub Actions, and
+the daily feed keeps its calendar on the real date. Of everything IRIS serves, the
+demo lets through Advent Desk, its API and the SCO Business KPIs (read only). How it
+is built and how to set it up in another AWS account:
+[deploy/aws/README.md](deploy/aws/README.md).
 
 ## Development
 

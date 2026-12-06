@@ -1,0 +1,342 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Advent Desk online demo. One EC2 instance runs the docker compose stack of the
+  repository, CloudFront gives it an https address, and GitHub Actions deploys to it
+  through a role that needs no stored keys. See deploy/aws/README.md.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: GitHub }
+        Parameters: [GitHubOwner, GitHubRepository, GitHubBranch, CreateGitHubOidcProvider]
+      - Label: { default: Server }
+        Parameters: [InstanceType, VolumeSizeGiB, ImageId]
+
+Parameters:
+  GitHubOwner:
+    Type: String
+    Default: banksiaglobal
+    AllowedPattern: "[A-Za-z0-9-]+"
+    Description: Owner of the GitHub repository that is allowed to deploy.
+  GitHubRepository:
+    Type: String
+    Default: advent-desk
+    AllowedPattern: "[A-Za-z0-9._-]+"
+    Description: Name of the GitHub repository that is allowed to deploy.
+  GitHubBranch:
+    Type: String
+    Default: main
+    AllowedPattern: "[A-Za-z0-9._/-]+"
+    Description: Only workflows that run on this branch can deploy.
+  CreateGitHubOidcProvider:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: >-
+      An AWS account can have one identity provider for GitHub Actions. Choose false if
+      IAM, Identity providers already lists token.actions.githubusercontent.com.
+  InstanceType:
+    Type: String
+    Default: t3.large
+    AllowedValues: [t3.medium, t3.large, t3.xlarge, m7i.large]
+    Description: >-
+      t3.large (2 vCPU, 8 GB) leaves room for SCO Workbench next to the stack.
+      t3.medium (4 GB) is the minimum for the stack alone.
+  VolumeSizeGiB:
+    Type: Number
+    Default: 40
+    MinValue: 30
+    MaxValue: 200
+    Description: Disk of the server. The SCO image alone takes about 15 GB once unpacked.
+  ImageId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+    Description: Amazon Linux 2023 for x86_64. Leave as it is.
+
+Conditions:
+  CreateOidcProvider: !Equals [!Ref CreateGitHubOidcProvider, "true"]
+  InUsEast1: !Equals [!Ref "AWS::Region", us-east-1]
+
+Resources:
+  # ---------------------------------------------------------------- network
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.42.0.0/24
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - { Key: Name, Value: !Ref "AWS::StackName" }
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - { Key: Name, Value: !Ref "AWS::StackName" }
+
+  InternetGatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+
+  Subnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.42.0.0/26
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      Tags:
+        - { Key: Name, Value: !Ref "AWS::StackName" }
+
+  RouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - { Key: Name, Value: !Ref "AWS::StackName" }
+
+  InternetRoute:
+    Type: AWS::EC2::Route
+    DependsOn: InternetGatewayAttachment
+    Properties:
+      RouteTableId: !Ref RouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  SubnetRouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref Subnet
+      RouteTableId: !Ref RouteTable
+
+  # Only the filtering proxy of the demo (port 80) is reachable. No SSH: the server is
+  # administered through AWS Systems Manager.
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Advent Desk demo - http to the filtering proxy only
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+          Description: CloudFront reaches the proxy over http
+      Tags:
+        - { Key: Name, Value: !Ref "AWS::StackName" }
+
+  # ----------------------------------------------------------------- server
+  # Releases are handed to the server as archives, so it needs no access to GitHub.
+  ReleaseBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      LifecycleConfiguration:
+        Rules:
+          - Id: releases-expire
+            Status: Enabled
+            ExpirationInDays: 7
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
+
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: advent-desk-server
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadReleases
+                Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub ${ReleaseBucket.Arn}/releases/*
+              - Sid: ReadSettings
+                Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/*
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref InstanceRole]
+
+  # The server is empty when it is created. Docker and the application are installed
+  # by deploy/aws/server-deploy.sh, which the deploy workflow sends on every run.
+  Instance:
+    Type: AWS::EC2::Instance
+    DependsOn: [InternetRoute, SubnetRouteTableAssociation]
+    Properties:
+      ImageId: !Ref ImageId
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref InstanceProfile
+      NetworkInterfaces:
+        - DeviceIndex: "0"
+          SubnetId: !Ref Subnet
+          GroupSet: [!Ref SecurityGroup]
+          AssociatePublicIpAddress: true
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeType: gp3
+            VolumeSize: !Ref VolumeSizeGiB
+            Encrypted: true
+            DeleteOnTermination: true
+      # Containers cannot reach the credentials of the server role (hop limit 1)
+      MetadataOptions:
+        HttpTokens: required
+        HttpPutResponseHopLimit: 1
+      Tags:
+        - { Key: Name, Value: !Ref "AWS::StackName" }
+
+  # A fixed address, so the origin of CloudFront survives a stop and start
+  ElasticIp:
+    Type: AWS::EC2::EIP
+    DependsOn: InternetGatewayAttachment
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref Instance
+      Tags:
+        - { Key: Name, Value: !Ref "AWS::StackName" }
+
+  # ------------------------------------------------------------------ https
+  # CloudFront gives the demo an https address without a domain name of our own.
+  # Nothing is cached: every request goes to the server with all its headers,
+  # the Authorization header of the API included.
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub ${AWS::StackName} - Advent Desk online demo
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: PriceClass_All
+        Origins:
+          - Id: server
+            # CloudFront wants a name, not an address: the public DNS name of the fixed address
+            DomainName: !Sub
+              - ec2-${Address}.${Zone}.amazonaws.com
+              - Address: !Join ["-", !Split [".", !GetAtt ElasticIp.PublicIp]]
+                Zone: !If [InUsEast1, compute-1, !Sub "${AWS::Region}.compute"]
+            CustomOriginConfig:
+              OriginProtocolPolicy: http-only
+              HTTPPort: 80
+              OriginReadTimeout: 60
+        DefaultCacheBehavior:
+          TargetOriginId: server
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+          # Managed policies: CachingDisabled and AllViewer
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+          OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3
+        # Errors are answers of the API (a 404 for one supplier, a 501 for an endpoint
+        # that is not built yet). They are not remembered either.
+        CustomErrorResponses:
+          - { ErrorCode: 400, ErrorCachingMinTTL: 0 }
+          - { ErrorCode: 403, ErrorCachingMinTTL: 0 }
+          - { ErrorCode: 404, ErrorCachingMinTTL: 0 }
+          - { ErrorCode: 405, ErrorCachingMinTTL: 0 }
+          - { ErrorCode: 500, ErrorCachingMinTTL: 0 }
+          - { ErrorCode: 501, ErrorCachingMinTTL: 0 }
+          - { ErrorCode: 502, ErrorCachingMinTTL: 0 }
+          - { ErrorCode: 503, ErrorCachingMinTTL: 0 }
+          - { ErrorCode: 504, ErrorCachingMinTTL: 0 }
+
+  # ----------------------------------------------------------------- deploy
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreateOidcProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  # The role .github/workflows/deploy.yml takes. No keys are stored in GitHub: AWS
+  # trusts a short-lived token that GitHub signs for a workflow of this repository
+  # and branch. The role can hand a release to this one server and nothing else.
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: !Sub GitHub Actions of ${GitHubOwner}/${GitHubRepository} deploy the Advent Desk demo
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If
+                - CreateOidcProvider
+                - !Ref GitHubOidcProvider
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+              StringLike:
+                # Two spellings of the same repository: GitHub adds the numeric ids of
+                # the owner and the repository for repositories created after July 2026.
+                token.actions.githubusercontent.com:sub:
+                  - !Sub repo:${GitHubOwner}/${GitHubRepository}:ref:refs/heads/${GitHubBranch}
+                  - !Sub repo:${GitHubOwner}@*/${GitHubRepository}@*:ref:refs/heads/${GitHubBranch}
+      Policies:
+        - PolicyName: advent-desk-deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadStackOutputs
+                Effect: Allow
+                Action: cloudformation:DescribeStacks
+                Resource: !Ref "AWS::StackId"
+              - Sid: UploadReleases
+                Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub ${ReleaseBucket.Arn}/releases/*
+              - Sid: StoreSettings
+                Effect: Allow
+                Action: [ssm:PutParameter, ssm:DeleteParameter]
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/*
+              - Sid: RunDeployScriptOnTheServer
+                Effect: Allow
+                Action: ssm:SendCommand
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}::document/AWS-RunShellScript
+                  - !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Instance}
+              - Sid: ReadDeployResult
+                Effect: Allow
+                Action: ssm:GetCommandInvocation
+                Resource: "*"
+
+Outputs:
+  DemoUrl:
+    Description: Address of the online demo
+    Value: !Sub https://${Distribution.DomainName}
+  DeployRoleArn:
+    Description: Value of the GitHub repository variable AWS_ROLE_ARN
+    Value: !GetAtt DeployRole.Arn
+  Region:
+    Description: Value of the GitHub repository variable AWS_REGION
+    Value: !Ref "AWS::Region"
+  InstanceId:
+    Description: The server
+    Value: !Ref Instance
+  ReleaseBucket:
+    Description: Where the deploy workflow puts release archives
+    Value: !Ref ReleaseBucket
+  ServerAddress:
+    Description: Fixed public address of the server (CloudFront talks to it)
+    Value: !GetAtt ElasticIp.PublicIp

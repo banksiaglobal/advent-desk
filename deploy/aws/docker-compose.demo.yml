@@ -1,0 +1,29 @@
+# Online demo: merged over docker-compose.yml on the demo server, where .env holds
+#   COMPOSE_FILE=docker-compose.yml:deploy/aws/docker-compose.demo.yml
+# so every `docker compose` command there uses both files. See deploy/aws/README.md.
+#
+# What changes against a local stack:
+# - the only port open to the outside is 80 of a small proxy that passes Advent Desk
+#   and its API and nothing else (deploy/aws/Caddyfile)
+# - the Web Gateway and the IRIS superserver answer on the server itself only
+#   (localhost:52773 and localhost:1972), which is where an administrator reaches
+#   them through an AWS Systems Manager port forward
+
+services:
+  sco:
+    ports: !override
+      - "127.0.0.1:1972:1972"
+
+  webgateway:
+    ports: !override
+      - "127.0.0.1:52773:80"
+
+  proxy:
+    image: caddy:2.11-alpine
+    depends_on:
+      - webgateway
+    ports:
+      - "80:80"
+    volumes:
+      - ./deploy/aws/Caddyfile:/etc/caddy/Caddyfile:ro
+    restart: unless-stopped

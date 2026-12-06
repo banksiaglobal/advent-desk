@@ -1,0 +1,41 @@
+name: demo check
+
+# Looks at the online demo four times a day, the first time after the nightly feed
+# (00:05 UTC) has written the new day. A failed run is an email from GitHub.
+# It does nothing until the repository variable AWS_ROLE_ARN is set.
+on:
+  schedule:
+    - cron: "40 0,6,12,18 * * *"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  check:
+    name: online demo
+    if: vars.AWS_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+
+      - name: Address of the demo
+        env:
+          STACK: ${{ vars.AWS_STACK_NAME || 'advent-desk-demo' }}
+        run: |
+          url="$(aws cloudformation describe-stacks --stack-name "$STACK" \
+            --query "Stacks[0].Outputs[?OutputKey=='DemoUrl'].OutputValue" --output text)"
+          echo "DemoUrl=$url" >> "$GITHUB_ENV"
+
+      - name: Check the demo from the outside
+        run: deploy/aws/demo-check.sh "$DemoUrl"
+        env:
+          ADVENT_DESK_USER: ${{ vars.DEMO_USER }}
+          ADVENT_DESK_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
