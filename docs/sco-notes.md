@@ -216,6 +216,25 @@ Nothing for PDF is in the image (no reportlab, fpdf2, matplotlib or weasyprint).
 so `pip install --target /durable/iris/mgr/python` from `scripts/iris-init.sh` is
 the way to add them. Not installed yet.
 
+## Custom objects in the SCO data model
+
+Tried with our `HumidityReading` object (`AdventDesk.Setup.OwnDataset`).
+
+- `POST /api/SC/scmodel/v1/objects` (`scmodelAPI.impl.CreateCustomObject` in-process)
+  with `{"objectName":..., "description":..., "attributes":[{"name","dataType","required","maxLength","description"}]}`
+  generates the class `SC.Data.<Name>` (extends `SC.Core.Data.CustomObjectBase`), the
+  table `SC_Data.<Name>` and the REST API `/api/SC/scdata/v1/<name in lower case>s`.
+  SCO adds `uid`, `recordCreatedTime` and `lastUpdatedTime`. Data types: `String`,
+  `Integer`, `Boolean`, `Numeric`, `DateTime`, `Date`.
+- `required` (0 or 1) must be given for every attribute, although the API
+  description marks only `name` and `dataType` as required.
+- A description, of the object or of an attribute, is refused with "Invalid
+  description" when it has a colon, an underscore or a hyphen in it.
+- The generated `GET` answered with 100 of our 1,584 records. The SCO business user can
+  read it (`SC_Data_API:R`); creating objects needs `SC_Data_Model_API:Write`.
+- Like the KPI API, the implementation needs `%request` and `%response` to exist
+  when it is called outside a web request.
+
 ## SCO Workbench
 
 Release 1.1.0 of https://github.com/intersystems-community/sco-workbench, read from its source and tried against our stack.
