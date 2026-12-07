@@ -30,7 +30,7 @@ info:
     Availability
     - Implemented: `/meta`, `/today`, `/summary`, `/items`, `/lots/next`, `/lots`, `/writeoff`
       (GET and POST), `/suppliers`, `/suppliers/{id}`, `/shipments/inbound`, `/stores`,
-      `/humidity/history`. Their numbers come from `SC_Data` by SQL (`source: sql`), the
+      `/humidity/history`, `/advent`. Their numbers come from `SC_Data` by SQL (`source: sql`), the
       chance of a late arrival comes from the late-delivery model.
     - The coupons `SUP`, `LOT`, `EXP` and `STR` of `/today` are SCO Business KPIs
       (`source: sco-kpi`, `kpi` holds the name). The supplier thresholds come from the
@@ -45,7 +45,7 @@ info:
       a key, or when the model fails the check, a template writes them from the same
       numbers (`source: template`, `reason` says why). The first call after the numbers
       change may take several seconds, so ask for it apart from `/today`.
-    - By Dec 15: `/humidity`, `/humidity/threshold`, `/issues*`, `/advent`. By Dec 17: `/baskets*`.
+    - By Dec 15: `/humidity`, `/humidity/threshold`, `/issues*`. By Dec 17: `/baskets*`.
     - An endpoint that is not built yet answers `501` with code `not_implemented`.
 servers:
   - url: http://localhost:52773/api/advent-desk/v1
@@ -679,6 +679,12 @@ paths:
     get:
       tags: [Advent]
       summary: The advent calendar, one window per day of December 1 to 24
+      description: >-
+        Always 24 windows, oldest first, for December of the year of the application date.
+        A past day says how its supply shipments arrived; today and the days ahead say how
+        many of the shipments still on the road the late-delivery model expects late.
+        `expiring` counts lots that still have stock, so a past day loses its lots when
+        Sam writes them off.
       operationId: getAdvent
       responses:
         "200":
@@ -1401,11 +1407,11 @@ components:
           required: [due]
           properties:
             due: { type: integer, description: Supply shipments committed for this day }
-            onTime: { type: integer, nullable: true, description: Past days and today only }
-            late: { type: integer, nullable: true }
-            missing: { type: integer, nullable: true, description: Committed for this day and still not delivered }
-            topSupplier: { type: string, nullable: true }
-            likelyLate: { type: integer, nullable: true, description: "Future days only, from the model" }
+            onTime: { type: integer, nullable: true, description: "Past days and today only: arrived on or before this day" }
+            late: { type: integer, nullable: true, description: "Past days and today only: arrived after this day" }
+            missing: { type: integer, nullable: true, description: "Past days and today only: committed for this day and still not delivered" }
+            topSupplier: { type: string, nullable: true, description: Supplier with the most shipments due this day }
+            likelyLate: { type: integer, nullable: true, description: "Today and future days: shipments still on the road with an even or worse chance of being late, from the model. null on past days and when there is no model" }
         storeOrders:
           type: object
           required: [shipping, value, currency]
@@ -1413,10 +1419,10 @@ components:
             shipping: { type: integer, description: Sales orders committed to ship this day }
             value: { type: number }
             currency: { type: string }
-        humidityPct: { type: integer, nullable: true }
+        humidityPct: { type: integer, nullable: true, description: "Average relative humidity of the day at the warehouse: measured on past days, forecast on the days ahead, null when there is neither" }
         flag:
           type: string
-          description: "Dot on the window: expiring means stock expires, supply means deliveries are missing or likely late"
+          description: "Dot on the window: expiring means stock with this expiration date is on the shelf, supply means deliveries are missing (past days) or likely late (today and ahead). expiring wins when both hold"
           enum: [none, expiring, supply]
 
     Advent:
