@@ -28,6 +28,14 @@ test.describe('Today', () => {
     await expect(coupon(page, 'STR').locator('.coupon__value')).toHaveText('1,054')
   })
 
+  test('morning brief stands above the coupons', async ({ page }) => {
+    const brief = page.locator('section.brief')
+    await expect(brief.locator('.brief__text')).toContainText('8 expired lots with 5,091 units are still on the shelves')
+    await expect(brief.locator('.brief__text')).toContainText('then call North Pole Confections.')
+    await expect(brief.locator('.brief__by')).toContainText('Written by claude-opus-5-5 from the numbers below.')
+    await expect(brief.locator('.sample-badge')).toHaveText('sample')
+  })
+
   test('sample badge is visible', async ({ page }) => {
     await expect(page.locator('.sample-badge').first()).toBeVisible()
     await expect(page.locator('.today__lead .sample-badge')).toHaveText('sample')

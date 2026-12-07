@@ -19,6 +19,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 
   <!-- Stage 1: data API -->
   <Route Url="/today" Method="GET" Call="AdventDesk.API.Today:Get"/>
+  <Route Url="/summary" Method="GET" Call="AdventDesk.API.Summary:Get"/>
   <Route Url="/items" Method="GET" Call="AdventDesk.API.Lots:Items"/>
   <Route Url="/lots/next" Method="GET" Call="AdventDesk.API.Lots:Next"/>
   <Route Url="/lots" Method="GET" Call="AdventDesk.API.Lots:List"/>
@@ -29,6 +30,9 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/stores" Method="GET" Call="AdventDesk.API.Stores:List"/>
 
   <Route Url="/shipments/inbound" Method="GET" Call="AdventDesk.API.Shipments:Inbound"/>
+
+  <!-- The humidity history of the own dataset -->
+  <Route Url="/humidity/history" Method="GET" Call="AdventDesk.API.Humidity:History"/>
 
   <!-- Stage 3, by Dec 15 -->
   <Route Url="/humidity" Method="GET" Call="AdventDesk.API.Base:NotImplemented"/>

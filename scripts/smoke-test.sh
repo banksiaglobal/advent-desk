@@ -94,9 +94,23 @@ check "/api/SC/scbi/v1/kpi/definitions/SupplierOnTimeDelivery" 200 '"cube":"Adve
 check "/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier" 200 '"label":"SUP-0001"' '"baseValue":'
 check "/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=week" 200 '"label":"2026-11-23"' '"rawValue":448,"baseValue":648'
 check "/api/SC/scbi/v1/kpi/values/InventoryExpired" 200 '"kpiName":"InventoryExpired"' '"value":'
+# The morning brief: three sentences. A server without an API key (GitHub Actions)
+# writes them by the template, and those are checked word for word further down.
+check "/summary" 200 '"source":"' '"sentences":["' '"generatedAt":"20' '"cached":'
+BRIEF_BY="$(curl -s -u "$AUTH" "$BASE/summary" | sed -n 's/.*"source":"\([a-z]*\)".*/\1/p')"
+if [ "$BRIEF_BY" = "template" ]; then
+  check "/summary" 200 '"reason":"' ' to Christmas Eve, and ' 'Start with: '
+else
+  echo "skip the template of /summary: written by ${BRIEF_BY:-nobody}"
+fi
 check "/baskets" 501 '"code":"not_implemented"'
 # The humidity history of the own dataset is an object of the SCO data model, and SCO serves it
 check "/api/SC/scdata/v1/humidityreadings" 200 '"uid":"hum-history-LOC-WARE-001-20261001T0000Z"' '"kind":"history"' '"relativeHumidity":81' '"source":"open-meteo-archive"'
+# The Humidity screen is drawn from those readings. They do not depend on the application date.
+check "/humidity/history" 200 '"source":"open-meteo-archive"' '"from":"2026-10-01","to":"2026-12-05"' '"readings":1584' '"threshold":80' '"daysAbove":17' '"date":"2026-12-05","label":"Dec 5","humidityPct":93,"peakPct":100,"lowPct":78'
+check "/humidity/history?threshold=90" 200 '"threshold":90' '"daysAbove":1' '"longestSpell":{"from":"2026-12-05","to":"2026-12-05"'
+check "/humidity/history?threshold=30" 400 '"code":"bad_request"'
+check "/humidity" 501 '"code":"not_implemented"'
 
 # The dashboard for SCO Workbench (workbench/dashboard.json): SCO has every KPI,
 # breakdown and cube its tiles ask for. Workbench itself is not started here.
@@ -123,6 +137,7 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   if [ "$WRITTEN_OFF" = "0" ]; then
     check "/writeoff" 200 '"lotCount":8' '"totalQuantity":5091'
     check "/today" 200 '"display":"8 lots"'
+    [ "$BRIEF_BY" = "template" ] && check "/summary" 200 '"sentences":["13 days to Christmas Eve, and 3 of the 5 numbers on the desk need a look."' 'Expired, still on shelves: 8 lots (5,091 units to write off); Suppliers on time: 59.6%' 'Start with: pack Butter Sugar Cookies from LOT-003-006; then pull 8 expired lots off the shelves; then call North Pole Confections.'
   else
     echo "skip /writeoff numbers: $WRITTEN_OFF lot(s) were written off on this stack"
   fi
