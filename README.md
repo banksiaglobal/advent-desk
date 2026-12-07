@@ -17,8 +17,9 @@ every hour, and the desk says which of the next seven days are too damp for the
 loading dock. Expired lots, damp days and the supplier of the week that keeps
 arriving late are issues in SCO Issue Management: SCO raises them from Business KPIs,
 a process of the SCO production writes what to do about each, and Sam closes them on
-the Issues screen. The endpoints for baskets at risk are in the contract and answer
-`501` until they are built.
+the Issues screen. And the desk says which gift baskets the warehouse cannot build
+by Christmas Eve: the demand plan against the recipes, the stock that can still ship
+and the trucks on the road.
 
 ## Quick start
 
@@ -151,8 +152,9 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Setup/OwnDataset.cls    adds the humidity object to the SCO data model, loads the own dataset
   Core/Dates.cls          date helpers shared by every calculation
   Core/Lots.cls           lot statuses, the next-lot rule (contest task 2), write-off
+  Core/Baskets.cls        baskets at risk: demand plan, recipes, usable stock, trucks on the road
   Data/WriteOff.cls       the write-off log
-  Analytics/*.cls         four cubes on the application date and the SCO Business KPIs
+  Analytics/*.cls         five cubes on the application date and the SCO Business KPIs
   Issues/*.cls            the issues of SCO Issue Management: raising them from the issue
                           KPIs, the BPL process that writes the recommendation, logging
                           and closing through the SCO APIs
@@ -161,7 +163,7 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
                           SCO data model, the storm scenario
   API/Dispatch.cls        REST routes of /api/advent-desk/v1
   API/*.cls               one class per screen: Meta, Today, Summary, Lots, Suppliers, Shipments,
-                          Stores, Humidity, Advent, Issues
+                          Stores, Humidity, Advent, Issues, Baskets
   Summary/*.cls           the morning brief: template, call to a Claude model from Embedded
                           Python, check of every number against the data
   ML/LateDelivery.cls     late-delivery model: features in SQL, fit in Embedded Python,
@@ -316,21 +318,22 @@ curl -u sam "http://localhost:52773/api/advent-desk/v1/issues?status=open"
 curl -u sam "http://localhost:52773/api/SC/scdata/v1/issues?status=open"
 ```
 
-- **SCO raises them.** Three Business KPIs are issue KPIs (`issueKpi: true`), and
+- **SCO raises them.** Four Business KPIs are issue KPIs (`issueKpi: true`), and
   SCO raises one issue for every record behind such a KPI: an expired lot that
   still has stock (`InventoryExpired`), a damp day of the forecast
-  (`HumidityDampDays`) and a supplier with fewer than 10% of this week's deliveries
-  on time (`SuppliersOnNaughtyList`). When the record stops matching, SCO closes
+  (`HumidityDampDays`), a supplier with fewer than 10% of this week's deliveries
+  on time (`SuppliersOnNaughtyList`) and a basket that is short even if every
+  truck arrives (`BasketsShort`). When the record stops matching, SCO closes
   the issue by itself: write a lot off and its issue is gone, move the humidity
   threshold up and the damp days close. On December 11 that is 8 lots, one
-  supplier and whatever the weather brings.
+  supplier, 2 baskets and whatever the weather brings.
 - **A BPL process of the SCO production writes the advice.** The KPIs name
   `Advent Desk issue analysis` as their analysis service. SCO queues an analysis
   for every new issue and sends it to that process, which looks at the record and
   writes the recommendation, the cause and the impact into SCO's analysis record:
   which lot to pack instead of the expired one, how many trucks of the supplier are
   on the road and who delivers on time this week, by which evening to clear the
-  dock. It also gives the issue its title, since SCO starts every issue of a KPI
+  dock, how many units of which part to order. It also gives the issue its title, since SCO starts every issue of a KPI
   with the description of the KPI. SCO starts one analysis every half a minute, so
   the advice of a dozen issues arrives over a few minutes.
 - **Sam logs and closes them.** `POST /issues` creates an issue with SCO's data
@@ -351,6 +354,40 @@ write-off, a new forecast, a change of the threshold and the nightly feed it has
 go through the KPIs at once. One thing SCO does not do is raise an issue a second
 time for a record that matched, stopped and matches again (the threshold went up
 and came back): the desk opens the issue SCO closed again.
+
+### Baskets at risk
+
+The three problems of the contest meet in one question: can the warehouse build
+the gift baskets the stores will ask for before Christmas Eve?
+
+```bash
+curl -u sam http://localhost:52773/api/advent-desk/v1/baskets
+curl -u sam http://localhost:52773/api/advent-desk/v1/baskets/PROD003
+```
+
+Everything is read from the SCO data model, against the application date:
+
+- **Demand** is the demand plan (`SC_Data.DemandPlan`): the daily demand of every
+  day from today to December 24.
+- **The recipe** is the bill of materials (`SC_Data.BOM`).
+- **The shelf** is the stock the next-lot rule would ship: in stock, not expired
+  and not within 21 days of its expiration. Lots that are too close to ship do not
+  build baskets.
+- **The road** is the supply shipments that are shipped and not delivered, each
+  with its chance of arriving late from the late-delivery model.
+
+A part that several baskets use is divided between them in proportion to what each
+needs, so the same cookies are never promised to two baskets. A basket is `covered`
+when the shelf is enough, `trucks` when it is enough only together with every
+shipment on the road, and `short` when even that is not enough. On December 11 two
+baskets are short, four wait for trucks and two are covered: Dark Chocolate Santas
+are needed 4,247 times, 380 are on the shelf and 1,898 on eight trucks.
+
+The Today screen gets the coupon "Baskets at risk by Dec 24" and the to-do
+"Order 1,969 more Dark Chocolate Santas today". The short baskets are counted by
+the SCO Business KPI `BasketsShort` on the cube `AdventDeskBaskets`, so SCO raises
+an issue about each of them and the analysis process writes what to order, see
+[The issues](#the-issues).
 
 ### The calendar
 
@@ -412,9 +449,9 @@ page came from. `POST /writeoff` there writes lots off for real.
 - Implemented: `/meta`, `/today`, `/summary`, `/items`, `/lots/next`, `/lots`, `/writeoff`
   (GET and POST), `/suppliers`, `/suppliers/{id}`, `/shipments/inbound`, `/stores`,
   `/humidity` (GET), `/humidity/threshold` (PUT), `/humidity/history`, `/advent`,
-  `/issues` (GET and POST), `/issues/{id}/resolve`
-- Endpoints that are in the contract but not built yet (`/baskets`, `/baskets/{id}`,
-  `/issues/{id}/similar`) answer `501` with `{"error":{"code":"not_implemented", ...}}`
+  `/issues` (GET and POST), `/issues/{id}/resolve`, `/baskets`, `/baskets/{id}`
+- `/issues/{id}/similar` is in the contract but not built: it answers `501` with
+  `{"error":{"code":"not_implemented", ...}}`
 
 The lot to pack next (contest task 2):
 
@@ -456,6 +493,7 @@ values without Advent Desk.
 | `WarehouseHumidityHigh` | highest daily average humidity of the next seven days of the forecast | `AdventDeskHumidity` | depends on the weather |
 | `HumidityDampDays` | days of the next seven with a daily average above the threshold; raises an issue per day | `AdventDeskHumidity` | depends on the weather |
 | `SuppliersOnNaughtyList` | suppliers with fewer than 10% of this week's deliveries on time; raises an issue per supplier | `AdventDeskSuppliers` | 1 |
+| `BasketsShort` | baskets the warehouse cannot build for the demand plan even if every truck arrives; raises an issue per basket | `AdventDeskBaskets` | 2 |
 
 ```bash
 curl -u sam "http://localhost:52773/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier"
@@ -466,7 +504,7 @@ KPI by `store`, the humidity KPI by `day`. SCO answers with a percentage rounded
 two counts behind it (`rawValue`, `baseValue`); Advent Desk shows one decimal computed
 from the counts.
 
-Four of the cubes are ours, because the cubes that ship with SCO measure against the
+Five of the cubes are ours, because the cubes that ship with SCO measure against the
 real clock and Advent Desk lives on its application date:
 
 - `AdventDeskDeliveries` holds the delivered supply shipments with a level that says
@@ -483,6 +521,10 @@ real clock and Advent Desk lives on its application date:
   application date (`Naughty list`, `Warning`, `Watching`, `On time`,
   `No deliveries`), by the same rule as the Suppliers screen. It is what lets SCO
   raise an issue about a supplier, see [The issues](#the-issues).
+- `AdventDeskBaskets` holds the products with their standing on the board of
+  baskets at risk (`Short`, `Waiting for trucks`, `Covered`, `Not a basket`), see
+  [Baskets at risk](#baskets-at-risk). It is built again every night with the
+  supplier cube.
 
 If SCO cannot answer for a KPI (a cube is being rebuilt, the KPI was deleted), the
 coupon is computed by SQL and marked `source: sql` instead of `sco-kpi`. The unit
@@ -722,7 +764,7 @@ docker compose exec sco tail -n 40 /durable/advent-desk/install.log
 
 Tests. The unit tests cover the date helpers, the next-lot rule, the write-off, the
 late-delivery model, the real-time IntegratedML utility, the own dataset, the cubes and Business KPIs
-(against the SQL numbers of the API), the issues and the daily feed. The
+(against the SQL numbers of the API), the issues, the baskets at risk and the daily feed. The
 smoke test calls every implemented endpoint. On December 11 it compares the answers
 with the contest dataset, on a later date it checks their shape. It changes nothing
 unless it is run with `SMOKE_WRITE=1`, which logs and closes an issue, moves the

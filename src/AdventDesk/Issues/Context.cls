@@ -47,6 +47,12 @@ Method AdviseHumidity()
     do ..Take("humidity")
 }
 
+/// The basket the issue is about, or the one that misses the most when it names none
+Method AdviseBasket()
+{
+    do ..Take("basket")
+}
+
 Method Take(kind As %String) [ Private ]
 {
     if '##class(AdventDesk.Issues.Advice).For(kind, ..issue.impactedObjectId, .advice) quit
