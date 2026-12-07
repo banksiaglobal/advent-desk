@@ -319,6 +319,27 @@ Release 1.1.0 of https://github.com/intersystems-community/sco-workbench, read f
   how `own-dataset/` gets to `<mgr>/advent-desk/own-dataset/`.
 - `scripts/ipm-check.sh` repeats the whole installation on throwaway containers.
 
+## Static files of a web application
+
+How IRIS serves `frontend/dist` (`%CSP.StreamServer`), found when a browser kept
+showing a 404 for a page that had been deployed since.
+
+- Every answer goes out with `Expires` set `ServeFilesTimeout` seconds ahead, 3600 by
+  default, and that includes the `404` for a file that is not there. A browser that
+  asked for a page during an update shows the 404 for an hour without asking again.
+- `ServeFilesTimeout` is handed to `%CSP.Response.Expires` as it is. A number of
+  seconds becomes `Expires`; `0` becomes `Cache-Control: no-cache,no-store`; `-1`
+  becomes `Cache-Control: no-cache` with an `Expires` in the past, so browsers keep
+  the file but ask on every visit. The installer sets `-1` for `/advent-desk`.
+- A file that has not changed is answered with `304` only when its modification time
+  has no fraction of a second. The time of the file is compared with its fraction,
+  the `If-Modified-Since` of the browser has whole seconds, so a file written at
+  19:26:35.3 counts as newer than the 19:26:35 the browser was told. The files of
+  the IRIS installation have whole seconds; what a build writes does not, so
+  `scripts/build-frontend.sh` sets them.
+- `Last-Modified` ends with `UTC` and not with `GMT` as HTTP asks; browsers send it
+  back as it came and IRIS reads it.
+
 ## SCO bug reports
 
 The problems below are written up with steps to reproduce in
