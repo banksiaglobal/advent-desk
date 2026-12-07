@@ -6,6 +6,7 @@ import { SignIn } from './components/SignIn'
 import './components/ui.css'
 import { Santa } from './components/Santa'
 import { AdventPage } from './pages/Advent'
+import { HumidityPage } from './pages/Humidity'
 import { LotsPage } from './pages/Lots'
 import { Placeholder } from './pages/Placeholder'
 import { Issues } from './pages/Issues'
@@ -63,7 +64,7 @@ const router = createHashRouter([
       { path: 'suppliers', element: <SuppliersPage /> },
       { path: 'suppliers/:id', element: <SupplierPage /> },
       { path: 'stores', element: <StoresPage /> },
-      { path: 'humidity', element: <Placeholder code="HUM" title="Humidity" stage="stage 3 (Dec 13–15)" /> },
+      { path: 'humidity', element: <HumidityPage /> },
       { path: 'issues', element: <Issues /> },
       { path: 'advent', element: <AdventPage /> },
       { path: 'baskets', element: <Placeholder code="BSK" title="Baskets at risk" stage="stage 4 (Dec 16–17)" /> },

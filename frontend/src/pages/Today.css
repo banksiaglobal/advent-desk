@@ -182,6 +182,12 @@
   color: var(--paper-ink-soft);
 }
 
+.monday__so-far {
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--coral-deep);
+}
+
 .monday__sam {
   display: flex;
   flex-direction: column;
