@@ -95,9 +95,16 @@ ClassMethod Definition() As %DynamicObject
 /// Adds the humidity object to the SCO data model when it is not there yet
 ClassMethod EnsureObject(Output created As %Boolean) As %Status
 {
+    quit ..Ensure(..Definition(), ..#OBJECTCLASS, .created)
+}
+
+/// Adds an object to the SCO data model through SCO's own data model API, unless
+/// the class SCO generates for it is there already
+ClassMethod Ensure(definition As %DynamicObject, class As %String, Output created As %Boolean) As %Status
+{
     set created = 0
-    if ..HasObject() quit $$$OK
-    set sc = $$$OK
+    if ##class(%Dictionary.CompiledClass).%ExistsId(class) quit $$$OK
+    set sc = $$$OK, name = definition.objectName
     // The SCO API implementation expects a web request around it and prints to the
     // current device, so it gets stand-ins for both
     new %request, %response
@@ -106,15 +113,15 @@ ClassMethod EnsureObject(Output created As %Boolean) As %Status
     open null
     use null
     try {
-        set answer = ##class(scmodelAPI.impl).CreateCustomObject(..Definition())
+        set answer = ##class(scmodelAPI.impl).CreateCustomObject(definition)
     } catch ex {
         set sc = ex.AsStatus()
     }
     use device
     close null
     if $$$ISERR(sc) quit sc
-    if '..HasObject() {
-        quit $$$ERROR($$$GeneralError, "SCO did not create the object "_..#OBJECT_": "_$select($isobject(answer): answer.%ToJSON(), 1: answer))
+    if '##class(%Dictionary.CompiledClass).%ExistsId(class) {
+        quit $$$ERROR($$$GeneralError, "SCO did not create the object "_name_": "_$select($isobject(answer): answer.%ToJSON(), 1: answer))
     }
     set created = 1
     quit $$$OK
@@ -217,7 +224,7 @@ ClassMethod LoadLotsNow()
 }
 
 /// Opens a CSV file and reads its header: col(lower-case name without spaces) = position
-ClassMethod OpenCsv(file As %String, Output stream As %Stream.FileCharacter, Output col) As %Status [ Private ]
+ClassMethod OpenCsv(file As %String, Output stream As %Stream.FileCharacter, Output col) As %Status
 {
     kill col
     if '##class(%File).Exists(file) quit $$$ERROR($$$GeneralError, "No file "_file)
@@ -234,7 +241,7 @@ ClassMethod OpenCsv(file As %String, Output stream As %Stream.FileCharacter, Out
 }
 
 /// Value of a named column in a parsed CSV row, "" when the file has no such column
-ClassMethod Cell(row As %List, ByRef col, name As %String) As %String [ Private ]
+ClassMethod Cell(row As %List, ByRef col, name As %String) As %String
 {
     if '$data(col(name)) quit ""
     quit $zstrip($listget(row, col(name)), "<>W")

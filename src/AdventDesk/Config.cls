@@ -19,7 +19,7 @@ Parameter DEFAULTSHIPWINDOWDAYS = 21;
 /// The CrunchCo warehouse in SC_Data.Location
 Parameter DEFAULTWAREHOUSE = "LOC-WARE-001";
 
-/// Relative humidity (percent) above which a day counts as damp
+/// Average relative humidity of a day (percent) above which the day counts as damp
 Parameter DEFAULTHUMIDITYTHRESHOLD = 80;
 
 ClassMethod Get(name As %String, default As %String = "") As %String
@@ -98,9 +98,18 @@ ClassMethod WarehouseId() As %String
     quit ..Get("warehouse", ..#DEFAULTWAREHOUSE)
 }
 
+/// Average humidity of a day (percent) above which the day is damp: the warning
+/// threshold of the SCO Business KPI WarehouseHumidityHigh, 80 until SCO has it.
+/// PUT /humidity/threshold changes it there.
 ClassMethod HumidityThreshold() As %Integer
 {
-    quit +..Get("humidityThreshold", ..#DEFAULTHUMIDITYTHRESHOLD)
+    quit ##class(AdventDesk.Analytics.Kpi).Threshold(##class(AdventDesk.Analytics.Kpi).#HUMIDITYKPI, "warning", +..Get("humidityThreshold", ..#DEFAULTHUMIDITYTHRESHOLD)) \ 1
+}
+
+/// Above this the humidity is worth watching: the watching threshold of the same KPI
+ClassMethod HumidityWatching() As %Integer
+{
+    quit ##class(AdventDesk.Analytics.Kpi).Threshold(##class(AdventDesk.Analytics.Kpi).#HUMIDITYKPI, "watching", ..HumidityThreshold() - ##class(AdventDesk.Analytics.Kpi).#HUMIDITYWATCHGAP) \ 1
 }
 
 /// On-time share (percent) below which a supplier is "watching": the watching

@@ -215,7 +215,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Humidity forecast for the warehouse and the alert threshold (contest task 3) */
+        /**
+         * Humidity forecast for the warehouse and the alert threshold (contest task 3)
+         * @description The days from the application date on, seven at most, fewer or none while the server has not reached the weather service. `humidityPct` is the average of the day, as in `/humidity/history`, and a day is `above` when it is above the threshold. `scenario: storm` means the days come from a file of the own dataset instead of the weather service, so the alert can be shown in a dry week.
+         */
         get: operations["getHumidity"];
         put?: never;
         post?: never;
@@ -255,7 +258,7 @@ export interface paths {
         get?: never;
         /**
          * Change the humidity alert threshold
-         * @description Writes the warning threshold of the SCO Business KPI behind the humidity alert.
+         * @description Writes the warning threshold of the SCO Business KPI `WarehouseHumidityHigh`, which is behind the humidity alert. The watching threshold of the KPI follows 10 points below. The days of the forecast are judged again at once, so the next `/humidity` and `/today` answer with the new threshold.
          */
         put: operations["setHumidityThreshold"];
         post?: never;
@@ -785,22 +788,39 @@ export interface components {
              * @enum {string}
              */
             scenario: "live" | "storm";
-            /** Format: date-time */
+            /** @description Credit the licence of the weather data asks for. Left out for the scenario file */
+            attribution?: string;
+            /**
+             * Format: date-time
+             * @description When the days were last read from their source. Null while there are none
+             */
             fetchedAt?: string | null;
+            /** @description Average humidity of a day (percent) above which the day is damp */
             threshold: number;
             kpi?: components["schemas"]["KpiRef"];
             forecast: {
                 /** Format: date */
                 date: string;
                 label: string;
-                /** @description Daily maximum relative humidity */
+                /** @description Average relative humidity of the day */
                 humidityPct: number;
+                /** @description Highest hourly humidity of the day */
+                peakPct?: number | null;
+                /** @description Lowest hourly humidity of the day */
+                lowPct?: number | null;
+                /** @description Average temperature of the day */
+                temperatureC?: number | null;
+                /** @description Rain and snow of the day */
+                precipitationMm?: number | null;
+                /** @description True when humidityPct is above the threshold */
                 above: boolean;
             }[];
             daysAbove: number;
+            /** @description The dampest day of the forecast, the earliest one on a tie. Null while there is no forecast */
             peak?: {
                 /** Format: date */
                 date?: string;
+                label?: string;
                 humidityPct?: number;
             } | null;
             /** @description Goods that spoil first in damp air, with unexpired stock on hand */
@@ -1957,6 +1977,7 @@ export interface operations {
                      *       },
                      *       "source": "open-meteo",
                      *       "scenario": "live",
+                     *       "attribution": "Weather data by Open-Meteo.com, CC BY 4.0",
                      *       "fetchedAt": "2026-12-11T06:00:00Z",
                      *       "threshold": 80,
                      *       "kpi": {
@@ -1969,48 +1990,77 @@ export interface operations {
                      *           "date": "2026-12-11",
                      *           "label": "Fri 11",
                      *           "humidityPct": 64,
+                     *           "peakPct": 83,
+                     *           "lowPct": 44,
+                     *           "temperatureC": 7.2,
+                     *           "precipitationMm": 0,
                      *           "above": false
                      *         },
                      *         {
                      *           "date": "2026-12-12",
                      *           "label": "Sat 12",
                      *           "humidityPct": 71,
+                     *           "peakPct": 90,
+                     *           "lowPct": 52,
+                     *           "temperatureC": 6.4,
+                     *           "precipitationMm": 0,
                      *           "above": false
                      *         },
                      *         {
                      *           "date": "2026-12-13",
                      *           "label": "Sun 13",
                      *           "humidityPct": 76,
+                     *           "peakPct": 92,
+                     *           "lowPct": 58,
+                     *           "temperatureC": 5.5,
+                     *           "precipitationMm": 0.4,
                      *           "above": false
                      *         },
                      *         {
                      *           "date": "2026-12-14",
                      *           "label": "Mon 14",
                      *           "humidityPct": 79,
+                     *           "peakPct": 94,
+                     *           "lowPct": 61,
+                     *           "temperatureC": 3.9,
+                     *           "precipitationMm": 1.2,
                      *           "above": false
                      *         },
                      *         {
                      *           "date": "2026-12-15",
                      *           "label": "Tue 15",
                      *           "humidityPct": 86,
+                     *           "peakPct": 97,
+                     *           "lowPct": 70,
+                     *           "temperatureC": 5.9,
+                     *           "precipitationMm": 6.5,
                      *           "above": true
                      *         },
                      *         {
                      *           "date": "2026-12-16",
                      *           "label": "Wed 16",
                      *           "humidityPct": 91,
+                     *           "peakPct": 99,
+                     *           "lowPct": 78,
+                     *           "temperatureC": 7.9,
+                     *           "precipitationMm": 14.8,
                      *           "above": true
                      *         },
                      *         {
                      *           "date": "2026-12-17",
                      *           "label": "Thu 17",
                      *           "humidityPct": 83,
+                     *           "peakPct": 96,
+                     *           "lowPct": 67,
+                     *           "temperatureC": 6.1,
+                     *           "precipitationMm": 2.1,
                      *           "above": true
                      *         }
                      *       ],
                      *       "daysAbove": 3,
                      *       "peak": {
                      *         "date": "2026-12-16",
+                     *         "label": "Wed 16",
                      *         "humidityPct": 91
                      *       },
                      *       "softGoods": [

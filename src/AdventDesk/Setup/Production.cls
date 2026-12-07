@@ -11,7 +11,17 @@ Parameter OPERATION = "Advent Desk late delivery risk";
 /// Sends every supply shipment on the road that has no chance yet to the operation
 Parameter SERVICE = "Advent Desk new shipments";
 
+/// Keeps the weather forecast in the SCO data model
+Parameter WEATHEROPERATION = "Advent Desk humidity store";
+
+/// Reads the weather forecast for the warehouse every hour
+Parameter WEATHERSERVICE = "Advent Desk weather forecast";
+
 Parameter CATEGORY = "Advent Desk";
+
+/// Seconds an item gets to stop when it is restarted: longer than the weather
+/// service waits for Open-Meteo
+Parameter STOPTIMEOUT = 30;
 
 /// The production of the namespace: the running one, or the one that ran last
 ClassMethod Name() As %String
@@ -48,6 +58,18 @@ ClassMethod Install() As %Status
             $$$ThrowOnError(production.Items.Insert(item))
             set added = added + 1
         }
+        if '$isobject(production.FindItemByConfigName(..#WEATHEROPERATION)) {
+            set item = ..NewItem(..#WEATHEROPERATION, "AdventDesk.Weather.StoreOperation", "Keeps the humidity forecast in the SCO objects HumidityReading and HumidityDay")
+            $$$ThrowOnError(production.Items.Insert(item))
+            set added = added + 1
+        }
+        if '$isobject(production.FindItemByConfigName(..#WEATHERSERVICE)) {
+            set item = ..NewItem(..#WEATHERSERVICE, "AdventDesk.Weather.ForecastService", "Reads the weather forecast for the warehouse from Open-Meteo")
+            do ..Setting(item, "Host", "TargetConfigName", ..#WEATHEROPERATION)
+            do ..Setting(item, "Adapter", "CallInterval", 3600)
+            $$$ThrowOnError(production.Items.Insert(item))
+            set added = added + 1
+        }
         set running = ##class(Ens.Director).IsProductionRunning(name)
         if added > 0 {
             $$$ThrowOnError(production.%Save())
@@ -55,11 +77,21 @@ ClassMethod Install() As %Status
         } elseif running {
             // The classes may have just been compiled again: a running item keeps the
             // old code until it is restarted. An item that was disabled by hand stays disabled.
-            for item = ..#OPERATION, ..#SERVICE {
-                continue:'##class(Ens.Director).IsItemEnabled(item)
-                $$$ThrowOnError(##class(Ens.Director).EnableConfigItem(item, 0))
-                $$$ThrowOnError(##class(Ens.Director).EnableConfigItem(item, 1))
+            set restart = ""
+            for item = ..#OPERATION, ..#SERVICE, ..#WEATHEROPERATION, ..#WEATHERSERVICE {
+                if ##class(Ens.Director).IsItemEnabled(item) set restart = restart_$listbuild(item)
             }
+            for i = 1:1:$listlength(restart) {
+                do ##class(Ens.Director).EnableConfigItem($list(restart, i), 0, 0)
+            }
+            set stopped = ##class(Ens.Director).UpdateProduction(..#STOPTIMEOUT)
+            // Switched on again whatever happened: a job that was only just started may
+            // miss the request to stop, and its item must not stay off because of that
+            for i = 1:1:$listlength(restart) {
+                do ##class(Ens.Director).EnableConfigItem($list(restart, i), 1, 0)
+            }
+            $$$ThrowOnError(##class(Ens.Director).UpdateProduction(..#STOPTIMEOUT))
+            $$$ThrowOnError(stopped)
         }
         write !, "[installer] production ", name, ": ", $select(added = 0: "items already there", 1: added_" item(s) added")
     } catch ex {

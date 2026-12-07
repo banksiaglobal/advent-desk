@@ -51,21 +51,22 @@ check() {
 }
 
 # send <path> <json body> <expected status> [text the body must contain]...
+# POST, or the method named in METHOD: METHOD=PUT send ...
 send() {
   local path="$1" json="$2" expected="$3"; shift 3
-  local body status
-  body="$(curl -s -u "$AUTH" -X POST -H 'Content-Type: application/json' --data-raw "$json" -w $'\n%{http_code}' "$BASE$path")"
+  local body status method="${METHOD:-POST}"
+  body="$(curl -s -u "$AUTH" -X "$method" -H 'Content-Type: application/json' --data-raw "$json" -w $'\n%{http_code}' "$BASE$path")"
   status="${body##*$'\n'}"
   body="${body%$'\n'*}"
   if [ "$status" != "$expected" ]; then
-    echo "FAIL POST $path $json: status $status, expected $expected"; FAILED=1; return
+    echo "FAIL $method $path $json: status $status, expected $expected"; FAILED=1; return
   fi
   for text in "$@"; do
     if ! printf '%s' "$body" | grep -qF -- "$text"; then
-      echo "FAIL POST $path $json: body does not contain $text"; FAILED=1; return
+      echo "FAIL $method $path $json: body does not contain $text"; FAILED=1; return
     fi
   done
-  echo "ok   POST $path $json ($status)"
+  echo "ok   $method $path $json ($status)"
 }
 
 # The web gateway may need a few seconds after the SCO container is healthy
@@ -109,12 +110,23 @@ check "/baskets" 501 '"code":"not_implemented"'
 # The advent calendar: 24 windows, December 1 of 2026 is a Tuesday
 check "/advent" 200 '"date":"2026-12-01","day":1,"weekday":"Tue"' '"date":"2026-12-24","day":24,"weekday":"Thu"' "\"date\":\"$TODAY\"" '"storeOrders":{"shipping":'
 # The humidity history of the own dataset is an object of the SCO data model, and SCO serves it
-check "/api/SC/scdata/v1/humidityreadings" 200 '"uid":"hum-history-LOC-WARE-001-20261001T0000Z"' '"kind":"history"' '"relativeHumidity":81' '"source":"open-meteo-archive"'
+check "/api/SC/scdata/v1/humidityreadings?kind=history" 200 '"uid":"hum-history-LOC-WARE-001-20261001T0000Z"' '"kind":"history"' '"relativeHumidity":81' '"source":"open-meteo-archive"'
 # The Humidity screen is drawn from those readings. They do not depend on the application date.
 check "/humidity/history" 200 '"source":"open-meteo-archive"' '"from":"2026-10-01","to":"2026-12-05"' '"readings":1584' '"threshold":80' '"daysAbove":17' '"date":"2026-12-05","label":"Dec 5","humidityPct":93,"peakPct":100,"lowPct":78'
 check "/humidity/history?threshold=90" 200 '"threshold":90' '"daysAbove":1' '"longestSpell":{"from":"2026-12-05","to":"2026-12-05"'
 check "/humidity/history?threshold=30" 400 '"code":"bad_request"'
-check "/humidity" 501 '"code":"not_implemented"'
+# The humidity forecast. Whether there are days depends on the network of the server,
+# so only the shape is checked. The threshold is the warning threshold of an SCO
+# Business KPI; writing the value that is there already changes nothing.
+check "/humidity" 200 '"location":{"id":"LOC-WARE-001"' '"scenario":"' '"kpi":{"name":"WarehouseHumidityHigh","watchingThreshold":' '"forecast":[' '"daysAbove":' '"softGoods":['
+check "/api/SC/scbi/v1/kpi/definitions/WarehouseHumidityHigh" 200 '"cube":"AdventDeskHumidity"' '"kpiMeasure":"HumidityAhead"' '"baseObject":"HumidityDay"'
+THRESHOLD="$(curl -s -u "$AUTH" "$BASE/humidity" | sed -n 's/.*"threshold":\([0-9]*\).*/\1/p')"
+METHOD=PUT send "/humidity/threshold" "{\"threshold\":${THRESHOLD:-80}}" 200 "{\"threshold\":${THRESHOLD:-80}}"
+METHOD=PUT send "/humidity/threshold" '{"threshold":39}' 400 '"code":"bad_request"'
+METHOD=PUT send "/humidity/threshold" '{"threshold":"80"}' 400 '"code":"bad_request"'
+# The days of the forecast are an object of the SCO data model as well. The week of
+# the storm scenario comes from a file of the own dataset, so it is always there.
+check "/api/SC/scdata/v1/humiditydays?scenario=storm" 200 '"uid":"hum-day-storm-LOC-WARE-001-' '"scenario":"storm"' '"source":"scenario-file"'
 # The Swagger page with the API contract is built with the web interface and served next to it
 check "/advent-desk/swagger.html" 200 '<title>Advent Desk API</title>'
 
@@ -143,7 +155,8 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   if [ "$WRITTEN_OFF" = "0" ]; then
     check "/writeoff" 200 '"lotCount":8' '"totalQuantity":5091'
     check "/today" 200 '"display":"8 lots"'
-    [ "$BRIEF_BY" = "template" ] && check "/summary" 200 '"sentences":["13 days to Christmas Eve, and 3 of the 5 numbers on the desk need a look."' 'Expired, still on shelves: 8 lots (5,091 units to write off); Suppliers on time: 59.6%' 'Start with: pack Butter Sugar Cookies from LOT-003-006; then pull 8 expired lots off the shelves; then call North Pole Confections.'
+    # How many numbers need a look depends on the weather: the humidity coupon is one of them
+    [ "$BRIEF_BY" = "template" ] && check "/summary" 200 '"sentences":["13 days to Christmas Eve, and ' ' numbers on the desk need a look."' 'Expired, still on shelves: 8 lots (5,091 units to write off); ' 'Suppliers on time: 59.6%' 'Start with: pack Butter Sugar Cookies from LOT-003-006; then pull 8 expired lots off the shelves; then call North Pole Confections.'
   else
     echo "skip /writeoff numbers: $WRITTEN_OFF lot(s) were written off on this stack"
   fi
@@ -164,6 +177,14 @@ else
 fi
 
 if [ "${SMOKE_WRITE:-}" = "1" ]; then
+  echo "SMOKE_WRITE=1: changing the humidity threshold at $BASE"
+  # At 100% no day is damp. SCO has the threshold in its KPI definition; then it is put back.
+  METHOD=PUT send "/humidity/threshold" '{"threshold":100}' 200 '{"threshold":100}'
+  check "/humidity" 200 '"threshold":100' '"watchingThreshold":90,"warningThreshold":100' '"daysAbove":0'
+  check "/api/SC/scbi/v1/kpi/definitions/WarehouseHumidityHigh" 200 '"watchingThreshold":90,"warningThreshold":100'
+  METHOD=PUT send "/humidity/threshold" "{\"threshold\":${THRESHOLD:-80}}" 200 "{\"threshold\":${THRESHOLD:-80}}"
+  check "/humidity" 200 "\"threshold\":${THRESHOLD:-80}"
+
   echo "SMOKE_WRITE=1: writing one expired lot off at $BASE"
   # Sam presses the button for the oldest expired lot. Last, because it changes the data.
   LOT="$(curl -s -u "$AUTH" "$BASE/writeoff" | sed -n 's/.*"lots":\[{"lotId":"\([^"]*\)".*/\1/p')"

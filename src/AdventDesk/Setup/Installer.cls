@@ -37,6 +37,8 @@ ClassMethod Run(appDir As %String = "", datasetDir As %String = "", today As %St
         write !, "[installer] own dataset"
         do ..LoadOwnDataset(appDir)
         write !, "[installer] application date ", ##class(AdventDesk.Config).Today(), " (", ##class(AdventDesk.Config).Clock(), ")"
+        write !, "[installer] humidity forecast"
+        do ..SetUpHumidity()
         write !, "[installer] daily feed"
         $$$ThrowOnError(##class(AdventDesk.Feed.Daily).CatchUp(.days))
         write !, "[installer] ", days, " day(s) generated, data ends on ", $zdate(##class(AdventDesk.Feed.Daily).LastDay(), 3)
@@ -104,6 +106,23 @@ ClassMethod LoadOwnDataset(appDir As %String = "")
     if $$$ISERR(sc) write !, "[installer] WARNING: own dataset: ", $system.Status.GetOneErrorText(sc)
 }
 
+/// Adds the two humidity objects to the SCO data model (the own dataset adds the
+/// first one only when its folder is there) and reads the forecast for the first
+/// time. A failure is reported but does not stop the installation: without a
+/// network the forecast arrives when the production reaches the weather service.
+ClassMethod SetUpHumidity()
+{
+    set sc = ##class(AdventDesk.Setup.OwnDataset).EnsureObject()
+    if $$$ISOK(sc) set sc = ##class(AdventDesk.Weather.Forecast).EnsureObject(.created)
+    if $$$ISERR(sc) {
+        write !, "[installer] WARNING: humidity objects: ", $system.Status.GetOneErrorText(sc)
+        quit
+    }
+    if created write !, "[installer] object ", ##class(AdventDesk.Weather.Forecast).#OBJECT, " added to the SCO data model"
+    set sc = ##class(AdventDesk.Weather.Forecast).Refresh(.report)
+    write !, "[installer] ", $select($$$ISERR(sc): "WARNING: ", 1: ""), report
+}
+
 /// Builds the Advent Desk cubes and creates the SCO Business KPIs that are missing.
 /// A failure is reported but does not stop the installation: the Today screen then
 /// computes its numbers by SQL and says so (source: sql).
@@ -118,7 +137,7 @@ ClassMethod SetUpAnalytics()
     set sc = ##class(AdventDesk.Analytics.Kpi).Install(.created)
     if $$$ISERR(sc) write !, "[installer] WARNING: Business KPIs: ", $system.Status.GetOneErrorText(sc)
     write !, "[installer] cubes built, ", created, " Business KPI(s) created"
-    for name = "SupplierOnTimeDelivery", "InventoryExpiringSoon", "InventoryExpired", "SalesOrdersLate" {
+    for name = "SupplierOnTimeDelivery", "InventoryExpiringSoon", "InventoryExpired", "SalesOrdersLate", ##class(AdventDesk.Analytics.Kpi).#HUMIDITYKPI {
         if ##class(AdventDesk.Analytics.Kpi).Value(name, .value, .raw, .base) {
             write !, "[installer]   ", name, " = ", value, $select(base = "": "", 1: "% ("_raw_" of "_base_")")
         } else {
