@@ -34,7 +34,6 @@ test.describe('Humidity', () => {
   test('says where the readings come from', async ({ page }) => {
     await expect(page.locator('.hum-source')).toContainText('1,584 hourly readings from the own dataset')
     await expect(page.locator('.hum-source')).toContainText('Open-Meteo.com')
-    await expect(page.locator('.hum-source code')).toContainText('/humidity/history')
   })
 
   test('Back to today returns to #/', async ({ page }) => {

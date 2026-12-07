@@ -1,6 +1,6 @@
 import { useHumidityHistory } from '../api/hooks'
 import type { HumidityHistory } from '../api/types'
-import { CurlLine, ErrorState, Loading, PageHeader } from '../components/ui'
+import { ErrorState, Loading, PageHeader } from '../components/ui'
 import { fmtInt, fmtPct, parseDay, plural } from '../lib/format'
 import './Humidity.css'
 
@@ -64,7 +64,6 @@ export function HumidityPage() {
           {fmtInt(data.readings)} hourly readings from the own dataset of Advent Desk, kept in SCO as the object
           HumidityReading. {data.attribution}. The forecast for the week ahead and the alert are the next step.
         </p>
-        <CurlLine path="/humidity/history" />
       </section>
     </div>
   )
