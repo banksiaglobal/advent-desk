@@ -28,7 +28,7 @@ info:
     - Errors use the `Error` schema with a 4xx or 5xx status.
 
     Availability
-    - Implemented: `/meta`, `/today`, `/items`, `/lots/next`, `/lots`, `/writeoff`
+    - Implemented: `/meta`, `/today`, `/summary`, `/items`, `/lots/next`, `/lots`, `/writeoff`
       (GET and POST), `/suppliers`, `/suppliers/{id}`, `/shipments/inbound`, `/stores`,
       `/humidity/history`. Their numbers come from `SC_Data` by SQL (`source: sql`), the
       chance of a late arrival comes from the late-delivery model.
@@ -39,6 +39,12 @@ info:
     - `/today` sends the coupons and to-dos that can be computed so far. The coupons
       `BSK` and `HUM` and their to-dos appear when their screens are built, so render
       the coupons you receive rather than a fixed set of seven.
+    - `/summary` is the morning brief: three sentences on the numbers of `/today`. With
+      an API key on the server a language model writes them (`source: llm`) and the
+      backend checks every number in the text against the numbers of `/today`. Without
+      a key, or when the model fails the check, a template writes them from the same
+      numbers (`source: template`, `reason` says why). The first call after the numbers
+      change may take several seconds, so ask for it apart from `/today`.
     - By Dec 15: `/humidity`, `/humidity/threshold`, `/issues*`, `/advent`. By Dec 17: `/baskets*`.
     - An endpoint that is not built yet answers `501` with code `not_implemented`.
 servers:
@@ -116,6 +122,32 @@ paths:
                   - { productId: PROD001, name: Classic Holiday Cookie Basket, revenue: 38510, currency: USD }
                   - { productId: PROD002, name: Peppermint Lovers Basket, revenue: 31491, currency: USD }
                   - { productId: PROD006, name: Fireside Snack Box, revenue: 26091, currency: USD }
+
+  /summary:
+    get:
+      tags: [Today]
+      summary: The morning brief, three sentences on the numbers of the Today screen
+      operationId: getSummary
+      responses:
+        "200":
+          description: |
+            Written by a language model when the server has an API key, by a template
+            otherwise. A brief written by the model is kept until the numbers change.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Summary" }
+              example:
+                today: "2026-12-11"
+                source: llm
+                model: claude-opus-5-5
+                sentences:
+                  - "With 13 days to Christmas Eve, the shelves need you more than the trucks do today."
+                  - "8 expired lots with 5,091 units are still on the shelves, and suppliers were on time only 20.3% in Dec 7–11."
+                  - "Pull the 8 expired lots first, then call North Pole Confections."
+                text: "With 13 days to Christmas Eve, the shelves need you more than the trucks do today. 8 expired lots with 5,091 units are still on the shelves, and suppliers were on time only 20.3% in Dec 7–11. Pull the 8 expired lots first, then call North Pole Confections."
+                checkedNumbers: 6
+                generatedAt: "2026-12-11T07:00:00Z"
+                cached: true
 
   /items:
     get:
@@ -860,6 +892,38 @@ components:
         revenueByBasket:
           type: array
           items: { $ref: "#/components/schemas/BasketRevenue" }
+
+    Summary:
+      type: object
+      required: [today, source, sentences, text, generatedAt, cached]
+      properties:
+        today: { type: string, format: date }
+        source:
+          type: string
+          enum: [llm, template]
+          description: Who wrote the sentences, a language model or the template
+        reason:
+          type: string
+          enum: [no_key, llm_unavailable, refused, bad_answer, numbers_not_in_data]
+          description: |
+            Why the template was used; absent when the model wrote the brief.
+            `no_key`: the server has no API key. `llm_unavailable`: no answer from the
+            model (network, key, HTTP error). `refused`: the model declined.
+            `bad_answer`: the answer was not three sentences. `numbers_not_in_data`:
+            the model used a number that is not on the Today screen, twice.
+        model: { type: string, description: The model that wrote the brief; absent for the template }
+        sentences:
+          type: array
+          description: "Always three: how the day looks, the numbers that matter, what to do first"
+          minItems: 3
+          maxItems: 3
+          items: { type: string }
+        text: { type: string, description: The three sentences as one paragraph }
+        checkedNumbers:
+          type: integer
+          description: How many different numbers of the text were checked against the numbers of `/today`; only when the model wrote the brief
+        generatedAt: { type: string, format: date-time }
+        cached: { type: boolean, description: True when the brief was written earlier and the numbers have not changed since }
 
     Item:
       type: object

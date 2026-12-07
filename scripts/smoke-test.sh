@@ -94,6 +94,15 @@ check "/api/SC/scbi/v1/kpi/definitions/SupplierOnTimeDelivery" 200 '"cube":"Adve
 check "/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier" 200 '"label":"SUP-0001"' '"baseValue":'
 check "/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=week" 200 '"label":"2026-11-23"' '"rawValue":448,"baseValue":648'
 check "/api/SC/scbi/v1/kpi/values/InventoryExpired" 200 '"kpiName":"InventoryExpired"' '"value":'
+# The morning brief: three sentences. A server without an API key (GitHub Actions)
+# writes them by the template, and those are checked word for word further down.
+check "/summary" 200 '"source":"' '"sentences":["' '"generatedAt":"20' '"cached":'
+BRIEF_BY="$(curl -s -u "$AUTH" "$BASE/summary" | sed -n 's/.*"source":"\([a-z]*\)".*/\1/p')"
+if [ "$BRIEF_BY" = "template" ]; then
+  check "/summary" 200 '"reason":"' ' to Christmas Eve, and ' 'Start with: '
+else
+  echo "skip the template of /summary: written by ${BRIEF_BY:-nobody}"
+fi
 check "/baskets" 501 '"code":"not_implemented"'
 # The humidity history of the own dataset is an object of the SCO data model, and SCO serves it
 check "/api/SC/scdata/v1/humidityreadings" 200 '"uid":"hum-history-LOC-WARE-001-20261001T0000Z"' '"kind":"history"' '"relativeHumidity":81' '"source":"open-meteo-archive"'
@@ -128,6 +137,7 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   if [ "$WRITTEN_OFF" = "0" ]; then
     check "/writeoff" 200 '"lotCount":8' '"totalQuantity":5091'
     check "/today" 200 '"display":"8 lots"'
+    [ "$BRIEF_BY" = "template" ] && check "/summary" 200 '"sentences":["13 days to Christmas Eve, and 3 of the 5 numbers on the desk need a look."' 'Expired, still on shelves: 8 lots (5,091 units to write off); Suppliers on time: 59.6%' 'Start with: pack Butter Sugar Cookies from LOT-003-006; then pull 8 expired lots off the shelves; then call North Pole Confections.'
   else
     echo "skip /writeoff numbers: $WRITTEN_OFF lot(s) were written off on this stack"
   fi
