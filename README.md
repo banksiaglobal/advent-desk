@@ -555,10 +555,15 @@ answers in the shape of the Messages API.
 | IPM package | [module.xml](module.xml): `zpm "load <folder>"` installs the SCO components and the REST API, see [Install with IPM](#install-with-ipm). `scripts/ipm-check.sh` repeats the installation on a plain SCO image |
 | Own dataset | Humidity history of the warehouse and lots for the next-lot rule: [own-dataset/](own-dataset/README.md). The application reads it: the Humidity screen (`#/humidity`, `GET /humidity/history`) is drawn from the humidity readings, and the unit tests check the next-lot rule against the lots. See [The own dataset](#the-own-dataset) |
 | Find a bug in SCO | Seven problems with steps to reproduce, written up for [sco-bug-reports](https://github.com/intersystems-community/sco-bug-reports): [docs/sco-bug-reports/](docs/sco-bug-reports/README.md). The issue links go here once they are filed |
+| Online Demo | https://d1c09ukiyt3l2f.cloudfront.net, sign in as `sam` with the password `cookies-before-coffee`, see [Online demo](#online-demo) |
 
 Rows are added as the other bonuses are built.
 
 ## Online demo
+
+https://d1c09ukiyt3l2f.cloudfront.net, sign in as `sam` with the password
+`cookies-before-coffee`. The account can do what Sam does: read every screen and
+write expired lots off.
 
 The online demo is this same stack on one server in AWS, behind an `https://` address.
 Every commit of `main` that passes the tests is shipped to it by GitHub Actions, and
