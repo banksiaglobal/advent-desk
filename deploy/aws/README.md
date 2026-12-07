@@ -35,20 +35,27 @@ You need an AWS account and a user that may create IAM roles (an administrator).
    Choose "Upload a template file" and upload `deploy/aws/stack.yml`.
    Stack name: `advent-desk-demo` (lowercase letters, digits and dashes). Put your
    address into `AlertEmail`: that is where the hourly check writes when the demo is
-   down. Leave the other parameters as they are, unless IAM, Identity providers
-   already lists `token.actions.githubusercontent.com`: then set
-   `CreateGitHubOidcProvider` to `false`. On the last page tick "I acknowledge that
+   down. Put the id of the CloudFront prefix list into `CloudFrontPrefixListId`, so
+   that only CloudFront reaches the server: in another tab open VPC, Managed prefix
+   lists, and copy the id (`pl-...`) of `com.amazonaws.global.cloudfront.origin-facing`.
+   The id differs from region to region. Leave the other parameters as they are,
+   unless IAM, Identity providers already lists `token.actions.githubusercontent.com`:
+   then set `CreateGitHubOidcProvider` to `false`. On the last page tick "I acknowledge that
    AWS CloudFormation might create IAM resources" and submit. It takes about
    10 minutes, CloudFront is the slow part. AWS sends `AlertEmail` a message
    "AWS Notification - Subscription Confirmation": open the link in it.
 2. **Copy two values to GitHub.** Open the Outputs tab of the stack. In the GitHub
-   repository: Settings, Secrets and variables, Actions, tab Variables, New
-   repository variable:
+   repository: Settings, Secrets and variables, Actions:
 
-   | Variable | Value |
-   |---|---|
-   | `AWS_ROLE_ARN` | output `DeployRoleArn` |
-   | `AWS_REGION` | output `Region` |
+   | Name | Kind | Value |
+   |---|---|---|
+   | `AWS_ROLE_ARN` | secret (tab Secrets) | output `DeployRoleArn` |
+   | `AWS_REGION` | variable (tab Variables) | output `Region` |
+
+   The role is a secret because its address holds the number of the AWS account,
+   and the log of a workflow shows a variable as it is. The deploy workflow stars
+   out the account number, the id of the server, its address and the name of the
+   bucket. That matters once the repository is public: so are its workflow logs.
 
 3. **Deploy.** GitHub, Actions, workflow `deploy`, Run workflow (branch `main`).
    The first run takes 15 to 20 minutes: the server installs Docker, pulls the SCO
@@ -102,6 +109,11 @@ The Web Gateway serves everything IRIS has. The proxy in front of it
 Everything else answers 404: the Management Portal, the other SCO APIs (the ones
 that write data among them), `/api/atelier`, the cubes API. The IRIS superserver
 port is not open at all, and neither is SSH.
+
+From CloudFront to the server the requests travel over plain http. With the stack
+parameter `CloudFrontPrefixListId` port 80 of the server answers to CloudFront
+only, so the `https://` address is the one way in. Without it the server also
+answers on its own address: the deploy workflow says so in a warning.
 
 The application account is the one a visitor signs in with, so its password is
 public by design. Through the proxy it can do what the web interface can: read, and
@@ -160,6 +172,11 @@ a month.
 - The data lives in the Docker volume `sco-durable` on the disk of the server. If
   the server is lost, deploy again: the dataset is loaded and the feed writes every
   day since December 11 again, the same as before. Only write-offs are not repeated.
+- To change a parameter of a stack that exists (`CloudFrontPrefixListId`, for
+  example): CloudFormation, the stack, Update stack, Make a direct update, Replace
+  existing template, upload `deploy/aws/stack.yml`, change the parameter, submit.
+  A change of `CloudFrontPrefixListId` alone touches the firewall rule only: the
+  server and the address of the demo stay.
 - Updating the stack later (a bigger instance, for example) can replace the server
   with a new empty one, because the template takes the latest Amazon Linux image.
   The address of the demo stays. Run `deploy` afterwards.
