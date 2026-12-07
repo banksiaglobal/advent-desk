@@ -99,7 +99,7 @@ check "/api/SC/scbi/v1/kpi/values/InventoryExpired" 200 '"kpiName":"InventoryExp
 check "/summary" 200 '"source":"' '"sentences":["' '"generatedAt":"20' '"cached":'
 BRIEF_BY="$(curl -s -u "$AUTH" "$BASE/summary" | sed -n 's/.*"source":"\([a-z]*\)".*/\1/p')"
 if [ "$BRIEF_BY" = "template" ]; then
-  check "/summary" 200 '"reason":"' 'to Christmas Eve, and ' 'Start with: '
+  check "/summary" 200 '"reason":"' ' to Christmas Eve, and ' 'Start with: '
 else
   echo "skip the template of /summary: written by ${BRIEF_BY:-nobody}"
 fi
@@ -137,7 +137,7 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   if [ "$WRITTEN_OFF" = "0" ]; then
     check "/writeoff" 200 '"lotCount":8' '"totalQuantity":5091'
     check "/today" 200 '"display":"8 lots"'
-    [ "$BRIEF_BY" = "template" ] && check "/summary" 200 'Friday, Dec 11, 2026: 13 days to Christmas Eve, and 3 of the 5 numbers on the desk need a look.' 'Expired, still on shelves: 8 lots (5,091 units to write off); Suppliers on time: 59.6%' 'Start with: pack Butter Sugar Cookies from LOT-003-006; then pull 8 expired lots off the shelves; then call North Pole Confections.'
+    [ "$BRIEF_BY" = "template" ] && check "/summary" 200 '"sentences":["13 days to Christmas Eve, and 3 of the 5 numbers on the desk need a look."' 'Expired, still on shelves: 8 lots (5,091 units to write off); Suppliers on time: 59.6%' 'Start with: pack Butter Sugar Cookies from LOT-003-006; then pull 8 expired lots off the shelves; then call North Pole Confections.'
   else
     echo "skip /writeoff numbers: $WRITTEN_OFF lot(s) were written off on this stack"
   fi

@@ -92,7 +92,7 @@ ClassMethod Template(facts As %DynamicObject) As %DynamicArray
     }
 
     set days = facts.daysToChristmasEve
-    set first = facts.date_": "_days_" day"_$select(days = 1: "", 1: "s")_" to Christmas Eve, and "
+    set first = days_" day"_$select(days = 1: "", 1: "s")_" to Christmas Eve, and "
     set first = first_$case(count, 0: "every number on the desk is fine", total: "every number on the desk needs a look", : count_" of the "_total_" numbers on the desk need a look")_"."
 
     set second = "Nothing is past its threshold today."

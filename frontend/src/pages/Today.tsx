@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useToday } from '../api/hooks'
+import { useSummary, useToday } from '../api/hooks'
 import type { Today as TodayData } from '../api/types'
 import { Coupon } from '../components/Coupon'
 import { ErrorState, Loading, SampleBadge, StatusDot } from '../components/ui'
@@ -25,6 +25,8 @@ export function TodayPage() {
         </p>
       </div>
 
+      <Brief />
+
       <section className="today__coupons" aria-label="Key numbers">
         {data.coupons.map((c) => <Coupon key={c.code} coupon={c} sample={sample} />)}
       </section>
@@ -36,6 +38,34 @@ export function TodayPage() {
 
       <MondayTest coupons={data.coupons.map((c) => c.code)} />
     </div>
+  )
+}
+
+/**
+ * The morning brief of GET /summary: three sentences on the numbers below. It is
+ * asked for apart from the rest of the screen, because a language model may need a
+ * few seconds for it, and it is left out when it fails: the desk works without it.
+ */
+function Brief() {
+  const brief = useSummary()
+  if (brief.isError) return null
+  return (
+    <section className="brief" aria-label="Morning brief">
+      <h2 className="brief__label">Morning brief</h2>
+      {brief.isPending ? (
+        <p className="brief__text brief__text--pending">Reading the numbers…</p>
+      ) : (
+        <>
+          <p className="brief__text">{brief.data.data.sentences.join(' ')}</p>
+          <p className="brief__by">
+            {brief.data.data.source === 'llm'
+              ? `Written by ${brief.data.data.model ?? 'a language model'} from the numbers below. Every number in it was checked against them.`
+              : 'Put together from the numbers below.'}
+            {brief.data.sample && <> <SampleBadge /></>}
+          </p>
+        </>
+      )}
+    </section>
   )
 }
 
