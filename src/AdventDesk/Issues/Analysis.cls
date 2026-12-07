@@ -31,6 +31,11 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
 <![CDATA[ do context.AdviseHumidity()]]>
 </code>
 </case>
+<case condition='context.kind = "basket"' name='A basket at risk' >
+<code name='Parts, shelf and trucks' xpos='1145' ypos='600' >
+<![CDATA[ do context.AdviseBasket()]]>
+</code>
+</case>
 <default name='Anything else: no advice' />
 </switch>
 <code name='Save the recommendation' xpos='200' ypos='800' >

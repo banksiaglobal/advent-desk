@@ -1,7 +1,8 @@
 /// GET /today: the coupons, the to-do list and revenue by basket.
-/// The coupon and the to-do for baskets at risk (BSK) are added with the baskets
-/// screen. The coupon for dock humidity (HUM) is there when there is a forecast,
-/// its to-do when the forecast has a damp day.
+/// The coupon for baskets at risk (BSK) is there when the data has baskets, its
+/// to-do when a part is short even with every truck on the road. The coupon for
+/// dock humidity (HUM) is there when there is a forecast, its to-do when the
+/// forecast has a damp day.
 Class AdventDesk.API.Today Extends AdventDesk.API.Base
 {
 
@@ -20,11 +21,14 @@ ClassMethod Body() As %DynamicObject
     set stores = ##class(AdventDesk.API.Stores).ListBody()
     set writeoff = ##class(AdventDesk.API.Lots).WriteoffBody()
     set humidity = ##class(AdventDesk.API.Humidity).ForecastBody()
+    do ##class(AdventDesk.Core.Baskets).Board(.baskets)
 
     set body = {"today": (today)}
     do body.%Set("daysToChristmasEve", $zdateh(##class(AdventDesk.Config).ChristmasEve(today), 3) - todayH, "number")
 
     set body.coupons = []
+    set coupon = ..BasketCoupon(.baskets)
+    if $isobject(coupon) do body.coupons.%Push(coupon)
     do body.coupons.%Push(..SupplierCoupon(suppliers))
     do body.coupons.%Push(..ExpiringCoupon(.inventory))
     do body.coupons.%Push(..ExpiredCoupon(writeoff))
@@ -34,7 +38,7 @@ ClassMethod Body() As %DynamicObject
     do body.coupons.%Push(..IssueCoupon())
 
     set body.todos = []
-    for todo = ..PackTodo(.inventory), ..WriteoffTodo(writeoff), ..SupplierTodo(suppliers), ..HumidityTodo(humidity) {
+    for todo = ..PackTodo(.inventory), ..BasketTodo(.baskets), ..WriteoffTodo(writeoff), ..SupplierTodo(suppliers), ..HumidityTodo(humidity) {
         continue:'$isobject(todo)
         do todo.%Set("rank", body.todos.%Size() + 1, "number")
         do body.todos.%Push(todo)
@@ -164,6 +168,56 @@ ClassMethod HumidityTodo(humidity As %DynamicObject) As %DynamicObject
     }
     if $isobject(most) set why = why_" "_..Count(units)_" units of soft goods go stale first, "_..PlainName(most.itemName)_" most of all."
     quit {"rank": 0, "title": (title), "why": (why), "status": "warning", "target": "humidity", "params": {}}
+}
+
+/// Baskets the shelf alone does not cover by the horizon, out of all baskets
+ClassMethod BasketCoupon(ByRef baskets) As %DynamicObject
+{
+    set short = baskets("count", "short"), trucks = baskets("count", "trucks")
+    set total = short + trucks + baskets("count", "covered")
+    if total = 0 quit ""
+    set note = $select(short > 0: short_" short even if every truck arrives", trucks > 0: trucks_" wait for trucks on the road", 1: "the shelves cover every one")
+    set label = "Baskets at risk by "_##class(AdventDesk.Core.Dates).ShortLabel(baskets("horizon"))
+    set coupon = ..Coupon("BSK", label, short + trucks, "count", (short + trucks)_" / "_total, note, $select(short > 0: "warning", trucks > 0: "watching", 1: "ok"), "baskets")
+    do coupon.%Set("total", total, "number")
+    quit coupon
+}
+
+/// "Order N more X today" for the part that is the most units short even with
+/// every truck on the road
+ClassMethod BasketTodo(ByRef baskets) As %DynamicObject
+{
+    set worst = "", missing = 0
+    set item = ""
+    for {
+        set item = $order(baskets("part", item))
+        quit:item=""
+        continue:(baskets("part", item, "status") '= "short")
+        set gap = baskets("part", item, "needed") - baskets("part", item, "onShelf") - baskets("part", item, "onRoad")
+        if gap > missing set worst = item, missing = gap
+    }
+    if worst = "" quit ""
+
+    // The baskets that need the part, the one that misses the most first
+    set names = "", first = "", n = ""
+    for {
+        set n = $order(baskets("order", n), 1, id)
+        quit:n=""
+        continue:(+$get(baskets("part", worst, "basket", id)) = 0)
+        if first = "" set first = id
+        set names = names_$listbuild(..BasketName(baskets("basket", id, "name")))
+    }
+    set who = $listget(names, 1)
+    if $listlength(names) > 1 set who = $listtostring($list(names, 1, * - 1), ", ")_" and "_$listget(names, *)
+    set why = who_" need"_$select($listlength(names) = 1: "s", 1: "")_" "_..Count(baskets("part", worst, "needed"))_" by "_##class(AdventDesk.Core.Dates).ShortLabel(baskets("horizon"))_". "
+    set why = why_"Shelf plus every truck on the road gives "_..Count(baskets("part", worst, "onShelf") + baskets("part", worst, "onRoad"))_"."
+    quit {"rank": 0, "title": ("Order "_..Count(missing)_" more "_..PlainName(baskets("part", worst, "name"))_" today"), "why": (why), "status": "warning", "target": "baskets", "params": {"basket": (first)}}
+}
+
+/// "Chocolate Deluxe Basket" becomes "Chocolate Deluxe"
+ClassMethod BasketName(name As %String) As %String
+{
+    quit $select($extract(name, * - 6, *) = " Basket": $extract(name, 1, * - 7), 1: name)
 }
 
 /// Open issues in SCO Issue Management

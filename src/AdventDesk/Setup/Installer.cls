@@ -137,7 +137,7 @@ ClassMethod SetUpAnalytics()
     set sc = ##class(AdventDesk.Analytics.Kpi).Install(.created)
     if $$$ISERR(sc) write !, "[installer] WARNING: Business KPIs: ", $system.Status.GetOneErrorText(sc)
     write !, "[installer] cubes built, ", created, " Business KPI(s) created"
-    for name = "SupplierOnTimeDelivery", "InventoryExpiringSoon", "InventoryExpired", "SalesOrdersLate", ##class(AdventDesk.Analytics.Kpi).#HUMIDITYKPI, "HumidityDampDays", "SuppliersOnNaughtyList" {
+    for name = "SupplierOnTimeDelivery", "InventoryExpiringSoon", "InventoryExpired", "SalesOrdersLate", ##class(AdventDesk.Analytics.Kpi).#HUMIDITYKPI, "HumidityDampDays", "SuppliersOnNaughtyList", "BasketsShort" {
         if ##class(AdventDesk.Analytics.Kpi).Value(name, .value, .raw, .base) {
             write !, "[installer]   ", name, " = ", value, $select(base = "": "", 1: "% ("_raw_" of "_base_")")
         } else {

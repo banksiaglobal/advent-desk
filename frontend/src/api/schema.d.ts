@@ -359,7 +359,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Baskets at risk before Christmas Eve */
+        /**
+         * Baskets at risk before Christmas Eve
+         * @description Every product with a recipe. `covered`: the shelf holds every part for the demand. `trucks`: only together with every shipment on the road. `short`: not even then. Worst first: the short ones by how many baskets are missing, then the ones that wait for trucks, then the covered ones.
+         */
         get: operations["listBaskets"];
         put?: never;
         post?: never;
@@ -376,7 +379,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One basket, its parts and the trucks it waits for */
+        /**
+         * One basket, its parts and the trucks it waits for
+         * @description The row of `GET /baskets` with a verdict in words, every part of the recipe and the shipments on the road that bring the limiting part, soonest first. A covered basket has no limiting part and no trucks.
+         */
         get: operations["getBasket"];
         put?: never;
         post?: never;
@@ -1016,22 +1022,27 @@ export interface components {
             windows: components["schemas"]["AdventWindow"][];
         };
         /**
-         * @description `covered` shelf stock is enough, `trucks` depends on shipments on the road, `short` short even if every truck arrives
+         * @description `covered` shelf stock is enough, `trucks` depends on shipments on the road, `short` short even if every truck arrives. For a basket and for a part.
          * @enum {string}
          */
         BasketStatus: "covered" | "trucks" | "short";
         Basket: {
+            /** @description uid of the product in SCO */
             id: string;
             name: string;
-            /** @description Baskets needed from today to the horizon */
+            /** @description Baskets the demand plan asks for from today to the horizon, both days included */
             demand: number;
             /** @description Baskets that shelf stock with enough days left can cover */
             canBuild: number;
+            /** @description Baskets the shelf and every shipment on the road can cover together */
+            withTrucks: number;
+            /** @description Baskets missing even if every truck arrives: `demand` less `withTrucks` */
             short: number;
             status: components["schemas"]["BasketStatus"];
+            /** @description The part that holds the basket back: the one the road does not bring enough of for a short basket, the one the shelf lacks for a basket that waits for trucks. `null` when covered. */
             limitingItem?: string | null;
             limitingItemName?: string | null;
-            /** @description The limiting item is also short for another basket */
+            /** @description Another basket needs the limiting item too */
             limitingItemShared?: boolean;
         };
         BasketList: {
@@ -1039,6 +1050,7 @@ export interface components {
             today: string;
             /** Format: date */
             horizon: string;
+            /** @description Baskets by status */
             summary: {
                 total: number;
                 short: number;
@@ -1048,6 +1060,7 @@ export interface components {
             baskets: components["schemas"]["Basket"][];
         };
         BasketDetail: components["schemas"]["Basket"] & {
+            /** @description One or two sentences on where the basket stands and what to do */
             verdict: string;
             parts: {
                 item: string;
@@ -1055,7 +1068,9 @@ export interface components {
                 quantityPerBasket: number;
                 /** @description Needed across all baskets that use the item */
                 needed: number;
+                /** @description In lots the next-lot rule can ship: in stock, not expired, not too close to their expiration */
                 onShelf: number;
+                /** @description On supply shipments that are shipped and not delivered */
                 onRoad: number;
                 status: components["schemas"]["BasketStatus"];
             }[];
@@ -1066,8 +1081,10 @@ export interface components {
                 supplierName: string;
                 /** Format: date */
                 committedDeliveryDate: string;
+                /** @description Units of the limiting item on the shipment */
                 quantity: number;
                 pastDue: boolean;
+                /** @description From the late-delivery model; `null` for a shipment past its committed date */
                 lateChancePct?: number | null;
             }[];
         };
@@ -1261,9 +1278,9 @@ export interface operations {
                      *         {
                      *           "code": "ISS",
                      *           "label": "Open issues",
-                     *           "value": 12,
+                     *           "value": 14,
                      *           "unit": "count",
-                     *           "display": "12",
+                     *           "display": "14",
                      *           "note": "in Supply Chain Orchestrator",
                      *           "status": "watching",
                      *           "target": "issues",
@@ -1284,11 +1301,11 @@ export interface operations {
                      *         {
                      *           "rank": 2,
                      *           "title": "Order 1,969 more Dark Chocolate Santas today",
-                     *           "why": "Chocolate Deluxe and Office Party Tray need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278.",
+                     *           "why": "Office Party Sharing Tray and Chocolate Deluxe need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278.",
                      *           "status": "warning",
                      *           "target": "baskets",
                      *           "params": {
-                     *             "basket": "PROD003"
+                     *             "basket": "PROD008"
                      *           }
                      *         },
                      *         {
@@ -3229,21 +3246,47 @@ export interface operations {
                      *       },
                      *       "baskets": [
                      *         {
-                     *           "id": "PROD003",
-                     *           "name": "Chocolate Deluxe Basket",
-                     *           "demand": 517,
-                     *           "canBuild": 240,
-                     *           "short": 277,
+                     *           "id": "PROD008",
+                     *           "name": "Office Party Sharing Tray",
+                     *           "demand": 674,
+                     *           "canBuild": 60,
+                     *           "withTrucks": 361,
+                     *           "short": 313,
                      *           "status": "short",
                      *           "limitingItem": "PART008",
                      *           "limitingItemName": "Dark Chocolate Santas",
                      *           "limitingItemShared": true
                      *         },
                      *         {
-                     *           "id": "PROD001",
-                     *           "name": "Classic Holiday Cookie Basket",
-                     *           "demand": 146,
-                     *           "canBuild": 146,
+                     *           "id": "PROD003",
+                     *           "name": "Chocolate Deluxe Basket",
+                     *           "demand": 517,
+                     *           "canBuild": 46,
+                     *           "withTrucks": 277,
+                     *           "short": 240,
+                     *           "status": "short",
+                     *           "limitingItem": "PART008",
+                     *           "limitingItemName": "Dark Chocolate Santas",
+                     *           "limitingItemShared": true
+                     *         },
+                     *         {
+                     *           "id": "PROD002",
+                     *           "name": "Peppermint Lovers Basket",
+                     *           "demand": 260,
+                     *           "canBuild": 17,
+                     *           "withTrucks": 260,
+                     *           "short": 0,
+                     *           "status": "trucks",
+                     *           "limitingItem": "PART001",
+                     *           "limitingItemName": "Candy Canes (12 ct)",
+                     *           "limitingItemShared": true
+                     *         },
+                     *         {
+                     *           "id": "PROD005",
+                     *           "name": "Nutcracker Nut Sampler",
+                     *           "demand": 143,
+                     *           "canBuild": 143,
+                     *           "withTrucks": 143,
                      *           "short": 0,
                      *           "status": "covered",
                      *           "limitingItem": null,
@@ -3281,8 +3324,9 @@ export interface operations {
                      *       "id": "PROD003",
                      *       "name": "Chocolate Deluxe Basket",
                      *       "demand": 517,
-                     *       "canBuild": 240,
-                     *       "short": 277,
+                     *       "canBuild": 46,
+                     *       "withTrucks": 277,
+                     *       "short": 240,
                      *       "status": "short",
                      *       "limitingItem": "PART008",
                      *       "limitingItemName": "Dark Chocolate Santas",
@@ -3310,22 +3354,22 @@ export interface operations {
                      *       ],
                      *       "trucks": [
                      *         {
-                     *           "shipmentId": "8a1f6c0e-2c3d-4b7e-9f10-6d5e4c3b2a19",
-                     *           "supplierId": "SUP-0005",
-                     *           "supplierName": "Prairie Crunch Snacks",
-                     *           "committedDeliveryDate": "2026-12-12",
-                     *           "quantity": 60,
-                     *           "pastDue": false,
-                     *           "lateChancePct": 62
-                     *         },
-                     *         {
-                     *           "shipmentId": "1c9e7d5b-3a2f-4e6d-8b0c-7f6a5e4d3c2b",
+                     *           "shipmentId": "311be9a4-af9e-48b9-bca2-cd1cd3b9449c",
                      *           "supplierId": "SUP-0004",
                      *           "supplierName": "Harvest Hollow Nut Co.",
                      *           "committedDeliveryDate": "2026-12-06",
                      *           "quantity": 110,
                      *           "pastDue": true,
                      *           "lateChancePct": null
+                     *         },
+                     *         {
+                     *           "shipmentId": "7fb4a071-7102-4b65-8403-5f6a0772981a",
+                     *           "supplierId": "SUP-0005",
+                     *           "supplierName": "Prairie Crunch Snacks",
+                     *           "committedDeliveryDate": "2026-12-12",
+                     *           "quantity": 60,
+                     *           "pastDue": false,
+                     *           "lateChancePct": 93
                      *         }
                      *       ]
                      *     }

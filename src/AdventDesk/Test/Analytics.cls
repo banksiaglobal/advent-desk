@@ -33,6 +33,7 @@ Method TestKpisAreInSco()
     set expected("WarehouseHumidityHigh") = "AdventDeskHumidity"
     set expected("HumidityDampDays") = "AdventDeskHumidity"
     set expected("SuppliersOnNaughtyList") = "AdventDeskSuppliers"
+    set expected("BasketsShort") = "AdventDeskBaskets"
     set name = ""
     for {
         set name = $order(expected(name), 1, cube)
@@ -42,7 +43,7 @@ Method TestKpisAreInSco()
         do $$$AssertEquals(definition.deepseeKpiSpec.cube, cube, name_" stands on "_cube)
         do $$$AssertTrue(##class(%DeepSee.Utils).%CubeExists(cube), "the cube "_cube_" exists")
     }
-    do $$$AssertEquals(##class(AdventDesk.Analytics.Kpi).Definitions().%Size(), 7, "and these are all we define")
+    do $$$AssertEquals(##class(AdventDesk.Analytics.Kpi).Definitions().%Size(), 8, "and these are all we define")
     do $$$AssertEquals(##class(AdventDesk.Analytics.Kpi).Threshold("SupplierOnTimeDelivery", "watching", 1), ##class(AdventDesk.Analytics.Kpi).Definition("SupplierOnTimeDelivery").watchingThreshold, "thresholds are read from SCO")
     do $$$AssertEquals(##class(AdventDesk.Analytics.Kpi).Threshold("NoSuchKpi", "warning", 42), 42, "the default for a KPI SCO does not have")
     do $$$AssertEquals(##class(AdventDesk.Analytics.Kpi).Value("NoSuchKpi", .value), 0, "no value for it either")

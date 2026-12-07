@@ -31,8 +31,9 @@ Method TestKinds()
     do $$$AssertEquals(##class(AdventDesk.Issues.Advice).Kind("", "HumidityDampDays", "HumidityDay"), "humidity", "damp days")
     do $$$AssertEquals(##class(AdventDesk.Issues.Advice).Kind("", "suppliersonnaughtylist", ""), "supplier", "whatever the case of its name")
     do $$$AssertEquals(##class(AdventDesk.Issues.Advice).Kind("", "SomeOtherKpi", "Supplier"), "supplier", "then the object the issue is about")
+    do $$$AssertEquals(##class(AdventDesk.Issues.Advice).Kind("", "BasketsShort", "Product"), "basket", "baskets that are short")
     do $$$AssertEquals(##class(AdventDesk.Issues.Advice).Kind("something", "", "SalesOrder"), "manual", "and anything else was logged by hand")
-    do $$$AssertEquals($listtostring(##class(AdventDesk.Analytics.Kpi).IssueKpis()), "InventoryExpired,HumidityDampDays,SuppliersOnNaughtyList", "the KPIs that raise issues")
+    do $$$AssertEquals($listtostring(##class(AdventDesk.Analytics.Kpi).IssueKpis()), "InventoryExpired,HumidityDampDays,SuppliersOnNaughtyList,BasketsShort", "the KPIs that raise issues")
     do $$$AssertEquals(##class(AdventDesk.Analytics.Kpi).IssueKind("WarehouseHumidityHigh"), "", "the peak of the humidity raises none")
 }
 
