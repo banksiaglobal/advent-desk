@@ -76,6 +76,7 @@ jobs:
       - name: Hand the release to AWS
         env:
           DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           git archive --format=tar.gz --output=release.tgz HEAD
           aws s3 cp --only-show-errors release.tgz "s3://$ReleaseBucket/releases/$REF.tgz"
@@ -87,6 +88,15 @@ jobs:
             --value "$APP_USER" --overwrite --query Version --output text
           aws ssm put-parameter --name "/$STACK/app-password" --type SecureString \
             --value "$password" --overwrite --query Version --output text
+          # Optional: the key of the AI summary, the same way. Without the secret the
+          # summary is written from a template, and "none" replaces a key stored before.
+          case "$ANTHROPIC_API_KEY" in
+            *[!A-Za-z0-9._-]*)
+              echo "::error::the secret ANTHROPIC_API_KEY holds characters an Anthropic API key does not have"
+              exit 1 ;;
+          esac
+          aws ssm put-parameter --name "/$STACK/anthropic-api-key" --type SecureString \
+            --value "${ANTHROPIC_API_KEY:-none}" --overwrite --query Version --output text
 
       - name: Deploy on the server
         env:

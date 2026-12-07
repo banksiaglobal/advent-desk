@@ -8,7 +8,7 @@
 # Safe to run again and again. On an empty server it installs Docker first.
 #   1. Docker, the compose plugin, swap
 #   2. copy the release into /opt/advent-desk (the data of the stack stays where it is)
-#   3. write .env: the demo compose file and the application account
+#   3. write .env: the demo compose file, the application account, the key of the AI summary
 #   4. docker compose up, wait until Advent Desk is installed
 #   5. smoke test on the server, then check what the public proxy passes
 #
@@ -125,13 +125,26 @@ case "$APP_USER$APP_PASSWORD" in
 esac
 [ -n "$APP_PASSWORD" ] || fail "the password is empty"
 
+# The key of the AI summary is optional and travels the same way. The workflow
+# stores "none" when the GitHub secret ANTHROPIC_API_KEY is not set: the summary is
+# then written from a template.
+AI_KEY="$(aws ssm get-parameter --name "/$STACK/anthropic-api-key" --with-decryption \
+    --query Parameter.Value --output text 2>>"$LOG" || true)"
+case "$AI_KEY" in
+  "" | none) AI_KEY="" && step "AI summary: no Anthropic API key, written from a template" ;;
+  *[!A-Za-z0-9._-]*) fail "the Anthropic API key holds characters such a key does not have" ;;
+  *) step "AI summary: Anthropic API key from Parameter Store" ;;
+esac
+
 umask 077
 cat >.env <<SETTINGS
 # Written by deploy/aws/server-deploy.sh on every deploy. Do not edit: change the
-# GitHub variable DEMO_USER or the secret DEMO_PASSWORD and deploy again.
+# GitHub variable DEMO_USER or the secrets DEMO_PASSWORD and ANTHROPIC_API_KEY and
+# deploy again.
 COMPOSE_FILE=docker-compose.yml:deploy/aws/docker-compose.demo.yml
 ADVENT_DESK_USER=$APP_USER
 ADVENT_DESK_PASSWORD=$APP_PASSWORD
+ANTHROPIC_API_KEY=$AI_KEY
 SETTINGS
 umask 022
 

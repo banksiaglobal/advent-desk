@@ -58,8 +58,8 @@ You need an AWS account and a user that may create IAM roles (an administrator).
 
 No AWS keys are stored in GitHub. AWS trusts a short-lived token that GitHub signs
 for workflows of this repository on `main`, and the role behind it can do four
-things: read the outputs of this stack, upload a release, store the demo account,
-run a command on this one server.
+things: read the outputs of this stack, upload a release, store the settings of
+the demo (its account, the key of the AI summary), run a command on this one server.
 
 Optional settings in GitHub (Settings, Secrets and variables, Actions):
 
@@ -67,6 +67,7 @@ Optional settings in GitHub (Settings, Secrets and variables, Actions):
 |---|---|---|
 | `DEMO_PASSWORD` | secret | password of the application account on the demo. Letters, digits, `.`, `-`, `_`. Without it the demo uses the account of `.env.example` |
 | `DEMO_USER` | variable | name of the application account, `sam` by default |
+| `ANTHROPIC_API_KEY` | secret | key of the Anthropic API for the AI summary. Without it the summary is written from a template |
 | `AWS_STACK_NAME` | variable | if the stack is not called `advent-desk-demo` |
 
 ## Day to day
@@ -147,10 +148,10 @@ a month.
   writes the days it missed. While the server is stopped the hourly check fails
   and the alarm writes once.
 - **Remove:** S3, empty the bucket whose name starts with `advent-desk-demo-`, then
-  CloudFormation, delete the stack. What stays and can be deleted by hand: the two
-  parameters `/advent-desk-demo/app-user` and `/advent-desk-demo/app-password` in
-  Systems Manager, Parameter Store, and the log group `/aws/lambda/cwsyn-advent-desk-demo-...`
-  in CloudWatch.
+  CloudFormation, delete the stack. What stays and can be deleted by hand: the
+  parameters under `/advent-desk-demo/` in Systems Manager, Parameter Store (the
+  account of the demo and the key of the AI summary), and the log group
+  `/aws/lambda/cwsyn-advent-desk-demo-...` in CloudWatch.
 
 ## Good to know
 
@@ -166,5 +167,10 @@ a month.
   `syn-python-selenium-14.0`). AWS retires old runtimes: if creating the stack fails
   on `DemoCheck` for that reason, put the newest `syn-python-selenium` version into
   the parameter. The check itself is plain Python in `stack.yml`, no browser.
+- The key of the AI summary is stored encrypted in Parameter Store and in
+  `/opt/advent-desk/.env` on the server, which only root can read. It is in no
+  log. Every visitor of the demo can ask for a summary, so give the demo a key of
+  its own with a spend limit, and take the secret away (then deploy) to switch the
+  model off.
 - The first deploy needs the server to be registered with Systems Manager, which
   takes a few minutes after it starts. Creating the stack takes longer than that.
