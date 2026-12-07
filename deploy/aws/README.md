@@ -9,6 +9,7 @@ visitor --https--> CloudFront --http--> EC2 server (Amazon Linux 2023, Docker)
                                           webgateway       InterSystems Web Gateway
                                           sco              SCO + Advent Desk, data in a Docker volume
 GitHub Actions --(role, no stored keys)--> S3 (release archive) + Systems Manager (runs the deploy on the server)
+CloudWatch Synthetics --every hour--> the https address, as a visitor; two failures in a row are an email
 ```
 
 One server is enough: IRIS serves the web interface and the API from the same
@@ -17,14 +18,13 @@ container, so there is nothing to split. CloudFront is there for one reason, an
 
 | File | What it is |
 |---|---|
-| [stack.yml](stack.yml) | CloudFormation template: network, server, CloudFront, the role for GitHub Actions |
+| [stack.yml](stack.yml) | CloudFormation template: network, server, CloudFront, the role for GitHub Actions, the hourly check and its alarm |
 | [docker-compose.demo.yml](docker-compose.demo.yml) | what the demo adds to `docker-compose.yml`: the proxy, ports closed to the outside |
 | [nginx.conf](nginx.conf) | the list of paths the demo lets through |
 | [server-deploy.sh](server-deploy.sh) | runs on the server: installs Docker the first time, updates the stack, checks it |
-| [demo-check.sh](demo-check.sh) | looks at the demo from the outside |
+| [demo-check.sh](demo-check.sh) | looks at the demo from the outside, after a deploy or by hand |
 | [test-proxy.sh](test-proxy.sh) | checks the list of paths without SCO (runs in the `tests` workflow) |
 | [../../.github/workflows/deploy.yml](../../.github/workflows/deploy.yml) | deploys after the tests of `main` pass, or by hand |
-| [../../.github/workflows/demo-check.yml](../../.github/workflows/demo-check.yml) | checks the demo four times a day |
 
 ## Set it up, once
 
@@ -33,11 +33,14 @@ You need an AWS account and a user that may create IAM roles (an administrator).
 1. **Create the stack.** AWS Console, pick a region at the top right (for example
    N. Virginia, `us-east-1`), then CloudFormation, Create stack, With new resources.
    Choose "Upload a template file" and upload `deploy/aws/stack.yml`.
-   Stack name: `advent-desk-demo`. Leave the parameters as they are, unless IAM,
-   Identity providers already lists `token.actions.githubusercontent.com`: then set
+   Stack name: `advent-desk-demo` (lowercase letters, digits and dashes). Put your
+   address into `AlertEmail`: that is where the hourly check writes when the demo is
+   down. Leave the other parameters as they are, unless IAM, Identity providers
+   already lists `token.actions.githubusercontent.com`: then set
    `CreateGitHubOidcProvider` to `false`. On the last page tick "I acknowledge that
    AWS CloudFormation might create IAM resources" and submit. It takes about
-   10 minutes, CloudFront is the slow part.
+   10 minutes, CloudFront is the slow part. AWS sends `AlertEmail` a message
+   "AWS Notification - Subscription Confirmation": open the link in it.
 2. **Copy two values to GitHub.** Open the Outputs tab of the stack. In the GitHub
    repository: Settings, Secrets and variables, Actions, tab Variables, New
    repository variable:
@@ -55,7 +58,7 @@ You need an AWS account and a user that may create IAM roles (an administrator).
 
 No AWS keys are stored in GitHub. AWS trusts a short-lived token that GitHub signs
 for workflows of this repository on `main`, and the role behind it can do four
-things: read the outputs of this stack, upload a release, store the demo password,
+things: read the outputs of this stack, upload a release, store the demo account,
 run a command on this one server.
 
 Optional settings in GitHub (Settings, Secrets and variables, Actions):
@@ -74,10 +77,17 @@ Optional settings in GitHub (Settings, Secrets and variables, Actions):
 - **By hand:** Actions, `deploy`, Run workflow. Tick "Wipe the data" to start from
   the contest dataset again, for example after visitors wrote off every expired
   lot. The daily feed writes the days since December 11 again, the same ones.
-- **Is it alive:** `demo check` looks at the demo after the nightly feed and three
-  more times a day: the page opens, the API answers, the application date is today
-  and the feed has written it. A failed run is an email from GitHub. By hand:
+- **Is it alive:** once an hour CloudWatch Synthetics looks at the demo from the
+  outside: the page opens, the API answers for the application account, the
+  application date is today and the nightly feed has written it, the Management
+  Portal is closed. Two failed checks in a row raise the alarm
+  `advent-desk-demo-DemoAlarm-...`, and the alarm writes to `AlertEmail`, and again
+  when the demo is back. Every run with its log: CloudWatch, Application Signals,
+  Synthetics Canaries, `advent-desk-demo`. The same check by hand:
   `deploy/aws/demo-check.sh https://dxxxxxxxxxxxxx.cloudfront.net`.
+- **Before the first deploy** there is no demo to look at, so the alarm is raised
+  soon after the stack is created, and writes once if the subscription is already
+  confirmed. It clears by itself after the first deploy.
 
 ## What a visitor can reach
 
@@ -127,16 +137,20 @@ SCO Workbench is not part of the demo. To look at it on the server, run
 ## Cost, and switching it off
 
 In `us-east-1`, at list prices: the server (`t3.large`) is about $61 a month,
-its disk $3, its public address $4. CloudFront, S3 and Systems Manager stay within
-cents at demo traffic. About $68 a month, $2.30 a day. With `t3.medium` (4 GB, enough for
-the stack without Workbench) about $37 a month.
+its disk $3, its public address $4, the hourly check and its alarm $1. CloudFront,
+S3 and Systems Manager stay within cents at demo traffic. About $69 a month, $2.30
+a day. With `t3.medium` (4 GB, enough for the stack without Workbench) about $38
+a month.
 
 - **Pause:** EC2, Instances, Stop instance. The disk and the address are still
   billed (about $7 a month). After Start the stack comes up by itself and the feed
-  writes the days it missed.
+  writes the days it missed. While the server is stopped the hourly check fails
+  and the alarm writes once.
 - **Remove:** S3, empty the bucket whose name starts with `advent-desk-demo-`, then
-  CloudFormation, delete the stack. If the secret `DEMO_PASSWORD` is set, also
-  delete `/advent-desk-demo/app-password` in Systems Manager, Parameter Store.
+  CloudFormation, delete the stack. What stays and can be deleted by hand: the two
+  parameters `/advent-desk-demo/app-user` and `/advent-desk-demo/app-password` in
+  Systems Manager, Parameter Store, and the log group `/aws/lambda/cwsyn-advent-desk-demo-...`
+  in CloudWatch.
 
 ## Good to know
 
@@ -148,5 +162,9 @@ the stack without Workbench) about $37 a month.
 - Updating the stack later (a bigger instance, for example) can replace the server
   with a new empty one, because the template takes the latest Amazon Linux image.
   The address of the demo stays. Run `deploy` afterwards.
+- The hourly check runs on a CloudWatch Synthetics runtime (`CanaryRuntime`,
+  `syn-python-selenium-14.0`). AWS retires old runtimes: if creating the stack fails
+  on `DemoCheck` for that reason, put the newest `syn-python-selenium` version into
+  the parameter. The check itself is plain Python in `stack.yml`, no browser.
 - The first deploy needs the server to be registered with Systems Manager, which
   takes a few minutes after it starts. Creating the stack takes longer than that.
