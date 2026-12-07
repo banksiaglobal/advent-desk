@@ -65,10 +65,16 @@ ClassMethod Facts(today As %DynamicObject = "") As %DynamicObject
     do facts.%Set("daysToChristmasEve", today.daysToChristmasEve, "number")
 
     set facts.numbers = []
+    set flagged = 0
     set iterator = today.coupons.%GetIterator()
     while iterator.%GetNext(, .coupon) {
         do facts.numbers.%Push({"label": (coupon.label), "value": (coupon.display), "note": (coupon.note), "status": (coupon.status)})
+        if coupon.status '= "ok" set flagged = flagged + 1
     }
+    // How many numbers there are and how many are past a threshold: a brief may
+    // say "4 of the 6 numbers", and its numbers are checked against these facts
+    do facts.%Set("numbersOnTheDesk", facts.numbers.%Size(), "number")
+    do facts.%Set("numbersThatNeedALook", flagged, "number")
     set facts.todo = []
     set iterator = today.todos.%GetIterator()
     while iterator.%GetNext(, .todo) {

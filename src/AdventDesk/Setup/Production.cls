@@ -11,6 +11,12 @@ Parameter OPERATION = "Advent Desk late delivery risk";
 /// Sends every supply shipment on the road that has no chance yet to the operation
 Parameter SERVICE = "Advent Desk new shipments";
 
+/// Keeps the weather forecast in the SCO data model
+Parameter WEATHEROPERATION = "Advent Desk humidity store";
+
+/// Reads the weather forecast for the warehouse every hour
+Parameter WEATHERSERVICE = "Advent Desk weather forecast";
+
 Parameter CATEGORY = "Advent Desk";
 
 /// The production of the namespace: the running one, or the one that ran last
@@ -48,6 +54,18 @@ ClassMethod Install() As %Status
             $$$ThrowOnError(production.Items.Insert(item))
             set added = added + 1
         }
+        if '$isobject(production.FindItemByConfigName(..#WEATHEROPERATION)) {
+            set item = ..NewItem(..#WEATHEROPERATION, "AdventDesk.Weather.StoreOperation", "Keeps the humidity forecast in the SCO objects HumidityReading and HumidityDay")
+            $$$ThrowOnError(production.Items.Insert(item))
+            set added = added + 1
+        }
+        if '$isobject(production.FindItemByConfigName(..#WEATHERSERVICE)) {
+            set item = ..NewItem(..#WEATHERSERVICE, "AdventDesk.Weather.ForecastService", "Reads the weather forecast for the warehouse from Open-Meteo")
+            do ..Setting(item, "Host", "TargetConfigName", ..#WEATHEROPERATION)
+            do ..Setting(item, "Adapter", "CallInterval", 3600)
+            $$$ThrowOnError(production.Items.Insert(item))
+            set added = added + 1
+        }
         set running = ##class(Ens.Director).IsProductionRunning(name)
         if added > 0 {
             $$$ThrowOnError(production.%Save())
@@ -55,7 +73,7 @@ ClassMethod Install() As %Status
         } elseif running {
             // The classes may have just been compiled again: a running item keeps the
             // old code until it is restarted. An item that was disabled by hand stays disabled.
-            for item = ..#OPERATION, ..#SERVICE {
+            for item = ..#OPERATION, ..#SERVICE, ..#WEATHEROPERATION, ..#WEATHERSERVICE {
                 continue:'##class(Ens.Director).IsItemEnabled(item)
                 $$$ThrowOnError(##class(Ens.Director).EnableConfigItem(item, 0))
                 $$$ThrowOnError(##class(Ens.Director).EnableConfigItem(item, 1))

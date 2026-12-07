@@ -173,12 +173,21 @@ ClassMethod StoreOrders(firstH As %Integer, lastH As %Integer, Output orders)
     }
 }
 
-/// Average humidity at the warehouse by day, where there are readings:
+/// Average humidity at the warehouse by day: what it was where the history has
+/// readings, what the forecast says for the days it covers.
 /// humidity(h) = whole percentage
 ClassMethod Humidity(Output humidity)
 {
     kill humidity
-    do ##class(AdventDesk.API.Humidity).Days(##class(AdventDesk.Config).WarehouseId(), .day)
+    set warehouse = ##class(AdventDesk.Config).WarehouseId()
+    do ##class(AdventDesk.Weather.Forecast).Days(warehouse, ##class(AdventDesk.Weather.Forecast).Scenario(), 0, 99999999, .forecast)
+    set h = ""
+    for {
+        set h = $order(forecast(h))
+        quit:h=""
+        set humidity(h) = ##class(AdventDesk.Weather.Forecast).Pct(forecast(h, "humidity"))
+    }
+    do ##class(AdventDesk.API.Humidity).Days(warehouse, .day)
     set h = ""
     for {
         set h = $order(day(h))
