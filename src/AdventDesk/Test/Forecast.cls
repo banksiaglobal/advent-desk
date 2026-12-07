@@ -127,6 +127,7 @@ Method TestStormOnTheDesk()
     }
     set todayH = ##class(AdventDesk.Config).TodayH()
     set scenario = ##class(AdventDesk.Config).Get("humidityScenario"), threshold = ##class(AdventDesk.Config).HumidityThreshold()
+    do ..StormIssues(.before)
     try {
         do $$$AssertStatusOK(##class(AdventDesk.Weather.Forecast).StoreStorm(.stored), "the week of the file is in SCO")
         do $$$AssertEquals(stored, 7, "seven days")
@@ -194,6 +195,26 @@ Method TestStormOnTheDesk()
     do $$$AssertStatusOK(##class(AdventDesk.API.Humidity).StoreThreshold(threshold), "the threshold is put back")
     do $$$AssertEquals(##class(AdventDesk.Config).HumidityThreshold(), threshold, "as it was")
     do $$$AssertStatusOK(##class(AdventDesk.Analytics.Kpi).BuildHumidity(), "and the cube is built for it")
+    // SCO looks at the issue KPIs every minute. When that minute fell into this
+    // test, the damp days of the storm got issues and those of the scenario in use
+    // lost theirs: the first are deleted, the second are opened again.
+    if ##class(AdventDesk.Setup.Dataset).IsLoaded() do $$$AssertStatusOK(##class(AdventDesk.Issues.Sco).Raise(), "the SCO issues are those of the scenario in use again")
+    do ..StormIssues(.after)
+    set uid = ""
+    for {
+        set uid = $order(after(uid))
+        quit:uid=""
+        if '$data(before(uid)) do $$$AssertStatusOK(##class(AdventDesk.Issues.Sco).Delete(uid), "an issue the storm of this test raised is deleted")
+    }
+}
+
+/// The SCO issues about a day of the storm scenario: issue(uid) = 1
+Method StormIssues(Output issue)
+{
+    kill issue
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.Issue WHERE impactedObjectType = 'HumidityDay' AND impactedObjectId %STARTSWITH 'hum-day-storm-'")
+    quit:rs.%SQLCODE<0
+    while rs.%Next() { set issue(rs.%Get("uid")) = 1 }
 }
 
 /// The answer as it stands, whatever the forecast is: it agrees with itself

@@ -5,8 +5,9 @@
 # the answers is checked. Run it on the host after `docker compose up -d`:
 #   scripts/smoke-test.sh
 # EXPECT_TODAY=YYYY-MM-DD also checks that the application date is the given one.
-# SMOKE_WRITE=1 also writes one expired lot off for real. It changes the data for
-# good, so it is meant for a stack that is thrown away afterwards (GitHub Actions).
+# SMOKE_WRITE=1 also logs and closes an issue, moves the humidity threshold and back,
+# and writes one expired lot off for real. It changes the data for good, so it is
+# meant for a stack that is thrown away afterwards (GitHub Actions).
 # Credentials come from ADVENT_DESK_USER / ADVENT_DESK_PASSWORD, or from .env,
 # or, for what .env does not set, from the local demo defaults in .env.example.
 set -uo pipefail
@@ -69,6 +70,25 @@ send() {
   echo "ok   $method $path $json ($status)"
 }
 
+# count_of <path> <text>: how many times the body has the text
+count_of() {
+  curl -s -u "$AUTH" "$BASE$1" | grep -oF -- "$2" | wc -l | tr -d ' '
+}
+
+# settle <path> <text> <count> [seconds]: waits until the body has the text that many
+# times, "some" for at least once. For what the SCO production does a moment later.
+settle() {
+  local path="$1" text="$2" expected="$3" seconds="${4:-90}" found=""
+  for attempt in $(seq 1 $((seconds / 3))); do
+    found="$(count_of "$path" "$text")"
+    if [ "$found" = "$expected" ] || { [ "$expected" = "some" ] && [ "$found" != "0" ]; }; then
+      echo "ok   $path: $text, $found time(s)"; return
+    fi
+    sleep 3
+  done
+  echo "FAIL $path: $text $found time(s) after ${seconds}s, expected $expected"; FAILED=1
+}
+
 # The web gateway may need a few seconds after the SCO container is healthy
 for attempt in $(seq 1 30); do
   [ "$(curl -s -o /dev/null -u "$AUTH" -w '%{http_code}' "$BASE/meta")" = "200" ] && break
@@ -107,6 +127,7 @@ else
   echo "skip the template of /summary: written by ${BRIEF_BY:-nobody}"
 fi
 check "/baskets" 501 '"code":"not_implemented"'
+check "/baskets/BSK-1" 501 '"code":"not_implemented"'
 # The advent calendar: 24 windows, December 1 of 2026 is a Tuesday
 check "/advent" 200 '"date":"2026-12-01","day":1,"weekday":"Tue"' '"date":"2026-12-24","day":24,"weekday":"Thu"' "\"date\":\"$TODAY\"" '"storeOrders":{"shipping":'
 # The humidity history of the own dataset is an object of the SCO data model, and SCO serves it
@@ -127,6 +148,30 @@ METHOD=PUT send "/humidity/threshold" '{"threshold":"80"}' 400 '"code":"bad_requ
 # The days of the forecast are an object of the SCO data model as well. The week of
 # the storm scenario comes from a file of the own dataset, so it is always there.
 check "/api/SC/scdata/v1/humiditydays?scenario=storm" 200 '"uid":"hum-day-storm-LOC-WARE-001-' '"scenario":"storm"' '"source":"scenario-file"'
+# The issues are the issues of SCO Issue Management: SCO raises one for every record
+# behind an issue KPI, and the analysis process of the SCO production writes the
+# recommendation, one issue every half a minute.
+check "/issues" 200 '"openCount":' '"issues":['
+check "/issues?status=closed" 200 '"openCount":' '"issues":['
+check "/issues?status=sleeping" 400 '"code":"bad_request"'
+check "/issues/no-such-issue/similar" 501 '"code":"not_implemented"'
+for kpi in InventoryExpired HumidityDampDays SuppliersOnNaughtyList; do
+  check "/api/SC/scbi/v1/kpi/definitions/$kpi" 200 '"issueKpi":true' '"analysisService":"Advent Desk issue analysis"'
+done
+check "/api/SC/scbi/v1/kpi/definitions/SuppliersOnNaughtyList" 200 '"cube":"AdventDeskSuppliers"' '"baseObject":"Supplier"'
+if [ "$(count_of "/issues?status=open" '"kpi":"')" = "0" ]; then
+  echo "skip the recommendations: no KPI has an open issue"
+else
+  check "/api/SC/scdata/v1/issues?status=open" 200 '"triggerType":"KPI"' '"processName":"Advent Desk issue analysis"'
+  settle "/issues?status=open" '"recommendation":"' some 180
+fi
+# Logging an issue refuses what the contract does not know and what SCO does not have
+send "/issues" '{"title":" ","source":"manual","severity":"low"}' 400 '"code":"bad_request"'
+send "/issues" '{"title":"Smoke test","source":"weather","severity":"low"}' 400 '"code":"bad_request"'
+send "/issues" '{"title":"Smoke test","source":"manual","severity":"urgent"}' 400 '"code":"bad_request"'
+send "/issues" '{"title":"Smoke test","source":"supplier","severity":"low","impactedObjectId":"SUP-0001"}' 400 '"code":"bad_request"'
+send "/issues" '{"title":"Smoke test","source":"supplier","severity":"low","impactedObjectType":"Supplier","impactedObjectId":"SUP-9999"}' 400 'SCO did not take the issue'
+send "/issues/no-such-issue/resolve" '{}' 404 '"code":"not_found"'
 # The Swagger page with the API contract is built with the web interface and served next to it
 check "/advent-desk/swagger.html" 200 '<title>Advent Desk API</title>'
 
@@ -165,6 +210,9 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   check "/shipments/inbound" 200 '"pastDue":true'
   check "/shipments/inbound?supplier=SUP-0005" 200 '"lateChancePct":63'
   check "/stores" 200 '"delivered":3934' '"late":1054'
+  # One issue per expired lot still on the shelves, and one for the supplier of the week
+  [ "$WRITTEN_OFF" = "0" ] && settle "/issues?status=open" '"source":"expiry"' 8 30
+  check "/issues" 200 '"title":"North Pole Confections: 1 of 20 deliveries on time, Dec 7–11","source":"supplier","sourceLabel":"Supplier KPI","severity":"high"' '"impactedObjectType":"Supplier","impactedObjectId":"SUP-0001","kpi":"SuppliersOnNaughtyList"'
   check "/advent" 200 '"date":"2026-12-11","day":11,"weekday":"Fri","state":"today"' '"supply":{"due":153,"onTime":84,"late":68,"missing":1,"topSupplier":"North Pole Confections","likelyLate":null}' '"storeOrders":{"shipping":250,"value":25409.93,"currency":"USD"}'
 else
   # Days written by the daily feed: the numbers move, the diary of the dataset stays
@@ -177,13 +225,33 @@ else
 fi
 
 if [ "${SMOKE_WRITE:-}" = "1" ]; then
+  echo "SMOKE_WRITE=1: logging and closing an issue at $BASE"
+  # An issue Sam logs by hand is an issue of SCO, and SCO shows it closed afterwards
+  OPEN="$(curl -s -u "$AUTH" "$BASE/issues" | sed -n 's/.*"openCount":\([0-9]*\).*/\1/p')"
+  ISSUE="$(curl -s -u "$AUTH" -X POST -H 'Content-Type: application/json' --data-raw '{"title":"Smoke test: dock door 3 sticks – call maintenance","source":"manual","severity":"low"}' "$BASE/issues" | sed -n 's/.*"id":"\(ISS-[0-9]*\)".*/\1/p')"
+  if [ -z "$ISSUE" ]; then
+    echo "FAIL POST /issues: no issue came back"; FAILED=1
+  else
+    check "/issues?status=open" 200 "\"openCount\":$((OPEN + 1))" "{\"id\":\"$ISSUE\",\"title\":\"Smoke test: dock door 3 sticks – call maintenance\",\"source\":\"manual\",\"sourceLabel\":\"Logged by Sam\",\"severity\":\"low\",\"status\":\"open\"" '"closedAt":null,"impactedObjectType":null,"impactedObjectId":null,"kpi":null,"recommendation":null'
+    check "/api/SC/scdata/v1/issues/$ISSUE" 200 '"status":"open"' '"triggerType":"API"'
+    send "/issues/$ISSUE/resolve" '{"comment":"Maintenance fixed the door"}' 200 "\"id\":\"$ISSUE\"" '"status":"closed"' '"closedAt":"20'
+    send "/issues/$ISSUE/resolve" '' 200 '"status":"closed"'
+    check "/issues?status=closed" 200 "\"openCount\":$OPEN" "\"id\":\"$ISSUE\""
+    check "/api/SC/scdata/v1/issues/$ISSUE" 200 '"status":"closed"' '"resolutionType":"manual"' '"resolutionNote":"Maintenance fixed the door"'
+  fi
+
   echo "SMOKE_WRITE=1: changing the humidity threshold at $BASE"
   # At 100% no day is damp. SCO has the threshold in its KPI definition; then it is put back.
+  DAMP="$(count_of "/issues?status=open" '"kpi":"HumidityDampDays"')"
   METHOD=PUT send "/humidity/threshold" '{"threshold":100}' 200 '{"threshold":100}'
   check "/humidity" 200 '"threshold":100' '"watchingThreshold":90,"warningThreshold":100' '"daysAbove":0'
   check "/api/SC/scbi/v1/kpi/definitions/WarehouseHumidityHigh" 200 '"watchingThreshold":90,"warningThreshold":100'
+  # SCO closes the issues of the days that are not damp any more, and they are open
+  # again when the threshold is back
+  settle "/issues?status=open" '"kpi":"HumidityDampDays"' 0
   METHOD=PUT send "/humidity/threshold" "{\"threshold\":${THRESHOLD:-80}}" 200 "{\"threshold\":${THRESHOLD:-80}}"
   check "/humidity" 200 "\"threshold\":${THRESHOLD:-80}"
+  settle "/issues?status=open" '"kpi":"HumidityDampDays"' "$DAMP"
 
   echo "SMOKE_WRITE=1: writing one expired lot off at $BASE"
   # Sam presses the button for the oldest expired lot. Last, because it changes the data.
@@ -199,6 +267,8 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
     LEFT="$(curl -s -u "$AUTH" "$BASE/writeoff" | sed -n 's/.*"today":"[0-9-]*","lotCount":\([0-9]*\).*/\1/p')"
     check "/today" 200 "\"display\":\"$LEFT lot" '"kpi":"InventoryExpired"'
     check "/api/SC/scbi/v1/kpi/values/InventoryExpired" 200 "\"value\":$LEFT"
+    # And SCO closes the issue of the lot: one issue for every expired lot that is left
+    settle "/issues?status=open" '"kpi":"InventoryExpired"' "$LEFT"
   fi
 fi
 
