@@ -17,6 +17,16 @@ Parameter WEATHEROPERATION = "Advent Desk humidity store";
 /// Reads the weather forecast for the warehouse every hour
 Parameter WEATHERSERVICE = "Advent Desk weather forecast";
 
+/// Analyses an SCO issue and writes the recommendation. The issue KPIs name this
+/// item as their analysis service, so the name is the one in AdventDesk.Issues.Sco.
+Parameter ANALYSIS = "Advent Desk issue analysis";
+
+/// Has SCO look at the issue KPIs at once, when the REST API asks for it
+Parameter ISSUEOPERATION = "Advent Desk issue update";
+
+/// Where the REST API asks: a service without an adapter
+Parameter ISSUESERVICE = "Advent Desk issue desk";
+
 Parameter CATEGORY = "Advent Desk";
 
 /// Seconds an item gets to stop when it is restarted: longer than the weather
@@ -70,6 +80,22 @@ ClassMethod Install() As %Status
             $$$ThrowOnError(production.Items.Insert(item))
             set added = added + 1
         }
+        if '$isobject(production.FindItemByConfigName(..#ANALYSIS)) {
+            set item = ..NewItem(..#ANALYSIS, "AdventDesk.Issues.Analysis", "Analyses an SCO issue about an expired lot, a late supplier or a damp day and writes the recommendation")
+            $$$ThrowOnError(production.Items.Insert(item))
+            set added = added + 1
+        }
+        if '$isobject(production.FindItemByConfigName(..#ISSUEOPERATION)) {
+            set item = ..NewItem(..#ISSUEOPERATION, "AdventDesk.Issues.UpdateOperation", "Has SCO raise and close the issues of the issue KPIs now instead of a minute later")
+            $$$ThrowOnError(production.Items.Insert(item))
+            set added = added + 1
+        }
+        if '$isobject(production.FindItemByConfigName(..#ISSUESERVICE)) {
+            set item = ..NewItem(..#ISSUESERVICE, "AdventDesk.Issues.UpdateService", "Where the REST API asks for the issues to be looked at after a write-off or a new humidity threshold")
+            do ..Setting(item, "Host", "TargetConfigName", ..#ISSUEOPERATION)
+            $$$ThrowOnError(production.Items.Insert(item))
+            set added = added + 1
+        }
         set running = ##class(Ens.Director).IsProductionRunning(name)
         if added > 0 {
             $$$ThrowOnError(production.%Save())
@@ -78,7 +104,7 @@ ClassMethod Install() As %Status
             // The classes may have just been compiled again: a running item keeps the
             // old code until it is restarted. An item that was disabled by hand stays disabled.
             set restart = ""
-            for item = ..#OPERATION, ..#SERVICE, ..#WEATHEROPERATION, ..#WEATHERSERVICE {
+            for item = ..#OPERATION, ..#SERVICE, ..#WEATHEROPERATION, ..#WEATHERSERVICE, ..#ANALYSIS, ..#ISSUEOPERATION, ..#ISSUESERVICE {
                 if ##class(Ens.Director).IsItemEnabled(item) set restart = restart_$listbuild(item)
             }
             for i = 1:1:$listlength(restart) {

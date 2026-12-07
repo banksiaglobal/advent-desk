@@ -37,9 +37,9 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/humidity/threshold" Method="PUT" Call="AdventDesk.API.Humidity:SetThreshold"/>
 
   <!-- Stage 3, by Dec 15 -->
-  <Route Url="/issues" Method="GET" Call="AdventDesk.API.Base:NotImplemented"/>
-  <Route Url="/issues" Method="POST" Call="AdventDesk.API.Base:NotImplemented"/>
-  <Route Url="/issues/:id/resolve" Method="POST" Call="AdventDesk.API.Base:NotImplemented"/>
+  <Route Url="/issues" Method="GET" Call="AdventDesk.API.Issues:List"/>
+  <Route Url="/issues" Method="POST" Call="AdventDesk.API.Issues:Create"/>
+  <Route Url="/issues/:id/resolve" Method="POST" Call="AdventDesk.API.Issues:Resolve"/>
   <Route Url="/issues/:id/similar" Method="GET" Call="AdventDesk.API.Base:NotImplemented"/>
   <Route Url="/advent" Method="GET" Call="AdventDesk.API.Advent:Get"/>
 

@@ -61,6 +61,28 @@ ClassMethod DayOutlook(date As %String, humidity As %Numeric, scenario As %Strin
     quit ##class(AdventDesk.Weather.Forecast).Outlook(##class(AdventDesk.Core.Dates).ToH(date), humidity, scenario, ##class(AdventDesk.Config).TodayH(), ##class(AdventDesk.Config).HumidityThreshold(), ##class(AdventDesk.Weather.Forecast).Scenario())
 }
 
+/// How a supplier stands in the reported week, by the share of its deliveries of
+/// that week that arrived on time: "Naughty list", "Warning", "Watching",
+/// "On time", or "No deliveries". The same counting as GET /suppliers. It depends
+/// on the date and on the deliveries, so the supplier cube is built again every night.
+ClassMethod SupplierWeek(supplierId As %String) As %String
+{
+    do ##class(AdventDesk.Core.Dates).ReportWeek(##class(AdventDesk.Config).TodayH(), .weekStart, .weekEnd)
+    set (deliveries, onTime) = 0
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT actualTimeOfArrival, committedTimeOfArrival FROM SC_Data.SupplyShipment WHERE supplierId = ? AND status = 'Delivered'", supplierId)
+    if rs.%SQLCODE < 0 quit "No deliveries"
+    while rs.%Next() {
+        set arrived = ##class(AdventDesk.Core.Dates).ToH(rs.%Get("actualTimeOfArrival")), committed = ##class(AdventDesk.Core.Dates).ToH(rs.%Get("committedTimeOfArrival"))
+        continue:(arrived="")||(committed="")||(arrived<weekStart)||(arrived>weekEnd)
+        set deliveries = deliveries + 1
+        if arrived <= committed set onTime = onTime + 1
+    }
+    if deliveries = 0 quit "No deliveries"
+    set pct = ##class(AdventDesk.Core.Dates).Pct(onTime, deliveries)
+    if ##class(AdventDesk.API.Suppliers).Naughty(deliveries, pct) quit "Naughty list"
+    quit $case(##class(AdventDesk.Config).RateHigh(pct, ##class(AdventDesk.Config).SupplierWatchingPct(), ##class(AdventDesk.Config).SupplierWarningPct()), "warning": "Warning", "watching": "Watching", : "On time")
+}
+
 /// Name of a supplier, the id when it has none
 ClassMethod SupplierName(id As %String) As %String
 {
