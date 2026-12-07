@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The morning brief, three sentences on the numbers of the Today screen */
+        get: operations["getSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/items": {
         parameters: {
             query?: never;
@@ -472,6 +489,36 @@ export interface components {
             coupons: components["schemas"]["Coupon"][];
             todos: components["schemas"]["Todo"][];
             revenueByBasket: components["schemas"]["BasketRevenue"][];
+        };
+        Summary: {
+            /** Format: date */
+            today: string;
+            /**
+             * @description Who wrote the sentences, a language model or the template
+             * @enum {string}
+             */
+            source: "llm" | "template";
+            /**
+             * @description Why the template was used; absent when the model wrote the brief.
+             *     `no_key`: the server has no API key. `llm_unavailable`: no answer from the
+             *     model (network, key, HTTP error). `refused`: the model declined.
+             *     `bad_answer`: the answer was not three sentences. `numbers_not_in_data`:
+             *     the model used a number that is not on the Today screen, twice.
+             * @enum {string}
+             */
+            reason?: "no_key" | "llm_unavailable" | "refused" | "bad_answer" | "numbers_not_in_data";
+            /** @description The model that wrote the brief; absent for the template */
+            model?: string;
+            /** @description Always three: how the day looks, the numbers that matter, what to do first */
+            sentences: string[];
+            /** @description The three sentences as one paragraph */
+            text: string;
+            /** @description How many different numbers of the text were checked against the numbers of `/today`; only when the model wrote the brief */
+            checkedNumbers?: number;
+            /** Format: date-time */
+            generatedAt: string;
+            /** @description True when the brief was written earlier and the numbers have not changed since */
+            cached: boolean;
         };
         Item: {
             id: string;
@@ -1277,6 +1324,45 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["Today"];
+                };
+            };
+        };
+    };
+    getSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /**
+             * @description Written by a language model when the server has an API key, by a template
+             *     otherwise. A brief written by the model is kept until the numbers change.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "today": "2026-12-11",
+                     *       "source": "llm",
+                     *       "model": "claude-opus-5-5",
+                     *       "sentences": [
+                     *         "With 13 days to Christmas Eve, the shelves need you more than the trucks do today.",
+                     *         "8 expired lots with 5,091 units are still on the shelves, and suppliers were on time only 20.3% in Dec 7–11.",
+                     *         "Pull the 8 expired lots first, then call North Pole Confections."
+                     *       ],
+                     *       "text": "With 13 days to Christmas Eve, the shelves need you more than the trucks do today. 8 expired lots with 5,091 units are still on the shelves, and suppliers were on time only 20.3% in Dec 7–11. Pull the 8 expired lots first, then call North Pole Confections.",
+                     *       "checkedNumbers": 6,
+                     *       "generatedAt": "2026-12-11T07:00:00Z",
+                     *       "cached": true
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Summary"];
                 };
             };
         };

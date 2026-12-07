@@ -216,6 +216,27 @@ Nothing for PDF is in the image (no reportlab, fpdf2, matplotlib or weasyprint).
 so `pip install --target /durable/iris/mgr/python` from `scripts/iris-init.sh` is
 the way to add them. Not installed yet.
 
+## Calling an outside API from a REST handler
+
+Tried with the morning brief (`AdventDesk.Summary.Llm`), as the application user
+(`SC_SC_Business_User`) over HTTP.
+
+- The environment of the container reaches the processes that serve REST calls:
+  `$system.Util.GetEnviron("ANTHROPIC_API_KEY")` in a handler returns what
+  `docker-compose.yml` passed to the `sco` service. Recreating the container
+  (`docker compose up -d`) is enough for a change, the data stays in the volume.
+- Docker Compose fills `${NAME:-}` from the shell it is started in as well as from
+  `.env`. A developer shell often has `ANTHROPIC_BASE_URL` set for other tools, so the
+  address of the API has a name of our own, `ADVENT_DESK_LLM_URL`.
+- Embedded Python runs in those processes for the application user without any
+  extra privilege, and `requests` reaches `https://api.anthropic.com` with the
+  certificates that ship with it. No SSL configuration in IRIS is needed.
+- A Python thread started from Embedded Python keeps running inside the IRIS process
+  while the process is in a Python call. The unit test of the brief uses that for a
+  local HTTP server that stands in for the API.
+- The application user can write globals of the `SC` database, so the brief is kept
+  in `^AdventDesk.Summary` and not in a table.
+
 ## Custom objects in the SCO data model
 
 Tried with our `HumidityReading` object (`AdventDesk.Setup.OwnDataset`).
