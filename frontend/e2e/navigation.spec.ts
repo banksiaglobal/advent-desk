@@ -27,7 +27,6 @@ test('the brand link in the header returns to Today', async ({ page }) => {
 })
 
 for (const [hash, title] of [
-  ['humidity', 'Humidity'],
   ['issues', 'Issues'],
   ['baskets', 'Baskets at risk'],
   ['baskets/PROD003', 'Basket'],

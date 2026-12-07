@@ -208,6 +208,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/humidity/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the air at the warehouse was like, day by day (own dataset)
+         * @description Built on the hourly readings of the own dataset (`own-dataset/humidity-history.csv`), which live in SCO as the object `HumidityReading`. The readings are gathered into UTC days. A day is damp (`above`) when its average humidity is above the threshold: the daily maximum is above 80% on almost every day, because the air is close to saturated at night. `thresholds` says how many days would have been damp at other thresholds, which helps to pick one for the alert.
+         */
+        get: operations["getHumidityHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/humidity/threshold": {
         parameters: {
             query?: never;
@@ -738,6 +758,73 @@ export interface components {
                 item: string;
                 itemName: string;
                 quantity: number;
+            }[];
+        };
+        HumidityHistory: {
+            /** Format: date */
+            today: string;
+            location: {
+                id: string;
+                name: string;
+            };
+            /**
+             * @description Where the readings come from: the value of HumidityReading.source in SCO
+             * @enum {string}
+             */
+            source: "open-meteo-archive";
+            /** @description Credit line the licence of the data asks for */
+            attribution: string;
+            /**
+             * Format: date
+             * @description First day of the history
+             */
+            from: string | null;
+            /** Format: date */
+            to: string | null;
+            /** @description from and to as a label: Oct 1–Dec 5 */
+            rangeLabel: string | null;
+            /** @description Hourly readings behind the days */
+            readings: number;
+            threshold: number;
+            /** @description Average relative humidity over all readings, one decimal */
+            averagePct: number;
+            /** @description Days with an average above the threshold */
+            daysAbove: number;
+            days: {
+                /** Format: date */
+                date: string;
+                label: string;
+                /** @description Average relative humidity of the day */
+                humidityPct: number;
+                /** @description Highest hourly reading of the day */
+                peakPct: number;
+                /** @description Lowest hourly reading of the day */
+                lowPct: number;
+                /** @description Average temperature, one decimal */
+                temperatureC: number;
+                /** @description Rain and snow over the day, one decimal */
+                precipitationMm: number;
+                above: boolean;
+            }[];
+            dampest: {
+                /** Format: date */
+                date: string;
+                label: string;
+                humidityPct: number;
+            } | null;
+            /** @description Longest run of days above the threshold, null when no day is above it */
+            longestSpell: {
+                /** Format: date */
+                from: string;
+                /** Format: date */
+                to: string;
+                label: string;
+                days: number;
+            } | null;
+            /** @description Days that would have been damp at other thresholds */
+            thresholds: {
+                threshold: number;
+                daysAbove: number;
             }[];
         };
         /**
@@ -1859,6 +1946,751 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["Humidity"];
+                };
+            };
+        };
+    };
+    getHumidityHistory: {
+        parameters: {
+            query?: {
+                /** @description Relative humidity, percent, above which a day counts as damp. 80 when left out. */
+                threshold?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One entry per day of the history, oldest first, and a summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "today": "2026-12-11",
+                     *       "location": {
+                     *         "id": "LOC-WARE-001",
+                     *         "name": "CrunchCo Distribution Center"
+                     *       },
+                     *       "source": "open-meteo-archive",
+                     *       "attribution": "Weather data by Open-Meteo.com (ERA5 reanalysis), CC BY 4.0",
+                     *       "from": "2026-10-01",
+                     *       "to": "2026-12-05",
+                     *       "rangeLabel": "Oct 1–Dec 5",
+                     *       "readings": 1584,
+                     *       "threshold": 80,
+                     *       "averagePct": 72.7,
+                     *       "days": [
+                     *         {
+                     *           "date": "2026-10-01",
+                     *           "label": "Oct 1",
+                     *           "humidityPct": 81,
+                     *           "peakPct": 94,
+                     *           "lowPct": 59,
+                     *           "temperatureC": 20.3,
+                     *           "precipitationMm": 0,
+                     *           "above": true
+                     *         },
+                     *         {
+                     *           "date": "2026-10-02",
+                     *           "label": "Oct 2",
+                     *           "humidityPct": 73,
+                     *           "peakPct": 86,
+                     *           "lowPct": 56,
+                     *           "temperatureC": 22.5,
+                     *           "precipitationMm": 0.7,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-10-03",
+                     *           "label": "Oct 3",
+                     *           "humidityPct": 66,
+                     *           "peakPct": 83,
+                     *           "lowPct": 49,
+                     *           "temperatureC": 17.6,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-10-04",
+                     *           "label": "Oct 4",
+                     *           "humidityPct": 84,
+                     *           "peakPct": 91,
+                     *           "lowPct": 76,
+                     *           "temperatureC": 15.3,
+                     *           "precipitationMm": 2.2,
+                     *           "above": true
+                     *         },
+                     *         {
+                     *           "date": "2026-10-05",
+                     *           "label": "Oct 5",
+                     *           "humidityPct": 77,
+                     *           "peakPct": 100,
+                     *           "lowPct": 37,
+                     *           "temperatureC": 16.3,
+                     *           "precipitationMm": 0.1,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-10-06",
+                     *           "label": "Oct 6",
+                     *           "humidityPct": 64,
+                     *           "peakPct": 84,
+                     *           "lowPct": 43,
+                     *           "temperatureC": 12.2,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-10-07",
+                     *           "label": "Oct 7",
+                     *           "humidityPct": 72,
+                     *           "peakPct": 90,
+                     *           "lowPct": 53,
+                     *           "temperatureC": 13.1,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-10-08",
+                     *           "label": "Oct 8",
+                     *           "humidityPct": 65,
+                     *           "peakPct": 85,
+                     *           "lowPct": 34,
+                     *           "temperatureC": 17.4,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-10-09",
+                     *           "label": "Oct 9",
+                     *           "humidityPct": 67,
+                     *           "peakPct": 89,
+                     *           "lowPct": 37,
+                     *           "temperatureC": 14.9,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-10-10",
+                     *           "label": "Oct 10",
+                     *           "humidityPct": 71,
+                     *           "peakPct": 92,
+                     *           "lowPct": 45,
+                     *           "temperatureC": 14.8,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-10-11",
+                     *           "label": "Oct 11",
+                     *           "humidityPct": 90,
+                     *           "peakPct": 97,
+                     *           "lowPct": 64,
+                     *           "temperatureC": 14.6,
+                     *           "precipitationMm": 38.4,
+                     *           "above": true
+                     *         },
+                     *         {
+                     *           "date": "2026-10-12",
+                     *           "label": "Oct 12",
+                     *           "humidityPct": 86,
+                     *           "peakPct": 97,
+                     *           "lowPct": 68,
+                     *           "temperatureC": 16.7,
+                     *           "precipitationMm": 2,
+                     *           "above": true
+                     *         },
+                     *         {
+                     *           "date": "2026-10-13",
+                     *           "label": "Oct 13",
+                     *           "humidityPct": 83,
+                     *           "peakPct": 96,
+                     *           "lowPct": 64,
+                     *           "temperatureC": 18.1,
+                     *           "precipitationMm": 0,
+                     *           "above": true
+                     *         },
+                     *         {
+                     *           "date": "2026-10-14",
+                     *           "label": "Oct 14",
+                     *           "humidityPct": 80,
+                     *           "peakPct": 90,
+                     *           "lowPct": 71,
+                     *           "temperatureC": 21.6,
+                     *           "precipitationMm": 0.4,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-10-15",
+                     *           "label": "Oct 15",
+                     *           "humidityPct": 76,
+                     *           "peakPct": 93,
+                     *           "lowPct": 61,
+                     *           "temperatureC": 16.9,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-10-16",
+                     *           "label": "Oct 16",
+                     *           "humidityPct": 85,
+                     *           "peakPct": 96,
+                     *           "lowPct": 71,
+                     *           "temperatureC": 18.2,
+                     *           "precipitationMm": 7.1,
+                     *           "above": true
+                     *         },
+                     *         {
+                     *           "date": "2026-10-17",
+                     *           "label": "Oct 17",
+                     *           "humidityPct": 62,
+                     *           "peakPct": 75,
+                     *           "lowPct": 42,
+                     *           "temperatureC": 12.4,
+                     *           "precipitationMm": 0.2,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-10-18",
+                     *           "label": "Oct 18",
+                     *           "humidityPct": 65,
+                     *           "peakPct": 85,
+                     *           "lowPct": 34,
+                     *           "temperatureC": 8.5,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-10-19",
+                     *           "label": "Oct 19",
+                     *           "humidityPct": 77,
+                     *           "peakPct": 100,
+                     *           "lowPct": 37,
+                     *           "temperatureC": 10.4,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-10-20",
+                     *           "label": "Oct 20",
+                     *           "humidityPct": 63,
+                     *           "peakPct": 75,
+                     *           "lowPct": 45,
+                     *           "temperatureC": 12.7,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-10-21",
+                     *           "label": "Oct 21",
+                     *           "humidityPct": 66,
+                     *           "peakPct": 86,
+                     *           "lowPct": 41,
+                     *           "temperatureC": 11.7,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-10-22",
+                     *           "label": "Oct 22",
+                     *           "humidityPct": 61,
+                     *           "peakPct": 79,
+                     *           "lowPct": 37,
+                     *           "temperatureC": 11.1,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-10-23",
+                     *           "label": "Oct 23",
+                     *           "humidityPct": 69,
+                     *           "peakPct": 90,
+                     *           "lowPct": 50,
+                     *           "temperatureC": 11.9,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-10-24",
+                     *           "label": "Oct 24",
+                     *           "humidityPct": 76,
+                     *           "peakPct": 99,
+                     *           "lowPct": 41,
+                     *           "temperatureC": 8.9,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-10-25",
+                     *           "label": "Oct 25",
+                     *           "humidityPct": 79,
+                     *           "peakPct": 100,
+                     *           "lowPct": 53,
+                     *           "temperatureC": 9.2,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-10-26",
+                     *           "label": "Oct 26",
+                     *           "humidityPct": 78,
+                     *           "peakPct": 100,
+                     *           "lowPct": 46,
+                     *           "temperatureC": 10.9,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-10-27",
+                     *           "label": "Oct 27",
+                     *           "humidityPct": 70,
+                     *           "peakPct": 82,
+                     *           "lowPct": 52,
+                     *           "temperatureC": 13.8,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-10-28",
+                     *           "label": "Oct 28",
+                     *           "humidityPct": 80,
+                     *           "peakPct": 96,
+                     *           "lowPct": 56,
+                     *           "temperatureC": 11.5,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-10-29",
+                     *           "label": "Oct 29",
+                     *           "humidityPct": 82,
+                     *           "peakPct": 100,
+                     *           "lowPct": 61,
+                     *           "temperatureC": 13.1,
+                     *           "precipitationMm": 0,
+                     *           "above": true
+                     *         },
+                     *         {
+                     *           "date": "2026-10-30",
+                     *           "label": "Oct 30",
+                     *           "humidityPct": 67,
+                     *           "peakPct": 86,
+                     *           "lowPct": 38,
+                     *           "temperatureC": 15.6,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-10-31",
+                     *           "label": "Oct 31",
+                     *           "humidityPct": 70,
+                     *           "peakPct": 91,
+                     *           "lowPct": 45,
+                     *           "temperatureC": 10.5,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-11-01",
+                     *           "label": "Nov 1",
+                     *           "humidityPct": 76,
+                     *           "peakPct": 98,
+                     *           "lowPct": 46,
+                     *           "temperatureC": 10,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-11-02",
+                     *           "label": "Nov 2",
+                     *           "humidityPct": 66,
+                     *           "peakPct": 84,
+                     *           "lowPct": 42,
+                     *           "temperatureC": 11.7,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-11-03",
+                     *           "label": "Nov 3",
+                     *           "humidityPct": 72,
+                     *           "peakPct": 89,
+                     *           "lowPct": 48,
+                     *           "temperatureC": 13.4,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-11-04",
+                     *           "label": "Nov 4",
+                     *           "humidityPct": 76,
+                     *           "peakPct": 92,
+                     *           "lowPct": 51,
+                     *           "temperatureC": 16,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-11-05",
+                     *           "label": "Nov 5",
+                     *           "humidityPct": 85,
+                     *           "peakPct": 96,
+                     *           "lowPct": 71,
+                     *           "temperatureC": 19,
+                     *           "precipitationMm": 4.2,
+                     *           "above": true
+                     *         },
+                     *         {
+                     *           "date": "2026-11-06",
+                     *           "label": "Nov 6",
+                     *           "humidityPct": 82,
+                     *           "peakPct": 100,
+                     *           "lowPct": 44,
+                     *           "temperatureC": 17.6,
+                     *           "precipitationMm": 0,
+                     *           "above": true
+                     *         },
+                     *         {
+                     *           "date": "2026-11-07",
+                     *           "label": "Nov 7",
+                     *           "humidityPct": 65,
+                     *           "peakPct": 84,
+                     *           "lowPct": 48,
+                     *           "temperatureC": 11.3,
+                     *           "precipitationMm": 0.1,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-11-08",
+                     *           "label": "Nov 8",
+                     *           "humidityPct": 65,
+                     *           "peakPct": 79,
+                     *           "lowPct": 43,
+                     *           "temperatureC": 10.7,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-11-09",
+                     *           "label": "Nov 9",
+                     *           "humidityPct": 56,
+                     *           "peakPct": 73,
+                     *           "lowPct": 44,
+                     *           "temperatureC": 11.2,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-11-10",
+                     *           "label": "Nov 10",
+                     *           "humidityPct": 61,
+                     *           "peakPct": 84,
+                     *           "lowPct": 33,
+                     *           "temperatureC": 11.2,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-11-11",
+                     *           "label": "Nov 11",
+                     *           "humidityPct": 63,
+                     *           "peakPct": 95,
+                     *           "lowPct": 33,
+                     *           "temperatureC": 11.7,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-11-12",
+                     *           "label": "Nov 12",
+                     *           "humidityPct": 82,
+                     *           "peakPct": 93,
+                     *           "lowPct": 56,
+                     *           "temperatureC": 10.9,
+                     *           "precipitationMm": 4.6,
+                     *           "above": true
+                     *         },
+                     *         {
+                     *           "date": "2026-11-13",
+                     *           "label": "Nov 13",
+                     *           "humidityPct": 75,
+                     *           "peakPct": 95,
+                     *           "lowPct": 59,
+                     *           "temperatureC": 5.8,
+                     *           "precipitationMm": 2.2,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-11-14",
+                     *           "label": "Nov 14",
+                     *           "humidityPct": 61,
+                     *           "peakPct": 71,
+                     *           "lowPct": 49,
+                     *           "temperatureC": 5.8,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-11-15",
+                     *           "label": "Nov 15",
+                     *           "humidityPct": 70,
+                     *           "peakPct": 86,
+                     *           "lowPct": 48,
+                     *           "temperatureC": 7.1,
+                     *           "precipitationMm": 0.5,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-11-16",
+                     *           "label": "Nov 16",
+                     *           "humidityPct": 69,
+                     *           "peakPct": 86,
+                     *           "lowPct": 48,
+                     *           "temperatureC": 6.7,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-11-17",
+                     *           "label": "Nov 17",
+                     *           "humidityPct": 75,
+                     *           "peakPct": 97,
+                     *           "lowPct": 46,
+                     *           "temperatureC": 6.8,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-11-18",
+                     *           "label": "Nov 18",
+                     *           "humidityPct": 68,
+                     *           "peakPct": 94,
+                     *           "lowPct": 32,
+                     *           "temperatureC": 7.4,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-11-19",
+                     *           "label": "Nov 19",
+                     *           "humidityPct": 62,
+                     *           "peakPct": 89,
+                     *           "lowPct": 30,
+                     *           "temperatureC": 8.2,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-11-20",
+                     *           "label": "Nov 20",
+                     *           "humidityPct": 53,
+                     *           "peakPct": 82,
+                     *           "lowPct": 28,
+                     *           "temperatureC": 9.9,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-11-21",
+                     *           "label": "Nov 21",
+                     *           "humidityPct": 71,
+                     *           "peakPct": 95,
+                     *           "lowPct": 44,
+                     *           "temperatureC": 9.5,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-11-22",
+                     *           "label": "Nov 22",
+                     *           "humidityPct": 78,
+                     *           "peakPct": 92,
+                     *           "lowPct": 62,
+                     *           "temperatureC": 12,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-11-23",
+                     *           "label": "Nov 23",
+                     *           "humidityPct": 83,
+                     *           "peakPct": 97,
+                     *           "lowPct": 55,
+                     *           "temperatureC": 12.9,
+                     *           "precipitationMm": 0.5,
+                     *           "above": true
+                     *         },
+                     *         {
+                     *           "date": "2026-11-24",
+                     *           "label": "Nov 24",
+                     *           "humidityPct": 52,
+                     *           "peakPct": 72,
+                     *           "lowPct": 34,
+                     *           "temperatureC": 6.5,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-11-25",
+                     *           "label": "Nov 25",
+                     *           "humidityPct": 65,
+                     *           "peakPct": 84,
+                     *           "lowPct": 49,
+                     *           "temperatureC": 2.2,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-11-26",
+                     *           "label": "Nov 26",
+                     *           "humidityPct": 81,
+                     *           "peakPct": 96,
+                     *           "lowPct": 56,
+                     *           "temperatureC": 4.4,
+                     *           "precipitationMm": 36.2,
+                     *           "above": true
+                     *         },
+                     *         {
+                     *           "date": "2026-11-27",
+                     *           "label": "Nov 27",
+                     *           "humidityPct": 85,
+                     *           "peakPct": 99,
+                     *           "lowPct": 61,
+                     *           "temperatureC": 8.5,
+                     *           "precipitationMm": 4.1,
+                     *           "above": true
+                     *         },
+                     *         {
+                     *           "date": "2026-11-28",
+                     *           "label": "Nov 28",
+                     *           "humidityPct": 68,
+                     *           "peakPct": 76,
+                     *           "lowPct": 51,
+                     *           "temperatureC": 7.3,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-11-29",
+                     *           "label": "Nov 29",
+                     *           "humidityPct": 64,
+                     *           "peakPct": 83,
+                     *           "lowPct": 44,
+                     *           "temperatureC": 7.2,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-11-30",
+                     *           "label": "Nov 30",
+                     *           "humidityPct": 75,
+                     *           "peakPct": 96,
+                     *           "lowPct": 52,
+                     *           "temperatureC": 10.1,
+                     *           "precipitationMm": 10.6,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-12-01",
+                     *           "label": "Dec 1",
+                     *           "humidityPct": 65,
+                     *           "peakPct": 77,
+                     *           "lowPct": 52,
+                     *           "temperatureC": 5.5,
+                     *           "precipitationMm": 0,
+                     *           "above": false
+                     *         },
+                     *         {
+                     *           "date": "2026-12-02",
+                     *           "label": "Dec 2",
+                     *           "humidityPct": 82,
+                     *           "peakPct": 98,
+                     *           "lowPct": 58,
+                     *           "temperatureC": 3.9,
+                     *           "precipitationMm": 0,
+                     *           "above": true
+                     *         },
+                     *         {
+                     *           "date": "2026-12-03",
+                     *           "label": "Dec 3",
+                     *           "humidityPct": 83,
+                     *           "peakPct": 96,
+                     *           "lowPct": 64,
+                     *           "temperatureC": 5.9,
+                     *           "precipitationMm": 0,
+                     *           "above": true
+                     *         },
+                     *         {
+                     *           "date": "2026-12-04",
+                     *           "label": "Dec 4",
+                     *           "humidityPct": 84,
+                     *           "peakPct": 96,
+                     *           "lowPct": 67,
+                     *           "temperatureC": 7.9,
+                     *           "precipitationMm": 1.5,
+                     *           "above": true
+                     *         },
+                     *         {
+                     *           "date": "2026-12-05",
+                     *           "label": "Dec 5",
+                     *           "humidityPct": 93,
+                     *           "peakPct": 100,
+                     *           "lowPct": 78,
+                     *           "temperatureC": 11.9,
+                     *           "precipitationMm": 20,
+                     *           "above": true
+                     *         }
+                     *       ],
+                     *       "daysAbove": 17,
+                     *       "dampest": {
+                     *         "date": "2026-12-05",
+                     *         "label": "Dec 5",
+                     *         "humidityPct": 93
+                     *       },
+                     *       "longestSpell": {
+                     *         "from": "2026-12-02",
+                     *         "to": "2026-12-05",
+                     *         "label": "Dec 2–5",
+                     *         "days": 4
+                     *       },
+                     *       "thresholds": [
+                     *         {
+                     *           "threshold": 70,
+                     *           "daysAbove": 36
+                     *         },
+                     *         {
+                     *           "threshold": 75,
+                     *           "daysAbove": 28
+                     *         },
+                     *         {
+                     *           "threshold": 80,
+                     *           "daysAbove": 17
+                     *         },
+                     *         {
+                     *           "threshold": 85,
+                     *           "daysAbove": 3
+                     *         },
+                     *         {
+                     *           "threshold": 90,
+                     *           "daysAbove": 1
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["HumidityHistory"];
+                };
+            };
+            /** @description threshold is not a whole number from 40 to 100 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
