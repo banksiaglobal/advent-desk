@@ -1,7 +1,8 @@
 /// Baskets at risk before Christmas Eve: can the warehouse build what the stores
 /// will ask for? Everything is read from the SCO data model and counted against
 /// the application date:
-///   demand    the demand plan (SC_Data.DemandPlan) of every day from today to the horizon
+///   demand    the demand plan (SC_Data.DemandPlan) of every day from today to the
+///             horizon, which is Christmas Eve in the weeks before it
 ///   recipe    the bill of materials (SC_Data.BOM)
 ///   shelf     the lots the next-lot rule would ship (AdventDesk.Core.Lots): in stock,
 ///             not expired and not too close to their expiration
@@ -12,6 +13,21 @@
 /// together with every shipment on the road, and "short" when even that is not enough.
 Class AdventDesk.Core.Baskets
 {
+
+/// Christmas Eve is the horizon while it is at most this many days away
+Parameter SEASONDAYS = 31;
+
+/// Outside the season the board looks this many days ahead
+Parameter HORIZONDAYS = 14;
+
+/// The last day the board counts demand for: Christmas Eve in the weeks before
+/// it, two weeks from the day otherwise. Without this the day after Christmas
+/// would count a whole year of demand against today's shelf.
+ClassMethod Horizon(todayH As %Integer) As %Integer
+{
+    set eveH = ##class(AdventDesk.Core.Dates).ToH(##class(AdventDesk.Config).ChristmasEve(##class(AdventDesk.Core.Dates).ToISO(todayH)))
+    quit $select((eveH - todayH) <= ..#SEASONDAYS: eveH, 1: todayH + ..#HORIZONDAYS)
+}
 
 /// Baskets of a product the demand plan asks for from one day to another, both
 /// included, not rounded. A day belongs to the plan that covers it; when two do,
@@ -54,7 +70,7 @@ ClassMethod Board(Output board, todayH As %Integer = "")
 {
     kill board
     if todayH = "" set todayH = ##class(AdventDesk.Config).TodayH()
-    set horizonH = ##class(AdventDesk.Core.Dates).ToH(##class(AdventDesk.Config).ChristmasEve(##class(AdventDesk.Core.Dates).ToISO(todayH)))
+    set horizonH = ..Horizon(todayH)
     set board("today") = todayH, board("horizon") = horizonH
     for status = "short", "trucks", "covered" {
         set board("count", status) = 0

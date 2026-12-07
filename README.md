@@ -368,7 +368,8 @@ curl -u sam http://localhost:52773/api/advent-desk/v1/baskets/PROD003
 Everything is read from the SCO data model, against the application date:
 
 - **Demand** is the demand plan (`SC_Data.DemandPlan`): the daily demand of every
-  day from today to December 24.
+  day from today to December 24. Once Christmas Eve has passed the board looks two
+  weeks ahead instead.
 - **The recipe** is the bill of materials (`SC_Data.BOM`).
 - **The shelf** is the stock the next-lot rule would ship: in stock, not expired
   and not within 21 days of its expiration. Lots that are too close to ship do not

@@ -61,7 +61,8 @@ info:
       matches again the issue is open again. The `recommendation` is written by a process
       of the SCO production, one issue every half a minute, so it is `null` at first.
     - `/baskets` says whether the warehouse can build what the demand plan
-      (`SC_Data.DemandPlan`) asks for from today to Christmas Eve. Parts come from the
+      (`SC_Data.DemandPlan`) asks for from today to the `horizon`: Christmas Eve while
+      it is at most a month away, two weeks from today otherwise. Parts come from the
       bill of materials, the shelf is the stock the next-lot rule can still ship, the
       road is the supply shipments that are shipped and not delivered. A part several
       baskets use is divided between them in proportion to what each needs.
