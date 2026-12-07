@@ -176,6 +176,12 @@ ClassMethod CreateWebApps(appDir As %String = "", ui As %Boolean = 1) As %Status
         set props("NameSpace") = ns
         set props("Path") = ##class(%File).NormalizeDirectory("frontend/dist", appDir)
         set props("ServeFiles") = 1
+        // IRIS lets a browser keep every answer of such an application for an hour by
+        // default, the 404 for a page that is not there yet included. -1 is what
+        // %CSP.Response.Expires calls "expire immediately": files and 404s go out with
+        // Cache-Control: no-cache, so the browser asks on every visit and gets a short
+        // 304 while a file has not changed. A new build is seen at once.
+        set props("ServeFilesTimeout") = -1
         set props("Recurse") = 1
         set props("AutheEnabled") = 32
         set props("Enabled") = 1

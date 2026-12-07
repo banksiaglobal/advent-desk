@@ -160,6 +160,8 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Test/*.cls              %UnitTest classes and their runner
 scripts/run-tests.sh      runs the unit tests inside the SCO container
 scripts/smoke-test.sh     calls every implemented endpoint and checks the answers
+scripts/build-frontend.sh builds the web interface in the `frontend` container and moves it into place
+scripts/rebuild-check.sh  rebuilds the web interface and checks that no page is missing meanwhile
 scripts/workbench.sh      starts SCO Workbench and loads the dashboard into it
 scripts/build-own-dataset.py  builds the files of the own dataset
 scripts/ipm-check.sh      installs the IPM package on a plain SCO image and runs the tests there
@@ -623,6 +625,13 @@ Frontend. React, Vite and TypeScript in `frontend/`. The web application
 them in the one-shot `frontend` service (Node 22, packages in a volume of their own),
 so running Advent Desk needs no Node on the host; `docker compose logs frontend`
 shows the build. Node is needed only to develop.
+
+An update does not take the pages away. The build is made aside and moved into
+`frontend/dist` file by file, the pages last, and the files of the previous build
+stay until the next one (`scripts/build-frontend.sh`). The web application tells
+browsers to ask for every file again (`Cache-Control: no-cache`; a file that has not
+changed is a `304`), so a new build is seen at once and a `404` is never remembered.
+IRIS would otherwise let browsers keep both for an hour.
 
 ```bash
 cd frontend

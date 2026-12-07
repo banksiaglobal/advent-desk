@@ -67,6 +67,24 @@ send() {
   echo "ok   POST $path $json ($status)"
 }
 
+# fresh <path from the root of the server> <expected status>
+# An answer of the web interface that a browser may not use again without asking the
+# server: a new build is seen at once, and a 404 is not remembered. Without it IRIS
+# lets browsers keep both for an hour (see CreateWebApps in the installer).
+fresh() {
+  local path="$1" expected="$2" headers status cache
+  headers="$(curl -s -o /dev/null -D - "${BASE%/api/advent-desk/v1}$path" | tr -d '\r')"
+  status="$(printf '%s\n' "$headers" | sed -n '1s/^HTTP[^ ]* \([0-9]*\).*/\1/p')"
+  cache="$(printf '%s\n' "$headers" | grep -i -E '^(cache-control|expires):' | paste -sd ';' - | sed 's/;/; /g')"
+  if [ "$status" != "$expected" ]; then
+    echo "FAIL $path: status $status, expected $expected"; FAILED=1; return
+  fi
+  if ! printf '%s\n' "$headers" | grep -i -E -q '^cache-control:.*(no-cache|no-store)'; then
+    echo "FAIL $path: a browser may keep this answer (${cache:-no Cache-Control and no Expires})"; FAILED=1; return
+  fi
+  echo "ok   $path ($status, $cache)"
+}
+
 # The web gateway may need a few seconds after the SCO container is healthy
 for attempt in $(seq 1 30); do
   [ "$(curl -s -o /dev/null -u "$AUTH" -w '%{http_code}' "$BASE/meta")" = "200" ] && break
@@ -114,6 +132,10 @@ check "/humidity/history?threshold=30" 400 '"code":"bad_request"'
 check "/humidity" 501 '"code":"not_implemented"'
 # The Swagger page with the API contract is built with the web interface and served next to it
 check "/advent-desk/swagger.html" 200 '<title>Advent Desk API</title>'
+# Browsers ask for the pages every time, also for one that is not there
+fresh "/advent-desk/index.html" 200
+fresh "/advent-desk/swagger.html" 200
+fresh "/advent-desk/no-such-page.html" 404
 
 # The dashboard for SCO Workbench (workbench/dashboard.json): SCO has every KPI,
 # breakdown and cube its tiles ask for. Workbench itself is not started here.
