@@ -14,6 +14,17 @@ Parameter LOTCUBE = "AdventDeskLots";
 /// every minute; we also do it right after the feed has written a day.
 Parameter STORECUBE = "SalesShipmentCube";
 
+/// The cube over the days of the humidity forecast. Its class is made on
+/// installation (AdventDesk.Analytics.HumidityCube); it depends on the application
+/// date, the humidity threshold and the scenario in use.
+Parameter HUMIDITYCUBE = "AdventDeskHumidity";
+
+/// The KPI behind the humidity alert. Its warning threshold is the humidity
+/// threshold of the desk, its watching threshold lies HUMIDITYWATCHGAP below.
+Parameter HUMIDITYKPI = "WarehouseHumidityHigh";
+
+Parameter HUMIDITYWATCHGAP = 10;
+
 /// The KPI definitions in the format of POST /api/SC/scbi/v1/kpi/definitions.
 /// A percentage KPI is kpiConditions within baseConditions. A condition is one
 /// member of a cube level: SCO 1.7.3 takes nothing else.
@@ -82,6 +93,19 @@ XData Definitions [ MimeType = application/json ]
         {"name": "store", "label": "Store", "cubeDimension": "[customer].[H1].[name]"}
       ]
     }
+  },
+  {
+    "name": "WarehouseHumidityHigh",
+    "label": "Dock humidity peak",
+    "description": "Highest daily average of the relative humidity forecast for the warehouse over the next 7 days, percent. A day is damp when its average is above the warning threshold. PUT /humidity/threshold of the Advent Desk API changes that threshold.",
+    "type": "DeepSee", "baseObject": "HumidityDay", "status": "Active",
+    "watchingThreshold": 70, "warningThreshold": 80, "issueKpi": false,
+    "deepseeKpiSpec": {
+      "namespace": "SC", "cube": "AdventDeskHumidity", "kpiMeasure": "HumidityAhead", "valueType": "raw",
+      "kpiDimensions": [
+        {"name": "day", "label": "Day", "cubeDimension": "[Day].[H1].[Day]"}
+      ]
+    }
   }
 ]
 }
@@ -107,7 +131,9 @@ ClassMethod Install(Output created As %Integer) As %Status
             continue:+api.GetKpiIdByName(name)>0
             set answer = ..Quietly(api, "CreateKpiDefinition", definition)
             if +api.GetKpiIdByName(name) '> 0 {
-                $$$ThrowStatus($$$ERROR($$$GeneralError, "SCO did not create KPI "_name_": "_$select($isobject(answer): answer.%ToJSON(), 1: answer)))
+                // The others are still created
+                set sc = $system.Status.AppendStatus(sc, $$$ERROR($$$GeneralError, "SCO did not create KPI "_name_": "_$select($isobject(answer): answer.%ToJSON(), 1: answer)))
+                continue
             }
             set created = created + 1
         }
@@ -125,7 +151,9 @@ ClassMethod Build() As %Status
     if $$$ISERR(sc) quit sc
     set sc = ..BuildLots()
     if $$$ISERR(sc) quit sc
-    quit ..SynchronizeCube(..#STORECUBE)
+    set sc = ..SynchronizeCube(..#STORECUBE)
+    // The humidity cube stands apart: without it the other KPIs still work
+    quit $system.Status.AppendStatus(sc, ..BuildHumidity())
 }
 
 ClassMethod BuildLots() As %Status
@@ -138,11 +166,38 @@ ClassMethod BuildLots() As %Status
 
 /// Brings our cubes up to date with the records that changed since they were built.
 /// When the application date has moved on, the lot cube is built again instead.
+/// The humidity cube is small and is always built again, after the days of the
+/// storm scenario have been moved to the new date.
 ClassMethod Synchronize() As %Status
 {
     set sc = ..SynchronizeCube(..#DELIVERYCUBE)
     set sc = $system.Status.AppendStatus(sc, $select(..LotsAreCurrent(): ..SynchronizeCube(..#LOTCUBE), 1: ..BuildLots()))
-    quit $system.Status.AppendStatus(sc, ..SynchronizeCube(..#STORECUBE))
+    set sc = $system.Status.AppendStatus(sc, ..SynchronizeCube(..#STORECUBE))
+    quit $system.Status.AppendStatus(sc, ##class(AdventDesk.Weather.Forecast).Roll())
+}
+
+/// Builds the humidity cube, making its class first when that is needed. What the
+/// cube was built for is remembered, so a reader can tell when it is out of date.
+ClassMethod BuildHumidity() As %Status
+{
+    set sc = ##class(AdventDesk.Analytics.HumidityCube).Ensure()
+    if $$$ISERR(sc) quit sc
+    set key = ..HumidityKey()
+    set sc = ..BuildCube(..#HUMIDITYCUBE)
+    if $$$ISOK(sc) do ##class(AdventDesk.Config).Set("humidityCubeKey", key)
+    quit sc
+}
+
+/// True when the humidity cube was built for the application date, the threshold
+/// and the scenario of this moment
+ClassMethod HumidityIsCurrent() As %Boolean
+{
+    quit ##class(AdventDesk.Config).Get("humidityCubeKey") = ..HumidityKey()
+}
+
+ClassMethod HumidityKey() As %String [ Private ]
+{
+    quit ##class(AdventDesk.Config).Today()_"|"_##class(AdventDesk.Config).HumidityThreshold()_"|"_##class(AdventDesk.Weather.Forecast).Scenario()
 }
 
 /// After a lot changed (a write-off): only the lot cube, and never an error for the caller
@@ -258,12 +313,41 @@ ClassMethod Threshold(name As %String, which As %String, default As %Numeric = "
     quit $select(value = "": default, 1: +value)
 }
 
+/// Writes the thresholds of a KPI into its definition in SCO, the way SCO Workbench
+/// does: SCO takes the whole definition back. found is 0 when SCO has no such KPI,
+/// and nothing is written then.
+ClassMethod SetThresholds(name As %String, watching As %Numeric, warning As %Numeric, Output found As %Boolean) As %Status
+{
+    set found = 0
+    set definition = ..Definition(name)
+    if '$isobject(definition) quit $$$OK
+    set found = 1
+    if (definition.watchingThreshold = watching) && (definition.warningThreshold = warning) quit $$$OK
+    set sc = $$$OK
+    // The SCO code sets the HTTP status of the response when it fails: not of ours
+    new %request, %response
+    try {
+        set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
+        do definition.%Set("watchingThreshold", watching, "number")
+        do definition.%Set("warningThreshold", warning, "number")
+        set api = ##class(SC.Core.API.KPI.KpiApiImpl).%New()
+        set answer = ..Quietly(api, "UpdateKpiDefinition", name, definition)
+        if ..Threshold(name, "warning") '= warning {
+            set sc = $$$ERROR($$$GeneralError, "SCO did not update KPI "_name_": "_$select($isobject(answer): answer.%ToJSON(), 1: answer))
+        }
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    quit sc
+}
+
 /// Calls the SCO KPI API in process: the same code that answers
 /// GET /api/SC/scbi/v1/kpi/values/{name}[?expandDimension=]. That code reads its
 /// parameters from the web request, so it gets a request of its own here.
 ClassMethod Ask(name As %String, expandDimension As %String = "") As %DynamicObject [ Private ]
 {
     if ..OnLotCube(name) && '..LotsAreCurrent() quit ""
+    if (name = ..#HUMIDITYKPI) && '..HumidityIsCurrent() quit ""
     // It also sets the HTTP status of the response when it fails: not of ours
     new %request, %response
     set answer = ""
@@ -281,13 +365,17 @@ ClassMethod Ask(name As %String, expandDimension As %String = "") As %DynamicObj
 /// Calls a method of the SCO API implementation with the output device switched
 /// off: outside a web request that code prints what it was given, and inside one
 /// anything printed would end up in the middle of our JSON.
-ClassMethod Quietly(api As %RegisteredObject, method As %String, argument) As %DynamicAbstractObject [ Private ]
+ClassMethod Quietly(api As %RegisteredObject, method As %String, argument, second) As %DynamicAbstractObject [ Private ]
 {
     set device = $io, null = ##class(%Device).GetNullDevice()
     open null
     use null
     try {
-        set answer = $method(api, method, argument)
+        if $data(second) {
+            set answer = $method(api, method, argument, second)
+        } else {
+            set answer = $method(api, method, argument)
+        }
     } catch ex {
         use device
         close null

@@ -1,7 +1,7 @@
 /// GET /today: the coupons, the to-do list and revenue by basket.
-/// The coupons and to-dos for baskets at risk (BSK) and dock humidity (HUM) are
-/// added with the baskets screen and the humidity forecast. Until then they are
-/// left out: the humidity history (AdventDesk.API.Humidity) is no forecast.
+/// The coupon and the to-do for baskets at risk (BSK) are added with the baskets
+/// screen. The coupon for dock humidity (HUM) is there when there is a forecast,
+/// its to-do when the forecast has a damp day.
 Class AdventDesk.API.Today Extends AdventDesk.API.Base
 {
 
@@ -19,6 +19,7 @@ ClassMethod Body() As %DynamicObject
     set suppliers = ##class(AdventDesk.API.Suppliers).ListBody()
     set stores = ##class(AdventDesk.API.Stores).ListBody()
     set writeoff = ##class(AdventDesk.API.Lots).WriteoffBody()
+    set humidity = ##class(AdventDesk.API.Humidity).ForecastBody()
 
     set body = {"today": (today)}
     do body.%Set("daysToChristmasEve", $zdateh(##class(AdventDesk.Config).ChristmasEve(today), 3) - todayH, "number")
@@ -27,11 +28,13 @@ ClassMethod Body() As %DynamicObject
     do body.coupons.%Push(..SupplierCoupon(suppliers))
     do body.coupons.%Push(..ExpiringCoupon(.inventory))
     do body.coupons.%Push(..ExpiredCoupon(writeoff))
+    set coupon = ..HumidityCoupon(humidity)
+    if $isobject(coupon) do body.coupons.%Push(coupon)
     do body.coupons.%Push(..StoreCoupon(stores))
     do body.coupons.%Push(..IssueCoupon())
 
     set body.todos = []
-    for todo = ..PackTodo(.inventory), ..WriteoffTodo(writeoff), ..SupplierTodo(suppliers) {
+    for todo = ..PackTodo(.inventory), ..WriteoffTodo(writeoff), ..SupplierTodo(suppliers), ..HumidityTodo(humidity) {
         continue:'$isobject(todo)
         do todo.%Set("rank", body.todos.%Size() + 1, "number")
         do body.todos.%Push(todo)
@@ -120,6 +123,47 @@ ClassMethod StoreCoupon(stores As %DynamicObject) As %DynamicObject
     set coupon = ..Coupon("STR", "Late store deliveries", late, "count", ..Count(late), ..Percent(latePct)_" of "_..Count(delivered)_" delivered", status, "stores", kpi)
     do coupon.%Set("total", delivered, "number")
     quit coupon
+}
+
+/// The dampest day of the forecast: its average humidity. "" while there is no forecast.
+ClassMethod HumidityCoupon(humidity As %DynamicObject) As %DynamicObject
+{
+    if humidity.%GetTypeOf("peak") '= "object" quit ""
+    set pct = humidity.peak.humidityPct, kpi = ""
+    if ##class(AdventDesk.Analytics.Kpi).Value(##class(AdventDesk.Analytics.Kpi).#HUMIDITYKPI, .value) set pct = value, kpi = ##class(AdventDesk.Analytics.Kpi).#HUMIDITYKPI
+    set status = $select(pct > humidity.threshold: "warning", pct > humidity.kpi.watchingThreshold: "watching", 1: "ok")
+    set note = $zdate(##class(AdventDesk.Core.Dates).ToH(humidity.peak.date), 11)_", "_$select(humidity.scenario = "storm": "storm scenario", 1: "forecast")
+    quit ..Coupon("HUM", "Dock humidity peak", pct, "percent", pct_"%", note, status, "humidity", kpi)
+}
+
+/// "Clear the loading dock by Monday evening" when the forecast has a damp day
+ClassMethod HumidityTodo(humidity As %DynamicObject) As %DynamicObject
+{
+    if humidity.daysAbove = 0 quit ""
+    set todayH = ##class(AdventDesk.Core.Dates).ToH(humidity.today)
+    set first = "", days = ""
+    set iterator = humidity.forecast.%GetIterator()
+    while iterator.%GetNext(.index, .day) {
+        continue:'day.above
+        set h = ##class(AdventDesk.Core.Dates).ToH(day.date)
+        if first = "" set first = h
+        set days = days_$listbuild(day.humidityPct_"% "_$select(h = todayH: "today", 1: $zdate(h, 12)))
+    }
+    set title = "Clear the loading dock "_$case(first - todayH, 0: "today", 1: "by this evening", : "by "_$zdate(first - 1, 12)_" evening")
+    // "86% Tuesday and 91% Wednesday", "85% today, 85% Monday and 92% Tuesday"
+    set list = $list(days, 1)
+    for i = 2:1:$listlength(days) {
+        set list = list_$select(i = $listlength(days): " and ", 1: ", ")_$list(days, i)
+    }
+    set why = $select(humidity.scenario = "storm": "Storm scenario: humidity ", 1: "Humidity forecast ")_list_"."
+    set units = 0, most = ""
+    set iterator = humidity.softGoods.%GetIterator()
+    while iterator.%GetNext(.index, .item) {
+        set units = units + item.quantity
+        if '$isobject(most) || (item.quantity > most.quantity) set most = item
+    }
+    if $isobject(most) set why = why_" "_..Count(units)_" units of soft goods go stale first, "_..PlainName(most.itemName)_" most of all."
+    quit {"rank": 0, "title": (title), "why": (why), "status": "warning", "target": "humidity", "params": {}}
 }
 
 /// Open issues in SCO Issue Management

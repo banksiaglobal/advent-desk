@@ -3,12 +3,13 @@
 
   humidity-history.csv   hourly air humidity at the warehouse, from Open-Meteo
   lots.csv               lots with expiration dates around every edge of the next-lot rule
+  storm-forecast.csv     the last seven days of the humidity history, day by day
 
 The files are committed, so nobody has to run this to install Advent Desk. Run it
 to rebuild them, for example for another period:
 
   python3 scripts/build-own-dataset.py                     # both files
-  python3 scripts/build-own-dataset.py --offline           # lots.csv only, no network
+  python3 scripts/build-own-dataset.py --offline           # no network: lots.csv and storm-forecast.csv
   python3 scripts/build-own-dataset.py --from 2026-10-01 --to 2026-12-05
 
 Only the Python standard library is used.
@@ -95,11 +96,34 @@ def build_lots():
     return path, len(rows)
 
 
+def build_storm(days=7):
+    """The last days of humidity-history.csv gathered into days, for the storm scenario."""
+    by_day = {}
+    with open(os.path.join(OUT, "humidity-history.csv"), newline="", encoding="utf-8") as file:
+        for row in csv.DictReader(file):
+            by_day.setdefault(row["ReadingTime"][:10], []).append(row)
+    rows = []
+    for offset, day in enumerate(sorted(by_day)[-days:]):
+        hours = by_day[day]
+        humidity = [float(hour["RelativeHumidity"]) for hour in hours]
+        rows.append([
+            offset, day, "%.1f" % (sum(humidity) / len(humidity)), "%g" % max(humidity), "%g" % min(humidity),
+            "%.1f" % (sum(float(hour["Temperature"]) for hour in hours) / len(hours)),
+            "%.1f" % sum(float(hour["Precipitation"]) for hour in hours),
+        ])
+    path = os.path.join(OUT, "storm-forecast.csv")
+    with open(path, "w", newline="", encoding="utf-8") as file:
+        writer = csv.writer(file, lineterminator="\n")
+        writer.writerow(["DayOffset", "HistoryDay", "RelativeHumidity", "PeakHumidity", "LowHumidity", "Temperature", "Precipitation"])
+        writer.writerows(rows)
+    return path, len(rows)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--from", dest="first", default="2026-10-01", help="first day of the humidity history")
     parser.add_argument("--to", dest="last", default="2026-12-05", help="last day of the humidity history")
-    parser.add_argument("--offline", action="store_true", help="do not call Open-Meteo, build lots.csv only")
+    parser.add_argument("--offline", action="store_true", help="do not call Open-Meteo, keep humidity-history.csv as it is")
     args = parser.parse_args()
 
     os.makedirs(OUT, exist_ok=True)
@@ -108,6 +132,8 @@ def main():
         print("%s: %d readings, %s to %s" % (os.path.relpath(path, ROOT), count, args.first, args.last))
     path, count = build_lots()
     print("%s: %d lots" % (os.path.relpath(path, ROOT), count))
+    path, count = build_storm()
+    print("%s: %d days" % (os.path.relpath(path, ROOT), count))
 
 
 if __name__ == "__main__":
