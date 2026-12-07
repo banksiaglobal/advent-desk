@@ -1,8 +1,8 @@
 // Small building blocks shared by every screen.
 
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ApiError, curlFor, type Query } from '../api/client'
+import { ApiError } from '../api/client'
 import type { LotStatus, Status } from '../api/types'
 import './ui.css'
 
@@ -77,25 +77,3 @@ export function ErrorState({ error, title = 'Could not load this' }: { error: un
   )
 }
 
-/** curl line with a copy button, for judges who like to poke the API */
-export function CurlLine({ path, query, method }: { path: string; query?: Query; method?: 'GET' | 'POST' }) {
-  const line = curlFor(path, query, method)
-  const [copied, setCopied] = useState(false)
-  return (
-    <div className="curl">
-      <code className="mono">{line}</code>
-      <button
-        type="button"
-        className="btn btn-small"
-        onClick={() => {
-          void navigator.clipboard?.writeText(line).then(() => {
-            setCopied(true)
-            window.setTimeout(() => setCopied(false), 1500)
-          })
-        }}
-      >
-        {copied ? 'Copied' : 'Copy'}
-      </button>
-    </div>
-  )
-}
