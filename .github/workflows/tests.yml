@@ -6,6 +6,10 @@ on:
   push:
   workflow_dispatch:
 
+# The jobs read the repository and nothing else
+permissions:
+  contents: read
+
 concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true

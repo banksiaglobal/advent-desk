@@ -11,7 +11,7 @@ Metadata:
       - Label: { default: GitHub }
         Parameters: [GitHubOwner, GitHubRepository, GitHubBranch, CreateGitHubOidcProvider]
       - Label: { default: Server }
-        Parameters: [InstanceType, VolumeSizeGiB, ImageId]
+        Parameters: [InstanceType, VolumeSizeGiB, ImageId, CloudFrontPrefixListId]
       - Label: { default: Hourly check of the demo }
         Parameters: [AlertEmail, CanaryRuntime]
 
@@ -55,6 +55,15 @@ Parameters:
     Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
     Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
     Description: Amazon Linux 2023 for x86_64. Leave as it is.
+  CloudFrontPrefixListId:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^pl-[0-9a-f]+$"
+    Description: >-
+      Lets only CloudFront reach the server. The id (pl-...) of the prefix list
+      com.amazonaws.global.cloudfront.origin-facing in the region of the stack: VPC,
+      Managed prefix lists. Empty: the server also answers on its own address, over
+      plain http.
 
   AlertEmail:
     Type: String
@@ -76,6 +85,7 @@ Conditions:
   HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
   CreateOidcProvider: !Equals [!Ref CreateGitHubOidcProvider, "true"]
   InUsEast1: !Equals [!Ref "AWS::Region", us-east-1]
+  OnlyCloudFront: !Not [!Equals [!Ref CloudFrontPrefixListId, ""]]
 
 Resources:
   # ---------------------------------------------------------------- network
@@ -132,17 +142,28 @@ Resources:
 
   # Only the filtering proxy of the demo (port 80) is reachable. No SSH: the server is
   # administered through AWS Systems Manager.
+  # With CloudFrontPrefixListId the port answers to CloudFront alone: the stretch from
+  # CloudFront to the server is plain http, so nobody should be able to use the
+  # address of the server instead of the https one. AWS keeps that list of addresses
+  # up to date. It counts as 55 rules of the 60 a security group may have.
   SecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
       GroupDescription: Advent Desk demo - http to the filtering proxy only
       VpcId: !Ref Vpc
       SecurityGroupIngress:
-        - IpProtocol: tcp
-          FromPort: 80
-          ToPort: 80
-          CidrIp: 0.0.0.0/0
-          Description: CloudFront reaches the proxy over http
+        - !If
+          - OnlyCloudFront
+          - IpProtocol: tcp
+            FromPort: 80
+            ToPort: 80
+            SourcePrefixListId: !Ref CloudFrontPrefixListId
+            Description: CloudFront reaches the proxy over http
+          - IpProtocol: tcp
+            FromPort: 80
+            ToPort: 80
+            CidrIp: 0.0.0.0/0
+            Description: Anyone reaches the proxy over http
       Tags:
         - { Key: Name, Value: !Ref "AWS::StackName" }
 

@@ -2,7 +2,7 @@ name: deploy
 
 # Ships main to the online demo on AWS (deploy/aws/README.md).
 # Runs after the tests of a push to main have passed, or by hand (Run workflow).
-# It does nothing until the repository variable AWS_ROLE_ARN is set.
+# It does nothing until the repository variable AWS_REGION is set.
 on:
   workflow_run:
     workflows: [tests]
@@ -32,7 +32,7 @@ jobs:
   demo:
     name: online demo
     if: >-
-      vars.AWS_ROLE_ARN != '' && (
+      (vars.AWS_REGION != '' || vars.AWS_ROLE_ARN != '') && (
         (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
         (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
       )
@@ -59,17 +59,23 @@ jobs:
           esac
           echo "APP_USER=$user" >> "$GITHUB_ENV"
 
+      # The role is a secret, so that its address, which holds the number of the AWS
+      # account, is starred out in this log (a variable is printed as it is; the
+      # variable AWS_ROLE_ARN of an earlier setup still works).
       - uses: aws-actions/configure-aws-credentials@v6
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN || vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+          mask-aws-account-id: true
 
       - name: Read the stack
         run: |
           outputs="$(aws cloudformation describe-stacks --stack-name "$STACK" --query 'Stacks[0].Outputs' --output json)"
-          for key in InstanceId ReleaseBucket DemoUrl; do
+          for key in InstanceId ReleaseBucket ServerAddress DemoUrl; do
             value="$(jq -r --arg key "$key" '.[] | select(.OutputKey == $key) | .OutputValue' <<<"$outputs")"
             [ -n "$value" ] || { echo "::error::stack $STACK has no output $key"; exit 1; }
+            # Only the address of the demo is for everyone: the rest is starred out in the log
+            [ "$key" = "DemoUrl" ] || echo "::add-mask::$value"
             echo "$key=$value" >> "$GITHUB_ENV"
           done
 
@@ -139,6 +145,16 @@ jobs:
         env:
           ADVENT_DESK_USER: ${{ env.APP_USER }}
           ADVENT_DESK_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
+
+      # With the stack parameter CloudFrontPrefixListId the server answers to CloudFront
+      # only. Without it the demo works, but can be reached around https.
+      - name: The server answers to CloudFront only
+        run: |
+          if curl -s -o /dev/null --connect-timeout 8 --max-time 10 "http://$ServerAddress/"; then
+            echo "::warning::The server of the demo answers on its own address over plain http. Set the stack parameter CloudFrontPrefixListId (deploy/aws/README.md)."
+          else
+            echo "ok   the server does not answer on its own address"
+          fi
 
       - name: Summary
         run: echo "Advent Desk \`${REF:0:7}\` is live at $DemoUrl" >> "$GITHUB_STEP_SUMMARY"
