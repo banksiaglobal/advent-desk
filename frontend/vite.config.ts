@@ -34,6 +34,10 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: 'dist',
       emptyOutDir: true,
+      // Two pages: the app, and the Swagger page with the API contract (src/swagger.ts)
+      rolldownOptions: {
+        input: ['index.html', 'swagger.html'],
+      },
     },
   }
 })
