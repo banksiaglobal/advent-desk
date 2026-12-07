@@ -137,13 +137,32 @@ ClassMethod SetUpAnalytics()
     set sc = ##class(AdventDesk.Analytics.Kpi).Install(.created)
     if $$$ISERR(sc) write !, "[installer] WARNING: Business KPIs: ", $system.Status.GetOneErrorText(sc)
     write !, "[installer] cubes built, ", created, " Business KPI(s) created"
-    for name = "SupplierOnTimeDelivery", "InventoryExpiringSoon", "InventoryExpired", "SalesOrdersLate", ##class(AdventDesk.Analytics.Kpi).#HUMIDITYKPI {
+    for name = "SupplierOnTimeDelivery", "InventoryExpiringSoon", "InventoryExpired", "SalesOrdersLate", ##class(AdventDesk.Analytics.Kpi).#HUMIDITYKPI, "HumidityDampDays", "SuppliersOnNaughtyList" {
         if ##class(AdventDesk.Analytics.Kpi).Value(name, .value, .raw, .base) {
             write !, "[installer]   ", name, " = ", value, $select(base = "": "", 1: "% ("_raw_" of "_base_")")
         } else {
             write !, "[installer]   WARNING: ", name, " has no value"
         }
     }
+    do ..SetUpIssues()
+}
+
+/// Has the issue KPIs raise SCO issues: the ones an older installation created
+/// without the issue flag get it, and SCO looks at them now instead of a minute
+/// later. The analysis process of the production then writes the recommendations.
+ClassMethod SetUpIssues()
+{
+    set sc = ##class(AdventDesk.Analytics.Kpi).EnsureIssues(.changed)
+    if $$$ISERR(sc) write !, "[installer] WARNING: issue KPIs: ", $system.Status.GetOneErrorText(sc)
+    if changed write !, "[installer] ", changed, " Business KPI(s) now raise issues"
+    set sc = ##class(AdventDesk.Issues.Sco).Raise(.report)
+    if $$$ISERR(sc) write !, "[installer] WARNING: issues: ", $system.Status.GetOneErrorText(sc)
+    set (new, existing, closed, reopened) = 0
+    set iterator = report.%GetIterator()
+    while iterator.%GetNext(.name, .entry) {
+        set new = new + entry.new, existing = existing + entry.existing, closed = closed + entry.closed, reopened = reopened + entry.reopened
+    }
+    write !, "[installer] SCO issues: ", new, " raised, ", existing, " already there, ", closed, " closed, ", reopened, " opened again"
 }
 
 /// Trains the late-delivery model when there is none and has the shipments on the

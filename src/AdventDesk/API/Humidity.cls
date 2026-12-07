@@ -43,6 +43,9 @@ ClassMethod SetThreshold() As %Status
     if '..ValidThreshold(threshold) quit ..BadRequest("threshold is a whole number from 40 to 100.")
     set sc = ..StoreThreshold(+threshold)
     if $$$ISERR(sc) quit ..SendError("500 Internal Server Error", "internal", $system.Status.GetOneErrorText(sc))
+    // The SCO issues follow the threshold now, not a minute later: a day that is no
+    // longer damp loses its issue, a day that is damp again gets it back
+    do ##class(AdventDesk.Issues.UpdateService).Ask("humidity threshold "_(+threshold))
     set body = {}
     do body.%Set("threshold", ##class(AdventDesk.Config).HumidityThreshold(), "number")
     quit ..Send(body)

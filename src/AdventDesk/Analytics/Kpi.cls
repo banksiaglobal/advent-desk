@@ -25,6 +25,16 @@ Parameter HUMIDITYKPI = "WarehouseHumidityHigh";
 
 Parameter HUMIDITYWATCHGAP = 10;
 
+/// The cube over the suppliers: how each one stands in the reported week. It
+/// depends on the application date and on the deliveries, so it is built again
+/// every night.
+Parameter SUPPLIERCUBE = "AdventDeskSuppliers";
+
+/// The KPIs that raise SCO issues, each with the kind of issue it raises
+/// (the IssueSource of the Advent Desk API). SCO raises one issue per record that
+/// meets the conditions of the KPI and closes it when the record no longer does.
+Parameter ISSUEKINDS = "InventoryExpired:expiry,HumidityDampDays:humidity,SuppliersOnNaughtyList:supplier";
+
 /// The KPI definitions in the format of POST /api/SC/scbi/v1/kpi/definitions.
 /// A percentage KPI is kpiConditions within baseConditions. A condition is one
 /// member of a cube level: SCO 1.7.3 takes nothing else.
@@ -67,9 +77,10 @@ XData Definitions [ MimeType = application/json ]
   {
     "name": "InventoryExpired",
     "label": "Expired lots on the shelves",
-    "description": "Lots past their expiration date on the application date that still have stock. They wait for Sam to write them off.",
+    "description": "Expired lots that still have stock on the application date. Each raises an issue until Sam writes it off.",
     "type": "DeepSee", "baseObject": "ProductInventory", "status": "Active",
-    "watchingThreshold": 1, "warningThreshold": 1, "issueKpi": false,
+    "watchingThreshold": 1, "warningThreshold": 1,
+    "issueKpi": true, "analysisService": "Advent Desk issue analysis", "defaultIssueSeverity": 2,
     "deepseeKpiSpec": {
       "namespace": "SC", "cube": "AdventDeskLots", "kpiMeasure": "%COUNT", "valueType": "raw",
       "kpiConditions": ["[LotStatus].[H1].[Status].&[Expired]"],
@@ -104,6 +115,36 @@ XData Definitions [ MimeType = application/json ]
       "namespace": "SC", "cube": "AdventDeskHumidity", "kpiMeasure": "HumidityAhead", "valueType": "raw",
       "kpiDimensions": [
         {"name": "day", "label": "Day", "cubeDimension": "[Day].[H1].[Day]"}
+      ]
+    }
+  },
+  {
+    "name": "HumidityDampDays",
+    "label": "Damp days ahead",
+    "description": "Days of the next 7 with a forecast daily humidity above the threshold of WarehouseHumidityHigh. Each raises an issue.",
+    "type": "DeepSee", "baseObject": "HumidityDay", "status": "Active",
+    "watchingThreshold": 1, "warningThreshold": 3,
+    "issueKpi": true, "analysisService": "Advent Desk issue analysis", "defaultIssueSeverity": 3,
+    "deepseeKpiSpec": {
+      "namespace": "SC", "cube": "AdventDeskHumidity", "kpiMeasure": "%COUNT", "valueType": "raw",
+      "kpiConditions": ["[Outlook].[H1].[Outlook].&[Damp]"],
+      "kpiDimensions": [
+        {"name": "day", "label": "Day", "cubeDimension": "[Day].[H1].[Day]"}
+      ]
+    }
+  },
+  {
+    "name": "SuppliersOnNaughtyList",
+    "label": "Suppliers on the naughty list",
+    "description": "Suppliers that delivered almost nothing on time in the reported week. Each raises an issue.",
+    "type": "DeepSee", "baseObject": "Supplier", "status": "Active",
+    "watchingThreshold": 1, "warningThreshold": 2,
+    "issueKpi": true, "analysisService": "Advent Desk issue analysis", "defaultIssueSeverity": 2,
+    "deepseeKpiSpec": {
+      "namespace": "SC", "cube": "AdventDeskSuppliers", "kpiMeasure": "%COUNT", "valueType": "raw",
+      "kpiConditions": ["[Week].[H1].[Standing].&[Naughty list]"],
+      "kpiDimensions": [
+        {"name": "supplierName", "label": "Supplier name", "cubeDimension": "[SupplierName].[H1].[Name]"}
       ]
     }
   }
@@ -152,6 +193,8 @@ ClassMethod Build() As %Status
     set sc = ..BuildLots()
     if $$$ISERR(sc) quit sc
     set sc = ..SynchronizeCube(..#STORECUBE)
+    if $$$ISERR(sc) quit sc
+    set sc = ..BuildCube(..#SUPPLIERCUBE)
     // The humidity cube stands apart: without it the other KPIs still work
     quit $system.Status.AppendStatus(sc, ..BuildHumidity())
 }
@@ -166,13 +209,15 @@ ClassMethod BuildLots() As %Status
 
 /// Brings our cubes up to date with the records that changed since they were built.
 /// When the application date has moved on, the lot cube is built again instead.
-/// The humidity cube is small and is always built again, after the days of the
-/// storm scenario have been moved to the new date.
+/// The supplier cube and the humidity cube are small and are always built again,
+/// the humidity cube after the days of the storm scenario have been moved to the
+/// new date.
 ClassMethod Synchronize() As %Status
 {
     set sc = ..SynchronizeCube(..#DELIVERYCUBE)
     set sc = $system.Status.AppendStatus(sc, $select(..LotsAreCurrent(): ..SynchronizeCube(..#LOTCUBE), 1: ..BuildLots()))
     set sc = $system.Status.AppendStatus(sc, ..SynchronizeCube(..#STORECUBE))
+    set sc = $system.Status.AppendStatus(sc, ..BuildCube(..#SUPPLIERCUBE))
     quit $system.Status.AppendStatus(sc, ##class(AdventDesk.Weather.Forecast).Roll())
 }
 
@@ -276,6 +321,66 @@ ClassMethod Breakdown(name As %String, dimension As %String, Output values) As %
     quit 1
 }
 
+/// The kind of issue a KPI of ours raises: expiry, humidity or supplier.
+/// "" for any other KPI.
+ClassMethod IssueKind(name As %String) As %String
+{
+    if name = "" quit ""
+    set kinds = ..#ISSUEKINDS
+    for i = 1:1:$length(kinds, ",") {
+        if $zconvert($piece($piece(kinds, ",", i), ":", 1), "U") = $zconvert(name, "U") return $piece($piece(kinds, ",", i), ":", 2)
+    }
+    quit ""
+}
+
+/// The KPIs of ours that raise issues, as a $list
+ClassMethod IssueKpis() As %List
+{
+    set list = ""
+    for i = 1:1:$length(..#ISSUEKINDS, ",") {
+        set list = list_$listbuild($piece($piece(..#ISSUEKINDS, ",", i), ":", 1))
+    }
+    quit list
+}
+
+/// Makes the KPIs of ISSUEKINDS raise issues in an SCO that got them before they
+/// did: the issue flag, the analysis service, the severity of a new issue and the
+/// description (it becomes the first text of an issue, and SCO keeps 128
+/// characters of it) are written into the definition SCO has. Thresholds and
+/// everything else stay as they are in SCO. changed counts the definitions written.
+ClassMethod EnsureIssues(Output changed As %Integer) As %Status
+{
+    set sc = $$$OK, changed = 0
+    // The SCO code sets the HTTP status of the response when it fails: not of ours
+    new %request, %response
+    try {
+        set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
+        set api = ##class(SC.Core.API.KPI.KpiApiImpl).%New()
+        set iterator = ..Definitions().%GetIterator()
+        while iterator.%GetNext(.index, .ours) {
+            continue:..IssueKind(ours.name)=""
+            set name = ours.name
+            set theirs = ..Definition(name)
+            continue:'$isobject(theirs)
+            continue:(+theirs.issueKpi=1)&&(theirs.analysisService=ours.analysisService)&&(theirs.defaultIssueSeverity=ours.defaultIssueSeverity)&&($length(theirs.description)<=128)
+            do theirs.%Set("issueKpi", 1, "boolean")
+            set theirs.analysisService = ours.analysisService
+            do theirs.%Set("defaultIssueSeverity", ours.defaultIssueSeverity, "number")
+            if $length(theirs.description) > 128 set theirs.description = ours.description
+            set answer = ..Quietly(api, "UpdateKpiDefinition", name, theirs)
+            set theirs = ..Definition(name)
+            if '$isobject(theirs) || (+theirs.issueKpi '= 1) {
+                set sc = $system.Status.AppendStatus(sc, $$$ERROR($$$GeneralError, "SCO did not update KPI "_name_": "_$select($isobject(answer): answer.%ToJSON(), 1: answer)))
+                continue
+            }
+            set changed = changed + 1
+        }
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    quit sc
+}
+
 /// The definition of a KPI as SCO has it now, "" when it has none
 ClassMethod Definition(name As %String) As %DynamicObject
 {
@@ -346,8 +451,7 @@ ClassMethod SetThresholds(name As %String, watching As %Numeric, warning As %Num
 /// parameters from the web request, so it gets a request of its own here.
 ClassMethod Ask(name As %String, expandDimension As %String = "") As %DynamicObject [ Private ]
 {
-    if ..OnLotCube(name) && '..LotsAreCurrent() quit ""
-    if (name = ..#HUMIDITYKPI) && '..HumidityIsCurrent() quit ""
+    if '..IsCurrent(name) quit ""
     // It also sets the HTTP status of the response when it fails: not of ours
     new %request, %response
     set answer = ""
@@ -365,7 +469,7 @@ ClassMethod Ask(name As %String, expandDimension As %String = "") As %DynamicObj
 /// Calls a method of the SCO API implementation with the output device switched
 /// off: outside a web request that code prints what it was given, and inside one
 /// anything printed would end up in the middle of our JSON.
-ClassMethod Quietly(api As %RegisteredObject, method As %String, argument, second) As %DynamicAbstractObject [ Private ]
+ClassMethod Quietly(api As %RegisteredObject, method As %String, argument, second) As %DynamicAbstractObject
 {
     set device = $io, null = ##class(%Device).GetNullDevice()
     open null
@@ -399,14 +503,19 @@ ClassMethod Read(entry As %DynamicObject, Output value As %Numeric, Output raw A
     quit 1
 }
 
-/// True for a KPI that is defined on the lot cube
-ClassMethod OnLotCube(name As %String) As %Boolean [ Private ]
+/// True when the cube a KPI of ours stands on is up to date: the lot cube and the
+/// humidity cube are built for a date, and a number read from yesterday's cube
+/// would be yesterday's
+ClassMethod IsCurrent(name As %String) As %Boolean
 {
+    set cube = ""
     set iterator = ..Definitions().%GetIterator()
     while iterator.%GetNext(.index, .definition) {
-        if definition.name = name return (definition.deepseeKpiSpec.cube = ..#LOTCUBE)
+        if definition.name = name set cube = definition.deepseeKpiSpec.cube quit
     }
-    quit 0
+    if cube = ..#LOTCUBE quit ..LotsAreCurrent()
+    if cube = ..#HUMIDITYCUBE quit ..HumidityIsCurrent()
+    quit 1
 }
 
 }

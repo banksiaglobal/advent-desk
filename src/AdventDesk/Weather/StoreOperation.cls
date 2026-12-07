@@ -1,6 +1,7 @@
 /// A Business Operation that keeps a weather forecast in the SCO data model: the
 /// hours as HumidityReading, their days as HumidityDay. It then has the days judged
-/// again, so the SCO Business KPI WarehouseHumidityHigh answers with the new forecast.
+/// again, so the SCO Business KPI WarehouseHumidityHigh answers with the new forecast
+/// and the damp days have their SCO issues.
 Class AdventDesk.Weather.StoreOperation Extends Ens.BusinessOperation
 {
 
@@ -15,7 +16,9 @@ Method Store(request As AdventDesk.Weather.ForecastRequest, Output response As E
     set sc = ##class(AdventDesk.Weather.Forecast).Store(request.LocationId, .hours, request.FetchedTime, .days)
     if $$$ISOK(sc) $$$TRACE(days_" day(s) of forecast stored for "_request.LocationId)
     // Also when storing failed: the date may have changed since the cube was built
-    quit $system.Status.AppendStatus(sc, ##class(AdventDesk.Weather.Forecast).Roll())
+    set sc = $system.Status.AppendStatus(sc, ##class(AdventDesk.Weather.Forecast).Roll())
+    // A day that became damp gets its SCO issue now, a day that dried up loses it
+    quit $system.Status.AppendStatus(sc, ##class(AdventDesk.Issues.Sco).Raise())
 }
 
 XData MessageMap

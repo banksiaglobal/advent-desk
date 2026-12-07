@@ -14,8 +14,11 @@ shipped. The Humidity screen shows how damp the air at the warehouse has been, f
 the project's own dataset, and the advent calendar has a window for every day of
 December 1 to 24. The SCO production reads the weather forecast for the warehouse
 every hour, and the desk says which of the next seven days are too damp for the
-loading dock. The endpoints for issues and baskets at risk are in the contract and
-answer `501` until they are built.
+loading dock. Expired lots, damp days and the supplier of the week that keeps
+arriving late are issues in SCO Issue Management: SCO raises them from Business KPIs,
+a process of the SCO production writes what to do about each, and Sam closes them on
+the Issues screen. The endpoints for baskets at risk are in the contract and answer
+`501` until they are built.
 
 ## Quick start
 
@@ -143,19 +146,22 @@ scripts/fetch-dataset.sh  downloads the contest dataset and checks it against da
 src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Config.cls              application settings, first of all the application date
   Setup/Installer.cls     web applications, application user, settings, daily task
-  Setup/Production.cls    adds the scoring and the weather items to the SCO production
+  Setup/Production.cls    adds the scoring, the weather and the issue items to the SCO production
   Setup/Dataset.cls       loads the CSV files into the SC_Data tables
   Setup/OwnDataset.cls    adds the humidity object to the SCO data model, loads the own dataset
   Core/Dates.cls          date helpers shared by every calculation
   Core/Lots.cls           lot statuses, the next-lot rule (contest task 2), write-off
   Data/WriteOff.cls       the write-off log
-  Analytics/*.cls         three cubes on the application date and the SCO Business KPIs
+  Analytics/*.cls         four cubes on the application date and the SCO Business KPIs
+  Issues/*.cls            the issues of SCO Issue Management: raising them from the issue
+                          KPIs, the BPL process that writes the recommendation, logging
+                          and closing through the SCO APIs
   Weather/*.cls           the humidity forecast: call to Open-Meteo from Embedded Python,
                           service and operation for the SCO production, the days in the
                           SCO data model, the storm scenario
   API/Dispatch.cls        REST routes of /api/advent-desk/v1
   API/*.cls               one class per screen: Meta, Today, Summary, Lots, Suppliers, Shipments,
-                          Stores, Humidity, Advent
+                          Stores, Humidity, Advent, Issues
   Summary/*.cls           the morning brief: template, call to a Claude model from Embedded
                           Python, check of every number against the data
   ML/LateDelivery.cls     late-delivery model: features in SQL, fit in Embedded Python,
@@ -300,6 +306,52 @@ docker compose exec -T sco iris session IRIS -U SC '##class(AdventDesk.Weather.F
 Without a network the installation goes through, the service logs a warning every
 hour and `/humidity` answers with an empty forecast; the storm scenario still works.
 
+### The issues
+
+The Issues screen shows SCO Issue Management, and nothing else: every issue on it
+is a row of `SC_Data.Issue`, and SCO Workbench and SCO's own API show the same ones.
+
+```bash
+curl -u sam "http://localhost:52773/api/advent-desk/v1/issues?status=open"
+curl -u sam "http://localhost:52773/api/SC/scdata/v1/issues?status=open"
+```
+
+- **SCO raises them.** Three Business KPIs are issue KPIs (`issueKpi: true`), and
+  SCO raises one issue for every record behind such a KPI: an expired lot that
+  still has stock (`InventoryExpired`), a damp day of the forecast
+  (`HumidityDampDays`) and a supplier with fewer than 10% of this week's deliveries
+  on time (`SuppliersOnNaughtyList`). When the record stops matching, SCO closes
+  the issue by itself: write a lot off and its issue is gone, move the humidity
+  threshold up and the damp days close. On December 11 that is 8 lots, one
+  supplier and whatever the weather brings.
+- **A BPL process of the SCO production writes the advice.** The KPIs name
+  `Advent Desk issue analysis` as their analysis service. SCO queues an analysis
+  for every new issue and sends it to that process, which looks at the record and
+  writes the recommendation, the cause and the impact into SCO's analysis record:
+  which lot to pack instead of the expired one, how many trucks of the supplier are
+  on the road and who delivers on time this week, by which evening to clear the
+  dock. It also gives the issue its title, since SCO starts every issue of a KPI
+  with the description of the KPI. SCO starts one analysis every half a minute, so
+  the advice of a dozen issues arrives over a few minutes.
+- **Sam logs and closes them.** `POST /issues` creates an issue with SCO's data
+  API (the buttons "Log an issue" of the screens), `POST /issues/{id}/resolve`
+  closes one with SCO's KPI API, with Sam's comment as the resolution note. An
+  issue Sam closed stays closed.
+
+```bash
+curl -u sam -X POST -H "Content-Type: application/json" \
+     -d '{"title": "Dock door 3 sticks", "source": "manual", "severity": "low"}' \
+     http://localhost:52773/api/advent-desk/v1/issues
+curl -u sam -X POST -H "Content-Type: application/json" -d '{"comment": "Fixed"}' \
+     http://localhost:52773/api/advent-desk/v1/issues/ISS-1001/resolve
+```
+
+SCO looks at its issue KPIs every minute. The desk does not wait for that: after a
+write-off, a new forecast, a change of the threshold and the nightly feed it has SCO
+go through the KPIs at once. One thing SCO does not do is raise an issue a second
+time for a record that matched, stopped and matches again (the threshold went up
+and came back): the desk opens the issue SCO closed again.
+
 ### The calendar
 
 The dataset is a diary of November 20 to December 11, 2026 and one picture of the
@@ -359,9 +411,10 @@ page came from. `POST /writeoff` there writes lots off for real.
 - Authentication: HTTP Basic with the application account
 - Implemented: `/meta`, `/today`, `/summary`, `/items`, `/lots/next`, `/lots`, `/writeoff`
   (GET and POST), `/suppliers`, `/suppliers/{id}`, `/shipments/inbound`, `/stores`,
-  `/humidity` (GET), `/humidity/threshold` (PUT), `/humidity/history`, `/advent`
-- Endpoints that are in the contract but not built yet answer `501` with
-  `{"error":{"code":"not_implemented", ...}}`
+  `/humidity` (GET), `/humidity/threshold` (PUT), `/humidity/history`, `/advent`,
+  `/issues` (GET and POST), `/issues/{id}/resolve`
+- Endpoints that are in the contract but not built yet (`/baskets`, `/baskets/{id}`,
+  `/issues/{id}/similar`) answer `501` with `{"error":{"code":"not_implemented", ...}}`
 
 The lot to pack next (contest task 2):
 
@@ -398,9 +451,11 @@ values without Advent Desk.
 | --- | --- | --- | --- |
 | `SupplierOnTimeDelivery` | share of deliveries that arrived on the committed day or earlier | `AdventDeskDeliveries` | 59.6% (994 of 1,667) |
 | `InventoryExpiringSoon` | share of warehouse lots too close to their expiration to ship | `AdventDeskLots` | 51 of 120 |
-| `InventoryExpired` | expired lots that still have stock | `AdventDeskLots` | 8 |
+| `InventoryExpired` | expired lots that still have stock; raises an issue per lot | `AdventDeskLots` | 8 |
 | `SalesOrdersLate` | share of store deliveries that arrived late | `SalesShipmentCube` (SCO) | 26.8% (1,054 of 3,934) |
 | `WarehouseHumidityHigh` | highest daily average humidity of the next seven days of the forecast | `AdventDeskHumidity` | depends on the weather |
+| `HumidityDampDays` | days of the next seven with a daily average above the threshold; raises an issue per day | `AdventDeskHumidity` | depends on the weather |
+| `SuppliersOnNaughtyList` | suppliers with fewer than 10% of this week's deliveries on time; raises an issue per supplier | `AdventDeskSuppliers` | 1 |
 
 ```bash
 curl -u sam "http://localhost:52773/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier"
@@ -411,7 +466,7 @@ KPI by `store`, the humidity KPI by `day`. SCO answers with a percentage rounded
 two counts behind it (`rawValue`, `baseValue`); Advent Desk shows one decimal computed
 from the counts.
 
-Three of the cubes are ours, because the cubes that ship with SCO measure against the
+Four of the cubes are ours, because the cubes that ship with SCO measure against the
 real clock and Advent Desk lives on its application date:
 
 - `AdventDeskDeliveries` holds the delivered supply shipments with a level that says
@@ -424,6 +479,10 @@ real clock and Advent Desk lives on its application date:
   `Damp` or `Normal` for the seven days ahead. It is built again with every forecast,
   every night and when the threshold changes, see
   [The humidity forecast](#the-humidity-forecast).
+- `AdventDeskSuppliers` holds the suppliers with their standing in the week of the
+  application date (`Naughty list`, `Warning`, `Watching`, `On time`,
+  `No deliveries`), by the same rule as the Suppliers screen. It is what lets SCO
+  raise an issue about a supplier, see [The issues](#the-issues).
 
 If SCO cannot answer for a KPI (a cube is being rebuilt, the KPI was deleted), the
 coupon is computed by SQL and marked `source: sql` instead of `sco-kpi`. The unit
@@ -663,10 +722,11 @@ docker compose exec sco tail -n 40 /durable/advent-desk/install.log
 
 Tests. The unit tests cover the date helpers, the next-lot rule, the write-off, the
 late-delivery model, the real-time IntegratedML utility, the own dataset, the cubes and Business KPIs
-(against the SQL numbers of the API) and the daily feed. The
+(against the SQL numbers of the API), the issues and the daily feed. The
 smoke test calls every implemented endpoint. On December 11 it compares the answers
 with the contest dataset, on a later date it checks their shape. It changes nothing
-unless it is run with `SMOKE_WRITE=1`, which writes one expired lot off for real
+unless it is run with `SMOKE_WRITE=1`, which logs and closes an issue, moves the
+humidity threshold and back, and writes one expired lot off for real
 (GitHub Actions does that on its throwaway stack):
 
 ```bash
