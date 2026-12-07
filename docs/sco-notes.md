@@ -235,6 +235,18 @@ Tried with our `HumidityReading` object (`AdventDesk.Setup.OwnDataset`).
 - Like the KPI API, the implementation needs `%request` and `%response` to exist
   when it is called outside a web request.
 
+Humidity numbers, from the 1,584 readings (`AdventDesk.API.Humidity`):
+
+- The daily maximum is no signal: it is above 80% on 57 of the 66 days, because the
+  air is close to saturated on most nights. The daily average is above 80% on 17
+  days, above 85% on 3 and above 90% on 1. `GET /humidity/history` therefore calls
+  a day damp by its average. The forecast of `GET /humidity` (not built yet) is
+  described in the contract as the daily maximum; with that the alert would fire
+  almost every day, so the forecast should use the daily average too.
+- The readings are gathered into days in ObjectScript, not with `GROUP BY`, and
+  read with `%SQL.Statement`: the API user may read `SC_Data.HumidityReading` like
+  any other `SC_Data` table (checked over HTTP as that user).
+
 ## SCO Workbench
 
 Release 1.1.0 of https://github.com/intersystems-community/sco-workbench, read from its source and tried against our stack.

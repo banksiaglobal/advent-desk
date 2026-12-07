@@ -97,6 +97,11 @@ check "/api/SC/scbi/v1/kpi/values/InventoryExpired" 200 '"kpiName":"InventoryExp
 check "/baskets" 501 '"code":"not_implemented"'
 # The humidity history of the own dataset is an object of the SCO data model, and SCO serves it
 check "/api/SC/scdata/v1/humidityreadings" 200 '"uid":"hum-history-LOC-WARE-001-20261001T0000Z"' '"kind":"history"' '"relativeHumidity":81' '"source":"open-meteo-archive"'
+# The Humidity screen is drawn from those readings. They do not depend on the application date.
+check "/humidity/history" 200 '"source":"open-meteo-archive"' '"from":"2026-10-01","to":"2026-12-05"' '"readings":1584' '"threshold":80' '"daysAbove":17' '"date":"2026-12-05","label":"Dec 5","humidityPct":93,"peakPct":100,"lowPct":78'
+check "/humidity/history?threshold=90" 200 '"threshold":90' '"daysAbove":1' '"longestSpell":{"from":"2026-12-05","to":"2026-12-05"'
+check "/humidity/history?threshold=30" 400 '"code":"bad_request"'
+check "/humidity" 501 '"code":"not_implemented"'
 
 # The dashboard for SCO Workbench (workbench/dashboard.json): SCO has every KPI,
 # breakdown and cube its tiles ask for. Workbench itself is not started here.
