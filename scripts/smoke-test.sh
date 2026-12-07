@@ -29,11 +29,12 @@ AUTH="${ADVENT_DESK_USER:-sam}:${ADVENT_DESK_PASSWORD:-}"
 FAILED=0
 
 # check <path> <expected status> [text the body must contain]...
-# A path that starts with /api/ is taken from the root of the server, for the SCO APIs.
+# A path that starts with /api/ or /advent-desk/ is taken from the root of the server,
+# for the SCO APIs and the pages of the web interface.
 check() {
   local path="$1" expected="$2"; shift 2
   local body status url="$BASE$path"
-  case "$path" in /api/*) url="${BASE%/api/advent-desk/v1}$path" ;; esac
+  case "$path" in /api/* | /advent-desk/*) url="${BASE%/api/advent-desk/v1}$path" ;; esac
   body="$(curl -s -u "$AUTH" -w $'\n%{http_code}' "$url")"
   status="${body##*$'\n'}"
   body="${body%$'\n'*}"
@@ -111,6 +112,8 @@ check "/humidity/history" 200 '"source":"open-meteo-archive"' '"from":"2026-10-0
 check "/humidity/history?threshold=90" 200 '"threshold":90' '"daysAbove":1' '"longestSpell":{"from":"2026-12-05","to":"2026-12-05"'
 check "/humidity/history?threshold=30" 400 '"code":"bad_request"'
 check "/humidity" 501 '"code":"not_implemented"'
+# The Swagger page with the API contract is built with the web interface and served next to it
+check "/advent-desk/swagger.html" 200 '<title>Advent Desk API</title>'
 
 # The dashboard for SCO Workbench (workbench/dashboard.json): SCO has every KPI,
 # breakdown and cube its tiles ask for. Workbench itself is not started here.

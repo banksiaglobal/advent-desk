@@ -280,7 +280,11 @@ somebody writes them off: the feed does not do Sam's job for him.
 ## API
 
 The contract is [api/openapi.yaml](api/openapi.yaml), with an example response for
-every endpoint. Paste it into https://editor.swagger.io to browse it.
+every endpoint. The running stack shows it as a Swagger page next to the web
+interface: http://localhost:52773/advent-desk/swagger.html, and
+https://d1c09ukiyt3l2f.cloudfront.net/advent-desk/swagger.html on the online demo.
+Press Authorize, give the application account, and "Try it out" calls the server the
+page came from. `POST /writeoff` there writes lots off for real.
 
 - Base URL: `http://localhost:52773/api/advent-desk/v1`
 - Authentication: HTTP Basic with the application account
