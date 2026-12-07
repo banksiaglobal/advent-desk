@@ -99,11 +99,12 @@ const SAM_SAYS = [
   'Expired is expired. Pull it, log it, move on.',
 ]
 
-const CHECKS: { code: string; text: string }[] = [
+// `so far` is a screen that already shows something before its coupon arrives
+const CHECKS: { code: string; text: string; soFar?: { to: string; text: string } }[] = [
   { code: 'LOT', text: 'I know which lot to pack first' },
   { code: 'SUP', text: 'I know which supplier to call' },
   { code: 'EXP', text: 'I know what comes off the shelves' },
-  { code: 'HUM', text: 'I know if the dock gets damp this week' },
+  { code: 'HUM', text: 'I know if the dock gets damp this week', soFar: { to: '/humidity', text: 'the history so far →' } },
   { code: 'STR', text: 'I know which stores got their boxes late' },
   { code: 'BSK', text: 'I know which baskets we cannot build' },
 ]
@@ -124,6 +125,7 @@ function MondayTest({ coupons }: { coupons: string[] }) {
                 <span className="monday__box" aria-hidden>{ok ? '✓' : ''}</span>
                 {c.text}
                 {!ok && <span className="monday__soon">coming soon</span>}
+                {!ok && c.soFar && <Link to={c.soFar.to} className="monday__so-far">{c.soFar.text}</Link>}
               </li>
             )
           })}

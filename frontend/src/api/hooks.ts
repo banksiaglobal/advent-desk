@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request, type Loaded, type Query } from './client'
 import type {
-  Advent, Issue, IssueList, IssueSource, ItemList, LotList, Meta, NewIssue, NextLot, StoreList, SupplierDetail,
+  Advent, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, NewIssue, NextLot, StoreList, SupplierDetail,
   SupplierList, InboundShipmentList, Today, Writeoff, WriteoffResult,
 } from './types'
 
@@ -25,6 +25,8 @@ export const useSuppliers = () => useGet<SupplierList>('/suppliers')
 export const useSupplier = (id?: string) => useGet<SupplierDetail>(`/suppliers/${encodeURIComponent(id ?? '')}`, undefined, !!id)
 export const useInbound = (supplier?: string) => useGet<InboundShipmentList>('/shipments/inbound', { supplier })
 export const useStores = () => useGet<StoreList>('/stores')
+// What the air at the warehouse was like, from the own dataset
+export const useHumidityHistory = () => useGet<HumidityHistory>('/humidity/history')
 export const useAdvent = () => useGet<Advent>('/advent')
 // All issues, open and closed: the screen filters them, so one list stays in the cache
 export const useIssues = () => useGet<IssueList>('/issues')

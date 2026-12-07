@@ -1,6 +1,7 @@
 /// GET /today: the coupons, the to-do list and revenue by basket.
 /// The coupons and to-dos for baskets at risk (BSK) and dock humidity (HUM) are
-/// added by the stages that build those screens. Until then they are left out.
+/// added with the baskets screen and the humidity forecast. Until then they are
+/// left out: the humidity history (AdventDesk.API.Humidity) is no forecast.
 Class AdventDesk.API.Today Extends AdventDesk.API.Base
 {
 

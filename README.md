@@ -10,8 +10,9 @@ the endpoints for lots, suppliers, stores and the Today screen answer from it. A
 the dataset ends (December 11, 2026) a Task Manager task writes one more day of
 warehouse life every night, so the desk shows the real date. Every supply shipment
 gets its chance of arriving late from an IntegratedML model within seconds of being
-shipped. The endpoints for humidity, issues, the advent calendar and baskets at risk
-are in the contract and answer `501` until they are built.
+shipped. The Humidity screen shows how damp the air at the warehouse has been, from
+the project's own dataset. The endpoints for the humidity forecast, issues, the advent
+calendar and baskets at risk are in the contract and answer `501` until they are built.
 
 ## Quick start
 
@@ -145,7 +146,8 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Data/WriteOff.cls       the write-off log
   Analytics/*.cls         two cubes on the application date and the SCO Business KPIs
   API/Dispatch.cls        REST routes of /api/advent-desk/v1
-  API/*.cls               one class per screen: Meta, Today, Lots, Suppliers, Shipments, Stores
+  API/*.cls               one class per screen: Meta, Today, Lots, Suppliers, Shipments, Stores,
+                          Humidity
   ML/LateDelivery.cls     late-delivery model: features in SQL, fit in Embedded Python,
                           published to IntegratedML as PMML
   RealTimeML/*.cls        real-time IntegratedML utility: scoring operation, watcher
@@ -201,6 +203,22 @@ therefore brings data of its own, in [own-dataset/](own-dataset/README.md):
   ```bash
   curl -u sam http://localhost:52773/api/SC/scdata/v1/humidityreadings
   ```
+
+  The Humidity screen is drawn from these readings. Open it with "the history so
+  far" in the Monday-morning test of the Today screen, or at
+  `http://localhost:52773/advent-desk/index.html#/humidity`. Its endpoint gathers the
+  hours into days and counts the damp ones:
+
+  ```bash
+  curl -u sam "http://localhost:52773/api/advent-desk/v1/humidity/history"
+  ```
+
+  ![The Humidity screen: 17 damp days of 66, day by day, and the count at other thresholds](docs/img/humidity-screen.png)
+
+  A day is damp when its average humidity is above the threshold (80% unless
+  `?threshold=` says otherwise). The table under the chart says how many days would
+  have been damp at 70, 75, 85 and 90%, which is how the threshold of the coming
+  humidity alert can be picked from data.
 
 - `lots.csv`: 48 lots with expiration dates around every edge of the next-lot rule
   (expired yesterday, expires today, 20, 21 and 22 days left and so on). They are
@@ -264,7 +282,8 @@ every endpoint. Paste it into https://editor.swagger.io to browse it.
 - Base URL: `http://localhost:52773/api/advent-desk/v1`
 - Authentication: HTTP Basic with the application account
 - Implemented: `/meta`, `/today`, `/items`, `/lots/next`, `/lots`, `/writeoff`
-  (GET and POST), `/suppliers`, `/suppliers/{id}`, `/shipments/inbound`, `/stores`
+  (GET and POST), `/suppliers`, `/suppliers/{id}`, `/shipments/inbound`, `/stores`,
+  `/humidity/history`
 - Endpoints that are in the contract but not built yet answer `501` with
   `{"error":{"code":"not_implemented", ...}}`
 
@@ -465,7 +484,7 @@ answered.
 | Embedded Python | The late-delivery model is fitted in Embedded Python and turned into PMML there: [`AdventDesk.ML.LateDelivery`](src/AdventDesk/ML/LateDelivery.cls) |
 | Docker | `docker compose up -d`, see [Quick start](#quick-start) |
 | IPM package | [module.xml](module.xml): `zpm "load <folder>"` installs the SCO components and the REST API, see [Install with IPM](#install-with-ipm). `scripts/ipm-check.sh` repeats the installation on a plain SCO image |
-| Own dataset | Humidity history of the warehouse and lots for the next-lot rule: [own-dataset/](own-dataset/README.md), see [The own dataset](#the-own-dataset) |
+| Own dataset | Humidity history of the warehouse and lots for the next-lot rule: [own-dataset/](own-dataset/README.md). The application reads it: the Humidity screen (`#/humidity`, `GET /humidity/history`) is drawn from the humidity readings, and the unit tests check the next-lot rule against the lots. See [The own dataset](#the-own-dataset) |
 | Find a bug in SCO | Seven problems with steps to reproduce, written up for [sco-bug-reports](https://github.com/intersystems-community/sco-bug-reports): [docs/sco-bug-reports/](docs/sco-bug-reports/README.md). The issue links go here once they are filed |
 
 Rows are added as the other bonuses are built.
