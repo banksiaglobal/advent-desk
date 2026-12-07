@@ -5,6 +5,7 @@ import { Header } from './components/Header'
 import { SignIn } from './components/SignIn'
 import './components/ui.css'
 import { Santa } from './components/Santa'
+import { Gift } from './components/Gift'
 import { AdventPage } from './pages/Advent'
 import { HumidityPage } from './pages/Humidity'
 import { LotsPage } from './pages/Lots'
@@ -30,6 +31,7 @@ function Layout() {
       <main>
         <Outlet />
       </main>
+      <Gift />
       <Santa />
       <ScrollRestoration />
     </>

@@ -2,7 +2,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useItems, useLots, useNextLot } from '../api/hooks'
 import type { LotList, NextLot } from '../api/types'
 import { Garland } from '../components/charts'
-import { CurlLine, ErrorState, Loading, LotTag, PageHeader } from '../components/ui'
+import { ErrorState, Loading, LotTag, PageHeader } from '../components/ui'
 import { fmtDay, fmtDayYear, fmtInt, plural } from '../lib/format'
 import './Lots.css'
 
@@ -75,7 +75,6 @@ export function LotsPage() {
           <section className="panel">
             <h3>REST API</h3>
             <p className="muted lots__api-note">Contest task 2: the same answer for any system that asks.</p>
-            <CurlLine path="/lots/next" query={{ item }} />
             {next.data && (
               <pre className="lots__json mono">{JSON.stringify(next.data.data, null, 2)}</pre>
             )}

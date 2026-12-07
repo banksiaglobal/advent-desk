@@ -1,0 +1,59 @@
+/* The gift at the bottom left, opposite Santa */
+.gift {
+  position: fixed;
+  left: var(--s6);
+  /* The bottom of the box on the line of Santa's wheels */
+  bottom: 20px;
+  z-index: 10;
+  display: block;
+  width: 104px;
+  animation: gift-in 0.9s 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.gift__art {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.gift__lid {
+  transform-box: view-box;
+  transform-origin: 14px 50px;
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.gift:hover .gift__lid {
+  transform: translateY(-7px) rotate(-6deg);
+}
+
+.gift:hover .gift__art {
+  animation: gift-wiggle 0.5s ease-in-out;
+}
+
+@keyframes gift-in {
+  from { transform: translateY(140%); }
+  to { transform: translateY(0); }
+}
+
+@keyframes gift-wiggle {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-4deg); }
+  75% { transform: rotate(4deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gift,
+  .gift:hover .gift__art {
+    animation: none;
+  }
+}
+
+/* On a phone the gift does not sit over the content: it waits at the end of the page */
+@media (max-width: 720px) {
+  .gift {
+    position: static;
+    width: 84px;
+    margin: 0 auto var(--s4);
+  }
+}

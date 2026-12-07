@@ -24,10 +24,6 @@ test.describe('Pick next lot', () => {
     await expect(rows.nth(2).locator('.lot-tag')).toHaveText('Later')
   })
 
-  test('curl line asks for /lots/next?item=PART003', async ({ page }) => {
-    await expect(page.locator('.curl code')).toContainText('/lots/next?item=PART003')
-  })
-
   test('stock panel shows usable quantity and baskets', async ({ page }) => {
     await expect(page.locator('.lots__stock-value')).toHaveText('9,400')
     await expect(page.locator('.lots__baskets li')).toHaveCount(3)
