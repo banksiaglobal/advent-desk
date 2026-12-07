@@ -12,8 +12,10 @@ warehouse life every night, so the desk shows the real date. Every supply shipme
 gets its chance of arriving late from an IntegratedML model within seconds of being
 shipped. The Humidity screen shows how damp the air at the warehouse has been, from
 the project's own dataset, and the advent calendar has a window for every day of
-December 1 to 24. The endpoints for the humidity forecast, issues and baskets at risk
-are in the contract and answer `501` until they are built.
+December 1 to 24. The SCO production reads the weather forecast for the warehouse
+every hour, and the desk says which of the next seven days are too damp for the
+loading dock. The endpoints for issues and baskets at risk are in the contract and
+answer `501` until they are built.
 
 ## Quick start
 
@@ -98,8 +100,10 @@ raw.githubusercontent.com. It
 - downloads the contest dataset (17 files, checked against their SHA-256) and loads
   it, when `SC_Data` has no data yet;
 - loads the own dataset, which travels inside the package;
-- adds the scoring service and operation to the SCO production, trains the
-  late-delivery model, builds the cubes and creates the four Business KPIs.
+- adds the humidity objects to the SCO data model and reads the weather forecast
+  (when the server reaches api.open-meteo.com; without it the forecast is empty);
+- adds its services and operations to the SCO production, trains the late-delivery
+  model, builds the cubes and creates the five Business KPIs.
 
 The package does not carry the web interface (it is built by Docker Compose) and does
 not create a user. Call the API with any SCO user, or create the application account
@@ -139,13 +143,16 @@ scripts/fetch-dataset.sh  downloads the contest dataset and checks it against da
 src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Config.cls              application settings, first of all the application date
   Setup/Installer.cls     web applications, application user, settings, daily task
-  Setup/Production.cls    adds the scoring service and operation to the SCO production
+  Setup/Production.cls    adds the scoring and the weather items to the SCO production
   Setup/Dataset.cls       loads the CSV files into the SC_Data tables
   Setup/OwnDataset.cls    adds the humidity object to the SCO data model, loads the own dataset
   Core/Dates.cls          date helpers shared by every calculation
   Core/Lots.cls           lot statuses, the next-lot rule (contest task 2), write-off
   Data/WriteOff.cls       the write-off log
-  Analytics/*.cls         two cubes on the application date and the SCO Business KPIs
+  Analytics/*.cls         three cubes on the application date and the SCO Business KPIs
+  Weather/*.cls           the humidity forecast: call to Open-Meteo from Embedded Python,
+                          service and operation for the SCO production, the days in the
+                          SCO data model, the storm scenario
   API/Dispatch.cls        REST routes of /api/advent-desk/v1
   API/*.cls               one class per screen: Meta, Today, Summary, Lots, Suppliers, Shipments,
                           Stores, Humidity, Advent
@@ -164,7 +171,8 @@ scripts/smoke-test.sh     calls every implemented endpoint and checks the answer
 scripts/workbench.sh      starts SCO Workbench and loads the dashboard into it
 scripts/build-own-dataset.py  builds the files of the own dataset
 scripts/ipm-check.sh      installs the IPM package on a plain SCO image and runs the tests there
-own-dataset/              our own data: humidity history of the warehouse, lots for the next-lot rule
+own-dataset/              our own data: humidity history of the warehouse, a damp week for the
+                          storm scenario, lots for the next-lot rule
 workbench/dashboard.json  the Advent Desk dashboard for SCO Workbench
 .github/workflows/        the same two checks on every push, and the deploy of the online demo
 deploy/aws/               online demo: CloudFormation template, the proxy in front of it, deploy script
@@ -221,8 +229,14 @@ therefore brings data of its own, in [own-dataset/](own-dataset/README.md):
 
   A day is damp when its average humidity is above the threshold (80% unless
   `?threshold=` says otherwise). The table under the chart says how many days would
-  have been damp at 70, 75, 85 and 90%, which is how the threshold of the coming
-  humidity alert can be picked from data.
+  have been damp at 70, 75, 85 and 90%, which is how the threshold of the humidity
+  alert can be picked from data.
+
+- `storm-forecast.csv`: the last seven days of that history (November 29 to
+  December 5) gathered into days: three ordinary days, then four damp ones, up to
+  93%. It is the storm scenario of [the humidity forecast](#the-humidity-forecast):
+  the same week laid over the days from the application date on, so the humidity
+  alert can be shown when the real forecast is dry.
 
 - `lots.csv`: 48 lots with expiration dates around every edge of the next-lot rule
   (expired yesterday, expires today, 20, 21 and 22 days left and so on). They are
@@ -231,6 +245,60 @@ therefore brings data of its own, in [own-dataset/](own-dataset/README.md):
   against them.
 
 `scripts/build-own-dataset.py` builds both files again.
+
+### The humidity forecast
+
+Contest task 3: warn Sam before damp air reaches the loading dock. The contest
+dataset has the coordinates of the warehouse and nothing about the weather, so the
+forecast comes from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0, no key).
+
+- **In the SCO production.** The Business Service `Advent Desk weather forecast`
+  asks Open-Meteo once an hour for the hourly forecast at the warehouse (the call is
+  made in Embedded Python) and sends it to the Business Operation
+  `Advent Desk humidity store`. The messages are in the message viewer of the
+  production like any other.
+- **In the SCO data model.** The operation keeps the hours in `HumidityReading`
+  (`kind` = `forecast`, next to the history) and their days in `HumidityDay`, a
+  second object the installer adds through SCO's data model API: one record per
+  day with the average, highest and lowest humidity. SCO serves both:
+
+  ```bash
+  curl -u sam "http://localhost:52773/api/SC/scdata/v1/humiditydays?scenario=live"
+  ```
+
+- **As an SCO Business KPI.** `WarehouseHumidityHigh` is the highest daily average
+  of the next seven days, on the cube `AdventDeskHumidity`. Its warning threshold is
+  the humidity threshold of the desk: a day is damp when its average is above it
+  (80% at first, the same rule as on the Humidity screen). The class of the cube is
+  made by the installer, because the object it stands on does not exist before.
+- **On the desk.** `GET /humidity` returns the seven days, the threshold and the
+  stock of the goods that go stale first. The Today screen gets the coupon
+  "Dock humidity peak" and, when a damp day is ahead, the to-do "Clear the loading
+  dock by ... evening". The advent calendar shows the forecast in its windows.
+
+  ```bash
+  curl -u sam http://localhost:52773/api/advent-desk/v1/humidity
+  curl -u sam -X PUT -H "Content-Type: application/json" -d '{"threshold": 85}' \
+       http://localhost:52773/api/advent-desk/v1/humidity/threshold
+  ```
+
+  The second call writes the threshold into the KPI definition in SCO and has the
+  days judged again. Changing the threshold of the KPI in SCO itself works as well;
+  the desk follows at the next hourly forecast, or at once after
+  `do ##class(AdventDesk.Analytics.Kpi).BuildHumidity()`.
+
+To show the alert in a dry week, switch to the storm scenario: the damp week of the
+own dataset replaces the forecast, and `/humidity` says `scenario: storm`,
+`source: scenario-file`. The forecast of Open-Meteo keeps arriving underneath and is
+back with the second command.
+
+```bash
+docker compose exec -T sco iris session IRIS -U SC '##class(AdventDesk.Weather.Forecast).Use("storm")'
+docker compose exec -T sco iris session IRIS -U SC '##class(AdventDesk.Weather.Forecast).Use("live")'
+```
+
+Without a network the installation goes through, the service logs a warning every
+hour and `/humidity` answers with an empty forecast; the storm scenario still works.
 
 ### The calendar
 
@@ -291,7 +359,7 @@ page came from. `POST /writeoff` there writes lots off for real.
 - Authentication: HTTP Basic with the application account
 - Implemented: `/meta`, `/today`, `/summary`, `/items`, `/lots/next`, `/lots`, `/writeoff`
   (GET and POST), `/suppliers`, `/suppliers/{id}`, `/shipments/inbound`, `/stores`,
-  `/humidity/history`, `/advent`
+  `/humidity` (GET), `/humidity/threshold` (PUT), `/humidity/history`, `/advent`
 - Endpoints that are in the contract but not built yet answer `501` with
   `{"error":{"code":"not_implemented", ...}}`
 
@@ -332,17 +400,18 @@ values without Advent Desk.
 | `InventoryExpiringSoon` | share of warehouse lots too close to their expiration to ship | `AdventDeskLots` | 51 of 120 |
 | `InventoryExpired` | expired lots that still have stock | `AdventDeskLots` | 8 |
 | `SalesOrdersLate` | share of store deliveries that arrived late | `SalesShipmentCube` (SCO) | 26.8% (1,054 of 3,934) |
+| `WarehouseHumidityHigh` | highest daily average humidity of the next seven days of the forecast | `AdventDeskHumidity` | depends on the weather |
 
 ```bash
 curl -u sam "http://localhost:52773/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier"
 ```
 
 The supplier KPI can be expanded by `supplier`, `supplierName` and `week`, the store
-KPI by `store`. SCO answers with a percentage rounded up to a whole number and with the
+KPI by `store`, the humidity KPI by `day`. SCO answers with a percentage rounded up to a whole number and with the
 two counts behind it (`rawValue`, `baseValue`); Advent Desk shows one decimal computed
 from the counts.
 
-Two of the cubes are ours, because the cubes that ship with SCO measure against the
+Three of the cubes are ours, because the cubes that ship with SCO measure against the
 real clock and Advent Desk lives on its application date:
 
 - `AdventDeskDeliveries` holds the delivered supply shipments with a level that says
@@ -351,6 +420,10 @@ real clock and Advent Desk lives on its application date:
   `Too close to ship`, `Shippable`, `Empty`). The status depends on the date, so the
   nightly task rebuilds the cube after the feed has written the new day, and a
   write-off synchronises it at once.
+- `AdventDeskHumidity` holds the days of the humidity forecast with the outlook
+  `Damp` or `Normal` for the seven days ahead. It is built again with every forecast,
+  every night and when the threshold changes, see
+  [The humidity forecast](#the-humidity-forecast).
 
 If SCO cannot answer for a KPI (a cube is being rebuilt, the KPI was deleted), the
 coupon is computed by SQL and marked `source: sql` instead of `sco-kpi`. The unit
@@ -551,10 +624,10 @@ answers in the shape of the Messages API.
 | Bonus | Where |
 |---|---|
 | Community Idea Implementation | [DP-I-110, Real-Time IntegratedML Utility](https://ideas.intersystems.com/ideas/DP-I-110): package [`AdventDesk.RealTimeML`](src/AdventDesk/RealTimeML), see [Real-time IntegratedML utility](#real-time-integratedml-utility) |
-| Embedded Python | The late-delivery model is fitted in Embedded Python and turned into PMML there: [`AdventDesk.ML.LateDelivery`](src/AdventDesk/ML/LateDelivery.cls). The morning brief asks a Claude model for its sentences from Embedded Python: [`AdventDesk.Summary.Llm`](src/AdventDesk/Summary/Llm.cls), see [The morning brief](#the-morning-brief) |
+| Embedded Python | The late-delivery model is fitted in Embedded Python and turned into PMML there: [`AdventDesk.ML.LateDelivery`](src/AdventDesk/ML/LateDelivery.cls). The morning brief asks a Claude model for its sentences from Embedded Python: [`AdventDesk.Summary.Llm`](src/AdventDesk/Summary/Llm.cls), see [The morning brief](#the-morning-brief). The weather service of the production reads the forecast from Embedded Python: [`AdventDesk.Weather.OpenMeteo`](src/AdventDesk/Weather/OpenMeteo.cls) |
 | Docker | `docker compose up -d`, see [Quick start](#quick-start) |
 | IPM package | [module.xml](module.xml): `zpm "load <folder>"` installs the SCO components and the REST API, see [Install with IPM](#install-with-ipm). `scripts/ipm-check.sh` repeats the installation on a plain SCO image |
-| Own dataset | Humidity history of the warehouse and lots for the next-lot rule: [own-dataset/](own-dataset/README.md). The application reads it: the Humidity screen (`#/humidity`, `GET /humidity/history`) is drawn from the humidity readings, and the unit tests check the next-lot rule against the lots. See [The own dataset](#the-own-dataset) |
+| Own dataset | Humidity history of the warehouse, a damp week for the storm scenario and lots for the next-lot rule: [own-dataset/](own-dataset/README.md). The application reads it: the Humidity screen (`#/humidity`, `GET /humidity/history`) is drawn from the humidity readings, the storm scenario of `GET /humidity` from the damp week, and the unit tests check the next-lot rule against the lots. See [The own dataset](#the-own-dataset) |
 | Find a bug in SCO | Seven problems with steps to reproduce, written up for [sco-bug-reports](https://github.com/intersystems-community/sco-bug-reports): [docs/sco-bug-reports/](docs/sco-bug-reports/README.md). The issue links go here once they are filed |
 | Online Demo | https://d1c09ukiyt3l2f.cloudfront.net, sign in as `sam` with the password `cookies-before-coffee`, see [Online demo](#online-demo) |
 

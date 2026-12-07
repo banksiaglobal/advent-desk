@@ -1,7 +1,7 @@
 # Advent Desk own dataset
 
 Data that the contest dataset does not have. Advent Desk loads it into Supply Chain
-Orchestrator next to the contest data. Both files are built by
+Orchestrator next to the contest data. The files are built by
 [scripts/build-own-dataset.py](../scripts/build-own-dataset.py).
 
 ## humidity-history.csv
@@ -42,6 +42,35 @@ endpoint `GET /api/advent-desk/v1/humidity/history`
 gathered into UTC days; a day is damp when its average humidity is above the
 threshold. In this history 17 of the 66 days are above 80% on average, the longest
 damp spell is December 2 to 5, and December 5 is the dampest day (93%).
+
+## storm-forecast.csv
+
+The last seven days of `humidity-history.csv` (2026-11-29 to 2026-12-05), one row
+per day: three ordinary days, then the damp spell of December 2 to 5.
+
+| Column | Meaning |
+| --- | --- |
+| `DayOffset` | 0 for the application date, 1 for the day after, up to 6 |
+| `HistoryDay` | the day of the history the row was gathered from |
+| `RelativeHumidity` | average relative humidity of the day, percent |
+| `PeakHumidity`, `LowHumidity` | highest and lowest hourly value of the day |
+| `Temperature` | average air temperature of the day, degrees Celsius |
+| `Precipitation` | rain and snow of the day, millimetres |
+
+Source and licence: as `humidity-history.csv`; the values are averages and sums of
+its hours.
+
+Where it goes: the object `HumidityDay` of the SCO data model
+(`SC_Data.HumidityDay`, `GET /api/SC/scdata/v1/humiditydays`), with `scenario` =
+`storm` and `source` = `scenario-file`, as the seven days from the application date
+on. The installer writes them, and the nightly task moves them to the new date.
+
+Where it is used: the storm scenario of the humidity forecast
+(`GET /api/advent-desk/v1/humidity`,
+[`AdventDesk.Weather.Forecast`](../src/AdventDesk/Weather/Forecast.cls)). The desk
+shows the forecast of Open-Meteo unless the scenario is switched to `storm`; then
+this week stands in for it, with four days above the 80% threshold and a peak of 93%,
+so the humidity alert, its coupon and its to-do can be shown whatever the weather is.
 
 ## lots.csv
 

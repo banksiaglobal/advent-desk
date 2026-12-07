@@ -39,6 +39,28 @@ ClassMethod LotStatus(quantity As %Numeric, expiration As %String) As %String
     quit $case(status, "empty": "Empty", "expired": "Expired", "too-close": "Too close to ship", : "Shippable")
 }
 
+/// A day of the humidity forecast on the application date: "Damp" or "Normal" for
+/// a day the desk looks ahead to, "Later", "Past", or "Not in use" for a day of the
+/// scenario that is not shown. It depends on the date, the threshold and the
+/// scenario, so the humidity cube is built again when one of them changes.
+ClassMethod Outlook(date As %String, humidity As %Numeric, scenario As %String) As %String
+{
+    quit $case(..DayOutlook(date, humidity, scenario), "damp": "Damp", "normal": "Normal", "later": "Later", "past": "Past", : "Not in use")
+}
+
+/// The average humidity of a day the desk looks ahead to, as a whole percentage.
+/// "" for any other day, so the highest value over the cube is the peak ahead.
+ClassMethod HumidityAhead(date As %String, humidity As %Numeric, scenario As %String) As %Numeric
+{
+    set outlook = ..DayOutlook(date, humidity, scenario)
+    quit $select((outlook = "damp") || (outlook = "normal"): ##class(AdventDesk.Weather.Forecast).Pct(humidity), 1: "")
+}
+
+ClassMethod DayOutlook(date As %String, humidity As %Numeric, scenario As %String) As %String [ Private ]
+{
+    quit ##class(AdventDesk.Weather.Forecast).Outlook(##class(AdventDesk.Core.Dates).ToH(date), humidity, scenario, ##class(AdventDesk.Config).TodayH(), ##class(AdventDesk.Config).HumidityThreshold(), ##class(AdventDesk.Weather.Forecast).Scenario())
+}
+
 /// Name of a supplier, the id when it has none
 ClassMethod SupplierName(id As %String) As %String
 {

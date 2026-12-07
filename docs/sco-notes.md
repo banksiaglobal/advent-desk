@@ -135,6 +135,25 @@ What we learned while building our own KPIs (`AdventDesk.Analytics.Kpi`):
   on the date (`AdventDeskLots`) has to be rebuilt when the date changes; until then
   we do not use its KPIs and fall back to SQL.
 
+What the humidity KPI added (`WarehouseHumidityHigh`, `AdventDesk.Weather`):
+
+- A `valueType: raw` KPI needs no condition at all, and `kpiMeasure` can name a
+  measure of the cube instead of `%COUNT`. With a measure whose aggregate is `MAX`
+  the KPI is "the highest value", and `expandDimension` gives the value per member.
+- `UpdateKpiDefinition(name, body)` (`PUT /api/SC/scbi/v1/kpi/definitions/{name}`)
+  wants the whole definition: a body with only the thresholds answers
+  `{"Status":"Error","Message":"Invalid JSON input"}`. So read the definition, change
+  the thresholds, send it back. The business user role may do it.
+- SCO makes no cube for a custom object, and the class it generates has no `DSTIME`,
+  so a cube of ours over it cannot be synchronised, only built. Ours is a few dozen
+  records, so it is built again every time.
+- A cube class whose source class is a custom object cannot sit in the source tree:
+  the source class appears only when the object is created, and the cube would not
+  compile before. `AdventDesk.Analytics.HumidityCube` holds the cube definition and
+  makes the cube class with `%Dictionary.ClassDefinition` once the object is there.
+- `GET /api/SC/scdata/v1/{objects}` returns 100 records, ordered by uid. An attribute
+  works as a filter: `/humidityreadings?kind=history`, `/humiditydays?scenario=storm`.
+
 ## SQL over SC_Data
 
 - Status columns keep the case of the file (`Delivered`, `Shipped`, `Open`, `Closed`)

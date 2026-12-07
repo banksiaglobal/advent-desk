@@ -30,22 +30,28 @@ info:
     Availability
     - Implemented: `/meta`, `/today`, `/summary`, `/items`, `/lots/next`, `/lots`, `/writeoff`
       (GET and POST), `/suppliers`, `/suppliers/{id}`, `/shipments/inbound`, `/stores`,
-      `/humidity/history`, `/advent`. Their numbers come from `SC_Data` by SQL (`source: sql`), the
-      chance of a late arrival comes from the late-delivery model.
-    - The coupons `SUP`, `LOT`, `EXP` and `STR` of `/today` are SCO Business KPIs
+      `/humidity`, `/humidity/threshold`, `/humidity/history`, `/advent`. Their numbers come
+      from `SC_Data` by SQL (`source: sql`), the chance of a late arrival comes from the
+      late-delivery model.
+    - The coupons `SUP`, `LOT`, `EXP`, `HUM` and `STR` of `/today` are SCO Business KPIs
       (`source: sco-kpi`, `kpi` holds the name). The supplier thresholds come from the
       KPI definition as well. When SCO has no answer for a KPI the coupon is computed
       by SQL and says `source: sql`, with the same fields.
-    - `/today` sends the coupons and to-dos that can be computed so far. The coupons
-      `BSK` and `HUM` and their to-dos appear when their screens are built, so render
-      the coupons you receive rather than a fixed set of seven.
+    - `/today` sends the coupons and to-dos that can be computed so far, so render the
+      coupons you receive rather than a fixed set of seven. The coupon `HUM` is there
+      when the server has a humidity forecast, its to-do when the forecast has a damp
+      day. The coupon `BSK` and its to-do appear when the baskets screen is built.
+    - The humidity forecast is read from Open-Meteo by the SCO production every hour
+      and kept in the SCO data model. A day is damp when its average humidity is above
+      the threshold, which is the warning threshold of the SCO Business KPI
+      `WarehouseHumidityHigh`.
     - `/summary` is the morning brief: three sentences on the numbers of `/today`. With
       an API key on the server a language model writes them (`source: llm`) and the
       backend checks every number in the text against the numbers of `/today`. Without
       a key, or when the model fails the check, a template writes them from the same
       numbers (`source: template`, `reason` says why). The first call after the numbers
       change may take several seconds, so ask for it apart from `/today`.
-    - By Dec 15: `/humidity`, `/humidity/threshold`, `/issues*`. By Dec 17: `/baskets*`.
+    - By Dec 15: `/issues*`. By Dec 17: `/baskets*`.
     - An endpoint that is not built yet answers `501` with code `not_implemented`.
 servers:
   - url: http://localhost:52773/api/advent-desk/v1
@@ -408,6 +414,12 @@ paths:
     get:
       tags: [Humidity]
       summary: Humidity forecast for the warehouse and the alert threshold (contest task 3)
+      description: >-
+        The days from the application date on, seven at most, fewer or none while the
+        server has not reached the weather service. `humidityPct` is the average of
+        the day, as in `/humidity/history`, and a day is `above` when it is above the
+        threshold. `scenario: storm` means the days come from a file of the own dataset
+        instead of the weather service, so the alert can be shown in a dry week.
       operationId: getHumidity
       responses:
         "200":
@@ -420,19 +432,20 @@ paths:
                 location: { id: LOC-WARE-001, name: CrunchCo Distribution Center, latitude: 40.26407, longitude: -76.79541 }
                 source: open-meteo
                 scenario: live
+                attribution: "Weather data by Open-Meteo.com, CC BY 4.0"
                 fetchedAt: "2026-12-11T06:00:00Z"
                 threshold: 80
                 kpi: { name: WarehouseHumidityHigh, watchingThreshold: 70, warningThreshold: 80 }
                 forecast:
-                  - { date: "2026-12-11", label: Fri 11, humidityPct: 64, above: false }
-                  - { date: "2026-12-12", label: Sat 12, humidityPct: 71, above: false }
-                  - { date: "2026-12-13", label: Sun 13, humidityPct: 76, above: false }
-                  - { date: "2026-12-14", label: Mon 14, humidityPct: 79, above: false }
-                  - { date: "2026-12-15", label: Tue 15, humidityPct: 86, above: true }
-                  - { date: "2026-12-16", label: Wed 16, humidityPct: 91, above: true }
-                  - { date: "2026-12-17", label: Thu 17, humidityPct: 83, above: true }
+                  - { date: "2026-12-11", label: Fri 11, humidityPct: 64, peakPct: 83, lowPct: 44, temperatureC: 7.2, precipitationMm: 0, above: false }
+                  - { date: "2026-12-12", label: Sat 12, humidityPct: 71, peakPct: 90, lowPct: 52, temperatureC: 6.4, precipitationMm: 0, above: false }
+                  - { date: "2026-12-13", label: Sun 13, humidityPct: 76, peakPct: 92, lowPct: 58, temperatureC: 5.5, precipitationMm: 0.4, above: false }
+                  - { date: "2026-12-14", label: Mon 14, humidityPct: 79, peakPct: 94, lowPct: 61, temperatureC: 3.9, precipitationMm: 1.2, above: false }
+                  - { date: "2026-12-15", label: Tue 15, humidityPct: 86, peakPct: 97, lowPct: 70, temperatureC: 5.9, precipitationMm: 6.5, above: true }
+                  - { date: "2026-12-16", label: Wed 16, humidityPct: 91, peakPct: 99, lowPct: 78, temperatureC: 7.9, precipitationMm: 14.8, above: true }
+                  - { date: "2026-12-17", label: Thu 17, humidityPct: 83, peakPct: 96, lowPct: 67, temperatureC: 6.1, precipitationMm: 2.1, above: true }
                 daysAbove: 3
-                peak: { date: "2026-12-16", humidityPct: 91 }
+                peak: { date: "2026-12-16", label: Wed 16, humidityPct: 91 }
                 softGoods:
                   - { item: PART003, itemName: Butter Sugar Cookies (12 ct), quantity: 9400 }
                   - { item: PART004, itemName: Gingerbread Cookies (10 ct), quantity: 303 }
@@ -559,7 +572,11 @@ paths:
     put:
       tags: [Humidity]
       summary: Change the humidity alert threshold
-      description: Writes the warning threshold of the SCO Business KPI behind the humidity alert.
+      description: >-
+        Writes the warning threshold of the SCO Business KPI `WarehouseHumidityHigh`,
+        which is behind the humidity alert. The watching threshold of the KPI follows
+        10 points below. The days of the forecast are judged again at once, so the next
+        `/humidity` and `/today` answer with the new threshold.
       operationId: setHumidityThreshold
       requestBody:
         required: true
@@ -1231,8 +1248,9 @@ components:
             longitude: { type: number }
         source: { type: string, enum: [open-meteo, scenario-file] }
         scenario: { type: string, enum: [live, storm], description: "storm replaces the live forecast with a file, so the alert can be shown on a dry week" }
-        fetchedAt: { type: string, format: date-time, nullable: true }
-        threshold: { type: integer }
+        attribution: { type: string, description: "Credit the licence of the weather data asks for. Left out for the scenario file" }
+        fetchedAt: { type: string, format: date-time, nullable: true, description: When the days were last read from their source. Null while there are none }
+        threshold: { type: integer, description: "Average humidity of a day (percent) above which the day is damp" }
         kpi: { $ref: "#/components/schemas/KpiRef" }
         forecast:
           type: array
@@ -1242,14 +1260,20 @@ components:
             properties:
               date: { type: string, format: date }
               label: { type: string }
-              humidityPct: { type: integer, description: Daily maximum relative humidity }
-              above: { type: boolean }
+              humidityPct: { type: integer, description: Average relative humidity of the day }
+              peakPct: { type: integer, nullable: true, description: Highest hourly humidity of the day }
+              lowPct: { type: integer, nullable: true, description: Lowest hourly humidity of the day }
+              temperatureC: { type: number, nullable: true, description: Average temperature of the day }
+              precipitationMm: { type: number, nullable: true, description: Rain and snow of the day }
+              above: { type: boolean, description: True when humidityPct is above the threshold }
         daysAbove: { type: integer }
         peak:
           type: object
           nullable: true
+          description: "The dampest day of the forecast, the earliest one on a tie. Null while there is no forecast"
           properties:
             date: { type: string, format: date }
+            label: { type: string }
             humidityPct: { type: integer }
         softGoods:
           type: array

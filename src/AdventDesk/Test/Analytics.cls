@@ -23,13 +23,14 @@ Method TestFacts()
     do $$$AssertEquals(##class(AdventDesk.Analytics.Facts).LotStatus(0, $zdate(today - 1, 3)), "Empty", "nothing left: written off or sold")
 }
 
-/// SCO has the four KPIs, on the cubes they are meant for
+/// SCO has the five KPIs, on the cubes they are meant for
 Method TestKpisAreInSco()
 {
     set expected("SupplierOnTimeDelivery") = "AdventDeskDeliveries"
     set expected("InventoryExpiringSoon") = "AdventDeskLots"
     set expected("InventoryExpired") = "AdventDeskLots"
     set expected("SalesOrdersLate") = "SalesShipmentCube"
+    set expected("WarehouseHumidityHigh") = "AdventDeskHumidity"
     set name = ""
     for {
         set name = $order(expected(name), 1, cube)
@@ -39,7 +40,7 @@ Method TestKpisAreInSco()
         do $$$AssertEquals(definition.deepseeKpiSpec.cube, cube, name_" stands on "_cube)
         do $$$AssertTrue(##class(%DeepSee.Utils).%CubeExists(cube), "the cube "_cube_" exists")
     }
-    do $$$AssertEquals(##class(AdventDesk.Analytics.Kpi).Definitions().%Size(), 4, "and these are all we define")
+    do $$$AssertEquals(##class(AdventDesk.Analytics.Kpi).Definitions().%Size(), 5, "and these are all we define")
     do $$$AssertEquals(##class(AdventDesk.Analytics.Kpi).Threshold("SupplierOnTimeDelivery", "watching", 1), ##class(AdventDesk.Analytics.Kpi).Definition("SupplierOnTimeDelivery").watchingThreshold, "thresholds are read from SCO")
     do $$$AssertEquals(##class(AdventDesk.Analytics.Kpi).Threshold("NoSuchKpi", "warning", 42), 42, "the default for a KPI SCO does not have")
     do $$$AssertEquals(##class(AdventDesk.Analytics.Kpi).Value("NoSuchKpi", .value), 0, "no value for it either")
