@@ -156,7 +156,7 @@
   color: var(--ink-soft);
 }
 
-/* Long curl lines and JSON scroll inside their panel instead of widening the column */
+/* Long JSON lines scroll inside their panel instead of widening the column */
 .lots__main > *,
 .lots__side > * {
   min-width: 0;

@@ -130,9 +130,3 @@ export async function request<T>(
   }
   return { data: json as T, sample: false }
 }
-
-/** curl line for the copy button next to an API answer */
-export function curlFor(path: string, query?: Query, method: HttpMethod = 'GET') {
-  const url = `${window.location.origin}${API_BASE}${apiPath(path, query)}`
-  return method === 'GET' ? `curl -u sam "${url}"` : `curl -u sam -X ${method} "${url}"`
-}
