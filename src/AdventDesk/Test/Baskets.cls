@@ -11,6 +11,9 @@ Method TestStatus()
     do $$$AssertEquals(##class(AdventDesk.Core.Baskets).Status(100, 99, 100), "trucks", "enough only with the road")
     do $$$AssertEquals(##class(AdventDesk.Core.Baskets).Status(100, 40, 99), "short", "not enough even then")
     do $$$AssertEquals(##class(AdventDesk.Core.Baskets).Status(0, 0, 0), "covered", "nothing needed")
+    for case = "2026-12-11 2026-12-24", "2026-12-24 2026-12-24", "2026-11-23 2026-12-24", "2026-11-22 2026-12-06", "2026-12-25 2027-01-08", "2027-07-01 2027-07-15" {
+        do $$$AssertEquals($zdate(##class(AdventDesk.Core.Baskets).Horizon($zdateh($piece(case, " ", 1), 3)), 3), $piece(case, " ", 2), "on "_$piece(case, " ", 1)_" the board looks to "_$piece(case, " ", 2))
+    }
     do $$$AssertEquals(##class(AdventDesk.API.Today).BasketName("Chocolate Deluxe Basket"), "Chocolate Deluxe", "a basket without the word")
     do $$$AssertEquals(##class(AdventDesk.API.Today).BasketName("Office Party Sharing Tray"), "Office Party Sharing Tray", "a tray stays a tray")
 }
@@ -43,7 +46,7 @@ Method TestBoard()
     }
     do ##class(AdventDesk.Core.Baskets).Board(.board)
     do $$$AssertEquals(board("today"), ##class(AdventDesk.Config).TodayH(), "counted for the application date")
-    do $$$AssertEquals(##class(AdventDesk.Core.Dates).ToISO(board("horizon")), ##class(AdventDesk.Config).ChristmasEve(), "up to Christmas Eve")
+    do $$$AssertEquals(board("horizon"), ##class(AdventDesk.Core.Baskets).Horizon(board("today")), "up to the horizon, Christmas Eve in the weeks before it")
 
     set (baskets, wrong, listed) = 0, id = ""
     for {
@@ -123,7 +126,7 @@ Method TestApi()
     }
     do ##class(AdventDesk.Core.Baskets).Board(.board)
     set list = ##class(AdventDesk.API.Baskets).ListBody()
-    do $$$AssertEquals(list.today_" "_list.horizon, ##class(AdventDesk.Config).Today()_" "_##class(AdventDesk.Config).ChristmasEve(), "today and the horizon")
+    do $$$AssertEquals(list.today_" "_list.horizon, ##class(AdventDesk.Config).Today()_" "_##class(AdventDesk.Core.Dates).ToISO(board("horizon")), "today and the horizon")
     do $$$AssertEquals(list.summary.total, list.baskets.%Size(), "the summary counts the rows")
     do $$$AssertEquals(list.summary.short + list.summary.dependOnTrucks + list.summary.covered, list.summary.total, "in three groups")
     set first = list.baskets.%Get(0)
