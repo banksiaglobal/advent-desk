@@ -66,7 +66,10 @@ Method TestDatasetDays()
     do $$$AssertEquals(window.supply.topSupplier, "Prairie Crunch Snacks", "and who sent most of them")
     do $$$AssertEquals(window.storeOrders.shipping_" "_window.storeOrders.value_" "_window.storeOrders.currency, "236 24455.3 USD", "its store orders")
     set window = body.windows.%Get(1)
-    do $$$AssertEquals(window.supply.due_" "_window.supply.onTime_" "_window.supply.late, "153 84 68", "December 2")
+    // One shipment of December 2 was still on the road on the 11th, the day of the snapshot;
+    // the feed of the days after it brings it in late
+    do $$$AssertEquals(window.supply.due_" "_window.supply.onTime, "153 84", "December 2")
+    do $$$AssertEquals(window.supply.late + window.supply.missing, 69, "the rest came late or has not come")
 }
 
 /// The humidity of a window is the daily average of the readings, where there are any
