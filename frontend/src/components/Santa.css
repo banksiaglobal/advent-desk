@@ -99,3 +99,41 @@
   .santa__bubble { display: none; }
   .santa__art { width: 130px; }
 }
+
+/* Dasher gallops in front of the motorbike until a run of the game takes him away */
+.santa__ride {
+  position: relative;
+  display: block;
+}
+
+.santa__deer {
+  position: absolute;
+  right: calc(100% - 24px);
+  bottom: 6px;
+  width: 90px;
+  height: 96px;
+  pointer-events: none;
+}
+
+.santa__deer--away {
+  visibility: hidden;
+}
+
+/* The leap onto the game field, drawn over the whole window */
+.deer-flight {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 30;
+  pointer-events: none;
+}
+
+@media (max-width: 720px) {
+  .santa__deer {
+    right: calc(100% - 18px);
+    bottom: 4px;
+    width: 69px;
+    height: 74px;
+  }
+}

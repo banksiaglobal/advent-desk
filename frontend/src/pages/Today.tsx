@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useSummary, useToday } from '../api/hooks'
 import type { Today as TodayData } from '../api/types'
 import { Coupon } from '../components/Coupon'
+import { ReindeerRun } from '../components/ReindeerRun'
 import { ErrorState, Loading, SampleBadge, StatusDot } from '../components/ui'
 import { fmtLongDay, fmtMoney } from '../lib/format'
 import { screenPath } from '../lib/routes'
@@ -24,6 +25,8 @@ export function TodayPage() {
           {sample && <> <SampleBadge /></>}
         </p>
       </div>
+
+      <ReindeerRun />
 
       <Brief />
 
