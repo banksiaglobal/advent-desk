@@ -216,6 +216,27 @@ Nothing for PDF is in the image (no reportlab, fpdf2, matplotlib or weasyprint).
 so `pip install --target /durable/iris/mgr/python` from `scripts/iris-init.sh` is
 the way to add them. Not installed yet.
 
+## Calling an outside API from a REST handler
+
+Tried with the morning brief (`AdventDesk.Summary.Llm`), as the application user
+(`SC_SC_Business_User`) over HTTP.
+
+- The environment of the container reaches the processes that serve REST calls:
+  `$system.Util.GetEnviron("ANTHROPIC_API_KEY")` in a handler returns what
+  `docker-compose.yml` passed to the `sco` service. Recreating the container
+  (`docker compose up -d`) is enough for a change, the data stays in the volume.
+- Docker Compose fills `${NAME:-}` from the shell it is started in as well as from
+  `.env`. A developer shell often has `ANTHROPIC_BASE_URL` set for other tools, so the
+  address of the API has a name of our own, `ADVENT_DESK_LLM_URL`.
+- Embedded Python runs in those processes for the application user without any
+  extra privilege, and `requests` reaches `https://api.anthropic.com` with the
+  certificates that ship with it. No SSL configuration in IRIS is needed.
+- A Python thread started from Embedded Python keeps running inside the IRIS process
+  while the process is in a Python call. The unit test of the brief uses that for a
+  local HTTP server that stands in for the API.
+- The application user can write globals of the `SC` database, so the brief is kept
+  in `^AdventDesk.Summary` and not in a table.
+
 ## Custom objects in the SCO data model
 
 Tried with our `HumidityReading` object (`AdventDesk.Setup.OwnDataset`).
@@ -234,6 +255,18 @@ Tried with our `HumidityReading` object (`AdventDesk.Setup.OwnDataset`).
   read it (`SC_Data_API:R`); creating objects needs `SC_Data_Model_API:Write`.
 - Like the KPI API, the implementation needs `%request` and `%response` to exist
   when it is called outside a web request.
+
+Humidity numbers, from the 1,584 readings (`AdventDesk.API.Humidity`):
+
+- The daily maximum is no signal: it is above 80% on 57 of the 66 days, because the
+  air is close to saturated on most nights. The daily average is above 80% on 17
+  days, above 85% on 3 and above 90% on 1. `GET /humidity/history` therefore calls
+  a day damp by its average. The forecast of `GET /humidity` (not built yet) is
+  described in the contract as the daily maximum; with that the alert would fire
+  almost every day, so the forecast should use the daily average too.
+- The readings are gathered into days in ObjectScript, not with `GROUP BY`, and
+  read with `%SQL.Statement`: the API user may read `SC_Data.HumidityReading` like
+  any other `SC_Data` table (checked over HTTP as that user).
 
 ## SCO Workbench
 

@@ -1,0 +1,157 @@
+.hum-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  gap: var(--s5);
+  margin-bottom: var(--s5);
+}
+
+@media (max-width: 860px) {
+  .hum-top {
+    grid-template-columns: 1fr;
+  }
+}
+
+.hum-total {
+  display: grid;
+  gap: var(--s1);
+  padding: var(--s8);
+  border-top: 6px solid var(--ice-deep);
+}
+
+.hum-total__eyebrow {
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--paper-ink-soft);
+}
+
+.hum-total__value {
+  font-family: var(--font-display);
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.hum-total__range {
+  margin-top: var(--s2);
+  font-size: 13px;
+  color: var(--paper-ink-soft);
+}
+
+.hum-conclusion {
+  display: grid;
+  gap: var(--s3);
+  align-content: center;
+}
+
+.hum-conclusion p {
+  color: var(--ink-soft);
+  max-width: 560px;
+}
+
+.hum-section {
+  margin-bottom: var(--s5);
+}
+
+.hum-section .section-title {
+  flex-wrap: wrap;
+}
+
+/* On a narrow screen the chart keeps readable bars and scrolls sideways */
+.hum-chart-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.hum-chart-scroll .hum-chart {
+  min-width: 560px;
+}
+
+.hum-chart {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  font-family: var(--font-mono);
+}
+
+.hum-chart__grid line {
+  stroke: var(--line);
+}
+
+.hum-chart__grid text,
+.hum-chart__tick text {
+  font-size: 11px;
+  fill: var(--ink-mute);
+}
+
+.hum-chart__tick text {
+  font-family: var(--font-sans);
+}
+
+.hum-chart__tick line {
+  stroke: var(--line-strong);
+}
+
+.hum-chart__range {
+  stroke: var(--ice);
+  stroke-width: 1;
+  opacity: 0.35;
+}
+
+.hum-chart__day rect {
+  fill: var(--ice);
+  opacity: 0.85;
+}
+
+.hum-chart__day--above rect {
+  fill: var(--red);
+  opacity: 1;
+}
+
+.hum-chart__day--above .hum-chart__range {
+  stroke: var(--red);
+}
+
+.hum-chart__day:hover rect {
+  fill: var(--paper);
+}
+
+.hum-chart__threshold line {
+  stroke: var(--red);
+  stroke-dasharray: 4 4;
+  opacity: 0.8;
+}
+
+.hum-chart__threshold text {
+  font-size: 11px;
+  fill: #ff8b96;
+}
+
+.hum-threshold__track {
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.hum-threshold__track i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--ice-deep), var(--red));
+}
+
+.hum-threshold small {
+  font-family: var(--font-sans);
+  font-size: 11px;
+}
+
+.hum-source {
+  display: grid;
+  gap: var(--s3);
+}
+
+.hum-source p {
+  font-size: 13px;
+  max-width: 760px;
+}

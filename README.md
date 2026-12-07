@@ -10,8 +10,9 @@ the endpoints for lots, suppliers, stores and the Today screen answer from it. A
 the dataset ends (December 11, 2026) a Task Manager task writes one more day of
 warehouse life every night, so the desk shows the real date. Every supply shipment
 gets its chance of arriving late from an IntegratedML model within seconds of being
-shipped. The endpoints for humidity, issues, the advent calendar and baskets at risk
-are in the contract and answer `501` until they are built.
+shipped. The Humidity screen shows how damp the air at the warehouse has been, from
+the project's own dataset. The endpoints for the humidity forecast, issues, the advent
+calendar and baskets at risk are in the contract and answer `501` until they are built.
 
 ## Quick start
 
@@ -145,7 +146,10 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Data/WriteOff.cls       the write-off log
   Analytics/*.cls         two cubes on the application date and the SCO Business KPIs
   API/Dispatch.cls        REST routes of /api/advent-desk/v1
-  API/*.cls               one class per screen: Meta, Today, Lots, Suppliers, Shipments, Stores
+  API/*.cls               one class per screen: Meta, Today, Summary, Lots, Suppliers, Shipments,
+                          Stores, Humidity
+  Summary/*.cls           the morning brief: template, call to a Claude model from Embedded
+                          Python, check of every number against the data
   ML/LateDelivery.cls     late-delivery model: features in SQL, fit in Embedded Python,
                           published to IntegratedML as PMML
   RealTimeML/*.cls        real-time IntegratedML utility: scoring operation, watcher
@@ -201,6 +205,22 @@ therefore brings data of its own, in [own-dataset/](own-dataset/README.md):
   ```bash
   curl -u sam http://localhost:52773/api/SC/scdata/v1/humidityreadings
   ```
+
+  The Humidity screen is drawn from these readings. Open it with "the history so
+  far" in the Monday-morning test of the Today screen, or at
+  `http://localhost:52773/advent-desk/index.html#/humidity`. Its endpoint gathers the
+  hours into days and counts the damp ones:
+
+  ```bash
+  curl -u sam "http://localhost:52773/api/advent-desk/v1/humidity/history"
+  ```
+
+  ![The Humidity screen: 17 damp days of 66, day by day, and the count at other thresholds](docs/img/humidity-screen.png)
+
+  A day is damp when its average humidity is above the threshold (80% unless
+  `?threshold=` says otherwise). The table under the chart says how many days would
+  have been damp at 70, 75, 85 and 90%, which is how the threshold of the coming
+  humidity alert can be picked from data.
 
 - `lots.csv`: 48 lots with expiration dates around every edge of the next-lot rule
   (expired yesterday, expires today, 20, 21 and 22 days left and so on). They are
@@ -263,8 +283,9 @@ every endpoint. Paste it into https://editor.swagger.io to browse it.
 
 - Base URL: `http://localhost:52773/api/advent-desk/v1`
 - Authentication: HTTP Basic with the application account
-- Implemented: `/meta`, `/today`, `/items`, `/lots/next`, `/lots`, `/writeoff`
-  (GET and POST), `/suppliers`, `/suppliers/{id}`, `/shipments/inbound`, `/stores`
+- Implemented: `/meta`, `/today`, `/summary`, `/items`, `/lots/next`, `/lots`, `/writeoff`
+  (GET and POST), `/suppliers`, `/suppliers/{id}`, `/shipments/inbound`, `/stores`,
+  `/humidity/history`
 - Endpoints that are in the contract but not built yet answer `501` with
   `{"error":{"code":"not_implemented", ...}}`
 
@@ -457,15 +478,77 @@ For the frontend: the dashboard widget "late-delivery risk" reads
 the `model` object says whether IntegratedML is in use and which trained version
 answered.
 
+### The morning brief
+
+The Today screen opens with three sentences: how the day looks, the numbers that
+matter most, what to do first. They come from `GET /summary`. Nothing is computed
+for them: the brief is written from the coupons and the to-do list of `GET /today`.
+
+```bash
+curl -u sam http://localhost:52773/api/advent-desk/v1/summary
+```
+
+**Without an API key**, which is the default, a template puts the sentences together
+(`"source": "template"`), so the brief is there on any installation and nothing
+leaves the server:
+
+> 13 days to Christmas Eve, and 3 of the 5 numbers on the desk need a look. Expired,
+> still on shelves: 8 lots (5,091 units to write off); Suppliers on time: 59.6% (only
+> 20.3% in Dec 7–11); Lots expiring in 3 weeks: 51 / 120 (61,189 units can't ship).
+> Start with: pack Butter Sugar Cookies from LOT-003-006; then pull 8 expired lots
+> off the shelves; then call North Pole Confections.
+
+**With a key of the Anthropic API** a Claude model writes them (`"source": "llm"`).
+Put the key into `.env` next to `docker-compose.yml` and start the stack again:
+
+```bash
+echo 'ANTHROPIC_API_KEY=<your key>' >> .env
+docker compose up -d
+```
+
+`.env` is not committed. Docker Compose also passes on an `ANTHROPIC_API_KEY` that is
+set in the shell it is started from. The model is `claude-opus-5-5` unless
+`ADVENT_DESK_LLM_MODEL` names another current Claude model. On an instance whose
+environment cannot be changed (an IPM installation) the same settings can be kept in
+IRIS: `do ##class(AdventDesk.Config).Set("llmApiKey", "<your key>")`, and `llmModel`
+for the model.
+
+How it works, in [`AdventDesk.Summary`](src/AdventDesk/Summary):
+
+- **The request** goes out of Embedded Python with the `requests` package that ships
+  in the SCO image, to the Messages API of Anthropic. The model gets the date, the
+  coupons and the to-do list as JSON, the way the screen shows them, and is asked
+  for three sentences as JSON. That is all that leaves the server: numbers of the
+  warehouse with the names of products, lots and suppliers.
+- **Every number is checked.** Each number in the answer has to be one of the numbers
+  the model was given. A model that rounds 59.6% to 60%, adds two counts up or
+  brings a figure of its own gets one more try with the wrong numbers named, and
+  after that the template is used. The check says that a number is in the data, not
+  that the sentence around it is right.
+- **The brief is kept until the numbers change.** The model is asked once for a set
+  of numbers and not on every visit: the next request after a write-off or after the
+  nightly feed asks again. While the model is being asked, other visitors wait for
+  the same answer.
+- **A failure never breaks the screen.** No answer, a refused key, a declined
+  request, an answer that is not three sentences: the template is served,
+  `reason` in the answer says why, and the model is not asked again for ten minutes.
+  The error itself stays on the server: `zwrite ^AdventDesk.Summary` in an IRIS
+  terminal shows it, `do ##class(AdventDesk.Summary.Brief).Forget()` makes the next
+  request ask the model again.
+
+The unit tests never call a real model. The path through the API is tested against
+a small HTTP server that the test starts inside its own IRIS process and that
+answers in the shape of the Messages API.
+
 ## Bonus table
 
 | Bonus | Where |
 |---|---|
 | Community Idea Implementation | [DP-I-110, Real-Time IntegratedML Utility](https://ideas.intersystems.com/ideas/DP-I-110): package [`AdventDesk.RealTimeML`](src/AdventDesk/RealTimeML), see [Real-time IntegratedML utility](#real-time-integratedml-utility) |
-| Embedded Python | The late-delivery model is fitted in Embedded Python and turned into PMML there: [`AdventDesk.ML.LateDelivery`](src/AdventDesk/ML/LateDelivery.cls) |
+| Embedded Python | The late-delivery model is fitted in Embedded Python and turned into PMML there: [`AdventDesk.ML.LateDelivery`](src/AdventDesk/ML/LateDelivery.cls). The morning brief asks a Claude model for its sentences from Embedded Python: [`AdventDesk.Summary.Llm`](src/AdventDesk/Summary/Llm.cls), see [The morning brief](#the-morning-brief) |
 | Docker | `docker compose up -d`, see [Quick start](#quick-start) |
 | IPM package | [module.xml](module.xml): `zpm "load <folder>"` installs the SCO components and the REST API, see [Install with IPM](#install-with-ipm). `scripts/ipm-check.sh` repeats the installation on a plain SCO image |
-| Own dataset | Humidity history of the warehouse and lots for the next-lot rule: [own-dataset/](own-dataset/README.md), see [The own dataset](#the-own-dataset) |
+| Own dataset | Humidity history of the warehouse and lots for the next-lot rule: [own-dataset/](own-dataset/README.md). The application reads it: the Humidity screen (`#/humidity`, `GET /humidity/history`) is drawn from the humidity readings, and the unit tests check the next-lot rule against the lots. See [The own dataset](#the-own-dataset) |
 | Find a bug in SCO | Seven problems with steps to reproduce, written up for [sco-bug-reports](https://github.com/intersystems-community/sco-bug-reports): [docs/sco-bug-reports/](docs/sco-bug-reports/README.md). The issue links go here once they are filed |
 
 Rows are added as the other bonuses are built.

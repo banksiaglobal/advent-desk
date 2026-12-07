@@ -36,6 +36,13 @@ model (`SC_Data.HumidityReading`, `GET /api/SC/scdata/v1/humidityreadings`), wit
 `kind` = `history` and `source` = `open-meteo-archive`. It is loaded on every
 installation; a reading that is already there is left alone.
 
+Where it is used: the Humidity screen of the web interface (`#/humidity`) and its
+endpoint `GET /api/advent-desk/v1/humidity/history`
+([`AdventDesk.API.Humidity`](../src/AdventDesk/API/Humidity.cls)). The hours are
+gathered into UTC days; a day is damp when its average humidity is above the
+threshold. In this history 17 of the 66 days are above 80% on average, the longest
+damp spell is December 2 to 5, and December 5 is the dampest day (93%).
+
 ## lots.csv
 
 48 lots, three for each of the 16 parts of the contest dataset, in the format of its

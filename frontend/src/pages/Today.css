@@ -12,6 +12,41 @@
   font-size: 17px;
 }
 
+/* Morning brief */
+.brief {
+  max-width: 920px;
+  margin: 0 0 var(--s6);
+  padding: var(--s4) var(--s5);
+  border-left: 3px solid var(--coral);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.brief__label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--peach);
+}
+
+.brief__text {
+  margin: var(--s2) 0 0;
+  font-size: 17px;
+  line-height: 1.55;
+}
+
+.brief__text--pending {
+  color: var(--ink-mute);
+}
+
+.brief__by {
+  margin: var(--s2) 0 0;
+  font-size: 13px;
+  color: var(--ink-mute);
+}
+
 .today__coupons {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
@@ -180,6 +215,12 @@
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--paper-ink-soft);
+}
+
+.monday__so-far {
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--coral-deep);
 }
 
 .monday__sam {

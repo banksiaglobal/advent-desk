@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useToday } from '../api/hooks'
+import { useSummary, useToday } from '../api/hooks'
 import type { Today as TodayData } from '../api/types'
 import { Coupon } from '../components/Coupon'
 import { ReindeerRun } from '../components/ReindeerRun'
@@ -28,6 +28,8 @@ export function TodayPage() {
 
       <ReindeerRun />
 
+      <Brief />
+
       <section className="today__coupons" aria-label="Key numbers">
         {data.coupons.map((c) => <Coupon key={c.code} coupon={c} sample={sample} />)}
       </section>
@@ -39,6 +41,34 @@ export function TodayPage() {
 
       <MondayTest coupons={data.coupons.map((c) => c.code)} />
     </div>
+  )
+}
+
+/**
+ * The morning brief of GET /summary: three sentences on the numbers below. It is
+ * asked for apart from the rest of the screen, because a language model may need a
+ * few seconds for it, and it is left out when it fails: the desk works without it.
+ */
+function Brief() {
+  const brief = useSummary()
+  if (brief.isError) return null
+  return (
+    <section className="brief" aria-label="Morning brief">
+      <h2 className="brief__label">Morning brief</h2>
+      {brief.isPending ? (
+        <p className="brief__text brief__text--pending">Reading the numbers…</p>
+      ) : (
+        <>
+          <p className="brief__text">{brief.data.data.sentences.join(' ')}</p>
+          <p className="brief__by">
+            {brief.data.data.source === 'llm'
+              ? `Written by ${brief.data.data.model ?? 'a language model'} from the numbers below. Every number in it was checked against them.`
+              : 'Put together from the numbers below.'}
+            {brief.data.sample && <> <SampleBadge /></>}
+          </p>
+        </>
+      )}
+    </section>
   )
 }
 
@@ -102,11 +132,12 @@ const SAM_SAYS = [
   'Expired is expired. Pull it, log it, move on.',
 ]
 
-const CHECKS: { code: string; text: string }[] = [
+// `so far` is a screen that already shows something before its coupon arrives
+const CHECKS: { code: string; text: string; soFar?: { to: string; text: string } }[] = [
   { code: 'LOT', text: 'I know which lot to pack first' },
   { code: 'SUP', text: 'I know which supplier to call' },
   { code: 'EXP', text: 'I know what comes off the shelves' },
-  { code: 'HUM', text: 'I know if the dock gets damp this week' },
+  { code: 'HUM', text: 'I know if the dock gets damp this week', soFar: { to: '/humidity', text: 'the history so far →' } },
   { code: 'STR', text: 'I know which stores got their boxes late' },
   { code: 'BSK', text: 'I know which baskets we cannot build' },
 ]
@@ -127,6 +158,7 @@ function MondayTest({ coupons }: { coupons: string[] }) {
                 <span className="monday__box" aria-hidden>{ok ? '✓' : ''}</span>
                 {c.text}
                 {!ok && <span className="monday__soon">coming soon</span>}
+                {!ok && c.soFar && <Link to={c.soFar.to} className="monday__so-far">{c.soFar.text}</Link>}
               </li>
             )
           })}

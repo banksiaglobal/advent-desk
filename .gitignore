@@ -13,6 +13,8 @@
 .env
 .env.*
 !.env.example
+# Not a secret: switches the frontend to mock mode (npm run dev:mock, the e2e tests)
+!frontend/.env.mock
 
 # Frontend
 node_modules/

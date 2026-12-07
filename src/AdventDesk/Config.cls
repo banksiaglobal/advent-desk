@@ -19,6 +19,9 @@ Parameter DEFAULTSHIPWINDOWDAYS = 21;
 /// The CrunchCo warehouse in SC_Data.Location
 Parameter DEFAULTWAREHOUSE = "LOC-WARE-001";
 
+/// Relative humidity (percent) above which a day counts as damp
+Parameter DEFAULTHUMIDITYTHRESHOLD = 80;
+
 ClassMethod Get(name As %String, default As %String = "") As %String
 {
     quit $get(^AdventDesk.Config(name), default)
@@ -93,6 +96,11 @@ ClassMethod ShipWindowDays() As %Integer
 ClassMethod WarehouseId() As %String
 {
     quit ..Get("warehouse", ..#DEFAULTWAREHOUSE)
+}
+
+ClassMethod HumidityThreshold() As %Integer
+{
+    quit +..Get("humidityThreshold", ..#DEFAULTHUMIDITYTHRESHOLD)
 }
 
 /// On-time share (percent) below which a supplier is "watching": the watching
