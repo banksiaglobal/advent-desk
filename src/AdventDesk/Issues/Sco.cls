@@ -203,14 +203,41 @@ ClassMethod Status(uid As %String) As %String
     quit $select($zconvert(rs.%Get("status"), "L") = "closed": "closed", 1: "open")
 }
 
-/// Asks SCO to run the analysis of an issue with our process. SCO queues it; the
-/// production runs it a moment later. Never an error for the caller: an issue
-/// without a recommendation is still an issue.
+/// Asks SCO for an analysis of an issue by our process: SCO makes an analysis
+/// record, and its production starts the process within half a minute. Never
+/// more than a status for the caller: an issue without a recommendation is still
+/// an issue.
 ClassMethod Analyse(uid As %String) As %Status
 {
     set sc = $$$OK
+    new %request, %response
     try {
-        set sc = ##class(SC.Core.Util.IssueUtil).runIssueAnalysis(uid, ..#PROCESS)
+        set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
+        set answer = ##class(AdventDesk.Analytics.Kpi).Quietly(##class(SC.Core.API.KPI.IssueApiImpl).%New(), "RunIssueAnalysis", uid, {"processName": (..#PROCESS)})
+        if '$isobject(answer) && ($extract(answer) = "{") set answer = {}.%FromJSON(answer)
+        if '$isobject(answer) || (answer.Status = "Error") set sc = $$$ERROR($$$GeneralError, "SCO did not queue the analysis of issue "_uid_$select($isobject(answer): ": "_answer.Message, 1: ""))
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    quit sc
+}
+
+/// Deletes an issue with the SCO data API. For the tests, which clean up after
+/// themselves: the desk itself never deletes an issue.
+ClassMethod Delete(uid As %String) As %Status
+{
+    set sc = $$$OK
+    new %request, %response
+    try {
+        set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
+        // SCO leaves the analyses of a deleted issue behind: they go first
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT %ID AS ID FROM SC_Data.Issue WHERE uid = ?", uid)
+        if (rs.%SQLCODE = 0) && rs.%Next() {
+            set gone = ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM SC_Core_Data_Internal.IssueAnalysis WHERE issueId = ?", rs.%Get("ID"))
+            if gone.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(gone.%SQLCODE, gone.%Message)
+        }
+        do ##class(AdventDesk.Analytics.Kpi).Quietly(##class(SC.Core.API.Data.IssueApiImpl).%New(), "DeleteIssue", uid)
+        if ..Exists(uid) set sc = $$$ERROR($$$GeneralError, "SCO did not delete issue "_uid)
     } catch ex {
         set sc = ex.AsStatus()
     }
