@@ -8,20 +8,21 @@
 # SMOKE_WRITE=1 also writes one expired lot off for real. It changes the data for
 # good, so it is meant for a stack that is thrown away afterwards (GitHub Actions).
 # Credentials come from ADVENT_DESK_USER / ADVENT_DESK_PASSWORD, or from .env,
-# or from the local demo defaults in .env.example.
+# or, for what .env does not set, from the local demo defaults in .env.example.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 if [ -z "${ADVENT_DESK_PASSWORD:-}" ]; then
   for file in "$ROOT/.env" "$ROOT/.env.example"; do
     [ -f "$file" ] || continue
-    # A setting given on the command line wins over the file. Otherwise WEB_PORT=...
-    # for a second stack would be replaced by the port of the main one.
+    # A setting given on the command line wins over the files, and .env wins over
+    # .env.example. Otherwise WEB_PORT=... for a second stack would be replaced by
+    # the port of the main one. Both files are read: a .env that holds only an API
+    # key leaves the account to the demo defaults.
     while IFS='=' read -r key value; do
       case "$key" in ''|\#*|*[!A-Za-z0-9_]*) continue ;; esac
       [ -n "${!key+x}" ] || export "$key=$value"
     done < "$file"
-    break
   done
 fi
 BASE="${ADVENT_DESK_URL:-http://localhost:${WEB_PORT:-52773}}/api/advent-desk/v1"
@@ -105,6 +106,8 @@ else
   echo "skip the template of /summary: written by ${BRIEF_BY:-nobody}"
 fi
 check "/baskets" 501 '"code":"not_implemented"'
+# The advent calendar: 24 windows, December 1 of 2026 is a Tuesday
+check "/advent" 200 '"date":"2026-12-01","day":1,"weekday":"Tue"' '"date":"2026-12-24","day":24,"weekday":"Thu"' "\"date\":\"$TODAY\"" '"storeOrders":{"shipping":'
 # The humidity history of the own dataset is an object of the SCO data model, and SCO serves it
 check "/api/SC/scdata/v1/humidityreadings" 200 '"uid":"hum-history-LOC-WARE-001-20261001T0000Z"' '"kind":"history"' '"relativeHumidity":81' '"source":"open-meteo-archive"'
 # The Humidity screen is drawn from those readings. They do not depend on the application date.
@@ -149,6 +152,7 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   check "/shipments/inbound" 200 '"pastDue":true'
   check "/shipments/inbound?supplier=SUP-0005" 200 '"lateChancePct":63'
   check "/stores" 200 '"delivered":3934' '"late":1054'
+  check "/advent" 200 '"date":"2026-12-11","day":11,"weekday":"Fri","state":"today"' '"supply":{"due":153,"onTime":84,"late":68,"missing":1,"topSupplier":"North Pole Confections","likelyLate":null}' '"storeOrders":{"shipping":250,"value":25409.93,"currency":"USD"}'
 else
   # Days written by the daily feed: the numbers move, the diary of the dataset stays
   check "/meta" 200 "\"lastDay\":\"$TODAY\""

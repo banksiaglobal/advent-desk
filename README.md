@@ -11,8 +11,9 @@ the dataset ends (December 11, 2026) a Task Manager task writes one more day of
 warehouse life every night, so the desk shows the real date. Every supply shipment
 gets its chance of arriving late from an IntegratedML model within seconds of being
 shipped. The Humidity screen shows how damp the air at the warehouse has been, from
-the project's own dataset. The endpoints for the humidity forecast, issues, the advent
-calendar and baskets at risk are in the contract and answer `501` until they are built.
+the project's own dataset, and the advent calendar has a window for every day of
+December 1 to 24. The endpoints for the humidity forecast, issues and baskets at risk
+are in the contract and answer `501` until they are built.
 
 ## Quick start
 
@@ -147,7 +148,7 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Analytics/*.cls         two cubes on the application date and the SCO Business KPIs
   API/Dispatch.cls        REST routes of /api/advent-desk/v1
   API/*.cls               one class per screen: Meta, Today, Summary, Lots, Suppliers, Shipments,
-                          Stores, Humidity
+                          Stores, Humidity, Advent
   Summary/*.cls           the morning brief: template, call to a Claude model from Embedded
                           Python, check of every number against the data
   ML/LateDelivery.cls     late-delivery model: features in SQL, fit in Embedded Python,
@@ -290,7 +291,7 @@ page came from. `POST /writeoff` there writes lots off for real.
 - Authentication: HTTP Basic with the application account
 - Implemented: `/meta`, `/today`, `/summary`, `/items`, `/lots/next`, `/lots`, `/writeoff`
   (GET and POST), `/suppliers`, `/suppliers/{id}`, `/shipments/inbound`, `/stores`,
-  `/humidity/history`
+  `/humidity/history`, `/advent`
 - Endpoints that are in the contract but not built yet answer `501` with
   `{"error":{"code":"not_implemented", ...}}`
 

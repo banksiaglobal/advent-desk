@@ -327,7 +327,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The advent calendar, one window per day of December 1 to 24 */
+        /**
+         * The advent calendar, one window per day of December 1 to 24
+         * @description Always 24 windows, oldest first, for December of the year of the application date. A past day says how its supply shipments arrived; today and the days ahead say how many of the shipments still on the road the late-delivery model expects late. `expiring` counts lots that still have stock, so a past day loses its lots when Sam writes them off.
+         */
         get: operations["getAdvent"];
         put?: never;
         post?: never;
@@ -941,13 +944,15 @@ export interface components {
             supply: {
                 /** @description Supply shipments committed for this day */
                 due: number;
-                /** @description Past days and today only */
+                /** @description Past days and today only: arrived on or before this day */
                 onTime?: number | null;
+                /** @description Past days and today only: arrived after this day */
                 late?: number | null;
-                /** @description Committed for this day and still not delivered */
+                /** @description Past days and today only: committed for this day and still not delivered */
                 missing?: number | null;
+                /** @description Supplier with the most shipments due this day */
                 topSupplier?: string | null;
-                /** @description Future days only, from the model */
+                /** @description Today and future days: shipments still on the road with an even or worse chance of being late, from the model. null on past days and when there is no model */
                 likelyLate?: number | null;
             };
             storeOrders: {
@@ -956,9 +961,10 @@ export interface components {
                 value: number;
                 currency: string;
             };
+            /** @description Average relative humidity of the day at the warehouse: measured on past days, forecast on the days ahead, null when there is neither */
             humidityPct?: number | null;
             /**
-             * @description Dot on the window: expiring means stock expires, supply means deliveries are missing or likely late
+             * @description Dot on the window: expiring means stock with this expiration date is on the shelf, supply means deliveries are missing (past days) or likely late (today and ahead). expiring wins when both hold
              * @enum {string}
              */
             flag: "none" | "expiring" | "supply";
