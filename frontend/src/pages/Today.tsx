@@ -62,7 +62,7 @@ function Brief() {
           <p className="brief__text">{brief.data.data.sentences.join(' ')}</p>
           <p className="brief__by">
             {brief.data.data.source === 'llm'
-              ? `Written by ${brief.data.data.model ?? 'a language model'} from the numbers below. Every number in it was checked against them.`
+              ? 'Written by AI from the numbers below. Every number in it was checked against them.'
               : 'Put together from the numbers below.'}
             {brief.data.sample && <> <SampleBadge /></>}
           </p>
