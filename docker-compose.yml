@@ -68,6 +68,11 @@ services:
       # These are local demo defaults. Set your own in .env for anything public.
       ADVENT_DESK_USER: ${ADVENT_DESK_USER:-sam}
       ADVENT_DESK_PASSWORD: ${ADVENT_DESK_PASSWORD:-cookies-before-coffee}
+      # The morning brief (GET /summary). With a key it is written by a Claude model,
+      # without one by a template over the same numbers. See README, "Morning brief".
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ADVENT_DESK_LLM_MODEL: ${ADVENT_DESK_LLM_MODEL:-}
+      ADVENT_DESK_LLM_URL: ${ADVENT_DESK_LLM_URL:-}
       # Where the contest dataset is downloaded to (inside the durable volume).
       DATASET_DIR: /durable/advent-desk/dataset
       # Optional pinned commit of the contest dataset repository.
