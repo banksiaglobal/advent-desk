@@ -59,7 +59,7 @@ Method TestTemplate()
 {
     set sentences = ##class(AdventDesk.Summary.Brief).Template(##class(AdventDesk.Summary.Brief).Facts(..Today()))
     do $$$AssertEquals(sentences.%Size(), 3, "three sentences")
-    do $$$AssertEquals(sentences.%Get(0), "Friday, Dec 11, 2026: 13 days to Christmas Eve, and 3 of the 5 numbers on the desk need a look.", "how the day looks")
+    do $$$AssertEquals(sentences.%Get(0), "13 days to Christmas Eve, and 3 of the 5 numbers on the desk need a look.", "how the day looks")
     do $$$AssertEquals(sentences.%Get(1), "Expired, still on shelves: 8 lots (5,091 units to write off); Suppliers on time: 59.6% (only 20.3% in Dec 7"_$char(8211)_"11); Lots expiring in 3 weeks: 51 / 120 (61,189 units can't ship).", "warnings first, then what is worth watching")
     do $$$AssertEquals(sentences.%Get(2), "Start with: pack Butter Sugar Cookies from LOT-003-006; then pull 8 expired lots off the shelves; then call North Pole Confections.", "the to-do list in its order")
 
@@ -73,7 +73,7 @@ Method TestTemplateOnAQuietDay()
     set today = {"today": "2026-12-23", "daysToChristmasEve": 1, "todos": []}
     set today.coupons = [{"code": "EXP", "label": "Expired, still on shelves", "display": "0 lots", "note": "0 units to write off", "status": "ok"}]
     set sentences = ##class(AdventDesk.Summary.Brief).Template(##class(AdventDesk.Summary.Brief).Facts(today))
-    do $$$AssertEquals(sentences.%Get(0), "Wednesday, Dec 23, 2026: 1 day to Christmas Eve, and every number on the desk is fine.", "nothing to look at")
+    do $$$AssertEquals(sentences.%Get(0), "1 day to Christmas Eve, and every number on the desk is fine.", "nothing to look at")
     do $$$AssertEquals(sentences.%Get(1), "Nothing is past its threshold today.", "no number named")
     do $$$AssertEquals(sentences.%Get(2), "The to-do list is empty.", "nothing to do")
 }
@@ -241,7 +241,7 @@ Method TestBody()
     do $$$AssertEquals(body.today, ##class(AdventDesk.Config).Today(), "the application date")
     do $$$AssertEquals(body.source_" "_body.reason, "template no_key", "written by the template, and why")
     do $$$AssertEquals(body.sentences.%Size(), 3, "three sentences")
-    do $$$AssertTrue(body.sentences.%Get(0) [ "to Christmas Eve", "the first counts the days: "_body.sentences.%Get(0))
+    do $$$AssertTrue(body.sentences.%Get(0) [ " to Christmas Eve, and ", "the first counts the days: "_body.sentences.%Get(0))
     do $$$AssertTrue(body.sentences.%Get(2) [ "Start with: ", "the last says what to do: "_body.sentences.%Get(2))
     set facts = ##class(AdventDesk.Summary.Brief).Facts()
     do $$$AssertEquals(##class(AdventDesk.Summary.Numbers).Missing(body.text, facts.%ToJSON()), "", "every number is one of the Today screen")

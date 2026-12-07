@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request, type Loaded, type Query } from './client'
 import type {
   Advent, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, NewIssue, NextLot, StoreList, SupplierDetail,
-  SupplierList, InboundShipmentList, Today, Writeoff, WriteoffResult,
+  Summary, SupplierList, InboundShipmentList, Today, Writeoff, WriteoffResult,
 } from './types'
 
 function useGet<T>(path: string, query?: Query, enabled = true) {
@@ -17,6 +17,8 @@ function useGet<T>(path: string, query?: Query, enabled = true) {
 
 export const useMeta = () => useGet<Meta>('/meta')
 export const useToday = () => useGet<Today>('/today')
+// The morning brief. Apart from /today: a language model may need a few seconds for it
+export const useSummary = () => useGet<Summary>('/summary')
 export const useItems = () => useGet<ItemList>('/items')
 export const useLots = (item?: string) => useGet<LotList>('/lots', { item }, !!item)
 export const useNextLot = (item?: string) => useGet<NextLot>('/lots/next', { item }, !!item)
