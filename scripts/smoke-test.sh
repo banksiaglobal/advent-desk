@@ -126,8 +126,13 @@ if [ "$BRIEF_BY" = "template" ]; then
 else
   echo "skip the template of /summary: written by ${BRIEF_BY:-nobody}"
 fi
-check "/baskets" 501 '"code":"not_implemented"'
-check "/baskets/BSK-1" 501 '"code":"not_implemented"'
+# Baskets at risk: the demand plan up to Christmas Eve against the shelf and the road
+check "/baskets" 200 "\"today\":\"$TODAY\"" '"horizon":"' '"summary":{"total":8,"short":' '"baskets":[{"id":"PROD' '"canBuild":' '"withTrucks":' '"limitingItemShared":'
+check "/baskets/prod003" 200 '"id":"PROD003","name":"Chocolate Deluxe Basket","demand":' '"verdict":"' '"parts":[{"item":"PART' '"quantityPerBasket":' '"trucks":['
+check "/baskets/PROD999" 404 '"code":"not_found"'
+check "/today" 200 '"code":"BSK","label":"Baskets at risk by ' '"target":"baskets"'
+check "/api/SC/scbi/v1/kpi/definitions/BasketsShort" 200 '"cube":"AdventDeskBaskets"' '"baseObject":"Product"' '"kpiConditions":["[Board].[H1].[Standing].&[Short]"]'
+check "/api/SC/scbi/v1/kpi/values/BasketsShort" 200 '"kpiName":"BasketsShort"' '"value":'
 # The advent calendar: 24 windows, December 1 of 2026 is a Tuesday
 check "/advent" 200 '"date":"2026-12-01","day":1,"weekday":"Tue"' '"date":"2026-12-24","day":24,"weekday":"Thu"' "\"date\":\"$TODAY\"" '"storeOrders":{"shipping":'
 # The humidity history of the own dataset is an object of the SCO data model, and SCO serves it
@@ -155,7 +160,7 @@ check "/issues" 200 '"openCount":' '"issues":['
 check "/issues?status=closed" 200 '"openCount":' '"issues":['
 check "/issues?status=sleeping" 400 '"code":"bad_request"'
 check "/issues/no-such-issue/similar" 501 '"code":"not_implemented"'
-for kpi in InventoryExpired HumidityDampDays SuppliersOnNaughtyList; do
+for kpi in InventoryExpired HumidityDampDays SuppliersOnNaughtyList BasketsShort; do
   check "/api/SC/scbi/v1/kpi/definitions/$kpi" 200 '"issueKpi":true' '"analysisService":"Advent Desk issue analysis"'
 done
 check "/api/SC/scbi/v1/kpi/definitions/SuppliersOnNaughtyList" 200 '"cube":"AdventDeskSuppliers"' '"baseObject":"Supplier"'
@@ -201,7 +206,7 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
     check "/writeoff" 200 '"lotCount":8' '"totalQuantity":5091'
     check "/today" 200 '"display":"8 lots"'
     # How many numbers need a look depends on the weather: the humidity coupon is one of them
-    [ "$BRIEF_BY" = "template" ] && check "/summary" 200 '"sentences":["13 days to Christmas Eve, and ' ' numbers on the desk need a look."' 'Expired, still on shelves: 8 lots (5,091 units to write off); ' 'Suppliers on time: 59.6%' 'Start with: pack Butter Sugar Cookies from LOT-003-006; then pull 8 expired lots off the shelves; then call North Pole Confections.'
+    [ "$BRIEF_BY" = "template" ] && check "/summary" 200 '"sentences":["13 days to Christmas Eve, and ' ' numbers on the desk need a look."' 'Baskets at risk by Dec 24: 6 / 8 (2 short even if every truck arrives); Expired, still on shelves: 8 lots (5,091 units to write off); ' 'Start with: pack Butter Sugar Cookies from LOT-003-006; then order 1,969 more Dark Chocolate Santas today; then pull 8 expired lots off the shelves.'
   else
     echo "skip /writeoff numbers: $WRITTEN_OFF lot(s) were written off on this stack"
   fi
@@ -210,6 +215,12 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   check "/shipments/inbound" 200 '"pastDue":true'
   check "/shipments/inbound?supplier=SUP-0005" 200 '"lateChancePct":63'
   check "/stores" 200 '"delivered":3934' '"late":1054'
+  # Baskets: 2 short, 4 wait for trucks, 2 covered; the Santas are shared by the two short ones
+  check "/baskets" 200 '"horizon":"2026-12-24","summary":{"total":8,"short":2,"dependOnTrucks":4,"covered":2}' '{"id":"PROD003","name":"Chocolate Deluxe Basket","demand":517,"canBuild":46,"withTrucks":277,"short":240,"status":"short","limitingItem":"PART008","limitingItemName":"Dark Chocolate Santas","limitingItemShared":true}' '{"id":"PROD005","name":"Nutcracker Nut Sampler","demand":143,"canBuild":143,"withTrucks":143,"short":0,"status":"covered","limitingItem":null,"limitingItemName":null,"limitingItemShared":false}'
+  check "/baskets/PROD003" 200 '"verdict":"Even if all 8 trucks with Dark Chocolate Santas arrive on time, the warehouse is 1,969 units short across every basket that uses them. Order more today."' '{"item":"PART008","itemName":"Dark Chocolate Santas","quantityPerBasket":3,"needed":4247,"onShelf":380,"onRoad":1898,"status":"short"}' '"supplierName":"Harvest Hollow Nut Co.","committedDeliveryDate":"2026-12-06","quantity":110,"pastDue":true,"lateChancePct":null'
+  check "/today" 200 '{"code":"BSK","label":"Baskets at risk by Dec 24","value":6,"unit":"count","display":"6 / 8","note":"2 short even if every truck arrives","status":"warning","target":"baskets","source":"sql","total":8}' '"title":"Order 1,969 more Dark Chocolate Santas today","why":"Office Party Sharing Tray and Chocolate Deluxe need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278."'
+  check "/api/SC/scbi/v1/kpi/values/BasketsShort" 200 '"value":2'
+  check "/issues" 200 '"title":"Chocolate Deluxe Basket: 240 of 517 short by Dec 24","source":"basket","sourceLabel":"Basket at risk","severity":"high"' '"impactedObjectType":"Product","impactedObjectId":"PROD003","kpi":"BasketsShort"'
   # One issue per expired lot still on the shelves, and one for the supplier of the week
   [ "$WRITTEN_OFF" = "0" ] && settle "/issues?status=open" '"source":"expiry"' 8 30
   check "/issues" 200 '"title":"North Pole Confections: 1 of 20 deliveries on time, Dec 7–11","source":"supplier","sourceLabel":"Supplier KPI","severity":"high"' '"impactedObjectType":"Supplier","impactedObjectId":"SUP-0001","kpi":"SuppliersOnNaughtyList"'
