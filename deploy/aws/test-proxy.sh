@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Checks deploy/aws/Caddyfile, the list of what the online demo lets through:
+# Checks deploy/aws/nginx.conf, the list of what the online demo lets through:
 #   deploy/aws/test-proxy.sh
 # Starts the proxy in Docker in front of a stand-in for the Web Gateway and asks it
 # for paths that must pass and paths that must not. Needs Docker and curl, not SCO.
 set -uo pipefail
 
 DIR="$(cd "$(dirname "$0")" && pwd)"
-IMAGE="$(sed -n 's/^ *image: *\(caddy:[^ ]*\).*/\1/p' "$DIR/docker-compose.demo.yml")"
+IMAGE="$(sed -n 's/^ *image: *\(nginx:[^ ]*\).*/\1/p' "$DIR/docker-compose.demo.yml")"
 NET="advent-desk-proxy-test"
 PORT="${PROXY_TEST_PORT:-18080}"
 FAILED=0
@@ -20,10 +20,12 @@ cleanup
 
 docker network create "$NET" >/dev/null || exit 1
 # The stand-in answers 200 to everything and says what it was asked for
-docker run -d --name "$NET-webgateway" --network "$NET" --network-alias webgateway "$IMAGE" \
-  caddy respond --listen :80 --body 'PASSED {http.request.method} {http.request.uri}' >/dev/null || exit 1
+# shellcheck disable=SC2016  # the variables are nginx's
+STAND_IN='server { listen 80; location / { default_type text/plain; return 200 "PASSED $request_method $request_uri"; } }'
+docker run -d --name "$NET-webgateway" --network "$NET" --network-alias webgateway -e STAND_IN="$STAND_IN" "$IMAGE" \
+  sh -c 'printf "%s\n" "$STAND_IN" > /etc/nginx/conf.d/default.conf && exec nginx -g "daemon off;"' >/dev/null || exit 1
 docker run -d --name "$NET-proxy" --network "$NET" -p "127.0.0.1:$PORT:80" \
-  -v "$DIR/Caddyfile:/etc/caddy/Caddyfile:ro" "$IMAGE" >/dev/null || exit 1
+  -v "$DIR/nginx.conf:/etc/nginx/conf.d/default.conf:ro" "$IMAGE" >/dev/null || exit 1
 
 for _ in $(seq 1 30); do
   [ "$(curl -s --noproxy '*' -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/advent-desk/index.html")" = "200" ] && break
@@ -53,11 +55,13 @@ expect 200 GET /advent-desk/index.html
 expect 200 GET /advent-desk/assets/index-B1a2c3.min.js
 expect 200 GET "/api/advent-desk/v1/lots/next?item=PART003"
 expect 200 POST /api/advent-desk/v1/writeoff
+expect 404 GET /api/advent-desk
 
 # SCO Business KPIs can be read, not changed
 expect 200 GET /api/SC/scbi/v1/kpi/definitions
 expect 200 GET /api/SC/scbi/v1/kpi/definitions/SupplierOnTimeDelivery
 expect 200 GET "/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier"
+expect 404 GET /api/SC/scbi/v1/kpi/values
 expect 404 POST /api/SC/scbi/v1/kpi/definitions
 expect 404 PUT /api/SC/scbi/v1/kpi/definitions/SupplierOnTimeDelivery
 expect 404 DELETE /api/SC/scbi/v1/kpi/definitions/SupplierOnTimeDelivery
