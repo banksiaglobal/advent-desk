@@ -50,6 +50,8 @@ info:
 servers:
   - url: http://localhost:52773/api/advent-desk/v1
     description: Local docker compose
+security:
+  - basicAuth: []
 tags:
   - name: Meta
   - name: Today
@@ -758,6 +760,12 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
 
 components:
+  securitySchemes:
+    basicAuth:
+      type: http
+      scheme: basic
+      description: The application account, `ADVENT_DESK_USER` and `ADVENT_DESK_PASSWORD` of the server.
+
   responses:
     BadRequest:
       description: A parameter is missing or invalid

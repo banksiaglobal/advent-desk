@@ -52,6 +52,7 @@ expect 302 GET /
 expect 302 GET /advent-desk
 expect 302 GET /advent-desk/
 expect 200 GET /advent-desk/index.html
+expect 200 GET /advent-desk/swagger.html
 expect 200 GET /advent-desk/assets/index-B1a2c3.min.js
 expect 200 GET "/api/advent-desk/v1/lots/next?item=PART003"
 expect 200 POST /api/advent-desk/v1/writeoff
