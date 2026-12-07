@@ -79,15 +79,14 @@ jobs:
         run: |
           git archive --format=tar.gz --output=release.tgz HEAD
           aws s3 cp --only-show-errors release.tgz "s3://$ReleaseBucket/releases/$REF.tgz"
-          # The password travels through Parameter Store, encrypted, and the server
-          # reads it there: it is in no command line and in no log. Without the
-          # secret there is no parameter, and the server uses the account of .env.example.
-          if [ -n "$DEMO_PASSWORD" ]; then
-            aws ssm put-parameter --name "/$STACK/app-password" --type SecureString \
-              --value "$DEMO_PASSWORD" --overwrite --query Version --output text
-          else
-            aws ssm delete-parameter --name "/$STACK/app-password" 2>/dev/null || true
-          fi
+          # The application account travels through Parameter Store, the password
+          # encrypted. The server and the hourly check of the demo read it there:
+          # it is in no command sent to the server and in no log.
+          password="${DEMO_PASSWORD:-$(sed -n 's/^ADVENT_DESK_PASSWORD=//p' .env.example | head -n 1)}"
+          aws ssm put-parameter --name "/$STACK/app-user" --type String \
+            --value "$APP_USER" --overwrite --query Version --output text
+          aws ssm put-parameter --name "/$STACK/app-password" --type SecureString \
+            --value "$password" --overwrite --query Version --output text
 
       - name: Deploy on the server
         env:
