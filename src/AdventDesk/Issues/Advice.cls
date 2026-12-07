@@ -1,0 +1,255 @@
+/// What the desk has to say about an issue: a title, what to do and why.
+/// The analysis process of the SCO production (AdventDesk.Issues.Analysis) asks here
+/// and writes the answer into the SCO issue analysis; GET /issues asks here for the
+/// title of an issue the process has not reached yet.
+/// Every method fills advice("title"), advice("recommendation"), advice("cause")
+/// and advice("impact") and returns 0 when it has nothing to say.
+Class AdventDesk.Issues.Advice
+{
+
+/// The kinds of issue the desk knows: the IssueSource of the API
+Parameter KINDS = "supplier,expiry,humidity,basket,manual";
+
+/// SCO keeps a recommendation in 128 characters
+Parameter RECOMMENDATIONLENGTH = 128;
+
+/// SCO keeps the root cause and the impact in 512 characters each
+Parameter ANALYSISLENGTH = 512;
+
+/// supplier, expiry, humidity, basket or manual: the category the API stored with
+/// the issue, else the kind of the KPI that raised it, else the object it is about
+ClassMethod Kind(category As %String, kpi As %String, objectType As %String) As %String
+{
+    set category = $zconvert(category, "L")
+    if (category '= "") && $listfind($listfromstring(..#KINDS), category) quit category
+    set kind = ##class(AdventDesk.Analytics.Kpi).IssueKind(kpi)
+    if kind '= "" quit kind
+    quit $case($zconvert(objectType, "L"), "productinventory": "expiry", "supplier": "supplier", "humidityday": "humidity", : "manual")
+}
+
+/// The advice for an issue of a kind about an object. An issue that names no
+/// object gets the advice for the whole shelf or for the first damp day.
+ClassMethod For(kind As %String, objectId As %String, Output advice) As %Boolean
+{
+    kill advice
+    if kind = "expiry" quit $select(objectId = "": ..ExpiredLots(.advice), 1: ..Lot(objectId, .advice))
+    if kind = "supplier" quit ..Supplier(objectId, .advice)
+    if kind = "humidity" quit $select(objectId = "": ..DampSpell(.advice), 1: ..Humidity(objectId, .advice))
+    quit 0
+}
+
+/// A lot: one row of SC_Data.ProductInventory
+ClassMethod Lot(lotId As %String, Output advice) As %Boolean
+{
+    kill advice
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT productId, siteLocationId, quantity, expirationDate FROM SC_Data.ProductInventory WHERE uid = ?", lotId)
+    if (rs.%SQLCODE < 0) || 'rs.%Next() quit 0
+    set item = rs.%Get("productId"), location = rs.%Get("siteLocationId"), quantity = +rs.%Get("quantity")
+    set expH = ##class(AdventDesk.Core.Dates).ToH(rs.%Get("expirationDate"))
+    set todayH = ##class(AdventDesk.Config).TodayH()
+    set name = ..Name("SC_Data.Product", item)
+
+    // The lot among the others of its part: its label, and what can ship instead
+    set classified = ##class(AdventDesk.Core.Lots).ForItem(item, location)
+    set code = "", next = "", others = 0
+    set iterator = classified.lots.%GetIterator()
+    while iterator.%GetNext(.index, .lot) {
+        if lot.lotId = lotId set code = lot.lotCode
+        if lot.lotId = classified.nextLotId set next = lot
+        if (lot.status = "later") || (lot.status = "pack-next") set others = others + 1
+    }
+    if code = "" set code = "the lot"
+
+    if (expH = "") || (expH >= todayH) {
+        // Not expired: somebody logged the issue by hand
+        set advice("title") = name_": "_code_", "_..Count(quantity)_" units"_$select(expH = "": "", 1: ", expires "_##class(AdventDesk.Core.Dates).ShortLabel(expH))
+        set advice("recommendation") = ..Fit("Check "_code_" on the shelf before it is packed.", $select($isobject(next) && (next.lotId '= lotId): "Pack "_next.lotCode_" first.", 1: ""))
+        set advice("cause") = "The lot has not expired on "_##class(AdventDesk.Core.Dates).LongLabel(todayH)_": the issue was logged by hand."
+        set advice("impact") = ..Count(quantity)_" units of "_name_" in this lot."
+        quit 1
+    }
+
+    set expired = ##class(AdventDesk.Core.Dates).ShortLabel(expH)
+    if quantity > 0 {
+        set advice("title") = name_": lot expired "_expired_", "_..Count(quantity)_" unit"_$select(quantity = 1: "", 1: "s")_" still on the shelf"
+    } else {
+        set advice("title") = name_": lot expired "_expired_", nothing left on the shelf"
+    }
+    set first = $select(quantity > 0: "Pull "_code_" off the shelf and write it off.", 1: code_" is already off the shelf.")
+    if $isobject(next) {
+        set second = "Pack "_next.lotCode_" next"_$select(next.expirationDate = "": ".", 1: ": it expires "_##class(AdventDesk.Core.Dates).ShortLabel(##class(AdventDesk.Core.Dates).ToH(next.expirationDate))_".")
+    } else {
+        set second = "No other lot of this part can ship: reorder it."
+    }
+    set advice("recommendation") = ..Fit(first, second)
+    set advice("cause") = ..Cut("The lot expired on "_##class(AdventDesk.Core.Dates).LongLabel(expH)_", "_(todayH - expH)_" day"_$select(todayH - expH = 1: "", 1: "s")_" before "_##class(AdventDesk.Core.Dates).LongLabel(todayH)_", and "_$select(quantity > 0: ..Count(quantity)_" units were never packed: they are still on hand at "_location_".", 1: "has been written off since."))
+    set advice("impact") = ..Cut($select(quantity > 0: ..Count(quantity)_" units of "_name_" cannot go into a basket. ", 1: "")_$select(others = 0: "No other lot of the part can ship.", 1: ..Count(classified.usableQuantity)_" units in "_others_" other lot"_$select(others = 1: "", 1: "s")_" can still ship."))
+    quit 1
+}
+
+/// Every expired lot that is still on the shelves: for an issue logged from the
+/// Write-off screen, which names no lot
+ClassMethod ExpiredLots(Output advice) As %Boolean
+{
+    kill advice
+    set lots = ##class(AdventDesk.Core.Lots).Expired()
+    set count = lots.%Size()
+    if count = 0 quit 0
+    set units = 0
+    set iterator = lots.%GetIterator()
+    while iterator.%GetNext(.index, .lot) { set units = units + lot.quantity }
+    set oldest = lots.%Get(0)
+    set oldestDay = ##class(AdventDesk.Core.Dates).ShortLabel(##class(AdventDesk.Core.Dates).ToH(oldest.expirationDate))
+    set what = count_" expired lot"_$select(count = 1: "", 1: "s")
+    set advice("title") = "Write off "_what_" ("_..Count(units)_" units)"
+    set advice("recommendation") = ..Fit("Pull the "_what_" off the shelves and write "_$select(count = 1: "it", 1: "them")_" off.", "The oldest is "_oldest.lotCode_", expired "_oldestDay_".")
+    set advice("cause") = ..Cut(what_" with "_..Count(units)_" units are still on hand on "_##class(AdventDesk.Core.Dates).LongLabel(##class(AdventDesk.Config).TodayH())_". The oldest, "_oldest.lotCode_" of "_oldest.itemName_", expired "_oldestDay_".")
+    set advice("impact") = ..Count(units)_" units cannot go into a basket and take up shelf space."
+    quit 1
+}
+
+/// A supplier, by its deliveries in the reported week
+ClassMethod Supplier(supplierId As %String, Output advice) As %Boolean
+{
+    kill advice
+    if supplierId = "" quit 0
+    set name = ..Name("SC_Data.Supplier", supplierId, .found)
+    if 'found quit 0
+    do ##class(AdventDesk.API.Suppliers).Collect(.stats)
+    set todayH = ##class(AdventDesk.Config).TodayH()
+    do ##class(AdventDesk.Core.Dates).ReportWeek(todayH, .weekStart, .weekEnd)
+    set weekLabel = ##class(AdventDesk.Core.Dates).RangeLabel(weekStart, weekEnd)
+
+    set deliveries = +$get(stats(supplierId, "deliveries")), onTime = +$get(stats(supplierId, "onTime"))
+    set weekDeliveries = +$get(stats(supplierId, "weekDeliveries")), weekOnTime = +$get(stats(supplierId, "weekOnTime"))
+    set inbound = +$get(stats(supplierId, "inbound")), overdue = +$get(stats(supplierId, "overdue"))
+    set late = +$get(stats(supplierId, "late"))
+
+    if weekDeliveries > 0 {
+        set advice("title") = name_": "_weekOnTime_" of "_weekDeliveries_" deliveries on time, "_weekLabel
+    } else {
+        set advice("title") = name_": "_..Count(onTime)_" of "_..Count(deliveries)_" deliveries on time so far"
+    }
+
+    // Who did best in the same week: every supplier of the dataset ships every part
+    set best = "", bestPct = $select(weekDeliveries > 0: weekOnTime / weekDeliveries, 1: -1)
+    set other = ""
+    for {
+        set other = $order(stats(other))
+        quit:other=""
+        continue:(other="total")||(other=supplierId)||(+$get(stats(other, "weekDeliveries"))=0)
+        set pct = +$get(stats(other, "weekOnTime")) / stats(other, "weekDeliveries")
+        if pct > bestPct set best = other, bestPct = pct
+    }
+
+    if inbound > 0 {
+        set first = "Call "_name_" about its "_inbound_" shipment"_$select(inbound = 1: "", 1: "s")_" on the road"_$select(overdue > 0: ", "_overdue_" past due", 1: "")_"."
+    } else {
+        set first = "Call "_name_" before the next order goes out."
+    }
+    set advice("recommendation") = ..Fit(first, $select(best = "": "", 1: "Order urgent parts from "_..Name("SC_Data.Supplier", best)_"."))
+
+    set cause = name_" delivered "_weekOnTime_" of "_weekDeliveries_" shipments on time in the week of "_weekLabel
+    if weekDeliveries > 0 set cause = cause_" ("_##class(AdventDesk.Core.Dates).Pct(weekOnTime, weekDeliveries)_"%)"
+    set cause = cause_", against "_##class(AdventDesk.Core.Dates).Pct(onTime, deliveries)_"% of "_..Count(deliveries)_" deliveries over the whole history."
+    if late > 0 set cause = cause_" A late delivery is "_$fnumber(+$get(stats(supplierId, "lateDays")) / late, "", 1)_" days late on average."
+    set advice("cause") = ..Cut(cause)
+
+    set impact = inbound_" shipment"_$select(inbound = 1: " is", 1: "s are")_" on the road, "_overdue_" past due"
+    if $get(stats("scored")) set impact = impact_", "_(+$get(stats(supplierId, "likelyLate")))_" likely to be late by the late-delivery model"
+    set impact = impact_". "_(+$get(stats(supplierId, "openOrders")))_" purchase orders are open."
+    if best '= "" set impact = impact_" "_..Name("SC_Data.Supplier", best)_" did best that week: "_##class(AdventDesk.Core.Dates).Pct(+$get(stats(best, "weekOnTime")), stats(best, "weekDeliveries"))_"% on time."
+    set advice("impact") = ..Cut(impact)
+    quit 1
+}
+
+/// A day of the humidity forecast: one record of the SCO object HumidityDay
+ClassMethod Humidity(dayId As %String, Output advice) As %Boolean
+{
+    kill advice
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT locationId, forecastDate, scenario, humidity, peakHumidity FROM SC_Data.HumidityDay WHERE uid = ?", dayId)
+    if (rs.%SQLCODE < 0) || 'rs.%Next() quit 0
+    set h = ##class(AdventDesk.Core.Dates).ToH(rs.%Get("forecastDate"))
+    if h = "" quit 0
+    set pct = ##class(AdventDesk.Weather.Forecast).Pct(rs.%Get("humidity"))
+    set todayH = ##class(AdventDesk.Config).TodayH()
+    set threshold = ##class(AdventDesk.Config).HumidityThreshold()
+    set storm = (rs.%Get("scenario") = ##class(AdventDesk.Weather.Forecast).#STORM)
+    set day = $zdate(h, 12)_", "_##class(AdventDesk.Core.Dates).ShortLabel(h)
+
+    set advice("title") = "Loading dock: "_pct_"% humidity "_$select(h = todayH: "today", h < todayH: "on "_day, storm: "in the storm scenario for "_day, 1: "forecast for "_day)
+
+    set units = 0, most = "", list = ""
+    set goods = ##class(AdventDesk.API.Humidity).SoftGoods(todayH)
+    set iterator = goods.%GetIterator()
+    while iterator.%GetNext(.index, .item) {
+        set units = units + item.quantity
+        if '$isobject(most) || (item.quantity > most.quantity) set most = item
+        set list = list_$select(list = "": "", 1: ", ")_item.itemName_" "_..Count(item.quantity)
+    }
+    set when = $select(h <= todayH: "today", h - todayH = 1: "by this evening", 1: "by "_$zdate(h - 1, 12)_" evening")
+    if units > 0 {
+        set advice("recommendation") = ..Fit("Clear the loading dock "_when_": "_..Count(units)_" units of soft goods go stale first.", ..Plain(most.itemName)_" most of all.")
+        set advice("impact") = ..Cut("Soft goods on the shelves soak up the damp first: "_list_".")
+    } else {
+        set advice("recommendation") = "Clear the loading dock "_when_" and keep the doors shut."
+        set advice("impact") = "No soft goods are on the shelves."
+    }
+    set peak = ##class(AdventDesk.Weather.Forecast).Pct(rs.%Get("peakHumidity"))
+    set advice("cause") = ..Cut($select(storm: "The storm scenario has", 1: "The Open-Meteo forecast has")_" a daily average of "_pct_"% relative humidity"_$select(peak > pct: " (peak "_peak_"%)", 1: "")_" on "_##class(AdventDesk.Core.Dates).LongLabel(h)_" at "_rs.%Get("locationId")_". A day is damp above "_threshold_"%, the warning threshold of the KPI "_##class(AdventDesk.Analytics.Kpi).#HUMIDITYKPI_".")
+    quit 1
+}
+
+/// The first damp day of the forecast: for an issue logged from the Humidity
+/// screen, which names no day
+ClassMethod DampSpell(Output advice) As %Boolean
+{
+    kill advice
+    do ##class(AdventDesk.Weather.Forecast).Ahead(.day)
+    set threshold = ##class(AdventDesk.Config).HumidityThreshold()
+    set h = "", first = ""
+    for {
+        set h = $order(day(h))
+        quit:h=""
+        if ##class(AdventDesk.Weather.Forecast).Pct($get(day(h, "humidity"))) > threshold set first = h quit
+    }
+    if first = "" quit 0
+    set location = ##class(AdventDesk.Config).WarehouseId()
+    quit ..Humidity(##class(AdventDesk.Weather.Forecast).DayUid(##class(AdventDesk.Weather.Forecast).Scenario(), location, first), .advice)
+}
+
+/// Both sentences when they fit into a recommendation, else the first one
+ClassMethod Fit(first As %String, second As %String = "") As %String
+{
+    if (second '= "") && ($length(first_" "_second) <= ..#RECOMMENDATIONLENGTH) quit first_" "_second
+    quit $extract(first, 1, ..#RECOMMENDATIONLENGTH)
+}
+
+ClassMethod Cut(text As %String) As %String
+{
+    quit $extract(text, 1, ..#ANALYSISLENGTH)
+}
+
+/// The name of a record, its id when it has no name
+ClassMethod Name(table As %String, id As %String, Output found As %Boolean) As %String
+{
+    set found = 0
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT name FROM "_table_" WHERE uid = ?", id)
+    if (rs.%SQLCODE < 0) || 'rs.%Next() quit id
+    set found = 1
+    quit $select(rs.%Get("name") = "": id, 1: rs.%Get("name"))
+}
+
+/// "Butter Sugar Cookies (12 ct)" without the pack size
+ClassMethod Plain(name As %String) As %String
+{
+    quit $zstrip($piece(name, " (", 1), "<>W")
+}
+
+/// 5091 as "5,091"
+ClassMethod Count(value As %Numeric) As %String
+{
+    quit $fnumber(value, ",")
+}
+
+}

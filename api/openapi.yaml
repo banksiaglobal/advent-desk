@@ -51,7 +51,15 @@ info:
       a key, or when the model fails the check, a template writes them from the same
       numbers (`source: template`, `reason` says why). The first call after the numbers
       change may take several seconds, so ask for it apart from `/today`.
-    - By Dec 15: `/issues*`. By Dec 17: `/baskets*`.
+    - `/issues` are the issues of SCO Issue Management. SCO raises one for every record
+      behind an issue KPI: an expired lot with stock (`InventoryExpired`), a damp day of
+      the forecast (`HumidityDampDays`), a supplier with under 10% of the week's
+      deliveries on time (`SuppliersOnNaughtyList`). When the record stops matching (the
+      lot is written off, the threshold moves) SCO closes the issue by itself; when it
+      matches again the issue is open again. The `recommendation` is written by a process
+      of the SCO production, one issue every half a minute, so it is `null` at first.
+      `/issues/{id}/similar` is not built.
+    - By Dec 17: `/baskets*`.
     - An endpoint that is not built yet answers `501` with code `not_implemented`.
 servers:
   - url: http://localhost:52773/api/advent-desk/v1
@@ -114,7 +122,7 @@ paths:
                   - { code: EXP, label: "Expired, still on shelves", value: 8, unit: count, display: 8 lots, note: "5,091 units to write off", status: warning, target: writeoff, source: sco-kpi, kpi: InventoryExpired }
                   - { code: HUM, label: Dock humidity peak, value: 91, unit: percent, display: "91%", note: "Wed, forecast", status: warning, target: humidity, source: sco-kpi, kpi: WarehouseHumidityHigh }
                   - { code: STR, label: Late store deliveries, value: 1054, total: 3934, unit: count, display: "1,054", note: "26.8% of 3,934 delivered", status: ok, target: stores, source: sco-kpi, kpi: SalesOrdersLate }
-                  - { code: ISS, label: Open issues, value: 2, unit: count, display: "2", note: in Supply Chain Orchestrator, status: ok, target: issues, source: sco-kpi }
+                  - { code: ISS, label: Open issues, value: 12, unit: count, display: "12", note: in Supply Chain Orchestrator, status: watching, target: issues, source: sql }
                 todos:
                   - { rank: 1, title: Pack Butter Sugar Cookies from LOT-003-006, why: "Good until Jan 11, 2027. 5 older lots (18,894 units) expire before they could reach a store.", status: watching, target: lots, params: { item: PART003 } }
                   - { rank: 2, title: "Order 1,969 more Dark Chocolate Santas today", why: "Chocolate Deluxe and Office Party Tray need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278.", status: warning, target: baskets, params: { basket: PROD003 } }
@@ -605,6 +613,11 @@ paths:
     get:
       tags: [Issues]
       summary: Issues from SCO Issue Management
+      description: >-
+        Every row of `SC_Data.Issue`: the issues SCO raised from the issue KPIs and the
+        ones logged with `POST /issues`. SCO Workbench and the SCO data API
+        (`/api/SC/scdata/v1/issues`) show the same issues. `openCount` counts the open
+        ones whatever `status` asks for.
       operationId: listIssues
       parameters:
         - { name: status, in: query, required: false, schema: { type: string, enum: [open, closed, all], default: all } }
@@ -615,36 +628,51 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IssueList" }
               example:
-                openCount: 2
+                openCount: 3
                 issues:
-                  - { id: ISS-1041, title: "Chocolate Covered Pretzels: lot expired Nov 21, 230 units still on the shelf", source: expiry, sourceLabel: Expiry rule, severity: high, status: open, createdAt: "2026-12-11T07:00:00Z", impactedObjectType: ProductInventory, impactedObjectId: 3a6f0d52-91c4-4a0b-8f55-7c2e1d0b9a44, kpi: InventoryExpired, recommendation: "Pull the lot today and log the write-off. Donate if the food bank still takes it." }
-                  - { id: ISS-1040, title: "North Pole Confections: 1 of 20 deliveries on time, Dec 7–11", source: supplier, sourceLabel: Supplier KPI, severity: medium, status: open, createdAt: "2026-12-11T06:30:00Z", impactedObjectType: Supplier, impactedObjectId: SUP-0001, kpi: SupplierOnTimeDelivery, recommendation: null }
+                  - { id: ISS-1001, title: "Dock door 3 sticks – call maintenance", source: manual, sourceLabel: Logged by Sam, severity: low, status: open, createdAt: "2026-12-11T08:12:00Z", closedAt: null, impactedObjectType: null, impactedObjectId: null, kpi: null, recommendation: null }
+                  - { id: DECEBAF7-F27B-11F1-9342-42236D89D395, title: "North Pole Confections: 1 of 20 deliveries on time, Dec 7–11", source: supplier, sourceLabel: Supplier KPI, severity: high, status: open, createdAt: "2026-12-11T07:00:05Z", closedAt: null, impactedObjectType: Supplier, impactedObjectId: SUP-0001, kpi: SuppliersOnNaughtyList, recommendation: "Call North Pole Confections about its 13 shipments on the road, 3 past due. Order urgent parts from Golden Oven Bakery." }
+                  - { id: DEC1A69D-F27B-11F1-9342-42236D89D395, title: "Chocolate Covered Pretzels (8 oz): lot expired Nov 21, 230 units still on the shelf", source: expiry, sourceLabel: Expiry rule, severity: high, status: open, createdAt: "2026-12-11T07:00:04Z", closedAt: null, impactedObjectType: ProductInventory, impactedObjectId: 3a6f0d52-91c4-4a0b-8f55-7c2e1d0b9a44, kpi: InventoryExpired, recommendation: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
     post:
       tags: [Issues]
       summary: Log an issue from one of the screens
+      description: >-
+        Creates the issue in SCO with the SCO data API and gives it the id `ISS-<number>`.
+        An issue that names a record (`impactedObjectType` with `impactedObjectId`) must
+        name one SCO has: SCO refuses the issue otherwise, and the answer is `400` with
+        its reason. An issue without a record is kept in SCO as an issue about the
+        warehouse and comes back with both fields `null`. For every `source` but `manual`
+        the analysis process of the SCO production is asked for a recommendation; it
+        shows up in `GET /issues` a moment later.
       operationId: createIssue
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: "#/components/schemas/NewIssue" }
-            example: { title: "Write off 8 expired lots (5,091 units)", source: expiry, severity: high, impactedObjectType: ProductInventory, impactedObjectId: null }
+            example: { title: "Prairie Crunch Co.: 2 of 14 deliveries on time, Dec 7–11", source: supplier, severity: medium, impactedObjectType: Supplier, impactedObjectId: SUP-0004 }
       responses:
         "201":
           description: The issue as stored in SCO
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Issue" }
-              example: { id: ISS-1042, title: "Write off 8 expired lots (5,091 units)", source: expiry, sourceLabel: Expiry rule, severity: high, status: open, createdAt: "2026-12-11T08:12:00Z", impactedObjectType: ProductInventory, impactedObjectId: null, kpi: null, recommendation: null }
+              example: { id: ISS-1002, title: "Prairie Crunch Co.: 2 of 14 deliveries on time, Dec 7–11", source: supplier, sourceLabel: Supplier KPI, severity: medium, status: open, createdAt: "2026-12-11T08:12:00Z", closedAt: null, impactedObjectType: Supplier, impactedObjectId: SUP-0004, kpi: null, recommendation: null }
         "400": { $ref: "#/components/responses/BadRequest" }
 
   /issues/{id}/resolve:
     post:
       tags: [Issues]
       summary: Close an issue
+      description: >-
+        Closes the issue in SCO as resolved by hand, with the comment as the resolution
+        note and the signed-in user as the one who closed it. Closing an issue that is
+        closed already changes nothing. An issue SCO raised from a KPI and a person
+        closed stays closed even while its record still matches the KPI.
       operationId: resolveIssue
       parameters:
-        - { name: id, in: path, required: true, schema: { type: string }, example: ISS-1041 }
+        - { name: id, in: path, required: true, schema: { type: string }, example: ISS-1001 }
       requestBody:
         required: false
         content:
@@ -660,7 +688,8 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Issue" }
-              example: { id: ISS-1041, title: "Chocolate Covered Pretzels: lot expired Nov 21, 230 units still on the shelf", source: expiry, sourceLabel: Expiry rule, severity: high, status: closed, createdAt: "2026-12-11T07:00:00Z", closedAt: "2026-12-11T08:15:00Z", impactedObjectType: ProductInventory, impactedObjectId: 3a6f0d52-91c4-4a0b-8f55-7c2e1d0b9a44, kpi: InventoryExpired, recommendation: null }
+              example: { id: ISS-1001, title: "Dock door 3 sticks – call maintenance", source: manual, sourceLabel: Logged by Sam, severity: low, status: closed, createdAt: "2026-12-11T08:12:00Z", closedAt: "2026-12-11T08:15:00Z", impactedObjectType: null, impactedObjectId: null, kpi: null, recommendation: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
 
   /issues/{id}/similar:
@@ -670,7 +699,7 @@ paths:
       description: Only if time allows. Until then the endpoint answers 501 and the frontend hides the panel.
       operationId: listSimilarIssues
       parameters:
-        - { name: id, in: path, required: true, schema: { type: string }, example: ISS-1040 }
+        - { name: id, in: path, required: true, schema: { type: string }, example: ISS-1001 }
       responses:
         "200":
           description: Past cases ranked by similarity
@@ -1362,34 +1391,34 @@ components:
       type: object
       required: [id, title, source, sourceLabel, severity, status, createdAt]
       properties:
-        id: { type: string, description: uid of the SCO issue }
-        title: { type: string }
+        id: { type: string, description: "uid of the SCO issue: a GUID for an issue SCO raised from a KPI, `ISS-<number>` for one logged with `POST /issues`" }
+        title: { type: string, description: "What the issue is about. For an issue from a KPI the desk writes it from the record: the lot, the supplier, the day." }
         source: { $ref: "#/components/schemas/IssueSource" }
-        sourceLabel: { type: string }
+        sourceLabel: { type: string, description: "Supplier KPI, Expiry rule, Humidity, Basket at risk or Logged by Sam" }
         severity: { $ref: "#/components/schemas/Severity" }
         status: { type: string, enum: [open, closed] }
-        createdAt: { type: string, format: date-time }
-        closedAt: { type: string, format: date-time, nullable: true }
-        impactedObjectType: { type: string, nullable: true, description: SCO object the issue is about }
-        impactedObjectId: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time, description: When SCO stored the issue (UTC of the server clock) }
+        closedAt: { type: string, format: date-time, nullable: true, description: "When it was closed, by a person or by SCO; `null` while open" }
+        impactedObjectType: { type: string, nullable: true, description: "SCO object the issue is about: ProductInventory, Supplier, HumidityDay, ..." }
+        impactedObjectId: { type: string, nullable: true, description: uid of that record }
         kpi: { type: string, nullable: true, description: SCO Business KPI that raised the issue }
-        recommendation: { type: string, nullable: true, description: Written by the SCO issue analysis process }
+        recommendation: { type: string, nullable: true, description: "Written by the issue analysis process of the SCO production, up to 128 characters; `null` until then and for an issue logged by hand" }
 
     NewIssue:
       type: object
       required: [title, source, severity]
       properties:
-        title: { type: string }
+        title: { type: string, minLength: 1, maxLength: 512 }
         source: { $ref: "#/components/schemas/IssueSource" }
         severity: { $ref: "#/components/schemas/Severity" }
-        impactedObjectType: { type: string, nullable: true }
-        impactedObjectId: { type: string, nullable: true }
+        impactedObjectType: { type: string, nullable: true, description: "SCO object the record belongs to, such as Supplier or ProductInventory" }
+        impactedObjectId: { type: string, nullable: true, description: "uid of a record SCO has. Needs `impactedObjectType`. Without it the issue names no record." }
 
     IssueList:
       type: object
       required: [openCount, issues]
       properties:
-        openCount: { type: integer }
+        openCount: { type: integer, description: Open issues in SCO, whatever status was asked for }
         issues:
           type: array
           items: { $ref: "#/components/schemas/Issue" }

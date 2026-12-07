@@ -214,6 +214,50 @@ What the humidity KPI added (`WarehouseHumidityHigh`, `AdventDesk.Weather`):
   application user (`SC_SC_Business_User`) has none on our tables, so the API reads
   stored answers through the class, not through SQL.
 
+What the issues added (`AdventDesk.Issues`, `GET /issues`):
+
+- An issue of a KPI starts with the description of the KPI as its own description,
+  the same text for every record, `triggerType: KPI`, `triggerObjectId` the name of
+  the KPI and `processName` its `analysisService`. `Issue.description` holds 128
+  characters, so a KPI description longer than that makes `UpdateKpiIssues` fail.
+- When a record stops matching the KPI, the next run closes its issue with
+  `resolutionType: noLongerValid` and `resolutionUser: SYSTEM`, and leaves `closeTime`
+  empty. When the record matches again SCO counts the closed issue as existing and
+  raises nothing. We set such an issue open again ourselves (`Sco.Reopen`); an issue
+  with `resolutionType: manual` is left closed.
+- SCO checks "is there an issue for this record" through the issue cube, which is
+  synchronised once a minute. A record whose issue was deleted a moment ago is not
+  raised again until then.
+- The records behind a KPI are a drill-through of its cube with one `%FILTER` per
+  condition: `DRILLTHROUGH SELECT FROM [cube] %FILTER ... RETURN uid`.
+- The analysis: `SC_MasterTask` creates a row in `SC_Core_Data_Internal.IssueAnalysis`
+  (`status: created`) for every new issue of a KPI with an analysis service. The
+  production item "Queue Issue Analysis" takes one of them every 30 seconds, and
+  "Run Issue Analysis" sends `SC.Core.BP.Message.IssueAnalysisRequest`
+  (`issueAnalysisId`, `issueId` = uid of the issue) to the production item named in
+  `processName`. The process is a BPL whose context class extends
+  `SC.Core.BP.IssueContext`; it writes `recommendation` (128 characters),
+  `rootCauseAnalysis`, `impactAnalysis` (512 each) and `status: completed` into the
+  analysis row. `GET /api/SC/scdata/v1/issues/{uid}` shows it as `latestAnalysis`.
+- `POST /api/SC/scbi/v1/runissueanalysis/{uid}` with `{"processName": "..."}`
+  (`SC.Core.API.KPI.IssueApiImpl.RunIssueAnalysis`) queues an analysis for any issue.
+  `SC.Core.Util.IssueUtil.runIssueAnalysis` fails with `<INVALID OREF>`.
+- `SC.Core.API.Data.IssueApiImpl.CreateIssue(body)` wants a `uid` in the body and an
+  `impactedObjectType` with the `impactedObjectId` of a record that exists. On
+  success it returns the issue as JSON text, on failure an object
+  `{"Status":"Error","Message":"..."}`.
+- `CloseIssue` sets `status`, `resolutionType: manual` and `resolutionNote`, and
+  leaves `closeTime` and `resolutionUser` empty. We fill them in.
+- The business user role (`SC_SC_Business_User`) may create and close issues in
+  process, but `POST /api/SC/scdata/v1/issues` answers 403 for it, and
+  `UpdateKpiIssues` fails for it in the drill-through. So a web request of `sam`
+  that must move the issues (the humidity threshold, a write-off) asks the
+  production, which runs with the rights of the instance: an adapterless Business
+  Service called through `Ens.Director.CreateBusinessService`.
+- On a stack whose IRIS was killed and started again, the Task Manager did not come
+  back by itself, and with it `SC_MasterTask`: no new issue was analysed until
+  `do ##class(%SYS.TaskSuper).StartTASKMGR(0)` in `%SYS`.
+
 ## Our items in the SCO production
 
 - A namespace runs one production, and SCO needs `SC.Core.BP.SCDefaultProduction`, so

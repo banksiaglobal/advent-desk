@@ -275,10 +275,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Issues from SCO Issue Management */
+        /**
+         * Issues from SCO Issue Management
+         * @description Every row of `SC_Data.Issue`: the issues SCO raised from the issue KPIs and the ones logged with `POST /issues`. SCO Workbench and the SCO data API (`/api/SC/scdata/v1/issues`) show the same issues. `openCount` counts the open ones whatever `status` asks for.
+         */
         get: operations["listIssues"];
         put?: never;
-        /** Log an issue from one of the screens */
+        /**
+         * Log an issue from one of the screens
+         * @description Creates the issue in SCO with the SCO data API and gives it the id `ISS-<number>`. An issue that names a record (`impactedObjectType` with `impactedObjectId`) must name one SCO has: SCO refuses the issue otherwise, and the answer is `400` with its reason. An issue without a record is kept in SCO as an issue about the warehouse and comes back with both fields `null`. For every `source` but `manual` the analysis process of the SCO production is asked for a recommendation; it shows up in `GET /issues` a moment later.
+         */
         post: operations["createIssue"];
         delete?: never;
         options?: never;
@@ -295,7 +301,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Close an issue */
+        /**
+         * Close an issue
+         * @description Closes the issue in SCO as resolved by hand, with the comment as the resolution note and the signed-in user as the one who closed it. Closing an issue that is closed already changes nothing. An issue SCO raised from a KPI and a person closed stays closed even while its record still matches the KPI.
+         */
         post: operations["resolveIssue"];
         delete?: never;
         options?: never;
@@ -908,34 +917,46 @@ export interface components {
          */
         Severity: "high" | "medium" | "low";
         Issue: {
-            /** @description uid of the SCO issue */
+            /** @description uid of the SCO issue: a GUID for an issue SCO raised from a KPI, `ISS-<number>` for one logged with `POST /issues` */
             id: string;
+            /** @description What the issue is about. For an issue from a KPI the desk writes it from the record: the lot, the supplier, the day. */
             title: string;
             source: components["schemas"]["IssueSource"];
+            /** @description Supplier KPI, Expiry rule, Humidity, Basket at risk or Logged by Sam */
             sourceLabel: string;
             severity: components["schemas"]["Severity"];
             /** @enum {string} */
             status: "open" | "closed";
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When SCO stored the issue (UTC of the server clock)
+             */
             createdAt: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When it was closed, by a person or by SCO; `null` while open
+             */
             closedAt?: string | null;
-            /** @description SCO object the issue is about */
+            /** @description SCO object the issue is about: ProductInventory, Supplier, HumidityDay, ... */
             impactedObjectType?: string | null;
+            /** @description uid of that record */
             impactedObjectId?: string | null;
             /** @description SCO Business KPI that raised the issue */
             kpi?: string | null;
-            /** @description Written by the SCO issue analysis process */
+            /** @description Written by the issue analysis process of the SCO production, up to 128 characters; `null` until then and for an issue logged by hand */
             recommendation?: string | null;
         };
         NewIssue: {
             title: string;
             source: components["schemas"]["IssueSource"];
             severity: components["schemas"]["Severity"];
+            /** @description SCO object the record belongs to, such as Supplier or ProductInventory */
             impactedObjectType?: string | null;
+            /** @description uid of a record SCO has. Needs `impactedObjectType`. Without it the issue names no record. */
             impactedObjectId?: string | null;
         };
         IssueList: {
+            /** @description Open issues in SCO */
             openCount: number;
             issues: components["schemas"]["Issue"][];
         };
@@ -1240,13 +1261,13 @@ export interface operations {
                      *         {
                      *           "code": "ISS",
                      *           "label": "Open issues",
-                     *           "value": 2,
+                     *           "value": 12,
                      *           "unit": "count",
-                     *           "display": "2",
+                     *           "display": "12",
                      *           "note": "in Supply Chain Orchestrator",
-                     *           "status": "ok",
+                     *           "status": "watching",
                      *           "target": "issues",
-                     *           "source": "sco-kpi"
+                     *           "source": "sql"
                      *         }
                      *       ],
                      *       "todos": [
@@ -2895,32 +2916,48 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "openCount": 2,
+                     *       "openCount": 3,
                      *       "issues": [
                      *         {
-                     *           "id": "ISS-1041",
-                     *           "title": "Chocolate Covered Pretzels: lot expired Nov 21, 230 units still on the shelf",
+                     *           "id": "ISS-1001",
+                     *           "title": "Dock door 3 sticks – call maintenance",
+                     *           "source": "manual",
+                     *           "sourceLabel": "Logged by Sam",
+                     *           "severity": "low",
+                     *           "status": "open",
+                     *           "createdAt": "2026-12-11T08:12:00Z",
+                     *           "closedAt": null,
+                     *           "impactedObjectType": null,
+                     *           "impactedObjectId": null,
+                     *           "kpi": null,
+                     *           "recommendation": null
+                     *         },
+                     *         {
+                     *           "id": "DECEBAF7-F27B-11F1-9342-42236D89D395",
+                     *           "title": "North Pole Confections: 1 of 20 deliveries on time, Dec 7–11",
+                     *           "source": "supplier",
+                     *           "sourceLabel": "Supplier KPI",
+                     *           "severity": "high",
+                     *           "status": "open",
+                     *           "createdAt": "2026-12-11T07:00:05Z",
+                     *           "closedAt": null,
+                     *           "impactedObjectType": "Supplier",
+                     *           "impactedObjectId": "SUP-0001",
+                     *           "kpi": "SuppliersOnNaughtyList",
+                     *           "recommendation": "Call North Pole Confections about its 13 shipments on the road, 3 past due. Order urgent parts from Golden Oven Bakery."
+                     *         },
+                     *         {
+                     *           "id": "DEC1A69D-F27B-11F1-9342-42236D89D395",
+                     *           "title": "Chocolate Covered Pretzels (8 oz): lot expired Nov 21, 230 units still on the shelf",
                      *           "source": "expiry",
                      *           "sourceLabel": "Expiry rule",
                      *           "severity": "high",
                      *           "status": "open",
-                     *           "createdAt": "2026-12-11T07:00:00Z",
+                     *           "createdAt": "2026-12-11T07:00:04Z",
+                     *           "closedAt": null,
                      *           "impactedObjectType": "ProductInventory",
                      *           "impactedObjectId": "3a6f0d52-91c4-4a0b-8f55-7c2e1d0b9a44",
                      *           "kpi": "InventoryExpired",
-                     *           "recommendation": "Pull the lot today and log the write-off. Donate if the food bank still takes it."
-                     *         },
-                     *         {
-                     *           "id": "ISS-1040",
-                     *           "title": "North Pole Confections: 1 of 20 deliveries on time, Dec 7–11",
-                     *           "source": "supplier",
-                     *           "sourceLabel": "Supplier KPI",
-                     *           "severity": "medium",
-                     *           "status": "open",
-                     *           "createdAt": "2026-12-11T06:30:00Z",
-                     *           "impactedObjectType": "Supplier",
-                     *           "impactedObjectId": "SUP-0001",
-                     *           "kpi": "SupplierOnTimeDelivery",
                      *           "recommendation": null
                      *         }
                      *       ]
@@ -2929,6 +2966,7 @@ export interface operations {
                     "application/json": components["schemas"]["IssueList"];
                 };
             };
+            400: components["responses"]["BadRequest"];
         };
     };
     createIssue: {
@@ -2942,11 +2980,11 @@ export interface operations {
             content: {
                 /**
                  * @example {
-                 *       "title": "Write off 8 expired lots (5,091 units)",
-                 *       "source": "expiry",
-                 *       "severity": "high",
-                 *       "impactedObjectType": "ProductInventory",
-                 *       "impactedObjectId": null
+                 *       "title": "Prairie Crunch Co.: 2 of 14 deliveries on time, Dec 7–11",
+                 *       "source": "supplier",
+                 *       "severity": "medium",
+                 *       "impactedObjectType": "Supplier",
+                 *       "impactedObjectId": "SUP-0004"
                  *     }
                  */
                 "application/json": components["schemas"]["NewIssue"];
@@ -2961,15 +2999,16 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "id": "ISS-1042",
-                     *       "title": "Write off 8 expired lots (5,091 units)",
-                     *       "source": "expiry",
-                     *       "sourceLabel": "Expiry rule",
-                     *       "severity": "high",
+                     *       "id": "ISS-1002",
+                     *       "title": "Prairie Crunch Co.: 2 of 14 deliveries on time, Dec 7–11",
+                     *       "source": "supplier",
+                     *       "sourceLabel": "Supplier KPI",
+                     *       "severity": "medium",
                      *       "status": "open",
                      *       "createdAt": "2026-12-11T08:12:00Z",
-                     *       "impactedObjectType": "ProductInventory",
-                     *       "impactedObjectId": null,
+                     *       "closedAt": null,
+                     *       "impactedObjectType": "Supplier",
+                     *       "impactedObjectId": "SUP-0004",
                      *       "kpi": null,
                      *       "recommendation": null
                      *     }
@@ -2985,7 +3024,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @example ISS-1041 */
+                /** @example ISS-1001 */
                 id: string;
             };
             cookie?: never;
@@ -3011,23 +3050,24 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "id": "ISS-1041",
-                     *       "title": "Chocolate Covered Pretzels: lot expired Nov 21, 230 units still on the shelf",
-                     *       "source": "expiry",
-                     *       "sourceLabel": "Expiry rule",
-                     *       "severity": "high",
+                     *       "id": "ISS-1001",
+                     *       "title": "Dock door 3 sticks – call maintenance",
+                     *       "source": "manual",
+                     *       "sourceLabel": "Logged by Sam",
+                     *       "severity": "low",
                      *       "status": "closed",
-                     *       "createdAt": "2026-12-11T07:00:00Z",
+                     *       "createdAt": "2026-12-11T08:12:00Z",
                      *       "closedAt": "2026-12-11T08:15:00Z",
-                     *       "impactedObjectType": "ProductInventory",
-                     *       "impactedObjectId": "3a6f0d52-91c4-4a0b-8f55-7c2e1d0b9a44",
-                     *       "kpi": "InventoryExpired",
+                     *       "impactedObjectType": null,
+                     *       "impactedObjectId": null,
+                     *       "kpi": null,
                      *       "recommendation": null
                      *     }
                      */
                     "application/json": components["schemas"]["Issue"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -3036,7 +3076,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @example ISS-1040 */
+                /** @example ISS-1001 */
                 id: string;
             };
             cookie?: never;
