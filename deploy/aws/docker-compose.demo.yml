@@ -4,7 +4,7 @@
 #
 # What changes against a local stack:
 # - the only port open to the outside is 80 of a small proxy that passes Advent Desk
-#   and its API and nothing else (deploy/aws/Caddyfile)
+#   and its API and nothing else (deploy/aws/nginx.conf)
 # - the Web Gateway and the IRIS superserver answer on the server itself only
 #   (localhost:52773 and localhost:1972), which is where an administrator reaches
 #   them through an AWS Systems Manager port forward
@@ -19,11 +19,11 @@ services:
       - "127.0.0.1:52773:80"
 
   proxy:
-    image: caddy:2.11-alpine
+    image: nginx:1.30-alpine
     depends_on:
       - webgateway
     ports:
       - "80:80"
     volumes:
-      - ./deploy/aws/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/aws/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     restart: unless-stopped

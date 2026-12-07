@@ -89,7 +89,7 @@ fi
 # Whether the proxies have to read their configuration again
 # (on an empty server the files are not there yet)
 config_sum() {
-  { cat "$APP_DIR"/webgateway/CSP.conf "$APP_DIR"/webgateway/CSP.ini "$APP_DIR"/deploy/aws/Caddyfile 2>/dev/null || true; } | sha256sum
+  { cat "$APP_DIR"/webgateway/CSP.conf "$APP_DIR"/webgateway/CSP.ini "$APP_DIR"/deploy/aws/nginx.conf 2>/dev/null || true; } | sha256sum
 }
 config_before="$(config_sum)"
 

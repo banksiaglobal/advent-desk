@@ -54,7 +54,7 @@ jobs:
         if: failure()
         run: docker compose logs --tail 100 webgateway
 
-  # The proxy of the online demo passes Advent Desk and nothing else (deploy/aws/Caddyfile)
+  # The proxy of the online demo passes Advent Desk and nothing else (deploy/aws/nginx.conf)
   demo-proxy:
     runs-on: ubuntu-latest
     timeout-minutes: 5

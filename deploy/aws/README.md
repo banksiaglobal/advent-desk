@@ -5,7 +5,7 @@ in AWS. GitHub Actions ships every green commit of `main` to it.
 
 ```
 visitor --https--> CloudFront --http--> EC2 server (Amazon Linux 2023, Docker)
-                                          proxy :80        passes Advent Desk only (Caddyfile)
+                                          proxy :80        passes Advent Desk only (nginx.conf)
                                           webgateway       InterSystems Web Gateway
                                           sco              SCO + Advent Desk, data in a Docker volume
 GitHub Actions --(role, no stored keys)--> S3 (release archive) + Systems Manager (runs the deploy on the server)
@@ -19,7 +19,7 @@ container, so there is nothing to split. CloudFront is there for one reason, an
 |---|---|
 | [stack.yml](stack.yml) | CloudFormation template: network, server, CloudFront, the role for GitHub Actions |
 | [docker-compose.demo.yml](docker-compose.demo.yml) | what the demo adds to `docker-compose.yml`: the proxy, ports closed to the outside |
-| [Caddyfile](Caddyfile) | the list of paths the demo lets through |
+| [nginx.conf](nginx.conf) | the list of paths the demo lets through |
 | [server-deploy.sh](server-deploy.sh) | runs on the server: installs Docker the first time, updates the stack, checks it |
 | [demo-check.sh](demo-check.sh) | looks at the demo from the outside |
 | [test-proxy.sh](test-proxy.sh) | checks the list of paths without SCO (runs in the `tests` workflow) |
@@ -82,7 +82,7 @@ Optional settings in GitHub (Settings, Secrets and variables, Actions):
 ## What a visitor can reach
 
 The Web Gateway serves everything IRIS has. The proxy in front of it
-([Caddyfile](Caddyfile)) lets through:
+([nginx.conf](nginx.conf)) lets through:
 
 - `/advent-desk/` the web interface, and `/api/advent-desk/` its API
 - `GET /api/SC/scbi/v1/kpi/definitions` and `/kpi/values`: the SCO Business KPIs
