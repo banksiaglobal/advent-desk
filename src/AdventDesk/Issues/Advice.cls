@@ -24,18 +24,82 @@ ClassMethod Kind(category As %String, kpi As %String, objectType As %String) As 
     if (category '= "") && $listfind($listfromstring(..#KINDS), category) quit category
     set kind = ##class(AdventDesk.Analytics.Kpi).IssueKind(kpi)
     if kind '= "" quit kind
-    quit $case($zconvert(objectType, "L"), "productinventory": "expiry", "supplier": "supplier", "humidityday": "humidity", : "manual")
+    quit $case($zconvert(objectType, "L"), "productinventory": "expiry", "supplier": "supplier", "humidityday": "humidity", "product": "basket", : "manual")
 }
 
 /// The advice for an issue of a kind about an object. An issue that names no
-/// object gets the advice for the whole shelf or for the first damp day.
+/// object gets the advice for the whole shelf, for the first damp day or for the
+/// basket that misses the most.
 ClassMethod For(kind As %String, objectId As %String, Output advice) As %Boolean
 {
     kill advice
     if kind = "expiry" quit $select(objectId = "": ..ExpiredLots(.advice), 1: ..Lot(objectId, .advice))
     if kind = "supplier" quit ..Supplier(objectId, .advice)
     if kind = "humidity" quit $select(objectId = "": ..DampSpell(.advice), 1: ..Humidity(objectId, .advice))
+    if kind = "basket" quit ..Basket(objectId, .advice)
     quit 0
+}
+
+/// A basket on the board of baskets at risk (AdventDesk.Core.Baskets): a product
+/// with a recipe. Without an id, the basket at the top of the board.
+ClassMethod Basket(productId As %String, Output advice) As %Boolean
+{
+    kill advice
+    do ##class(AdventDesk.Core.Baskets).Board(.board)
+    if productId = "" set productId = $get(board("order", 1))
+    if (productId = "") || '$data(board("basket", productId)) quit 0
+    set name = board("basket", productId, "name"), demand = board("basket", productId, "demand")
+    set status = board("basket", productId, "status"), canBuild = board("basket", productId, "canBuild")
+    set by = ##class(AdventDesk.Core.Dates).ShortLabel(board("horizon"))
+    set days = ##class(AdventDesk.Core.Dates).RangeLabel(board("today"), board("horizon"))
+
+    if status = "covered" {
+        // Not at risk: somebody logged the issue by hand, or the trucks have arrived since
+        set advice("title") = name_": the shelves cover all "_..Count(demand)_" by "_by
+        set advice("recommendation") = "Nothing to order: every part for "_..Count(demand)_" baskets is on the shelf."
+        set advice("cause") = "The demand plan asks for "_..Count(demand)_" of "_name_" in "_days_", and the lots that can still ship hold every part for them."
+        set advice("impact") = "None today."
+        quit 1
+    }
+
+    set item = board("basket", productId, "limiting")
+    set part = ..Plain(board("part", item, "name"))
+    set needed = board("part", item, "needed"), onShelf = board("part", item, "onShelf"), onRoad = board("part", item, "onRoad")
+    do ##class(AdventDesk.Core.Baskets).Trucks(item, .trucks)
+    set count = +$order(trucks(""), -1), (pastDue, likelyLate) = 0
+    for n = 1:1:count {
+        set committedH = $listget(trucks(n), 3)
+        if (committedH '= "") && (committedH < board("today")) set pastDue = pastDue + 1 continue
+        set chance = ##class(AdventDesk.ML.LateDelivery).ChancePct($listget(trucks(n), 1))
+        if (chance '= "") && (chance >= ##class(AdventDesk.ML.LateDelivery).#LIKELYLATEPCT) set likelyLate = likelyLate + 1
+    }
+    set truckText = $select(count = 1: "1 truck", 1: count_" trucks")
+    // Who else needs the part
+    set others = "", id = ""
+    for {
+        set id = $order(board("part", item, "basket", id), 1, need)
+        quit:id=""
+        if (id '= productId) && (need > 0) set others = others_$listbuild(board("basket", id, "name"))
+    }
+    set cause = part_": "_..Count(needed)_" needed by "_by_$select(others = "": "", 1: " together with "_$listtostring(others, ", "))_"; "
+    set cause = cause_..Count(onShelf)_" on the shelf can still ship, "_..Count(onRoad)_" more on "_truckText_" on the road"
+    if pastDue + likelyLate > 0 set cause = cause_" ("_$select(pastDue > 0: pastDue_" past the committed date", 1: "")_$select((pastDue > 0) && (likelyLate > 0): ", ", 1: "")_$select(likelyLate > 0: likelyLate_" likely late", 1: "")_")"
+    set advice("cause") = ..Cut(cause_".")
+
+    if status = "short" {
+        set short = board("basket", productId, "short"), gap = needed - onShelf - onRoad
+        set advice("title") = name_": "_..Count(short)_" of "_..Count(demand)_" short by "_by
+        set advice("recommendation") = ..Fit("Order "_..Count(gap)_" more "_part_" today.", "Shelf and "_truckText_" on the road give "_..Count(onShelf + onRoad)_" of "_..Count(needed)_".")
+        set advice("impact") = ..Cut(..Count(short)_" of the "_..Count(demand)_" "_name_" the demand plan asks for in "_days_" cannot be built, even if every truck arrives on time. The shelf alone covers "_..Count(canBuild)_".")
+        quit 1
+    }
+
+    set waiting = demand - canBuild
+    set advice("title") = name_": "_..Count(waiting)_" of "_..Count(demand)_" wait for trucks"
+    set first = $select(pastDue > 0: "Chase the "_$select(pastDue = 1: "truck", 1: pastDue_" trucks")_" with "_part_" past the committed date.", likelyLate > 0: "Call about the "_$select(likelyLate = 1: "truck", 1: likelyLate_" trucks")_" with "_part_" likely to be late.", 1: "Keep an eye on the "_truckText_" with "_part_".")
+    set advice("recommendation") = ..Fit(first, "The shelf covers "_..Count(canBuild)_" of "_..Count(demand)_" baskets.")
+    set advice("impact") = ..Cut(..Count(waiting)_" of the "_..Count(demand)_" "_name_" the demand plan asks for in "_days_" can be built only when the trucks arrive. Every truck that is late takes baskets with it.")
+    quit 1
 }
 
 /// A lot: one row of SC_Data.ProductInventory

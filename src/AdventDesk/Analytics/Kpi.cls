@@ -30,10 +30,12 @@ Parameter HUMIDITYWATCHGAP = 10;
 /// every night.
 Parameter SUPPLIERCUBE = "AdventDeskSuppliers";
 
+Parameter BASKETCUBE = "AdventDeskBaskets";
+
 /// The KPIs that raise SCO issues, each with the kind of issue it raises
 /// (the IssueSource of the Advent Desk API). SCO raises one issue per record that
 /// meets the conditions of the KPI and closes it when the record no longer does.
-Parameter ISSUEKINDS = "InventoryExpired:expiry,HumidityDampDays:humidity,SuppliersOnNaughtyList:supplier";
+Parameter ISSUEKINDS = "InventoryExpired:expiry,HumidityDampDays:humidity,SuppliersOnNaughtyList:supplier,BasketsShort:basket";
 
 /// The KPI definitions in the format of POST /api/SC/scbi/v1/kpi/definitions.
 /// A percentage KPI is kpiConditions within baseConditions. A condition is one
@@ -147,6 +149,21 @@ XData Definitions [ MimeType = application/json ]
         {"name": "supplierName", "label": "Supplier name", "cubeDimension": "[SupplierName].[H1].[Name]"}
       ]
     }
+  },
+  {
+    "name": "BasketsShort",
+    "label": "Baskets short by Christmas Eve",
+    "description": "Baskets the warehouse cannot build for the demand plan even if every truck on the road arrives. Each raises an issue.",
+    "type": "DeepSee", "baseObject": "Product", "status": "Active",
+    "watchingThreshold": 1, "warningThreshold": 2,
+    "issueKpi": true, "analysisService": "Advent Desk issue analysis", "defaultIssueSeverity": 1,
+    "deepseeKpiSpec": {
+      "namespace": "SC", "cube": "AdventDeskBaskets", "kpiMeasure": "%COUNT", "valueType": "raw",
+      "kpiConditions": ["[Board].[H1].[Standing].&[Short]"],
+      "kpiDimensions": [
+        {"name": "basket", "label": "Basket", "cubeDimension": "[Basket].[H1].[Name]"}
+      ]
+    }
   }
 ]
 }
@@ -195,6 +212,8 @@ ClassMethod Build() As %Status
     set sc = ..SynchronizeCube(..#STORECUBE)
     if $$$ISERR(sc) quit sc
     set sc = ..BuildCube(..#SUPPLIERCUBE)
+    if $$$ISERR(sc) quit sc
+    set sc = ..BuildCube(..#BASKETCUBE)
     // The humidity cube stands apart: without it the other KPIs still work
     quit $system.Status.AppendStatus(sc, ..BuildHumidity())
 }
@@ -209,7 +228,7 @@ ClassMethod BuildLots() As %Status
 
 /// Brings our cubes up to date with the records that changed since they were built.
 /// When the application date has moved on, the lot cube is built again instead.
-/// The supplier cube and the humidity cube are small and are always built again,
+/// The supplier cube, the basket cube and the humidity cube are small and are always built again,
 /// the humidity cube after the days of the storm scenario have been moved to the
 /// new date.
 ClassMethod Synchronize() As %Status
@@ -218,6 +237,7 @@ ClassMethod Synchronize() As %Status
     set sc = $system.Status.AppendStatus(sc, $select(..LotsAreCurrent(): ..SynchronizeCube(..#LOTCUBE), 1: ..BuildLots()))
     set sc = $system.Status.AppendStatus(sc, ..SynchronizeCube(..#STORECUBE))
     set sc = $system.Status.AppendStatus(sc, ..BuildCube(..#SUPPLIERCUBE))
+    set sc = $system.Status.AppendStatus(sc, ..BuildCube(..#BASKETCUBE))
     quit $system.Status.AppendStatus(sc, ##class(AdventDesk.Weather.Forecast).Roll())
 }
 

@@ -40,7 +40,8 @@ info:
     - `/today` sends the coupons and to-dos that can be computed so far, so render the
       coupons you receive rather than a fixed set of seven. The coupon `HUM` is there
       when the server has a humidity forecast, its to-do when the forecast has a damp
-      day. The coupon `BSK` and its to-do appear when the baskets screen is built.
+      day. The coupon `BSK` is there when the data has baskets, its to-do when a part
+      is short even with every truck on the road.
     - The humidity forecast is read from Open-Meteo by the SCO production every hour
       and kept in the SCO data model. A day is damp when its average humidity is above
       the threshold, which is the warning threshold of the SCO Business KPI
@@ -54,13 +55,17 @@ info:
     - `/issues` are the issues of SCO Issue Management. SCO raises one for every record
       behind an issue KPI: an expired lot with stock (`InventoryExpired`), a damp day of
       the forecast (`HumidityDampDays`), a supplier with under 10% of the week's
-      deliveries on time (`SuppliersOnNaughtyList`). When the record stops matching (the
+      deliveries on time (`SuppliersOnNaughtyList`), a basket that is short even if
+      every truck arrives (`BasketsShort`). When the record stops matching (the
       lot is written off, the threshold moves) SCO closes the issue by itself; when it
       matches again the issue is open again. The `recommendation` is written by a process
       of the SCO production, one issue every half a minute, so it is `null` at first.
-      `/issues/{id}/similar` is not built.
-    - By Dec 17: `/baskets*`.
-    - An endpoint that is not built yet answers `501` with code `not_implemented`.
+    - `/baskets` says whether the warehouse can build what the demand plan
+      (`SC_Data.DemandPlan`) asks for from today to Christmas Eve. Parts come from the
+      bill of materials, the shelf is the stock the next-lot rule can still ship, the
+      road is the supply shipments that are shipped and not delivered. A part several
+      baskets use is divided between them in proportion to what each needs.
+    - `/issues/{id}/similar` is not built: it answers `501` with code `not_implemented`.
 servers:
   - url: http://localhost:52773/api/advent-desk/v1
     description: Local docker compose
@@ -122,10 +127,10 @@ paths:
                   - { code: EXP, label: "Expired, still on shelves", value: 8, unit: count, display: 8 lots, note: "5,091 units to write off", status: warning, target: writeoff, source: sco-kpi, kpi: InventoryExpired }
                   - { code: HUM, label: Dock humidity peak, value: 91, unit: percent, display: "91%", note: "Wed, forecast", status: warning, target: humidity, source: sco-kpi, kpi: WarehouseHumidityHigh }
                   - { code: STR, label: Late store deliveries, value: 1054, total: 3934, unit: count, display: "1,054", note: "26.8% of 3,934 delivered", status: ok, target: stores, source: sco-kpi, kpi: SalesOrdersLate }
-                  - { code: ISS, label: Open issues, value: 12, unit: count, display: "12", note: in Supply Chain Orchestrator, status: watching, target: issues, source: sql }
+                  - { code: ISS, label: Open issues, value: 14, unit: count, display: "14", note: in Supply Chain Orchestrator, status: watching, target: issues, source: sql }
                 todos:
                   - { rank: 1, title: Pack Butter Sugar Cookies from LOT-003-006, why: "Good until Jan 11, 2027. 5 older lots (18,894 units) expire before they could reach a store.", status: watching, target: lots, params: { item: PART003 } }
-                  - { rank: 2, title: "Order 1,969 more Dark Chocolate Santas today", why: "Chocolate Deluxe and Office Party Tray need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278.", status: warning, target: baskets, params: { basket: PROD003 } }
+                  - { rank: 2, title: "Order 1,969 more Dark Chocolate Santas today", why: "Office Party Sharing Tray and Chocolate Deluxe need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278.", status: warning, target: baskets, params: { basket: PROD008 } }
                   - { rank: 3, title: Pull 8 expired lots off the shelves, why: "5,091 units, oldest is Chocolate Covered Pretzels from Nov 21.", status: warning, target: writeoff, params: {} }
                   - { rank: 4, title: Call North Pole Confections, why: "1 of 20 deliveries on time last week. 13 shipments on the road, about 10 likely late.", status: watching, target: suppliers, params: { supplier: SUP-0001 } }
                   - { rank: 5, title: Clear the loading dock by Monday evening, why: "Humidity forecast 86% Tuesday and 91% Wednesday. Cookies and candy canes go stale first.", status: warning, target: humidity, params: {} }
@@ -764,6 +769,11 @@ paths:
     get:
       tags: [Baskets]
       summary: Baskets at risk before Christmas Eve
+      description: >-
+        Every product with a recipe. `covered`: the shelf holds every part for the
+        demand. `trucks`: only together with every shipment on the road. `short`: not
+        even then. Worst first: the short ones by how many baskets are missing, then the
+        ones that wait for trucks, then the covered ones.
       operationId: listBaskets
       responses:
         "200":
@@ -776,13 +786,19 @@ paths:
                 horizon: "2026-12-24"
                 summary: { total: 8, short: 2, dependOnTrucks: 4, covered: 2 }
                 baskets:
-                  - { id: PROD003, name: Chocolate Deluxe Basket, demand: 517, canBuild: 240, short: 277, status: short, limitingItem: PART008, limitingItemName: Dark Chocolate Santas, limitingItemShared: true }
-                  - { id: PROD001, name: Classic Holiday Cookie Basket, demand: 146, canBuild: 146, short: 0, status: covered, limitingItem: null, limitingItemName: null, limitingItemShared: false }
+                  - { id: PROD008, name: Office Party Sharing Tray, demand: 674, canBuild: 60, withTrucks: 361, short: 313, status: short, limitingItem: PART008, limitingItemName: Dark Chocolate Santas, limitingItemShared: true }
+                  - { id: PROD003, name: Chocolate Deluxe Basket, demand: 517, canBuild: 46, withTrucks: 277, short: 240, status: short, limitingItem: PART008, limitingItemName: Dark Chocolate Santas, limitingItemShared: true }
+                  - { id: PROD002, name: Peppermint Lovers Basket, demand: 260, canBuild: 17, withTrucks: 260, short: 0, status: trucks, limitingItem: PART001, limitingItemName: Candy Canes (12 ct), limitingItemShared: true }
+                  - { id: PROD005, name: Nutcracker Nut Sampler, demand: 143, canBuild: 143, withTrucks: 143, short: 0, status: covered, limitingItem: null, limitingItemName: null, limitingItemShared: false }
 
   /baskets/{id}:
     get:
       tags: [Baskets]
       summary: One basket, its parts and the trucks it waits for
+      description: >-
+        The row of `GET /baskets` with a verdict in words, every part of the recipe and
+        the shipments on the road that bring the limiting part, soonest first. A covered
+        basket has no limiting part and no trucks.
       operationId: getBasket
       parameters:
         - { name: id, in: path, required: true, schema: { type: string }, example: PROD003 }
@@ -796,8 +812,9 @@ paths:
                 id: PROD003
                 name: Chocolate Deluxe Basket
                 demand: 517
-                canBuild: 240
-                short: 277
+                canBuild: 46
+                withTrucks: 277
+                short: 240
                 status: short
                 limitingItem: PART008
                 limitingItemName: Dark Chocolate Santas
@@ -807,8 +824,8 @@ paths:
                   - { item: PART007, itemName: Milk Chocolate Truffles (12 ct), quantityPerBasket: 2, needed: 1197, onShelf: 14468, onRoad: 2695, status: covered }
                   - { item: PART008, itemName: Dark Chocolate Santas, quantityPerBasket: 3, needed: 4247, onShelf: 380, onRoad: 1898, status: short }
                 trucks:
-                  - { shipmentId: 8a1f6c0e-2c3d-4b7e-9f10-6d5e4c3b2a19, supplierId: SUP-0005, supplierName: Prairie Crunch Snacks, committedDeliveryDate: "2026-12-12", quantity: 60, pastDue: false, lateChancePct: 62 }
-                  - { shipmentId: 1c9e7d5b-3a2f-4e6d-8b0c-7f6a5e4d3c2b, supplierId: SUP-0004, supplierName: Harvest Hollow Nut Co., committedDeliveryDate: "2026-12-06", quantity: 110, pastDue: true, lateChancePct: null }
+                  - { shipmentId: 311be9a4-af9e-48b9-bca2-cd1cd3b9449c, supplierId: SUP-0004, supplierName: Harvest Hollow Nut Co., committedDeliveryDate: "2026-12-06", quantity: 110, pastDue: true, lateChancePct: null }
+                  - { shipmentId: 7fb4a071-7102-4b65-8403-5f6a0772981a, supplierId: SUP-0005, supplierName: Prairie Crunch Snacks, committedDeliveryDate: "2026-12-12", quantity: 60, pastDue: false, lateChancePct: 93 }
         "404": { $ref: "#/components/responses/NotFound" }
 
 components:
@@ -1489,22 +1506,23 @@ components:
 
     BasketStatus:
       type: string
-      description: "`covered` shelf stock is enough, `trucks` depends on shipments on the road, `short` short even if every truck arrives"
+      description: "`covered` shelf stock is enough, `trucks` depends on shipments on the road, `short` short even if every truck arrives. For a basket and for a part."
       enum: [covered, trucks, short]
 
     Basket:
       type: object
-      required: [id, name, demand, canBuild, short, status]
+      required: [id, name, demand, canBuild, withTrucks, short, status]
       properties:
-        id: { type: string }
+        id: { type: string, description: uid of the product in SCO }
         name: { type: string }
-        demand: { type: integer, description: Baskets needed from today to the horizon }
+        demand: { type: integer, description: "Baskets the demand plan asks for from today to the horizon, both days included" }
         canBuild: { type: integer, description: Baskets that shelf stock with enough days left can cover }
-        short: { type: integer }
+        withTrucks: { type: integer, description: Baskets the shelf and every shipment on the road can cover together }
+        short: { type: integer, description: "Baskets missing even if every truck arrives: `demand` less `withTrucks`" }
         status: { $ref: "#/components/schemas/BasketStatus" }
-        limitingItem: { type: string, nullable: true }
+        limitingItem: { type: string, nullable: true, description: "The part that holds the basket back: the one the road does not bring enough of for a short basket, the one the shelf lacks for a basket that waits for trucks. `null` when covered." }
         limitingItemName: { type: string, nullable: true }
-        limitingItemShared: { type: boolean, description: The limiting item is also short for another basket }
+        limitingItemShared: { type: boolean, description: Another basket needs the limiting item too }
 
     BasketList:
       type: object
@@ -1515,6 +1533,7 @@ components:
         summary:
           type: object
           required: [total, short, dependOnTrucks, covered]
+          description: Baskets by status
           properties:
             total: { type: integer }
             short: { type: integer }
@@ -1530,7 +1549,7 @@ components:
         - type: object
           required: [verdict, parts, trucks]
           properties:
-            verdict: { type: string }
+            verdict: { type: string, description: One or two sentences on where the basket stands and what to do }
             parts:
               type: array
               items:
@@ -1541,8 +1560,8 @@ components:
                   itemName: { type: string }
                   quantityPerBasket: { type: integer }
                   needed: { type: integer, description: Needed across all baskets that use the item }
-                  onShelf: { type: integer }
-                  onRoad: { type: integer }
+                  onShelf: { type: integer, description: "In lots the next-lot rule can ship: in stock, not expired, not too close to their expiration" }
+                  onRoad: { type: integer, description: On supply shipments that are shipped and not delivered }
                   status: { $ref: "#/components/schemas/BasketStatus" }
             trucks:
               type: array
@@ -1555,6 +1574,6 @@ components:
                   supplierId: { type: string }
                   supplierName: { type: string }
                   committedDeliveryDate: { type: string, format: date }
-                  quantity: { type: integer }
+                  quantity: { type: integer, description: Units of the limiting item on the shipment }
                   pastDue: { type: boolean }
-                  lateChancePct: { type: integer, nullable: true }
+                  lateChancePct: { type: integer, nullable: true, description: "From the late-delivery model; `null` for a shipment past its committed date" }
