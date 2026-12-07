@@ -1,0 +1,230 @@
+#!/usr/bin/env bash
+# Installs or updates the online demo on its server. The deploy workflow
+# (.github/workflows/deploy.yml) unpacks a release of the repository on the server and
+# runs this script from it, as root, through AWS Systems Manager:
+#
+#   STACK=advent-desk-demo AWS_REGION=us-east-1 server-deploy.sh /opt/advent-desk-release
+#
+# Safe to run again and again. On an empty server it installs Docker first.
+#   1. Docker, the compose plugin, swap
+#   2. copy the release into /opt/advent-desk (the data of the stack stays where it is)
+#   3. write .env: the demo compose file, the application account, the key of the AI summary
+#   4. docker compose up, wait until Advent Desk is installed
+#   5. smoke test on the server, then check what the public proxy passes
+#
+# Settings, all from the environment:
+#   STACK       name of the CloudFormation stack, the prefix of the settings in Parameter Store
+#   AWS_REGION  region of the stack
+#   APP_USER    application account (default: the one of .env.example)
+#   RESET=true  wipe the data and install from scratch
+#   REF         commit that is being deployed, for the log
+set -euo pipefail
+
+RELEASE_DIR="${1:?usage: server-deploy.sh <directory of the unpacked release>}"
+STACK="${STACK:?STACK is not set}"
+export AWS_REGION="${AWS_REGION:?AWS_REGION is not set}"
+export AWS_DEFAULT_REGION="$AWS_REGION"
+APP_USER="${APP_USER:-}"
+RESET="${RESET:-false}"
+REF="${REF:-unknown}"
+
+APP_DIR=/opt/advent-desk
+LOG=/var/log/advent-desk-deploy.log
+# The last release of the v2 line: it works with the Docker of Amazon Linux 2023 and
+# knows the !override tag of docker-compose.demo.yml
+COMPOSE_VERSION=v2.40.3
+SWAP_GB=4
+
+# The answer of Systems Manager is cut at 24,000 characters: steps go to the output,
+# the noise of the tools goes to the log on the server.
+: >"$LOG"
+step() { echo "== $*" | tee -a "$LOG"; }
+fail() {
+  echo "DEPLOY FAILED: $*" | tee -a "$LOG"
+  echo "-- last lines of $LOG"
+  tail -n 40 "$LOG"
+  exit 1
+}
+trap 'fail "line $LINENO"' ERR
+
+[ -f "$RELEASE_DIR/docker-compose.yml" ] || fail "$RELEASE_DIR is not a release of advent-desk"
+step "deploying $REF"
+
+# ------------------------------------------------------------ 1. the server
+if ! command -v docker >/dev/null || ! command -v rsync >/dev/null; then
+  step "installing Docker"
+  dnf install -y -q docker rsync >>"$LOG" 2>&1
+fi
+if [ ! -f /etc/docker/daemon.json ]; then
+  # Container logs would otherwise grow for as long as the demo is up
+  mkdir -p /etc/docker
+  echo '{ "log-driver": "json-file", "log-opts": { "max-size": "20m", "max-file": "3" } }' >/etc/docker/daemon.json
+  systemctl restart docker >>"$LOG" 2>&1 || true
+fi
+systemctl enable --now docker >>"$LOG" 2>&1
+
+if ! docker compose version 2>/dev/null | grep -q "${COMPOSE_VERSION#v}"; then
+  step "installing docker compose $COMPOSE_VERSION"
+  mkdir -p /usr/local/lib/docker/cli-plugins
+  curl -fsSL --retry 3 -o /usr/local/lib/docker/cli-plugins/docker-compose.part \
+    "https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}/docker-compose-linux-$(uname -m)"
+  chmod +x /usr/local/lib/docker/cli-plugins/docker-compose.part
+  mv /usr/local/lib/docker/cli-plugins/docker-compose.part /usr/local/lib/docker/cli-plugins/docker-compose
+  docker compose version >>"$LOG" 2>&1
+fi
+
+if [ "$(swapon --noheadings | wc -l)" = "0" ]; then
+  # Room for the peaks: building the cubes, building SCO Workbench
+  step "adding ${SWAP_GB} GB of swap"
+  if [ ! -f /swapfile ]; then
+    dd if=/dev/zero of=/swapfile bs=1M count=$((SWAP_GB * 1024)) status=none
+    chmod 600 /swapfile
+    mkswap /swapfile >>"$LOG"
+  fi
+  swapon /swapfile
+  grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >>/etc/fstab
+fi
+
+# ------------------------------------------------------------ 2. the release
+# Whether the proxies have to read their configuration again
+# (on an empty server the files are not there yet)
+config_sum() {
+  { cat "$APP_DIR"/webgateway/CSP.conf "$APP_DIR"/webgateway/CSP.ini "$APP_DIR"/deploy/aws/nginx.conf 2>/dev/null || true; } | sha256sum
+}
+config_before="$(config_sum)"
+
+step "copying the release to $APP_DIR"
+mkdir -p "$APP_DIR"
+# Everything that is not in the release goes, apart from what the stack writes itself
+rsync -a --delete \
+  --exclude=/.env \
+  --exclude=/frontend/dist/ \
+  --exclude=/webgateway/durable/ \
+  --exclude='/webgateway/*.log' \
+  --exclude=/.cache/ \
+  "$RELEASE_DIR"/ "$APP_DIR"/ >>"$LOG" 2>&1
+cd "$APP_DIR"
+
+# ------------------------------------------------------------ 3. settings
+# The account of .env.example unless the deploy workflow was given another one.
+# The password is not in the command that started this script: the workflow stores
+# it in Parameter Store and the server reads it with its own role.
+default_of() { sed -n "s/^$1=//p" .env.example | head -n 1; }
+[ -n "$APP_USER" ] || APP_USER="$(default_of ADVENT_DESK_USER)"
+if APP_PASSWORD="$(aws ssm get-parameter --name "/$STACK/app-password" --with-decryption \
+    --query Parameter.Value --output text 2>>"$LOG")"; then
+  step "application account $APP_USER, password from Parameter Store"
+elif grep -q ParameterNotFound "$LOG"; then
+  APP_PASSWORD="$(default_of ADVENT_DESK_PASSWORD)"
+  step "application account $APP_USER, password of .env.example"
+else
+  fail "cannot read /$STACK/app-password from Parameter Store"
+fi
+case "$APP_USER$APP_PASSWORD" in
+  *[!A-Za-z0-9._-]*) fail "the account name and the password may hold letters, digits, dot, dash and underscore only" ;;
+esac
+[ -n "$APP_PASSWORD" ] || fail "the password is empty"
+
+# The key of the AI summary is optional and travels the same way. The workflow
+# stores "none" when the GitHub secret ANTHROPIC_API_KEY is not set: the summary is
+# then written from a template.
+AI_KEY="$(aws ssm get-parameter --name "/$STACK/anthropic-api-key" --with-decryption \
+    --query Parameter.Value --output text 2>>"$LOG" || true)"
+case "$AI_KEY" in
+  "" | none) AI_KEY="" && step "AI summary: no Anthropic API key, written from a template" ;;
+  *[!A-Za-z0-9._-]*) fail "the Anthropic API key holds characters such a key does not have" ;;
+  *) step "AI summary: Anthropic API key from Parameter Store" ;;
+esac
+
+umask 077
+cat >.env <<SETTINGS
+# Written by deploy/aws/server-deploy.sh on every deploy. Do not edit: change the
+# GitHub variable DEMO_USER or the secrets DEMO_PASSWORD and ANTHROPIC_API_KEY and
+# deploy again.
+COMPOSE_FILE=docker-compose.yml:deploy/aws/docker-compose.demo.yml
+ADVENT_DESK_USER=$APP_USER
+ADVENT_DESK_PASSWORD=$APP_PASSWORD
+ANTHROPIC_API_KEY=$AI_KEY
+SETTINGS
+umask 022
+
+# ------------------------------------------------------------ 4. the stack
+if [ "$RESET" = "true" ]; then
+  step "RESET: removing the stack and its data"
+  docker compose down --volumes --remove-orphans >>"$LOG" 2>&1
+fi
+
+# iris-init.sh runs when the SCO container starts. A container that is already
+# running and stays as it is has to be told about the new classes by hand.
+sco_before="$(docker compose ps -q sco 2>/dev/null || true)"
+sco_was_running="false"
+if [ -n "$sco_before" ]; then
+  sco_was_running="$(docker inspect --format '{{.State.Running}}' "$sco_before" 2>/dev/null || echo false)"
+fi
+
+step "docker compose up (the first time it pulls the SCO image, 6.5 GB)"
+docker compose up --detach --remove-orphans --quiet-pull >>"$LOG" 2>&1
+
+step "building the web interface"
+frontend="$(docker compose ps --all -q frontend)"
+frontend_exit="$(docker wait "$frontend")"
+if [ "$frontend_exit" != "0" ]; then
+  docker compose logs --no-color --tail 40 frontend >>"$LOG" 2>&1
+  fail "the web interface did not build (exit code $frontend_exit)"
+fi
+
+step "waiting for SCO and the Advent Desk installer"
+sco="$(docker compose ps -q sco)"
+status="starting"
+for _ in $(seq 1 120); do
+  status="$(docker inspect --format '{{.State.Health.Status}}' "$sco" 2>/dev/null || echo unknown)"
+  [ "$status" = "healthy" ] && break
+  sleep 10
+done
+if [ "$status" != "healthy" ]; then
+  docker compose ps >>"$LOG" 2>&1
+  docker compose exec -T sco tail -n 40 /durable/advent-desk/install.log >>"$LOG" 2>&1 \
+    || docker compose logs --no-color --tail 40 sco >>"$LOG" 2>&1
+  fail "SCO is $status after 20 minutes"
+fi
+
+if [ "$sco" = "$sco_before" ] && [ "$sco_was_running" = "true" ]; then
+  step "loading the new classes into the running SCO"
+  if ! docker compose exec -T sco /opt/advent-desk/scripts/iris-init.sh --strict >>"$LOG" 2>&1; then
+    fail "iris-init.sh failed"
+  fi
+fi
+
+if [ "$(config_sum)" != "$config_before" ] && [ -n "$sco_before" ]; then
+  step "proxy configuration changed: restarting the Web Gateway and the proxy"
+  docker compose restart webgateway proxy >>"$LOG" 2>&1
+fi
+
+# ------------------------------------------------------------ 5. checks
+step "smoke test on the server"
+if ! scripts/smoke-test.sh >>"$LOG" 2>&1; then
+  grep -E '^(FAIL|SMOKE_TEST)' "$LOG" || true
+  fail "the smoke test failed"
+fi
+grep -E '^application date' "$LOG" || true
+
+step "what the public proxy passes"
+code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+expect() {
+  local want="$1"; shift
+  local got; got="$(code "$@")"
+  [ "$got" = "$want" ] || fail "proxy: ${*: -1} answered $got, expected $want"
+}
+for _ in $(seq 1 15); do
+  # the proxy may have been restarted a moment ago
+  [ "$(code http://localhost/advent-desk/index.html)" = "200" ] && break
+  sleep 2
+done
+expect 200 http://localhost/advent-desk/index.html
+expect 200 -u "$APP_USER:$APP_PASSWORD" http://localhost/api/advent-desk/v1/meta
+expect 401 http://localhost/api/advent-desk/v1/meta
+expect 404 http://localhost/csp/sys/UtilHome.csp
+expect 404 -u "$APP_USER:$APP_PASSWORD" http://localhost/api/SC/scdata/v1/products
+
+docker image prune --force >>"$LOG" 2>&1 || true
+step "done: Advent Desk $REF is up ($(df -h --output=avail / | tail -n 1 | tr -d ' ') of disk free)"
