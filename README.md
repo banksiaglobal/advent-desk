@@ -165,7 +165,8 @@ scripts/build-own-dataset.py  builds the files of the own dataset
 scripts/ipm-check.sh      installs the IPM package on a plain SCO image and runs the tests there
 own-dataset/              our own data: humidity history of the warehouse, lots for the next-lot rule
 workbench/dashboard.json  the Advent Desk dashboard for SCO Workbench
-.github/workflows/        the same two checks on every push
+.github/workflows/        the same two checks on every push, and the deploy of the online demo
+deploy/aws/               online demo: CloudFormation template, the proxy in front of it, deploy script
 frontend/                 web interface: React + Vite + TypeScript, built into frontend/dist
 api/openapi.yaml          API contract shared with the frontend
 docs/sco-notes.md         what we verified inside the SCO image
@@ -552,6 +553,15 @@ answers in the shape of the Messages API.
 | Find a bug in SCO | Seven problems with steps to reproduce, written up for [sco-bug-reports](https://github.com/intersystems-community/sco-bug-reports): [docs/sco-bug-reports/](docs/sco-bug-reports/README.md). The issue links go here once they are filed |
 
 Rows are added as the other bonuses are built.
+
+## Online demo
+
+The online demo is this same stack on one server in AWS, behind an `https://` address.
+Every commit of `main` that passes the tests is shipped to it by GitHub Actions, and
+the daily feed keeps its calendar on the real date. Of everything IRIS serves, the
+demo lets through Advent Desk, its API and the SCO Business KPIs (read only). How it
+is built and how to set it up in another AWS account:
+[deploy/aws/README.md](deploy/aws/README.md).
 
 ## Development
 

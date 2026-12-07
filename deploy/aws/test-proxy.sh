@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Checks deploy/aws/nginx.conf, the list of what the online demo lets through:
+#   deploy/aws/test-proxy.sh
+# Starts the proxy in Docker in front of a stand-in for the Web Gateway and asks it
+# for paths that must pass and paths that must not. Needs Docker and curl, not SCO.
+set -uo pipefail
+
+DIR="$(cd "$(dirname "$0")" && pwd)"
+IMAGE="$(sed -n 's/^ *image: *\(nginx:[^ ]*\).*/\1/p' "$DIR/docker-compose.demo.yml")"
+NET="advent-desk-proxy-test"
+PORT="${PROXY_TEST_PORT:-18080}"
+FAILED=0
+
+cleanup() {
+  docker rm -f "$NET-webgateway" "$NET-proxy" >/dev/null 2>&1
+  docker network rm "$NET" >/dev/null 2>&1
+}
+trap cleanup EXIT
+cleanup
+
+docker network create "$NET" >/dev/null || exit 1
+# The stand-in answers 200 to everything and says what it was asked for
+# shellcheck disable=SC2016  # the variables are nginx's
+STAND_IN='server { listen 80; location / { default_type text/plain; return 200 "PASSED $request_method $request_uri"; } }'
+docker run -d --name "$NET-webgateway" --network "$NET" --network-alias webgateway -e STAND_IN="$STAND_IN" "$IMAGE" \
+  sh -c 'printf "%s\n" "$STAND_IN" > /etc/nginx/conf.d/default.conf && exec nginx -g "daemon off;"' >/dev/null || exit 1
+docker run -d --name "$NET-proxy" --network "$NET" -p "127.0.0.1:$PORT:80" \
+  -v "$DIR/nginx.conf:/etc/nginx/conf.d/default.conf:ro" "$IMAGE" >/dev/null || exit 1
+
+for _ in $(seq 1 30); do
+  [ "$(curl -s --noproxy '*' -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/advent-desk/index.html")" = "200" ] && break
+  sleep 1
+done
+
+# expect <status> <method> <path as sent>
+expect() {
+  local want="$1" method="$2" path="$3" got body
+  body="$(curl -s --noproxy '*' --path-as-is -X "$method" -w $'\n%{http_code}' "http://127.0.0.1:$PORT$path")"
+  got="${body##*$'\n'}"
+  if [ "$got" != "$want" ]; then
+    echo "FAIL $method $path: status $got, expected $want"; FAILED=1; return
+  fi
+  # What passes reaches the Web Gateway with the path it was sent with
+  if [ "$want" = "200" ] && [ "${body%$'\n'*}" != "PASSED $method $path" ]; then
+    echo "FAIL $method $path: the Web Gateway saw '${body%$'\n'*}'"; FAILED=1; return
+  fi
+  echo "ok   $method $path ($got)"
+}
+
+# The web interface and its API pass
+expect 302 GET /
+expect 302 GET /advent-desk
+expect 302 GET /advent-desk/
+expect 200 GET /advent-desk/index.html
+expect 200 GET /advent-desk/assets/index-B1a2c3.min.js
+expect 200 GET "/api/advent-desk/v1/lots/next?item=PART003"
+expect 200 POST /api/advent-desk/v1/writeoff
+expect 404 GET /api/advent-desk
+
+# SCO Business KPIs can be read, not changed
+expect 200 GET /api/SC/scbi/v1/kpi/definitions
+expect 200 GET /api/SC/scbi/v1/kpi/definitions/SupplierOnTimeDelivery
+expect 200 GET "/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier"
+expect 404 GET /api/SC/scbi/v1/kpi/values
+expect 404 POST /api/SC/scbi/v1/kpi/definitions
+expect 404 PUT /api/SC/scbi/v1/kpi/definitions/SupplierOnTimeDelivery
+expect 404 DELETE /api/SC/scbi/v1/kpi/definitions/SupplierOnTimeDelivery
+
+# Nothing else of IRIS and SCO is there
+expect 404 GET /csp/sys/UtilHome.csp
+expect 404 GET "/csp/sys/%25CSP.Portal.Home.zen"
+expect 404 GET /csp/sc/
+expect 404 GET /api/SC/scdata/v1/products
+expect 404 POST /api/SC/scdata/v1/products
+expect 404 GET /api/SC/scbi/v1/issues
+expect 404 GET /api/SC/scmodel/v1/objects
+expect 404 GET /api/deepsee/v3/SC/Info/Cubes
+expect 404 GET /api/atelier/
+expect 404 GET /api/mgmnt/v2/
+expect 404 GET /api/monitor/metrics
+expect 404 GET //csp/sys/UtilHome.csp
+
+# No way around the list through the path
+expect 400 GET /advent-desk/../csp/sys/UtilHome.csp
+expect 400 GET /advent-desk//../csp/sys/UtilHome.csp
+expect 400 GET /advent-desk/%2e%2e/csp/sys/UtilHome.csp
+expect 400 GET /advent-desk/%2E%2E%2Fcsp/sys/UtilHome.csp
+expect 400 GET /advent-desk/..%2fcsp/sys/UtilHome.csp
+expect 400 GET '/advent-desk/..\csp/sys/UtilHome.csp'
+expect 400 GET /api/advent-desk/v1/..%5c..%5ccsp/sys/UtilHome.csp
+
+if [ "$FAILED" = "0" ]; then echo "PROXY_TEST=OK"; else echo "PROXY_TEST=FAILED"; docker logs --tail 20 "$NET-proxy"; exit 1; fi

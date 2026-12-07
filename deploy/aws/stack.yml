@@ -1,0 +1,550 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Advent Desk online demo. One EC2 instance runs the docker compose stack of the
+  repository, CloudFront gives it an https address, GitHub Actions deploys to it
+  through a role that needs no stored keys, and CloudWatch Synthetics checks it
+  every hour. See deploy/aws/README.md.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: GitHub }
+        Parameters: [GitHubOwner, GitHubRepository, GitHubBranch, CreateGitHubOidcProvider]
+      - Label: { default: Server }
+        Parameters: [InstanceType, VolumeSizeGiB, ImageId]
+      - Label: { default: Hourly check of the demo }
+        Parameters: [AlertEmail, CanaryRuntime]
+
+Parameters:
+  GitHubOwner:
+    Type: String
+    Default: banksiaglobal
+    AllowedPattern: "[A-Za-z0-9-]+"
+    Description: Owner of the GitHub repository that is allowed to deploy.
+  GitHubRepository:
+    Type: String
+    Default: advent-desk
+    AllowedPattern: "[A-Za-z0-9._-]+"
+    Description: Name of the GitHub repository that is allowed to deploy.
+  GitHubBranch:
+    Type: String
+    Default: main
+    AllowedPattern: "[A-Za-z0-9._/-]+"
+    Description: Only workflows that run on this branch can deploy.
+  CreateGitHubOidcProvider:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: >-
+      An AWS account can have one identity provider for GitHub Actions. Choose false if
+      IAM, Identity providers already lists token.actions.githubusercontent.com.
+  InstanceType:
+    Type: String
+    Default: t3.large
+    AllowedValues: [t3.medium, t3.large, t3.xlarge, m7i.large]
+    Description: >-
+      t3.large (2 vCPU, 8 GB) leaves room for SCO Workbench next to the stack.
+      t3.medium (4 GB) is the minimum for the stack alone.
+  VolumeSizeGiB:
+    Type: Number
+    Default: 40
+    MinValue: 30
+    MaxValue: 200
+    Description: Disk of the server. The SCO image alone takes about 15 GB once unpacked.
+  ImageId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+    Description: Amazon Linux 2023 for x86_64. Leave as it is.
+
+  AlertEmail:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^[^@ ]+@[^@ ]+$"
+    Description: >-
+      Where to write when the hourly check of the demo fails, and when it passes again.
+      AWS sends this address a confirmation link first. Empty: no email, the alarm is
+      still shown in CloudWatch.
+  CanaryRuntime:
+    Type: String
+    Default: syn-python-selenium-14.0
+    AllowedPattern: "syn-python-selenium-[0-9.]+"
+    Description: >-
+      CloudWatch Synthetics runtime of the hourly check. If the stack fails because
+      this version was retired, put the newest syn-python-selenium version here.
+
+Conditions:
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
+  CreateOidcProvider: !Equals [!Ref CreateGitHubOidcProvider, "true"]
+  InUsEast1: !Equals [!Ref "AWS::Region", us-east-1]
+
+Resources:
+  # ---------------------------------------------------------------- network
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.42.0.0/24
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - { Key: Name, Value: !Ref "AWS::StackName" }
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - { Key: Name, Value: !Ref "AWS::StackName" }
+
+  InternetGatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+
+  Subnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.42.0.0/26
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      Tags:
+        - { Key: Name, Value: !Ref "AWS::StackName" }
+
+  RouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - { Key: Name, Value: !Ref "AWS::StackName" }
+
+  InternetRoute:
+    Type: AWS::EC2::Route
+    DependsOn: InternetGatewayAttachment
+    Properties:
+      RouteTableId: !Ref RouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  SubnetRouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref Subnet
+      RouteTableId: !Ref RouteTable
+
+  # Only the filtering proxy of the demo (port 80) is reachable. No SSH: the server is
+  # administered through AWS Systems Manager.
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Advent Desk demo - http to the filtering proxy only
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+          Description: CloudFront reaches the proxy over http
+      Tags:
+        - { Key: Name, Value: !Ref "AWS::StackName" }
+
+  # ----------------------------------------------------------------- server
+  # Releases are handed to the server as archives, so it needs no access to GitHub.
+  # The hourly check keeps its reports here too (canary/). Everything goes after a week.
+  ReleaseBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      LifecycleConfiguration:
+        Rules:
+          - Id: releases-expire
+            Status: Enabled
+            ExpirationInDays: 7
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
+
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: advent-desk-server
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadReleases
+                Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub ${ReleaseBucket.Arn}/releases/*
+              - Sid: ReadSettings
+                Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/*
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref InstanceRole]
+
+  # The server is empty when it is created. Docker and the application are installed
+  # by deploy/aws/server-deploy.sh, which the deploy workflow sends on every run.
+  Instance:
+    Type: AWS::EC2::Instance
+    DependsOn: [InternetRoute, SubnetRouteTableAssociation]
+    Properties:
+      ImageId: !Ref ImageId
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref InstanceProfile
+      NetworkInterfaces:
+        - DeviceIndex: "0"
+          SubnetId: !Ref Subnet
+          GroupSet: [!Ref SecurityGroup]
+          AssociatePublicIpAddress: true
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeType: gp3
+            VolumeSize: !Ref VolumeSizeGiB
+            Encrypted: true
+            DeleteOnTermination: true
+      # Containers cannot reach the credentials of the server role (hop limit 1)
+      MetadataOptions:
+        HttpTokens: required
+        HttpPutResponseHopLimit: 1
+      Tags:
+        - { Key: Name, Value: !Ref "AWS::StackName" }
+
+  # A fixed address, so the origin of CloudFront survives a stop and start
+  ElasticIp:
+    Type: AWS::EC2::EIP
+    DependsOn: InternetGatewayAttachment
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref Instance
+      Tags:
+        - { Key: Name, Value: !Ref "AWS::StackName" }
+
+  # ------------------------------------------------------------------ https
+  # CloudFront gives the demo an https address without a domain name of our own.
+  # Nothing is cached: every request goes to the server with all its headers,
+  # the Authorization header of the API included.
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub ${AWS::StackName} - Advent Desk online demo
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: PriceClass_All
+        Origins:
+          - Id: server
+            # CloudFront wants a name, not an address: the public DNS name of the fixed address
+            DomainName: !Sub
+              - ec2-${Address}.${Zone}.amazonaws.com
+              - Address: !Join ["-", !Split [".", !GetAtt ElasticIp.PublicIp]]
+                Zone: !If [InUsEast1, compute-1, !Sub "${AWS::Region}.compute"]
+            CustomOriginConfig:
+              OriginProtocolPolicy: http-only
+              HTTPPort: 80
+              OriginReadTimeout: 60
+        DefaultCacheBehavior:
+          TargetOriginId: server
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+          # Managed policies: CachingDisabled and AllViewer
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+          OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3
+        # Errors are answers of the API (a 404 for one supplier, a 501 for an endpoint
+        # that is not built yet). They are not remembered either.
+        CustomErrorResponses:
+          - { ErrorCode: 400, ErrorCachingMinTTL: 0 }
+          - { ErrorCode: 403, ErrorCachingMinTTL: 0 }
+          - { ErrorCode: 404, ErrorCachingMinTTL: 0 }
+          - { ErrorCode: 405, ErrorCachingMinTTL: 0 }
+          - { ErrorCode: 500, ErrorCachingMinTTL: 0 }
+          - { ErrorCode: 501, ErrorCachingMinTTL: 0 }
+          - { ErrorCode: 502, ErrorCachingMinTTL: 0 }
+          - { ErrorCode: 503, ErrorCachingMinTTL: 0 }
+          - { ErrorCode: 504, ErrorCachingMinTTL: 0 }
+
+  # ------------------------------------------------------------------ check
+  # Once an hour CloudWatch Synthetics looks at the demo from the outside, the way
+  # deploy/aws/demo-check.sh does after a deploy: the page opens, the API answers
+  # for the application account, the application date is today and the nightly feed
+  # has written it, and what the demo must not show is closed.
+  # Two failed checks in a row raise the alarm, and the alarm writes to AlertEmail.
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: Advent Desk demo
+      Subscription: !If
+        - HasAlertEmail
+        - - { Protocol: email, Endpoint: !Ref AlertEmail }
+        - !Ref "AWS::NoValue"
+
+  CanaryRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: advent-desk-check
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: WriteReports
+                Effect: Allow
+                Action: [s3:PutObject, s3:GetObject]
+                Resource: !Sub ${ReleaseBucket.Arn}/canary/*
+              - Sid: FindTheBucket
+                Effect: Allow
+                Action: s3:GetBucketLocation
+                Resource: !GetAtt ReleaseBucket.Arn
+              - Sid: WriteLogs
+                Effect: Allow
+                Action: [logs:CreateLogGroup, logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/cwsyn-${AWS::StackName}-*
+              - Sid: SyntheticsBasics
+                Effect: Allow
+                Action: [s3:ListAllMyBuckets, xray:PutTraceSegments]
+                Resource: "*"
+              - Sid: ReportTheResult
+                Effect: Allow
+                Action: cloudwatch:PutMetricData
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    cloudwatch:namespace: CloudWatchSynthetics
+              - Sid: ReadTheDemoAccount
+                Effect: Allow
+                Action: ssm:GetParameter
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/app-user
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/app-password
+
+  DemoCheck:
+    Type: AWS::Synthetics::Canary
+    Properties:
+      # Lowercase letters, digits, dash and underscore only: so must the stack name be
+      Name: !Ref "AWS::StackName"
+      RuntimeVersion: !Ref CanaryRuntime
+      ExecutionRoleArn: !GetAtt CanaryRole.Arn
+      ArtifactS3Location: !Sub s3://${ReleaseBucket}/canary
+      Schedule:
+        Expression: rate(1 hour)
+      StartCanaryAfterCreation: true
+      SuccessRetentionPeriod: 7
+      FailureRetentionPeriod: 14
+      RunConfig:
+        TimeoutInSeconds: 120
+        EnvironmentVariables:
+          DEMO_URL: !Sub https://${Distribution.DomainName}
+          # The deploy workflow stores the application account under this prefix
+          SETTINGS: !Sub /${AWS::StackName}
+      Code:
+        Handler: demo_check.handler
+        Script: |
+          # Looks at the demo the way a visitor does. Any failed check fails the run.
+          import base64
+          import os
+          import urllib.error
+          import urllib.request
+          from datetime import datetime, timedelta, timezone
+
+          import boto3
+
+          SNAPSHOT = "2026-12-11"  # last day of the contest dataset
+
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+
+          def get(url, auth=None, follow=True):
+              request = urllib.request.Request(url)
+              if auth:
+                  request.add_header("Authorization", auth)
+              opener = urllib.request.build_opener() if follow else urllib.request.build_opener(NoRedirect)
+              try:
+                  with opener.open(request, timeout=30) as response:
+                      return response.status, response.read().decode("utf-8", "replace")
+              except urllib.error.HTTPError as error:
+                  return error.code, error.read().decode("utf-8", "replace")
+
+
+          def field(body, name):
+              marker = '"' + name + '":"'
+              start = body.find(marker)
+              return body[start + len(marker):].split('"')[0] if start >= 0 else ""
+
+
+          def handler(event, context):
+              url = os.environ["DEMO_URL"].rstrip("/")
+              settings = os.environ["SETTINGS"]
+              ssm = boto3.client("ssm")
+              user = ssm.get_parameter(Name=settings + "/app-user")["Parameter"]["Value"]
+              password = ssm.get_parameter(Name=settings + "/app-password", WithDecryption=True)["Parameter"]["Value"]
+              auth = "Basic " + base64.b64encode((user + ":" + password).encode()).decode()
+              api = url + "/api/advent-desk/v1"
+              failures = []
+
+              def expect(want, address, **options):
+                  got, body = get(address, **options)
+                  print(("ok   " if got == want else "FAIL ") + address + " (" + str(got) + ")")
+                  if got != want:
+                      failures.append(address + " answered " + str(got) + ", expected " + str(want))
+                  return body
+
+              # Open to everyone: the web interface. Open to the application account: its
+              # API and the SCO Business KPIs behind the Today screen.
+              expect(302, url + "/", follow=False)
+              expect(200, url + "/advent-desk/index.html")
+              expect(401, api + "/meta")
+              meta = expect(200, api + "/meta", auth=auth)
+              expect(200, api + "/today", auth=auth)
+              expect(200, url + "/api/SC/scbi/v1/kpi/values/InventoryExpired", auth=auth)
+
+              # Closed: the Management Portal, the SCO APIs that write, the rest of IRIS
+              expect(404, url + "/csp/sys/UtilHome.csp")
+              expect(404, url + "/api/SC/scdata/v1/products", auth=auth)
+              expect(404, url + "/api/atelier/", auth=auth)
+
+              # The calendar is live: the application date is today (UTC) and the nightly
+              # feed (00:05 UTC) has written it
+              now = datetime.now(timezone.utc)
+              expected = max(now.strftime("%Y-%m-%d"), SNAPSHOT)
+              today, last_day = field(meta, "today"), field(meta, "lastDay")
+              print("application date " + today + ", data up to " + last_day + ", clock " + now.strftime("%Y-%m-%d %H:%M") + " UTC")
+              if '"dataLoaded":true' not in meta:
+                  failures.append("the contest dataset is not loaded")
+              if today != expected:
+                  failures.append("the application date is " + (today or "unknown") + ", expected " + expected)
+              elif last_day != today and now - timedelta(minutes=30) >= now.replace(hour=0, minute=0, second=0, microsecond=0):
+                  failures.append("the daily feed stopped at " + (last_day or "unknown"))
+
+              if failures:
+                  raise Exception("Advent Desk demo: " + "; ".join(failures))
+              return "Advent Desk demo is up, application date " + today
+
+  DemoAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: >-
+        The hourly check of the Advent Desk online demo failed twice in a row, or did
+        not run. Why: CloudWatch, Synthetics Canaries, the canary of this stack, last run.
+      Namespace: CloudWatchSynthetics
+      MetricName: SuccessPercent
+      Dimensions:
+        - { Name: CanaryName, Value: !Ref DemoCheck }
+      Statistic: Average
+      Period: 3600
+      EvaluationPeriods: 2
+      DatapointsToAlarm: 2
+      Threshold: 100
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!Ref AlertTopic]
+      OKActions: [!Ref AlertTopic]
+
+  # ----------------------------------------------------------------- deploy
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreateOidcProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  # The role .github/workflows/deploy.yml takes. No keys are stored in GitHub: AWS
+  # trusts a short-lived token that GitHub signs for a workflow of this repository
+  # and branch. The role can hand a release to this one server and nothing else.
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: !Sub GitHub Actions of ${GitHubOwner}/${GitHubRepository} deploy the Advent Desk demo
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If
+                - CreateOidcProvider
+                - !Ref GitHubOidcProvider
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+              StringLike:
+                # Two spellings of the same repository: GitHub adds the numeric ids of
+                # the owner and the repository for repositories created after July 2026.
+                token.actions.githubusercontent.com:sub:
+                  - !Sub repo:${GitHubOwner}/${GitHubRepository}:ref:refs/heads/${GitHubBranch}
+                  - !Sub repo:${GitHubOwner}@*/${GitHubRepository}@*:ref:refs/heads/${GitHubBranch}
+      Policies:
+        - PolicyName: advent-desk-deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadStackOutputs
+                Effect: Allow
+                Action: cloudformation:DescribeStacks
+                Resource: !Ref "AWS::StackId"
+              - Sid: UploadReleases
+                Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub ${ReleaseBucket.Arn}/releases/*
+              - Sid: StoreSettings
+                Effect: Allow
+                Action: ssm:PutParameter
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/*
+              - Sid: RunDeployScriptOnTheServer
+                Effect: Allow
+                Action: ssm:SendCommand
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}::document/AWS-RunShellScript
+                  - !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Instance}
+              - Sid: ReadDeployResult
+                Effect: Allow
+                Action: ssm:GetCommandInvocation
+                Resource: "*"
+
+Outputs:
+  DemoUrl:
+    Description: Address of the online demo
+    Value: !Sub https://${Distribution.DomainName}
+  DeployRoleArn:
+    Description: Value of the GitHub repository variable AWS_ROLE_ARN
+    Value: !GetAtt DeployRole.Arn
+  Region:
+    Description: Value of the GitHub repository variable AWS_REGION
+    Value: !Ref "AWS::Region"
+  InstanceId:
+    Description: The server
+    Value: !Ref Instance
+  ReleaseBucket:
+    Description: Where the deploy workflow puts release archives
+    Value: !Ref ReleaseBucket
+  DemoCheck:
+    Description: The hourly check (CloudWatch, Synthetics Canaries)
+    Value: !Ref DemoCheck
+  ServerAddress:
+    Description: Fixed public address of the server (CloudFront talks to it)
+    Value: !GetAtt ElasticIp.PublicIp

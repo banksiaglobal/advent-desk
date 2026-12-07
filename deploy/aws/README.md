@@ -1,0 +1,176 @@
+# Online demo on AWS
+
+The online demo is the same `docker compose` stack as on a laptop, on one small server
+in AWS. GitHub Actions ships every green commit of `main` to it.
+
+```
+visitor --https--> CloudFront --http--> EC2 server (Amazon Linux 2023, Docker)
+                                          proxy :80        passes Advent Desk only (nginx.conf)
+                                          webgateway       InterSystems Web Gateway
+                                          sco              SCO + Advent Desk, data in a Docker volume
+GitHub Actions --(role, no stored keys)--> S3 (release archive) + Systems Manager (runs the deploy on the server)
+CloudWatch Synthetics --every hour--> the https address, as a visitor; two failures in a row are an email
+```
+
+One server is enough: IRIS serves the web interface and the API from the same
+container, so there is nothing to split. CloudFront is there for one reason, an
+`https://` address without buying a domain name. It caches nothing.
+
+| File | What it is |
+|---|---|
+| [stack.yml](stack.yml) | CloudFormation template: network, server, CloudFront, the role for GitHub Actions, the hourly check and its alarm |
+| [docker-compose.demo.yml](docker-compose.demo.yml) | what the demo adds to `docker-compose.yml`: the proxy, ports closed to the outside |
+| [nginx.conf](nginx.conf) | the list of paths the demo lets through |
+| [server-deploy.sh](server-deploy.sh) | runs on the server: installs Docker the first time, updates the stack, checks it |
+| [demo-check.sh](demo-check.sh) | looks at the demo from the outside, after a deploy or by hand |
+| [test-proxy.sh](test-proxy.sh) | checks the list of paths without SCO (runs in the `tests` workflow) |
+| [../../.github/workflows/deploy.yml](../../.github/workflows/deploy.yml) | deploys after the tests of `main` pass, or by hand |
+
+## Set it up, once
+
+You need an AWS account and a user that may create IAM roles (an administrator).
+
+1. **Create the stack.** AWS Console, pick a region at the top right (for example
+   N. Virginia, `us-east-1`), then CloudFormation, Create stack, With new resources.
+   Choose "Upload a template file" and upload `deploy/aws/stack.yml`.
+   Stack name: `advent-desk-demo` (lowercase letters, digits and dashes). Put your
+   address into `AlertEmail`: that is where the hourly check writes when the demo is
+   down. Leave the other parameters as they are, unless IAM, Identity providers
+   already lists `token.actions.githubusercontent.com`: then set
+   `CreateGitHubOidcProvider` to `false`. On the last page tick "I acknowledge that
+   AWS CloudFormation might create IAM resources" and submit. It takes about
+   10 minutes, CloudFront is the slow part. AWS sends `AlertEmail` a message
+   "AWS Notification - Subscription Confirmation": open the link in it.
+2. **Copy two values to GitHub.** Open the Outputs tab of the stack. In the GitHub
+   repository: Settings, Secrets and variables, Actions, tab Variables, New
+   repository variable:
+
+   | Variable | Value |
+   |---|---|
+   | `AWS_ROLE_ARN` | output `DeployRoleArn` |
+   | `AWS_REGION` | output `Region` |
+
+3. **Deploy.** GitHub, Actions, workflow `deploy`, Run workflow (branch `main`).
+   The first run takes 15 to 20 minutes: the server installs Docker, pulls the SCO
+   image (6.5 GB), loads the contest dataset and writes the days since December 11.
+   The address of the demo is in the summary of the run, and in the output `DemoUrl`
+   of the stack.
+
+No AWS keys are stored in GitHub. AWS trusts a short-lived token that GitHub signs
+for workflows of this repository on `main`, and the role behind it can do four
+things: read the outputs of this stack, upload a release, store the settings of
+the demo (its account, the key of the AI summary), run a command on this one server.
+
+Optional settings in GitHub (Settings, Secrets and variables, Actions):
+
+| Name | Kind | What for |
+|---|---|---|
+| `DEMO_PASSWORD` | secret | password of the application account on the demo. Letters, digits, `.`, `-`, `_`. Without it the demo uses the account of `.env.example` |
+| `DEMO_USER` | variable | name of the application account, `sam` by default |
+| `ANTHROPIC_API_KEY` | secret | key of the Anthropic API for the AI summary. Without it the summary is written from a template |
+| `AWS_STACK_NAME` | variable | if the stack is not called `advent-desk-demo` |
+
+## Day to day
+
+- **A push to `main`** runs `tests`. When they pass, `deploy` ships that commit: the
+  server copies the release over the old one, rebuilds the web interface and
+  loads the classes into the running SCO. Data stays, the demo is not restarted.
+- **By hand:** Actions, `deploy`, Run workflow. Tick "Wipe the data" to start from
+  the contest dataset again, for example after visitors wrote off every expired
+  lot. The daily feed writes the days since December 11 again, the same ones.
+- **Is it alive:** once an hour CloudWatch Synthetics looks at the demo from the
+  outside: the page opens, the API answers for the application account, the
+  application date is today and the nightly feed has written it, the Management
+  Portal is closed. Two failed checks in a row raise the alarm
+  `advent-desk-demo-DemoAlarm-...`, and the alarm writes to `AlertEmail`, and again
+  when the demo is back. Every run with its log: CloudWatch, Application Signals,
+  Synthetics Canaries, `advent-desk-demo`. The same check by hand:
+  `deploy/aws/demo-check.sh https://dxxxxxxxxxxxxx.cloudfront.net`.
+- **Before the first deploy** there is no demo to look at, so the alarm is raised
+  soon after the stack is created, and writes once if the subscription is already
+  confirmed. It clears by itself after the first deploy.
+
+## What a visitor can reach
+
+The Web Gateway serves everything IRIS has. The proxy in front of it
+([nginx.conf](nginx.conf)) lets through:
+
+- `/advent-desk/` the web interface, and `/api/advent-desk/` its API
+- `GET /api/SC/scbi/v1/kpi/definitions` and `/kpi/values`: the SCO Business KPIs
+  behind the Today screen, read only
+
+Everything else answers 404: the Management Portal, the other SCO APIs (the ones
+that write data among them), `/api/atelier`, the cubes API. The IRIS superserver
+port is not open at all, and neither is SSH.
+
+The application account is the one a visitor signs in with, so its password is
+public by design. Through the proxy it can do what the web interface can: read, and
+write off expired lots.
+
+## Getting into the server
+
+Through AWS Systems Manager, no SSH keys: AWS Console, EC2, Instances, select
+`advent-desk-demo`, Connect, Session Manager. Then:
+
+```bash
+sudo -i
+cd /opt/advent-desk
+docker compose ps
+docker compose exec sco tail -n 40 /durable/advent-desk/install.log
+cat /var/log/advent-desk-deploy.log      # the last deploy, in full
+scripts/smoke-test.sh
+```
+
+The Management Portal of the demo from your own machine (needs the AWS CLI and its
+Session Manager plugin): forward the port, then open
+http://localhost:52773/csp/sys/%25CSP.Portal.Home.zen?$NAMESPACE=SC
+
+```bash
+aws ssm start-session --target <InstanceId> \
+  --document-name AWS-StartPortForwardingSession \
+  --parameters '{"portNumber":["52773"],"localPortNumber":["52773"]}'
+```
+
+SCO Workbench is not part of the demo. To look at it on the server, run
+`scripts/workbench.sh` there and forward port 3000 the same way. The server has
+8 GB of memory and 4 GB of swap for its build.
+
+## Cost, and switching it off
+
+In `us-east-1`, at list prices: the server (`t3.large`) is about $61 a month,
+its disk $3, its public address $4, the hourly check and its alarm $1. CloudFront,
+S3 and Systems Manager stay within cents at demo traffic. About $69 a month, $2.30
+a day. With `t3.medium` (4 GB, enough for the stack without Workbench) about $38
+a month.
+
+- **Pause:** EC2, Instances, Stop instance. The disk and the address are still
+  billed (about $7 a month). After Start the stack comes up by itself and the feed
+  writes the days it missed. While the server is stopped the hourly check fails
+  and the alarm writes once.
+- **Remove:** S3, empty the bucket whose name starts with `advent-desk-demo-`, then
+  CloudFormation, delete the stack. What stays and can be deleted by hand: the
+  parameters under `/advent-desk-demo/` in Systems Manager, Parameter Store (the
+  account of the demo and the key of the AI summary), and the log group
+  `/aws/lambda/cwsyn-advent-desk-demo-...` in CloudWatch.
+
+## Good to know
+
+- The server installs the commit that passed the tests, from an archive in S3. It
+  never talks to GitHub for the code, so the repository can stay private.
+- The data lives in the Docker volume `sco-durable` on the disk of the server. If
+  the server is lost, deploy again: the dataset is loaded and the feed writes every
+  day since December 11 again, the same as before. Only write-offs are not repeated.
+- Updating the stack later (a bigger instance, for example) can replace the server
+  with a new empty one, because the template takes the latest Amazon Linux image.
+  The address of the demo stays. Run `deploy` afterwards.
+- The hourly check runs on a CloudWatch Synthetics runtime (`CanaryRuntime`,
+  `syn-python-selenium-14.0`). AWS retires old runtimes: if creating the stack fails
+  on `DemoCheck` for that reason, put the newest `syn-python-selenium` version into
+  the parameter. The check itself is plain Python in `stack.yml`, no browser.
+- The key of the AI summary is stored encrypted in Parameter Store and in
+  `/opt/advent-desk/.env` on the server, which only root can read. It is in no
+  log. Every visitor of the demo can ask for a summary, so give the demo a key of
+  its own with a spend limit, and take the secret away (then deploy) to switch the
+  model off.
+- The first deploy needs the server to be registered with Systems Manager, which
+  takes a few minutes after it starts. Creating the stack takes longer than that.
