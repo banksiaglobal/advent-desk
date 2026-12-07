@@ -32,7 +32,7 @@ test.describe('Today', () => {
     const brief = page.locator('section.brief')
     await expect(brief.locator('.brief__text')).toContainText('8 expired lots with 5,091 units are still on the shelves')
     await expect(brief.locator('.brief__text')).toContainText('then call North Pole Confections.')
-    await expect(brief.locator('.brief__by')).toContainText('Written by claude-opus-5-5 from the numbers below.')
+    await expect(brief.locator('.brief__by')).toHaveText(/^Written by AI from the numbers below\. Every number in it was checked against them\./)
     await expect(brief.locator('.sample-badge')).toHaveText('sample')
   })
 
