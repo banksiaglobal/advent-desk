@@ -170,12 +170,19 @@ ClassMethod Status(deliveries As %Integer, onTimePct As %Numeric, weekDeliveries
     quit ##class(AdventDesk.Config).RateHigh(pct, watching, warning)
 }
 
+/// On the naughty list: next to nothing arrived on time in the reported week.
+/// SCO raises an issue about such a supplier (KPI SuppliersOnNaughtyList).
+ClassMethod Naughty(weekDeliveries As %Integer, weekOnTimePct As %Numeric) As %Boolean
+{
+    quit (weekDeliveries > 0) && (weekOnTimePct < ##class(AdventDesk.Config).SupplierNaughtyPct())
+}
+
 ClassMethod Verdict(status As %String, deliveries As %Integer, weekDeliveries As %Integer, weekOnTimePct As %Numeric, weekName As %String = "this week") As %String
 {
     if deliveries = 0 quit "No deliveries yet."
     if status = "ok" quit "Nice list."
     if status = "watching" quit "On thin ice."
-    if (weekDeliveries > 0) && (weekOnTimePct < 10) quit "Naughty list "_weekName_"."
+    if ..Naughty(weekDeliveries, weekOnTimePct) quit "Naughty list "_weekName_"."
     quit "Coal in the stocking "_weekName_"."
 }
 

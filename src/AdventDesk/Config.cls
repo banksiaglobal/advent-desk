@@ -126,6 +126,14 @@ ClassMethod SupplierWarningPct() As %Numeric
     quit ##class(AdventDesk.Analytics.Kpi).Threshold("SupplierOnTimeDelivery", "warning", +..Get("supplierWarningPct", 50))
 }
 
+/// On-time share (percent) of the reported week below which a supplier is on the
+/// naughty list: SCO raises an issue about it (KPI SuppliersOnNaughtyList).
+/// The setting supplierNaughtyPct, 10 unless it is set.
+ClassMethod SupplierNaughtyPct() As %Numeric
+{
+    quit +..Get("supplierNaughtyPct", 10)
+}
+
 /// Traffic light for a share where higher is better (on-time deliveries)
 ClassMethod RateHigh(pct As %Numeric, watching As %Numeric, warning As %Numeric) As %String
 {

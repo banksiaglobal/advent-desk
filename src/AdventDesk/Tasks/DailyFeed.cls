@@ -11,7 +11,9 @@ Method OnTask() As %Status
 {
     set sc = ##class(AdventDesk.Feed.Daily).Run()
     // Also when the feed failed: the date has changed, and with it the status of the lots
-    quit $system.Status.AppendStatus(sc, ##class(AdventDesk.Analytics.Kpi).Synchronize())
+    set sc = $system.Status.AppendStatus(sc, ##class(AdventDesk.Analytics.Kpi).Synchronize())
+    // The cubes are those of the new day: SCO raises and closes the issues that follow
+    quit $system.Status.AppendStatus(sc, ##class(AdventDesk.Issues.Sco).Raise())
 }
 
 /// Schedules the task to run every day a few minutes after midnight, server time.

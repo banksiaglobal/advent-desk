@@ -1,0 +1,241 @@
+/// The hands of Advent Desk in SCO Issue Management. Issues are SCO issues
+/// (SC_Data.Issue): SCO raises them from the issue KPIs, the SCO APIs create and
+/// close them, and the SCO production runs their analysis. This class calls those
+/// APIs in process and adds the little SCO leaves out.
+Class AdventDesk.Issues.Sco
+{
+
+/// The analysis process as an item of the SCO production. The issue KPIs name it
+/// as their analysis service (AdventDesk.Analytics.Kpi).
+Parameter PROCESS = "Advent Desk issue analysis";
+
+/// The source of an issue logged from one of the screens
+Parameter SOURCE = "Advent Desk";
+
+/// SCO keeps the description of an issue in 128 characters and its data in 512
+Parameter DESCRIPTIONLENGTH = 128;
+
+Parameter DATALENGTH = 512;
+
+/// Has SCO look at the issue KPIs now: one new issue per record that meets the
+/// conditions of a KPI, and an open issue closed when its record no longer does.
+/// SCO does the same every minute (task SC_MasterTask); this is for the moment
+/// right after a change. A KPI whose cube is out of date is left to wait.
+/// report is {"<kpi>": {"new", "existing", "closed", "reopened"}, ...}.
+ClassMethod Raise(Output report As %DynamicObject) As %Status
+{
+    set sc = $$$OK, report = {}
+    // The SCO code sets the HTTP status of the response when it fails: not of ours
+    new %request, %response
+    try {
+        set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
+        set api = ##class(SC.Core.API.KPI.IssueApiImpl).%New()
+        set kpis = ##class(AdventDesk.Analytics.Kpi).IssueKpis()
+        for i = 1:1:$listlength(kpis) {
+            set name = $list(kpis, i)
+            continue:'##class(AdventDesk.Analytics.Kpi).IsCurrent(name)
+            set definition = ##class(AdventDesk.Analytics.Kpi).Definition(name)
+            continue:'$isobject(definition)||(+definition.issueKpi'=1)
+            set answer = ##class(AdventDesk.Analytics.Kpi).Quietly(api, "UpdateKpiIssues", {"kpi": (name)})
+            if '$isobject(answer) || (answer.Status = "Error") {
+                set sc = $system.Status.AppendStatus(sc, $$$ERROR($$$GeneralError, "SCO did not update the issues of KPI "_name_": "_$select($isobject(answer): answer.%ToJSON(), 1: answer)))
+                continue
+            }
+            set entry = {}
+            do entry.%Set("new", +answer.newIssue, "number")
+            do entry.%Set("existing", +answer.existIssue, "number")
+            do entry.%Set("closed", +answer.closedIssue, "number")
+            set sc = $system.Status.AppendStatus(sc, ..Reopen(definition, .reopened))
+            do entry.%Set("reopened", +$get(reopened), "number")
+            do report.%Set(name, entry)
+        }
+    } catch ex {
+        set sc = $system.Status.AppendStatus(sc, ex.AsStatus())
+    }
+    quit sc
+}
+
+/// SCO raises one issue per record and KPI, once. When the record stops meeting
+/// the conditions SCO closes the issue as no longer valid, and when the record
+/// meets them again later (the humidity threshold went up and down again, a
+/// supplier is back on the naughty list) SCO counts the closed issue as the issue
+/// of that record and raises nothing. Such an issue is opened again here and gets
+/// a fresh analysis. An issue a person closed stays closed.
+ClassMethod Reopen(definition As %DynamicObject, Output reopened As %Integer) As %Status
+{
+    set sc = $$$OK, reopened = 0
+    try {
+        // Nothing to look for without an issue SCO closed by itself
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, impactedObjectId FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = ? AND status = 'closed' AND resolutionType = 'noLongerValid'", definition.name)
+        if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message)
+        while rs.%Next() { set closed(rs.%Get("impactedObjectId")) = rs.%Get("uid") }
+        quit:'$data(closed)
+
+        $$$ThrowOnError(..Records(definition, .record))
+        set id = ""
+        for {
+            set id = $order(closed(id), 1, uid)
+            quit:id=""
+            continue:'$data(record(id))
+            set issue = ##class(SC.Core.Util.ScObjectUtil).getObjectByUid("Issue", uid)
+            continue:'$isobject(issue)
+            set issue.status = issue.#STATUSOPEN, issue.resolutionType = "", issue.resolutionUser = "", issue.resolutionNote = "", issue.closeTime = ""
+            $$$ThrowOnError(issue.%Save())
+            set reopened = reopened + 1
+            do ..Analyse(uid)
+        }
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    quit sc
+}
+
+/// The records that meet the conditions of a KPI now: record(uid) = 1.
+/// A drill-through of the cube of the KPI, filtered by its conditions.
+ClassMethod Records(definition As %DynamicObject, Output record) As %Status
+{
+    kill record
+    set sc = $$$OK
+    try {
+        set spec = definition.deepseeKpiSpec
+        set mdx = "DRILLTHROUGH SELECT FROM ["_spec.cube_"]"
+        for list = spec.baseConditions, spec.kpiConditions {
+            continue:'$isobject(list)
+            set iterator = list.%GetIterator()
+            while iterator.%GetNext(.index, .condition) { set mdx = mdx_" %FILTER "_condition }
+        }
+        set mdx = mdx_" RETURN uid"
+        set rs = ##class(%DeepSee.ResultSet).%New()
+        $$$ThrowOnError(rs.%PrepareMDX(mdx))
+        $$$ThrowOnError(rs.%Execute())
+        $$$ThrowOnError(rs.%GetListingResultSet(.listing))
+        while listing.%Next() { set record(listing.%GetData(1)) = 1 }
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    quit sc
+}
+
+/// Logs an issue with the SCO data API. SCO wants every issue to be about a record
+/// that exists: an issue that names none is about the warehouse. The title goes
+/// into the description; a title longer than SCO keeps there is kept whole in the
+/// issue data. uid is the new issue.
+ClassMethod Create(title As %String, kind As %String, severity As %Integer, objectType As %String = "", objectId As %String = "", Output uid As %String) As %Status
+{
+    set sc = $$$OK, uid = ""
+    // The SCO code sets the HTTP status of the response when it fails: not of ours
+    new %request, %response
+    try {
+        set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
+        if (objectType = "") || (objectId = "") set objectType = "Location", objectId = ##class(AdventDesk.Config).WarehouseId()
+        set body = {"uid": (..NewUid()), "description": ($extract(title, 1, ..#DESCRIPTIONLENGTH)), "issueCategory": (kind), "source": (..#SOURCE), "triggerType": "API", "status": "open", "impactedObjectType": (objectType), "impactedObjectId": (objectId)}
+        do body.%Set("severity", severity, "number")
+        if $length(title) > ..#DESCRIPTIONLENGTH set body.issueData = $extract(title, 1, ..#DATALENGTH)
+        set answer = ##class(AdventDesk.Analytics.Kpi).Quietly(##class(SC.Core.API.Data.IssueApiImpl).%New(), "CreateIssue", body)
+        // SCO answers with the issue as JSON text, or with an object that says what is wrong
+        if '$isobject(answer) && ($extract(answer) = "{") set answer = {}.%FromJSON(answer)
+        if '$isobject(answer) || (answer.uid = "") {
+            set sc = $$$ERROR($$$GeneralError, $select($isobject(answer) && (answer.Message '= ""): answer.Message, 1: "SCO did not create the issue"))
+            quit
+        }
+        set uid = answer.uid
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    quit sc
+}
+
+/// ISS-1001, ISS-1002, ...: the id of an issue logged from a screen. An issue SCO
+/// raises from a KPI gets a GUID from SCO.
+ClassMethod NewUid() As %String
+{
+    for {
+        set uid = "ISS-"_(1000 + $increment(^AdventDesk.Config("issueNumber")))
+        quit:'..Exists(uid)
+    }
+    quit uid
+}
+
+ClassMethod Exists(uid As %String) As %Boolean
+{
+    if uid = "" quit 0
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS issues FROM SC_Data.Issue WHERE uid = ?", uid)
+    quit (rs.%SQLCODE = 0) && rs.%Next() && (rs.%Get("issues") > 0)
+}
+
+/// Closes an issue with the SCO issue API, with what was done about it, and notes
+/// when it was closed and by whom
+ClassMethod Close(uid As %String, comment As %String = "") As %Status
+{
+    set sc = $$$OK
+    new %request, %response
+    try {
+        set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
+        set answer = ##class(AdventDesk.Analytics.Kpi).Quietly(##class(SC.Core.API.KPI.IssueApiImpl).%New(), "CloseIssue", uid, {"comment": ($extract(comment, 1, ..#DATALENGTH))})
+        if '$isobject(answer) && ($extract(answer) = "{") set answer = {}.%FromJSON(answer)
+        if $isobject(answer) && (answer.Status = "Error") {
+            set sc = $$$ERROR($$$GeneralError, answer.Message)
+            quit
+        }
+        if ..Status(uid) '= "closed" {
+            set sc = $$$ERROR($$$GeneralError, "SCO did not close the issue"_$select($isobject(answer): ": "_answer.%ToJSON(), 1: ""))
+            quit
+        }
+        // SCO 1.7.3 leaves the close time and the user of a closed issue empty.
+        // Through the object: the user of the API may read SC_Data by SQL, not write it.
+        set issue = ##class(SC.Core.Util.ScObjectUtil).getObjectByUid("Issue", uid)
+        if $isobject(issue) && (issue.closeTime = "") {
+            set issue.closeTime = $zdatetime($ztimestamp, 3, 1, 3), issue.resolutionUser = $username
+            do issue.%Save()
+        }
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    quit sc
+}
+
+/// open or closed, "" when SCO has no such issue. Any status but closed is open:
+/// SCO has a few of its own for an issue that waits in a workflow.
+ClassMethod Status(uid As %String) As %String
+{
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT status FROM SC_Data.Issue WHERE uid = ?", uid)
+    if (rs.%SQLCODE < 0) || 'rs.%Next() quit ""
+    quit $select($zconvert(rs.%Get("status"), "L") = "closed": "closed", 1: "open")
+}
+
+/// Asks SCO to run the analysis of an issue with our process. SCO queues it; the
+/// production runs it a moment later. Never an error for the caller: an issue
+/// without a recommendation is still an issue.
+ClassMethod Analyse(uid As %String) As %Status
+{
+    set sc = $$$OK
+    try {
+        set sc = ##class(SC.Core.Util.IssueUtil).runIssueAnalysis(uid, ..#PROCESS)
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    quit sc
+}
+
+/// Gives an issue a KPI raised its own title and its kind: SCO starts such an
+/// issue with the description of the KPI, the same for every record. The analysis
+/// process calls this. Only these columns are written, so an issue that was closed
+/// in the meantime stays closed.
+ClassMethod Name(uid As %String, title As %String, kind As %String) As %Status
+{
+    set sc = $$$OK
+    try {
+        if title = "" {
+            set rs = ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.Issue SET issueCategory = ? WHERE uid = ?", kind, uid)
+        } else {
+            set data = $select($length(title) > ..#DESCRIPTIONLENGTH: $extract(title, 1, ..#DATALENGTH), 1: "")
+            set rs = ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.Issue SET issueCategory = ?, description = ?, issueData = ? WHERE uid = ?", kind, $extract(title, 1, ..#DESCRIPTIONLENGTH), data, uid)
+        }
+        if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message)
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    quit sc
+}
+
+}

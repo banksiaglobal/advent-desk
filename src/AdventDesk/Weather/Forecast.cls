@@ -93,7 +93,8 @@ ClassMethod Use(scenario As %String = "live") As %Status
     do ##class(AdventDesk.Config).Set("humidityScenario", scenario)
     set sc = ..Refresh(.report)
     write !, "[humidity] scenario ", scenario, ": ", report, !
-    quit sc
+    // The damp days of this scenario get their SCO issues, those of the other lose them
+    quit $system.Status.AppendStatus(sc, ##class(AdventDesk.Issues.Sco).Raise())
 }
 
 /// Reads the live forecast and stores it, renews the days of the storm scenario and
