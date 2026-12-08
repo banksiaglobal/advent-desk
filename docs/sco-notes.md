@@ -15,7 +15,7 @@ live image, not read from documentation.
 | Default accounts | `SuperUser` / `_SYSTEM` must change their password in the Management Portal before any REST call works (401 until then) |
 | Roles | SCO ships roles such as `SC_SC_Business_User` (read SC_Data, use KPI and issue APIs). Our `sam` user has only this role |
 | IPM (zpm) | Not installed in the image |
-| Vector Search | Works: `VECTOR(DOUBLE, n)` columns, `TO_VECTOR`, `VECTOR_COSINE` |
+| Vector Search | Works: `VECTOR(DOUBLE, n)` columns, `TO_VECTOR`, `VECTOR_COSINE`. See "Vector Search for similar cases" below |
 | IntegratedML, AutoML provider | `CREATE MODEL` is accepted, `TRAIN MODEL` fails: "ML Provider 'AutoML' is not available on this instance" |
 | IntegratedML, PMML provider | Works: `SET ML CONFIGURATION %PMML`, `CREATE MODEL ... USING {"file_name": ...}`, `TRAIN MODEL` reads the file, then `PREDICT()` and `PROBABILITY()` answer. See "IntegratedML through PMML" below |
 | SCO late-arrival prediction | `SC.Core.Tasks.PredictSupplyShipmentLateArrival` answers "SupplyShipTimeModel not yet supported" |
@@ -402,6 +402,27 @@ showing a 404 for a page that had been deployed since.
   `scripts/build-frontend.sh` sets them.
 - `Last-Modified` ends with `UTC` and not with `GMT` as HTTP asks; browsers send it
   back as it came and IRIS reads it.
+
+## Vector Search for similar cases
+
+`GET /issues/{id}/similar` (`AdventDesk.Issues.Similar`, `AdventDesk.Data.PastCase`).
+
+- A property `%Library.Vector(DATATYPE = "DOUBLE", LEN = 256)` of a persistent class
+  is a `VECTOR(DOUBLE, 256)` column.
+- `TO_VECTOR(:list, DOUBLE, 256)` takes a host variable with the numbers as text,
+  `0,0.333333,0,...`, in `INSERT`, `UPDATE` and inside `VECTOR_COSINE(...)`.
+- `SELECT TOP :n ..., VECTOR_COSINE(embedding, TO_VECTOR(:list, DOUBLE, 256)) AS similarity
+  ... ORDER BY similarity DESC` works in an embedded SQL cursor. Embedded SQL matters
+  here: the application user has no SQL privilege on `AdventDesk_Data` tables and
+  needs none this way.
+- There is nothing in the image to make a text embedding with: Embedded Python has
+  no sentence-transformers, torch, transformers, onnxruntime or scikit-learn, and
+  installing a model means downloading it at installation. So the vectors are made in
+  ObjectScript: hashed word stems plus the kind of the issue, scaled to length 1.
+  That finds texts that share words, which is what issue titles about the same
+  supplier, part or dock do.
+- With 25 cases the search reads every row. An HNSW index on the column was not
+  tried.
 
 ## SCO bug reports
 

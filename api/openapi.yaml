@@ -66,7 +66,12 @@ info:
       bill of materials, the shelf is the stock the next-lot rule can still ship, the
       road is the supply shipments that are shipped and not delivered. A part several
       baskets use is divided between them in proportion to what each needs.
-    - `/issues/{id}/similar` is not built: it answers `501` with code `not_implemented`.
+    - `/issues/{id}/similar` finds past cases that look like the issue and says what
+      was done about them. The cases are the casebook of the own dataset
+      (`own-dataset/past-cases.csv`) and the SCO issues a person closed with a comment.
+      Every case has a vector in a `VECTOR` column and IRIS Vector Search ranks them
+      (`VECTOR_COSINE`). The vectors are hashed word stems plus the kind of the issue,
+      not the output of a language model: similar means "shares words".
 servers:
   - url: http://localhost:52773/api/advent-desk/v1
     description: Local docker compose
@@ -701,8 +706,11 @@ paths:
   /issues/{id}/similar:
     get:
       tags: [Issues]
-      summary: Similar past cases (optional, Vector Search)
-      description: Only if time allows. Until then the endpoint answers 501 and the frontend hides the panel.
+      summary: Similar past cases (IRIS Vector Search)
+      description: |
+        The past cases most similar to the issue, most similar first: at most three,
+        none less similar than 30%. The list is empty when nothing looks like the issue.
+        An issue is never its own past case.
       operationId: listSimilarIssues
       parameters:
         - { name: id, in: path, required: true, schema: { type: string }, example: ISS-1001 }
@@ -720,12 +728,10 @@ paths:
                     items: { $ref: "#/components/schemas/SimilarCase" }
               example:
                 cases:
-                  - { when: "2025-12", what: Golden Oven Bakery missed 6 of 9 deliveries in a week, fix: "Moved 40% of the cookie order to Prairie Crunch for two weeks. On time again by Dec 19.", similarityPct: 91 }
-        "501":
-          description: Not implemented yet
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
+                  - { when: "2025-12", what: "North Pole Confections late all week: only 3 of 16 trucks on time", fix: "Called their dispatcher on Monday: one carrier was short of drivers. They moved our loads to a second carrier, and we split the candy cane order with Golden Oven Bakery for two weeks. 13 of 15 on time by Dec 19.", similarityPct: 81, source: casebook, issueId: null }
+                  - { when: "2025-11", what: "Harvest Hollow Nut Co.: nut deliveries slipped, 2 of 11 on time in the week before Thanksgiving", fix: "A harvest backlog on their side. Switched the urgent nut orders from partial loads to full truckloads, which they ship first. 9 of 10 on time the week after.", similarityPct: 52, source: casebook, issueId: null }
+                  - { when: "2025-12", what: Golden Oven Bakery missed 6 of 9 deliveries in a week, fix: Moved 40% of the cookie order to Prairie Crunch Snacks for two weeks. On time again by Dec 19., similarityPct: 45, source: casebook, issueId: null }
+        "404": { $ref: "#/components/responses/NotFound" }
 
   /advent:
     get:
@@ -1443,12 +1449,17 @@ components:
 
     SimilarCase:
       type: object
-      required: [when, what, fix, similarityPct]
+      required: [when, what, fix, similarityPct, source, issueId]
       properties:
-        when: { type: string }
-        what: { type: string }
-        fix: { type: string }
-        similarityPct: { type: integer }
+        when: { type: string, description: "The month it happened, YYYY-MM" }
+        what: { type: string, description: What went wrong }
+        fix: { type: string, description: What was done about it }
+        similarityPct: { type: integer, minimum: 30, maximum: 100, description: Cosine similarity of the two vectors in percent }
+        source:
+          type: string
+          enum: [casebook, issue]
+          description: "`casebook` for a case of earlier seasons from the own dataset, `issue` for an SCO issue a person closed with a comment"
+        issueId: { type: string, nullable: true, description: "The id of the closed issue when `source` is `issue`, null otherwise" }
 
     AdventWindow:
       type: object

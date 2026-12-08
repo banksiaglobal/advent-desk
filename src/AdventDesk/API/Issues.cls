@@ -1,5 +1,5 @@
-/// GET /issues, POST /issues and POST /issues/{id}/resolve: the issues of SCO Issue
-/// Management as the Issues screen shows them. Every issue here is a row of
+/// GET /issues, POST /issues, POST /issues/{id}/resolve and GET /issues/{id}/similar:
+/// the issues of SCO Issue Management as the Issues screen shows them. Every issue here is a row of
 /// SC_Data.Issue: SCO raises it from an issue KPI (expired lots, damp days,
 /// suppliers on the naughty list) or one of the screens logs it, the analysis
 /// process of the SCO production writes its recommendation, and SCO Workbench and
@@ -67,6 +67,15 @@ ClassMethod Resolve(id As %String) As %Status
         if $$$ISERR(sc) quit ..SendError("500 Internal Server Error", "internal", ..Reason(sc))
     }
     quit ..Send(..IssueBody(id))
+}
+
+/// GET /issues/{id}/similar: the past cases that look most like the issue, found
+/// by IRIS Vector Search (AdventDesk.Issues.Similar). No case is similar enough:
+/// an empty list.
+ClassMethod Similar(id As %String) As %Status
+{
+    if '##class(AdventDesk.Issues.Similar).For(id, .cases) quit ..NotFound("SCO has no issue "_id_".")
+    quit ..Send({"cases": (cases)})
 }
 
 /// What SCO said, without the number of the error
