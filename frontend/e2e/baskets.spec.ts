@@ -4,7 +4,7 @@ test.describe('Baskets', () => {
   test('the board counts the baskets and puts the short ones first', async ({ page }) => {
     await page.goto('/#/baskets')
     await expect(page.getByRole('heading', { name: 'Baskets at risk' })).toBeVisible()
-    await expect(page.locator('.bsk-stat__value')).toHaveText(['2', '4', '2'])
+    await expect(page.locator('.stat__value')).toHaveText(['2', '4', '2'])
     const rows = page.locator('.bsk-table__row')
     await expect(rows).toHaveCount(4)
     await expect(rows.nth(0)).toContainText('Office Party Sharing Tray')
@@ -31,8 +31,8 @@ test.describe('Baskets', () => {
   test('the card shows the verdict, the parts and the trucks', async ({ page }) => {
     await page.goto('/#/baskets/PROD003')
     await expect(page.getByRole('heading', { name: 'Chocolate Deluxe Basket' })).toBeVisible()
-    await expect(page.locator('.bsk-verdict__text')).toContainText('Order more today.')
-    await expect(page.locator('.bsk-verdict__facts dd')).toHaveText(['517', '46', '277', '240'])
+    await expect(page.locator('.verdict__text')).toContainText('Order more today.')
+    await expect(page.locator('.verdict__facts dd')).toHaveText(['517', '46', '277', '240'])
     await expect(page.locator('.bsk-parts .grid-table__row:not(.grid-table__row--head)')).toHaveCount(2)
     await expect(page.locator('.bsk-parts')).toContainText('Short')
     await expect(page.getByRole('heading', { name: 'Trucks with Dark Chocolate Santas' })).toBeVisible()

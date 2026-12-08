@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent } from 'react'
+import { HangingGarland } from './Garland'
 import { DEER_BOX, drawDeer, flyReindeer, setReindeerSpot } from './Reindeer'
 import type { DeerRect } from './Reindeer'
 import './ReindeerRun.css'
@@ -734,6 +735,7 @@ export function ReindeerRun() {
 
   return (
     <section className="rr panel" aria-label="Help Dasher deliver the gifts, a small game">
+      <HangingGarland />
       <div
         ref={stageRef}
         className="rr__stage"

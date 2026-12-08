@@ -101,15 +101,19 @@
   height: 8px;
   border-radius: 50%;
   background: var(--coral);
-  animation: blink 1.2s infinite;
+  --twinkle-dim: 0.25;
+  animation: twinkle 1.2s infinite;
 }
 
 .state__bulbs i:nth-child(2) { background: var(--amber); animation-delay: 0.2s; }
 .state__bulbs i:nth-child(3) { background: var(--ice); animation-delay: 0.4s; }
 
-@keyframes blink {
-  0%, 100% { opacity: 0.25; }
-  50% { opacity: 1; }
+/* Every light of the desk twinkles the same way: the loading dots, the garland
+   bars of the charts and the strings of lights (Garland). How dim a light gets is
+   its own --twinkle-dim. */
+@keyframes twinkle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: var(--twinkle-dim, 0.35); }
 }
 
 /* Tables on CSS grid. A row sets grid-template-columns through --cols. */
@@ -142,6 +146,169 @@
 
 .grid-table .right {
   text-align: right;
+}
+
+/* A strip of three big numbers over a screen (Suppliers, Baskets): Stat */
+.stat-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s5);
+  margin-bottom: var(--s5);
+}
+
+@media (max-width: 860px) {
+  .stat-strip {
+    grid-template-columns: 1fr;
+  }
+}
+
+.stat {
+  --accent: var(--status-ok);
+  display: grid;
+  gap: var(--s1);
+  padding: var(--s5) var(--s6);
+  border-radius: var(--radius-l);
+  background: linear-gradient(180deg, rgba(30, 38, 86, 0.75), rgba(21, 28, 66, 0.75));
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--accent);
+}
+
+.stat--watching { --accent: var(--status-watching); }
+.stat--warning { --accent: var(--status-warning); }
+
+.stat__label {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-mute);
+}
+
+.stat__value {
+  font-family: var(--font-display);
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.stat--warning .stat__value {
+  color: #ff8b96;
+}
+
+.stat__sub {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+/* A table row that opens a card, and its name cell: the name and a line under it */
+.grid-table__row--link {
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.grid-table__row--link:hover {
+  background: rgba(255, 122, 92, 0.07);
+}
+
+.grid-table__name {
+  display: grid;
+}
+
+.grid-table__name a {
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.grid-table__name em {
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  color: var(--peach);
+}
+
+/* The link from a card back to its list, under the title */
+.back-link {
+  color: var(--peach);
+  text-decoration: none;
+}
+
+.back-link:hover {
+  text-decoration: underline;
+}
+
+/* A card of one supplier or basket: the verdict on the left, the details on the right */
+.card-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: var(--s5);
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .card-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.verdict {
+  --accent: var(--status-ok);
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s8);
+  border-top: 6px solid var(--accent);
+}
+
+.verdict--watching { --accent: var(--status-watching); }
+.verdict--warning { --accent: var(--red); }
+
+.verdict__eyebrow {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--paper-ink-soft);
+}
+
+.verdict__text {
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.verdict--warning .verdict__text {
+  color: var(--red-deep);
+}
+
+.verdict__facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s4) var(--s6);
+  margin: var(--s2) 0;
+}
+
+.verdict__facts div {
+  display: grid;
+}
+
+.verdict__facts dt {
+  font-size: 12px;
+  color: var(--paper-ink-soft);
+}
+
+.verdict__facts dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.verdict__facts small {
+  font-size: 12px;
+  color: var(--paper-ink-soft);
 }
 
 /* On a narrow screen a table keeps readable columns and scrolls sideways */

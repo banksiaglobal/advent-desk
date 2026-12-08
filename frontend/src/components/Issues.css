@@ -124,6 +124,12 @@
 }
 
 .issue--high { --accent: var(--red); }
+
+/* The issue a note of the desk led to */
+.issue--marked {
+  outline: 3px solid var(--coral);
+  outline-offset: 3px;
+}
 .issue--medium { --accent: var(--amber); }
 
 .issue--closed {

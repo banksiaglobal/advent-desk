@@ -54,7 +54,7 @@
   fill: var(--peach);
 }
 
-/* Smoke from the chimney and the garland lights */
+/* Smoke from the chimney (the garland lights twinkle in Garland.css) */
 .adv-smoke circle {
   fill: rgba(244, 241, 255, 0.3);
   filter: blur(3px);
@@ -70,18 +70,6 @@
   0% { transform: translate(0, 10px) scale(0.5); opacity: 0; }
   20% { opacity: 1; }
   100% { transform: translate(30px, -90px) scale(1.8); opacity: 0; }
-}
-
-.adv-bulbs ellipse {
-  animation: adv-twinkle 1.8s ease-in-out infinite;
-}
-
-.adv-bulbs ellipse:nth-child(3n + 1) { animation-delay: 0.6s; }
-.adv-bulbs ellipse:nth-child(3n + 2) { animation-delay: 1.2s; }
-
-@keyframes adv-twinkle {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
 }
 
 .adv-dot {
@@ -340,7 +328,6 @@
   .adv-house { transform: none; transition: none; }
   .adv-window__door { transition: none; }
   .adv-smoke circle,
-  .adv-bulbs ellipse,
   .adv-window--today .adv-window__inside { animation: none; }
 }
 

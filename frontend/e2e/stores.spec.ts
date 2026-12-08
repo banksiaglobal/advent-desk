@@ -16,9 +16,4 @@ test.describe('Stores', () => {
     await page.getByRole('link', { name: 'See the suppliers →' }).click()
     await expect(page).toHaveURL(/#\/suppliers$/)
   })
-
-  test('Back to today returns to #/', async ({ page }) => {
-    await page.getByRole('link', { name: '← Back to today' }).click()
-    await expect(page).toHaveURL(/#\/$/)
-  })
 })

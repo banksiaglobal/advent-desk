@@ -22,6 +22,15 @@ test.describe('Reindeer Run on Today', () => {
     expect(gameBox!.y + gameBox!.height).toBeLessThan(couponBox!.y)
   })
 
+  test('a garland hangs along the top of the game, as wide as the game', async ({ page }) => {
+    const bulbs = page.locator('.rr .hanging-garland .bulbs ellipse')
+    await expect(bulbs.first()).toBeVisible()
+    const wide = await bulbs.count()
+    expect(wide).toBeGreaterThan(15)
+    await page.setViewportSize({ width: 600, height: 800 })
+    await expect.poll(() => bulbs.count()).toBeLessThan(wide)
+  })
+
   test('space starts a run without scrolling the page', async ({ page }) => {
     const game = page.getByRole('application', { name: /Help Dasher deliver the gifts/ })
     await game.focus()

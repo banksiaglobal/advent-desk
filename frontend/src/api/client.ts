@@ -12,7 +12,7 @@
 
 import { contractExample } from './contract'
 
-export const API_BASE = '/api/advent-desk/v1'
+const API_BASE = '/api/advent-desk/v1'
 export const API_MODE: 'live' | 'mock' = import.meta.env.VITE_API_MODE === 'mock' ? 'mock' : 'live'
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT'
@@ -44,7 +44,8 @@ function basic(user: string, password: string) {
   return btoa(String.fromCharCode(...bytes))
 }
 
-function authHeader(): Record<string, string> {
+/** The Authorization of every call; the events socket signs in with it too */
+export function authHeaders(): Record<string, string> {
   const token = sessionStorage.getItem(AUTH_KEY)
   return token ? { Authorization: `Basic ${token}` } : {}
 }
@@ -66,11 +67,7 @@ export async function signIn(user: string, password: string): Promise<'ok' | 'wr
   }
 }
 
-export function signOut() {
-  sessionStorage.removeItem(AUTH_KEY)
-}
-
-export function apiPath(path: string, query?: Query) {
+function apiPath(path: string, query?: Query) {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(query ?? {})) {
     if (value !== undefined && value !== '') params.set(key, value)
@@ -96,7 +93,7 @@ export async function request<T>(
     method,
     headers: {
       Accept: 'application/json',
-      ...authHeader(),
+      ...authHeaders(),
       ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
     },
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,

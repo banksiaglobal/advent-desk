@@ -26,14 +26,20 @@ test('the brand link in the header returns to Today', async ({ page }) => {
   await expect(page).toHaveURL(/#\/$/)
 })
 
-for (const [hash, title] of [
-  ['issues', 'Issues'],
-  ['baskets', 'Baskets at risk'],
-  ['baskets/PROD003', 'Chocolate Deluxe Basket'],
-] as const) {
-  test(`#/${hash} has a way back`, async ({ page }) => {
+test('mock mode listens to no events: no badge in the header, no notes', async ({ page }) => {
+  await page.goto('/#/')
+  await expect(page.locator('.header__countdown')).toBeVisible()
+  await expect(page.locator('.header__live')).toHaveCount(0)
+  await expect(page.locator('.live-event')).toHaveCount(0)
+})
+
+// Every screen but Today has the same way back
+for (const hash of [
+  'lots', 'writeoff', 'suppliers', 'suppliers/SUP-0001', 'stores', 'humidity',
+  'issues', 'advent', 'baskets', 'baskets/PROD003',
+]) {
+  test(`#/${hash} has a way back to Today`, async ({ page }) => {
     await page.goto(`/#/${hash}`)
-    await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
     await page.getByRole('link', { name: '← Back to today' }).click()
     await expect(page).toHaveURL(/#\/$/)
   })
