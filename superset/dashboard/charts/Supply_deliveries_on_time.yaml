@@ -1,0 +1,22 @@
+slice_name: Supply deliveries on time
+description: Share of the supply shipments that arrived by the promised day.
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  viz_type: big_number_total
+  metric: on_time_share
+  adhoc_filters: []
+  subheader: of the supply shipments arrived by the promised day
+  header_font_size: 0.6
+  subheader_font_size: 0.2
+  y_axis_format: .0%
+  time_format: smart_date
+  extra_form_data: {}
+  datasource: 5__table
+  annotation_layers: []
+query_context: null
+cache_timeout: null
+uuid: 5076dfb8-4d33-4278-b97b-5b3a253119f5
+version: 1.0.0
+dataset_uuid: 7b4aa280-fb09-46ba-b748-7f66f0cfdabe

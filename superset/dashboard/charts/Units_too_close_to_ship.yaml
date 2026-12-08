@@ -1,0 +1,29 @@
+slice_name: Units too close to ship
+description: Units in lots that expire before a store could sell them.
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  viz_type: big_number_total
+  metric: units
+  adhoc_filters:
+  - expressionType: SIMPLE
+    subject: status
+    operator: IN
+    operatorId: IN
+    comparator:
+    - Too close to ship
+    clause: WHERE
+  subheader: units that will not reach a store in time
+  header_font_size: 0.6
+  subheader_font_size: 0.2
+  y_axis_format: ',d'
+  time_format: smart_date
+  extra_form_data: {}
+  datasource: 3__table
+  annotation_layers: []
+query_context: null
+cache_timeout: null
+uuid: a39da775-1992-4ca9-a3c4-fcd24fab6eb0
+version: 1.0.0
+dataset_uuid: ec342e77-49df-469d-8c39-5e267feedd6a

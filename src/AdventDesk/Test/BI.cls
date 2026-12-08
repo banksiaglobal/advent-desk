@@ -85,6 +85,88 @@ Method TestReader()
     do $$$AssertStatusOK(##class(AdventDesk.BI.Views).DisableReader(..#USER), "removing it twice is no error")
 }
 
+/// The dashboard for Apache Superset (superset/dashboard): its datasets name views
+/// and columns that are there, and every metric of theirs is SQL that IRIS takes.
+/// Superset itself is not started here.
+Method TestSupersetDatasets()
+{
+    set dir = ..SupersetDir()
+    if dir = "" {
+        do $$$AssertSkipped("this instance was installed without the superset folder")
+        quit
+    }
+    do ..Files(dir, .files)
+    set file = "", datasets = 0
+    for {
+        set file = $order(files(file))
+        quit:file=""
+        do ..ReadDataset(file, .view, .schema, .columns, .metrics)
+        set datasets = datasets + 1
+        do $$$AssertEquals(schema, "AdventDesk_BI", ##class(%File).GetFilename(file)_" reads the schema of the views")
+        do $$$AssertTrue((","_##class(AdventDesk.BI.Views).#VIEWS_",") [ (","_view_","), view_" is one of the views")
+        set missing = ""
+        for n = 1:1:$listlength(columns) {
+            if ..Count("INFORMATION_SCHEMA.COLUMNS", "TABLE_SCHEMA = 'AdventDesk_BI' AND TABLE_NAME = '"_view_"' AND COLUMN_NAME = '"_$list(columns, n)_"'") '= 1 set missing = missing_" "_$list(columns, n)
+        }
+        do $$$AssertEquals(missing, "", view_" has the "_$listlength(columns)_" columns of the dataset")
+        set metric = ""
+        for {
+            set metric = $order(metrics(metric), 1, expression)
+            quit:metric=""
+            set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT "_expression_" AS answer FROM AdventDesk_BI."_view)
+            do $$$AssertTrue(rs.%SQLCODE >= 0, view_"."_metric_" runs: "_expression_$select(rs.%SQLCODE < 0: " ("_rs.%Message_")", 1: ""))
+        }
+    }
+    do $$$AssertEquals(datasets, $length(##class(AdventDesk.BI.Views).#VIEWS, ","), "a dataset for every view")
+}
+
+/// Where the datasets of the Superset dashboard are: next to the own-dataset folder
+Method SupersetDir() As %String
+{
+    set own = ##class(AdventDesk.Setup.OwnDataset).KnownDir()
+    if own = "" quit ""
+    set dir = ##class(%File).NormalizeDirectory("superset/dashboard/datasets", ##class(%File).ParentDirectoryName(own))
+    quit $select(##class(%File).DirectoryExists(dir): dir, 1: "")
+}
+
+/// Every .yaml file under a folder
+Method Files(dir As %String, ByRef files)
+{
+    set rs = ##class(%File).FileSetFunc(dir, "*")
+    while rs.%Next() {
+        if rs.Type = "D" {
+            do ..Files(rs.Name, .files)
+        } elseif $zconvert($piece(rs.Name, ".", *), "L") = "yaml" {
+            set files(rs.Name) = ""
+        }
+    }
+}
+
+/// What a dataset file of a Superset export says, as far as the test needs it.
+/// The file is YAML as Superset writes it: a key at the start of a line, and the
+/// entries of "columns:" and "metrics:" as lists under it.
+Method ReadDataset(file As %String, Output view As %String, Output schema As %String, Output columns As %List, Output metrics)
+{
+    kill metrics
+    set (view, schema, section, metric) = "", columns = ""
+    set stream = ##class(%Stream.FileCharacter).%New()
+    do stream.LinkToFile(file)
+    while 'stream.AtEnd {
+        set line = stream.ReadLine()
+        if (" -" '[ $extract(line)) && (line [ ":") {
+            set section = $piece(line, ":"), value = $zstrip($piece(line, ":", 2, *), "<>W")
+            if section = "table_name" set view = value
+            if section = "schema" set schema = value
+            continue
+        }
+        set key = $zstrip($piece($translate($extract(line, 1, 2), "-", " ")_$extract(line, 3, *), ":"), "<>W")
+        set value = $zstrip($piece(line, ":", 2, *), "<>W")
+        if (section = "columns") && (key = "column_name") set columns = columns_$listbuild(value)
+        if (section = "metrics") && (key = "metric_name") set metric = value
+        if (section = "metrics") && (key = "expression") && (metric '= "") set metrics(metric) = value
+    }
+}
+
 /// Whatever a test left behind when it failed half way
 Method OnAfterAllTests() As %Status
 {

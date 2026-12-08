@@ -1,0 +1,155 @@
+table_name: SupplyDeliveries
+main_dttm_col: committedDay
+currency_code_column: null
+description: Supply shipments that arrived, each on time or late against the promised
+  day.
+default_endpoint: null
+offset: 0
+cache_timeout: null
+catalog: null
+schema: AdventDesk_BI
+sql: null
+params: null
+template_params: null
+filter_select_enabled: true
+fetch_values_predicate: null
+extra: null
+normalize_columns: false
+always_filter_main_dttm: false
+folders: null
+uuid: 7b4aa280-fb09-46ba-b748-7f66f0cfdabe
+metrics:
+- metric_name: on_time_share
+  verbose_name: On-time share
+  metric_type: null
+  expression: 1.0 * SUM(CASE WHEN punctuality = 'On time' THEN 1 ELSE 0 END) / COUNT(*)
+  description: null
+  d3format: .0%
+  currency: null
+  extra: null
+  warning_text: null
+- metric_name: mean_days_late
+  verbose_name: Days late, mean of the late ones
+  metric_type: null
+  expression: AVG(CASE WHEN punctuality = 'Late' THEN daysLate END)
+  description: null
+  d3format: .1f
+  currency: null
+  extra: null
+  warning_text: null
+- metric_name: deliveries
+  verbose_name: Deliveries
+  metric_type: null
+  expression: COUNT(*)
+  description: null
+  d3format: ',d'
+  currency: null
+  extra: null
+  warning_text: null
+columns:
+- column_name: supplierId
+  verbose_name: Supplier id
+  is_dttm: false
+  is_active: true
+  type: VARCHAR(256)
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: null
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: arrivedDay
+  verbose_name: Arrival day
+  is_dttm: true
+  is_active: true
+  type: TIMESTAMP
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: null
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: committedDay
+  verbose_name: Promised day
+  is_dttm: true
+  is_active: true
+  type: TIMESTAMP
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: null
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: daysLate
+  verbose_name: Days late
+  is_dttm: false
+  is_active: true
+  type: INTEGER
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: null
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: punctuality
+  verbose_name: Punctuality
+  is_dttm: false
+  is_active: true
+  type: VARCHAR(50)
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: null
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: shipmentId
+  verbose_name: Shipment
+  is_dttm: false
+  is_active: true
+  type: VARCHAR(256)
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: null
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: supplierName
+  verbose_name: Supplier
+  is_dttm: false
+  is_active: true
+  type: VARCHAR(256)
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: null
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: weekStart
+  verbose_name: Week
+  is_dttm: true
+  is_active: true
+  type: TIMESTAMP
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: null
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+version: 1.0.0
+database_uuid: 739bc0c8-eb10-45c6-8494-121077a64c94
