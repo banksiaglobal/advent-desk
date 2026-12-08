@@ -203,6 +203,9 @@ send "/issues" '{"title":"Smoke test","source":"manual","severity":"urgent"}' 40
 send "/issues" '{"title":"Smoke test","source":"supplier","severity":"low","impactedObjectId":"SUP-0001"}' 400 '"code":"bad_request"'
 send "/issues" '{"title":"Smoke test","source":"supplier","severity":"low","impactedObjectType":"Supplier","impactedObjectId":"SUP-9999"}' 400 'SCO did not take the issue'
 send "/issues/no-such-issue/resolve" '{}' 404 '"code":"not_found"'
+# In the contract, not built yet
+check "/report.pdf" 501 '"code":"not_implemented"'
+check "/events" 501 '"code":"not_implemented"'
 # The Swagger page with the API contract is built with the web interface and served next to it
 check "/advent-desk/swagger.html" 200 '<title>Advent Desk API</title>'
 # Browsers ask for the pages every time, also for one that is not there

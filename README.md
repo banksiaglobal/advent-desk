@@ -507,6 +507,8 @@ page came from. `POST /writeoff` there writes lots off for real.
   `/humidity` (GET), `/humidity/threshold` (PUT), `/humidity/history`, `/advent`,
   `/issues` (GET and POST), `/issues/{id}/resolve`, `/issues/{id}/similar`, `/baskets`,
   `/baskets/{id}`
+- `/report.pdf` and `/events` are in the contract but not built: they answer `501`
+  with `{"error":{"code":"not_implemented", ...}}`
 
 The lot to pack next (contest task 2):
 
