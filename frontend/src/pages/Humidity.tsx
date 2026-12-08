@@ -1,5 +1,6 @@
 import { useHumidityHistory } from '../api/hooks'
 import type { HumidityHistory } from '../api/types'
+import { Forecast } from '../components/Forecast'
 import { ErrorState, Loading, PageHeader } from '../components/ui'
 import { fmtInt, fmtPct, parseDay, plural } from '../lib/format'
 import './Humidity.css'
@@ -7,8 +8,8 @@ import './Humidity.css'
 type Day = HumidityHistory['days'][number]
 
 /**
- * The humidity history of the warehouse, from the own dataset. The forecast for the
- * coming week and the alert join this screen when the weather step is built.
+ * Humidity at the warehouse: the week ahead with the alert first (GET /humidity), then
+ * the history of the own dataset (GET /humidity/history).
  */
 export function HumidityPage() {
   const history = useHumidityHistory()
@@ -20,8 +21,13 @@ export function HumidityPage() {
   return (
     <div className="page">
       <PageHeader code="HUM" title="Humidity" sample={sample}>
-        Cookies and candy canes go soft in damp air. This is how damp the air at {data.location.name} has been.
+        Cookies and candy canes go soft in damp air. The week ahead at {data.location.name}, and how damp
+        the air has been.
       </PageHeader>
+
+      <Forecast />
+
+      <h2 className="hum-past">How damp it has been</h2>
 
       {data.days.length === 0 ? (
         <section className="panel">
@@ -62,7 +68,7 @@ export function HumidityPage() {
       <section className="hum-source">
         <p className="muted">
           {fmtInt(data.readings)} hourly readings from the own dataset of Advent Desk, kept in SCO as the object
-          HumidityReading. {data.attribution}. The forecast for the week ahead and the alert are the next step.
+          HumidityReading. {data.attribution}.
         </p>
       </section>
     </div>
