@@ -49,6 +49,8 @@ ClassMethod Run(appDir As %String = "", datasetDir As %String = "", today As %St
         do ..RefreshModel(days > 0)
         write !, "[installer] cubes and Business KPIs"
         do ..SetUpAnalytics()
+        write !, "[installer] views for BI tools"
+        do ..SetUpViews()
         write !, "[installer] done"
     } catch ex {
         set sc = ex.AsStatus()
@@ -145,6 +147,19 @@ ClassMethod SetUpAnalytics()
         }
     }
     do ..SetUpIssues()
+}
+
+/// Makes the read-only views of the schema AdventDesk_BI (AdventDesk.BI.Views).
+/// Nobody may read them until an account is made for a BI tool, and that is not
+/// done here. A failure is reported and does not stop the installation.
+ClassMethod SetUpViews()
+{
+    set sc = ##class(AdventDesk.BI.Views).Create()
+    if $$$ISERR(sc) {
+        write !, "[installer] WARNING: views: ", $system.Status.GetOneErrorText(sc)
+    } else {
+        write !, "[installer] ", $length(##class(AdventDesk.BI.Views).#VIEWS, ","), " views in AdventDesk_BI"
+    }
 }
 
 /// Has the issue KPIs raise SCO issues: the ones an older installation created
