@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAdvent, useMeta } from '../api/hooks'
 import type { AdventWindow } from '../api/types'
 import { HOUSE, HouseBack, HouseFacade, HouseFront, windowBox } from '../components/AdventHouse'
-import { ErrorState, Loading, PageHeader } from '../components/ui'
+import { ErrorState, Loading, PageHeader, SampleBadge } from '../components/ui'
 import { fmtInt, fmtLongDay, fmtMoney, parseDay } from '../lib/format'
 import './Advent.css'
 
@@ -101,7 +101,7 @@ export function AdventPage() {
 
   return (
     <div className="page">
-      <PageHeader title="Advent calendar" sample={sample} />
+      <PageHeader />
 
       <div className="adv-layout">
         <div className="adv-scene" ref={scene} onPointerMove={lean} onPointerLeave={straighten}>
@@ -157,6 +157,7 @@ export function AdventPage() {
         <aside className="adv-detail">
           <section className="adv-card paper">
             <div className="adv-intro">
+              <h1 className="adv-intro__title">Advent calendar {sample && <SampleBadge />}</h1>
               <p>
                 Every window is a day of December. Past days show how the deliveries went, a future window can
                 be opened early.

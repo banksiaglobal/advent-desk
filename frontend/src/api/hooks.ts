@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request, type Loaded, type Query } from './client'
 import type {
   Advent, BasketDetail, BasketList, Humidity, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, NewIssue, NextLot, StoreList, SupplierDetail,
-  Summary, SupplierList, InboundShipmentList, Today, Writeoff, WriteoffResult,
+  SimilarCase, Summary, SupplierList, InboundShipmentList, Today, Writeoff, WriteoffResult,
 } from './types'
 
 function useGet<T>(path: string, query?: Query, enabled = true) {
@@ -62,6 +62,9 @@ export function useSetHumidityThreshold() {
 export const useAdvent = () => useGet<Advent>('/advent')
 // All issues, open and closed: the screen filters them, so one list stays in the cache
 export const useIssues = () => useGet<IssueList>('/issues')
+// Past cases like an issue, from IRIS Vector Search: asked for only when Sam opens them
+export const useSimilarIssues = (id: string, enabled: boolean) =>
+  useGet<{ cases: SimilarCase[] }>(`/issues/${encodeURIComponent(id)}/similar`, undefined, enabled)
 // Can the warehouse build what the demand plan asks for before the horizon
 export const useBaskets = () => useGet<BasketList>('/baskets')
 export const useBasket = (id?: string) => useGet<BasketDetail>(`/baskets/${encodeURIComponent(id ?? '')}`, undefined, !!id)
