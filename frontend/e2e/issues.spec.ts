@@ -22,6 +22,23 @@ test.describe('Issues', () => {
     await expect(page.locator('.iss-list')).not.toContainText('DECEBAF7')
   })
 
+  test('similar past cases open under an issue on request', async ({ page }) => {
+    const card = page.locator('.issue', { hasText: 'North Pole Confections' })
+    const toggle = card.getByRole('button', { name: /Seen this before\?/ })
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(card.locator('.similar__case')).toHaveCount(0)
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    const cases = card.locator('.similar__case')
+    await expect(cases).toHaveCount(3)
+    await expect(cases.first()).toContainText('81% alike')
+    await expect(cases.first()).toContainText('Dec 2025')
+    await expect(cases.first()).toContainText('North Pole Confections late all week')
+    await expect(cases.first()).toContainText('What worked: Called their dispatcher on Monday')
+    await toggle.click()
+    await expect(card.locator('.similar__case')).toHaveCount(0)
+  })
+
   test('the supplier issue links to the supplier card', async ({ page }) => {
     await page.getByRole('link', { name: 'Supplier SUP-0001' }).click()
     await expect(page).toHaveURL(/#\/suppliers\/SUP-0001$/)
