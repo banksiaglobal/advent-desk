@@ -6,10 +6,14 @@
 /// /api/SC/scdata/v1/humidityreadings for it. The readings are loaded on every
 /// installation; a reading that is already there is left alone.
 /// 
+/// past-cases.csv is the casebook of earlier seasons: what went wrong and what was
+/// done about it. It goes into AdventDesk_Data.PastCase with a vector for every
+/// case (AdventDesk.Issues.Similar), on every installation.
+/// 
 /// lots.csv holds lots with expiration dates around every edge of the next-lot rule.
 /// They are extra stock, so they are loaded only when asked for: LoadLotsNow().
 /// 
-/// Nothing here deletes or changes a record that exists.
+/// Nothing here deletes or changes a record of SCO that exists.
 Class AdventDesk.Setup.OwnDataset
 {
 
@@ -40,6 +44,9 @@ ClassMethod Load(appDir As %String = "", Output loaded As %Integer) As %Status
     set sc = ..LoadHumidity(dir_"humidity-history.csv", .loaded)
     if $$$ISERR(sc) quit sc
     write !, "[own dataset] ", loaded, " humidity reading(s) loaded, ", ..Count(), " in SC_Data.", ..#OBJECT
+    set sc = ##class(AdventDesk.Issues.Similar).LoadCasebook(dir_"past-cases.csv", .cases)
+    if $$$ISERR(sc) quit sc
+    write !, "[own dataset] ", cases, " past case(s) loaded for the search of similar cases"
     quit $$$OK
 }
 
