@@ -158,7 +158,7 @@ export function listenToEvents(onEvents: (events: DeskEvent[]) => void): () => v
     const ask = async () => {
       try {
         const query = { after: lastId === null ? undefined : String(lastId), limit: String(PAGE) }
-        const { data, sample } = await request<EventList>('GET', '/events', { query })
+        const { data, sample } = await request<EventList>('GET', '/events', { query, anyDay: true })
         if (stopped || mine !== round) return
         // An example of the contract is no news
         if (!sample) {

@@ -1,6 +1,7 @@
 .header {
   position: relative;
-  overflow: hidden;
+  /* Above the page, so the choice of day (DayPicker) opens over it */
+  z-index: 20;
   background: linear-gradient(180deg, var(--night-900), var(--night-700));
   border-bottom: 1px solid var(--line);
 }
@@ -145,6 +146,7 @@
 .snow {
   position: absolute;
   inset: 0;
+  overflow: hidden;
   pointer-events: none;
 }
 

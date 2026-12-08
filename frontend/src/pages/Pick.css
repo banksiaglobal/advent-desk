@@ -1,0 +1,297 @@
+/* The floor: a phone in one hand, so few words and big targets */
+.pick {
+  max-width: 640px;
+}
+
+.pick__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+
+.pick__labels {
+  flex: none;
+  margin-top: var(--s2);
+}
+
+.pick__head h1 {
+  font-size: 32px;
+}
+
+.pick__lead {
+  margin: var(--s2) 0 var(--s5);
+  color: var(--ink-soft);
+  font-size: 16px;
+}
+
+.pick__sample {
+  margin: 0 0 var(--s4);
+  font-size: 13px;
+  color: var(--ink-mute);
+}
+
+/* The list of parts: two columns where the screen has room for them */
+.pick--parts {
+  max-width: var(--page-width);
+}
+
+.pick__parts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pick__part {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    'name go'
+    'meta go';
+  align-items: center;
+  gap: 2px var(--s3);
+  min-height: 72px;
+  padding: var(--s4) var(--s5);
+  border-radius: var(--radius-l);
+  background: var(--paper);
+  color: var(--paper-ink);
+  text-decoration: none;
+  box-shadow: var(--shadow-card);
+  transition: transform 0.15s;
+}
+
+.pick__part:hover,
+.pick__part:focus-visible {
+  transform: translateY(-2px);
+}
+
+.pick__part:active {
+  transform: scale(0.99);
+}
+
+.pick__part-name {
+  grid-area: name;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.pick__part-meta {
+  grid-area: meta;
+  font-size: 13px;
+  color: var(--paper-ink-soft);
+}
+
+.pick__part-go {
+  grid-area: go;
+  font-size: 24px;
+  color: var(--coral-deep);
+}
+
+.pick__foot {
+  margin-top: var(--s6);
+  color: var(--ink-mute);
+}
+
+.pick__foot a {
+  color: var(--peach);
+}
+
+.pick__back {
+  display: inline-block;
+  margin-bottom: var(--s4);
+  padding: var(--s2) 0;
+  color: var(--peach);
+  font-size: 16px;
+  text-decoration: none;
+}
+
+.pick__item {
+  margin: 0 0 var(--s3);
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.pick__item .mono {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--ink-mute);
+}
+
+/* The lot to take: the code as big as the screen allows */
+.pick-lot {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s6);
+  border-top: 8px solid var(--coral);
+}
+
+.pick-lot--none {
+  border-top-color: var(--red);
+}
+
+.pick-lot__eyebrow {
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--paper-ink-soft);
+}
+
+.pick-lot__code {
+  font-size: clamp(36px, 11vw, 64px);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
+}
+
+.pick-lot__none {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--red-deep);
+}
+
+.pick-lot__facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s4);
+  margin: var(--s2) 0 0;
+}
+
+.pick-lot__facts div {
+  display: grid;
+}
+
+.pick-lot__facts dt {
+  font-size: 12px;
+  color: var(--paper-ink-soft);
+}
+
+.pick-lot__facts dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.pick-lot__facts small {
+  font-size: 13px;
+  color: var(--paper-ink-soft);
+}
+
+.pick__skip {
+  margin: var(--s4) 0 0;
+  padding: var(--s3) var(--s4);
+  border-radius: var(--radius);
+  background: rgba(255, 200, 97, 0.12);
+  border: 1px solid rgba(255, 200, 97, 0.35);
+  color: var(--ink-soft);
+  font-size: 15px;
+}
+
+.pick__skip strong {
+  color: var(--amber);
+}
+
+/* The sheet of labels */
+.labels__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s4);
+  margin: var(--s4) 0 var(--s2);
+}
+
+.labels__actions {
+  display: flex;
+  gap: var(--s2);
+  margin-bottom: var(--s5);
+}
+
+.labels__sheet {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: var(--s4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  padding: var(--s4);
+  border-radius: var(--radius);
+  background: #fff;
+  color: #000;
+  break-inside: avoid;
+}
+
+.label .qr {
+  flex: none;
+}
+
+.label__text {
+  display: grid;
+  gap: var(--s1);
+}
+
+.label__name {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.label__id {
+  font-size: 14px;
+}
+
+.label__hint {
+  font-size: 12px;
+  color: #555;
+}
+
+/* On paper: only the labels, three columns, a dashed line to cut along */
+@media print {
+  .header,
+  .preview-note,
+  .live-events,
+  .gift,
+  .santa,
+  .labels__head {
+    display: none !important;
+  }
+
+  body {
+    background: #fff !important;
+  }
+
+  .labels__sheet {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0;
+  }
+
+  .label {
+    border: 1px dashed #999;
+    border-radius: 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .pick__parts {
+    grid-template-columns: 1fr;
+  }
+}

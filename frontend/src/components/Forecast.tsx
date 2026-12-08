@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom'
 import { useHumidity, useSetHumidityThreshold } from '../api/hooks'
 import type { Humidity } from '../api/types'
 import { fmtDay, fmtInt, fmtMoment, plural } from '../lib/format'
+import { PREVIEW_LOCKED, usePreviewDay } from '../lib/preview'
 import { ErrorState, Loading, SampleBadge } from './ui'
 import './Forecast.css'
 
@@ -127,6 +128,7 @@ function ForecastDay({ day: d, threshold }: { day: Day; threshold: number }) {
 /** Moves the alert: the warning threshold of the SCO KPI behind it */
 function ThresholdForm({ threshold, kpiName }: { threshold: number; kpiName?: string }) {
   const save = useSetHumidityThreshold()
+  const ahead = !!usePreviewDay()
   const [value, setValue] = useState(String(threshold))
   const id = useId()
   const n = Number(value)
@@ -153,7 +155,12 @@ function ThresholdForm({ threshold, kpiName }: { threshold: number; kpiName?: st
           onChange={(e) => { setValue(e.target.value); save.reset() }}
         />
         <span>%</span>
-        <button type="submit" className="btn btn-small btn-primary" disabled={!changed || save.isPending}>
+        <button
+          type="submit"
+          className="btn btn-small btn-primary"
+          disabled={!changed || save.isPending || ahead}
+          title={ahead ? PREVIEW_LOCKED : undefined}
+        >
           {save.isPending ? 'Saving…' : 'Save'}
         </button>
       </span>

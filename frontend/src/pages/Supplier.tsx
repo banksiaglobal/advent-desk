@@ -7,6 +7,7 @@ import { InboundTable, ModelNote } from '../components/Inbound'
 import { IssueForm, issueNumber } from '../components/Issues'
 import { ErrorState, Loading, PageHeader, StatusDot } from '../components/ui'
 import { fmtInt, fmtPct } from '../lib/format'
+import { PREVIEW_LOCKED, usePreviewDay } from '../lib/preview'
 import { onTimeStatus } from '../lib/status'
 import './Suppliers.css'
 
@@ -74,6 +75,7 @@ const SEVERITY_OF: Record<Status, Severity> = { warning: 'high', watching: 'medi
 
 function Verdict({ s, weekLabel, weekShort }: { s: SupplierDetail; weekLabel: string; weekShort: string }) {
   const [logging, setLogging] = useState(false)
+  const ahead = !!usePreviewDay()
   // An issue about this supplier that is still open, so Sam does not log it twice
   const issues = useIssues()
   const already = issues.data?.data.issues.find(
@@ -109,7 +111,13 @@ function Verdict({ s, weekLabel, weekShort }: { s: SupplierDetail; weekLabel: st
           onCancel={() => setLogging(false)}
         />
       ) : (
-        <button type="button" className="btn btn-primary sup-verdict__issue" onClick={() => setLogging(true)}>
+        <button
+          type="button"
+          className="btn btn-primary sup-verdict__issue"
+          onClick={() => setLogging(true)}
+          disabled={ahead}
+          title={ahead ? PREVIEW_LOCKED : undefined}
+        >
           Log a late-delivery issue
         </button>
       )}

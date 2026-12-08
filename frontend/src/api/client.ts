@@ -9,8 +9,14 @@
 // In live mode a GET that answers 501 (in the contract, not built yet) is shown with
 // its example from the contract and marked `sample`. A POST or PUT that answers 501
 // is an error.
+//
+// Looking ahead (lib/preview.ts): while Sam looks at a later day, every GET carries
+// ?today=<day>, and nothing is sent that would change data: a POST or PUT answers
+// the 400 the API would give, without asking it.
 
 import { contractExample } from './contract'
+import type { Meta } from './types'
+import { PREVIEW_LOCKED, daysBetween, getPreviewDay } from '../lib/preview'
 
 const API_BASE = '/api/advent-desk/v1'
 export const API_MODE: 'live' | 'mock' = import.meta.env.VITE_API_MODE === 'mock' ? 'mock' : 'live'
@@ -76,20 +82,41 @@ function apiPath(path: string, query?: Query) {
   return qs ? `${path}?${qs}` : path
 }
 
-async function fromContract<T>(method: HttpMethod, path: string): Promise<Loaded<T>> {
+async function fromContract<T>(method: HttpMethod, path: string, query?: Query): Promise<Loaded<T>> {
   const example = await contractExample(method, path)
   if (!example) throw new ApiError(404, 'not_found', `No example in the contract for ${method} ${path}`)
+  // The example of /meta is about its own day. A later day asked for is put in, so
+  // the header and the note of looking ahead work without a backend.
+  if (path === '/meta' && query?.today) {
+    const meta = example.body as Meta
+    const data: Meta = {
+      ...meta,
+      today: query.today,
+      clock: 'preview',
+      daysToChristmasEve: Math.max(0, daysBetween(query.today, meta.christmasEve)),
+    }
+    return { data: data as T, sample: true }
+  }
   return { data: example.body as T, sample: true }
+}
+
+/** The query of a GET, with the day Sam looks ahead to unless the answer is about no day */
+function withDay(query: Query | undefined, anyDay = false): Query | undefined {
+  const day = getPreviewDay()
+  return day && !anyDay ? { ...query, today: day } : query
 }
 
 export async function request<T>(
   method: HttpMethod,
   path: string,
-  options: { query?: Query; body?: unknown } = {},
+  // anyDay: the answer is the same whatever day Sam looks at (/events)
+  options: { query?: Query; body?: unknown; anyDay?: boolean } = {},
 ): Promise<Loaded<T>> {
-  if (API_MODE === 'mock') return fromContract<T>(method, path)
+  if (method !== 'GET' && getPreviewDay()) throw new ApiError(400, 'preview', PREVIEW_LOCKED)
+  const query = method === 'GET' ? withDay(options.query, options.anyDay) : options.query
+  if (API_MODE === 'mock') return fromContract<T>(method, path, query)
 
-  const response = await fetch(API_BASE + apiPath(path, options.query), {
+  const response = await fetch(API_BASE + apiPath(path, query), {
     method,
     headers: {
       Accept: 'application/json',
@@ -126,4 +153,41 @@ export async function request<T>(
     throw new ApiError(response.status, 'internal', `${method} ${path} answered ${response.status} without JSON. Is the API behind a login page?`)
   }
   return { data: json as T, sample: false }
+}
+
+/**
+ * GET /report.pdf, saved as a file. A plain link would not be signed in, so the
+ * file is fetched with the account and handed to the browser as a download, under
+ * the name the server gives it. While Sam looks ahead it is the report of that day.
+ */
+export async function downloadReport(): Promise<void> {
+  if (API_MODE === 'mock') {
+    throw new ApiError(501, 'mock', 'The report is made by the server, and mock mode has none.')
+  }
+  const query = withDay(undefined)
+  const response = await fetch(API_BASE + apiPath('/report.pdf', query), {
+    headers: { Accept: 'application/pdf', ...authHeaders() },
+    credentials: 'same-origin',
+  })
+  if (!response.ok || !(response.headers.get('Content-Type') ?? '').includes('pdf')) {
+    let message = `The report answered ${response.status} ${response.statusText}`
+    try {
+      message = (await response.json())?.error?.message ?? message
+    } catch {
+      // not JSON
+    }
+    throw new ApiError(response.status, 'report', message)
+  }
+  const name =
+    /filename="?([^";]+)"?/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ??
+    `advent-desk-${query?.today ?? 'report'}.pdf`
+  const url = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  document.body.append(link)
+  link.click()
+  link.remove()
+  // The browser has taken the file by then
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }

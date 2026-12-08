@@ -29,6 +29,22 @@ test.describe('Issues', () => {
     expect(await right.boundingBox()).toEqual(before)
   })
 
+  test('Most severe first puts the high ones on top, and the address keeps it', async ({ page }) => {
+    await page.getByRole('button', { name: 'Most severe first' }).click()
+    await expect(page).toHaveURL(/sort=severity/)
+    await expect(page.getByRole('button', { name: 'Most severe first' })).toHaveAttribute('aria-pressed', 'true')
+    const columns = page.locator('.iss-list__column')
+    // High, high, low: left, right, left
+    await expect(columns.nth(0).locator('.issue__title')).toHaveText([TITLES[1], TITLES[0]])
+    await expect(columns.nth(1).locator('.issue__title')).toHaveText([TITLES[2]])
+    // The filter keeps the order
+    await page.getByRole('button', { name: /^All/ }).click()
+    await expect(page).toHaveURL(/status=all/)
+    await expect(page).toHaveURL(/sort=severity/)
+    await page.getByRole('button', { name: 'Newest first' }).click()
+    await expect(page).not.toHaveURL(/sort=/)
+  })
+
   test('a narrow screen has one column in the order of the list', async ({ page }) => {
     await page.setViewportSize({ width: 700, height: 900 })
     await expect(page.locator('.iss-list__column')).toHaveCount(0)

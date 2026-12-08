@@ -1,4 +1,4 @@
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useItems, useLots, useNextLot } from '../api/hooks'
 import type { LotList, NextLot } from '../api/types'
 import { Garland } from '../components/charts'
@@ -33,7 +33,8 @@ export function LotsPage() {
     <div className="page">
       <PageHeader code="LOT" title="Pick next lot" sample={sample}>
         The lot to pack next is the one that expires first among lots that can still reach a store:
-        expired lots and lots too close to their date are skipped.
+        expired lots and lots too close to their date are skipped.{' '}
+        <Link to="/pick" className="back-link">On the floor: the phone screen and its shelf labels →</Link>
       </PageHeader>
 
       <div className="lots__picker">
