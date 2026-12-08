@@ -159,6 +159,7 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Events/*.cls            what the desk notices by looking at SCO, the sign-in page and
                           the WebSocket that pushes the events to the screens
   Analytics/*.cls         five cubes on the application date and the SCO Business KPIs
+  BI/Views.cls            read-only SQL views for BI tools, and the account that may read them
   Issues/*.cls            the issues of SCO Issue Management: raising them from the issue
                           KPIs, the BPL process that writes the recommendation, logging
                           and closing through the SCO APIs, similar past cases
@@ -670,6 +671,45 @@ Things to know:
   the same blue, orange and green on every tile, and bars in the order of their
   totals. A colour cannot be given to a status, and only one tile is coloured by lot
   status, so that no two tiles disagree.
+
+### SQL views for BI tools
+
+For a BI tool outside SCO (Apache Superset, Power BI, anything that speaks JDBC or
+ODBC) the installer makes five views in the schema `AdventDesk_BI`. Their statuses
+come from the methods the cubes and the REST API use, so a number in a BI tool agrees
+with the desk.
+
+| View | A row is | Columns |
+| --- | --- | --- |
+| `AdventDesk_BI.Lots` | a lot on the shelves | `itemId`, `itemName`, `locationId`, `quantity`, `expirationDate`, `status`: Empty, Expired, Too close to ship, Shippable on the application date |
+| `AdventDesk_BI.SupplyDeliveries` | a delivered supply shipment | `supplierId`, `supplierName`, `committedDay`, `arrivedDay`, `weekStart`, `punctuality`: On time or Late, `daysLate` |
+| `AdventDesk_BI.StoreDeliveries` | a delivered store shipment | `storeId`, `storeName`, `committedDay`, `arrivedDay`, `arrival`: Late or Not late, `late`: 1 or 0 |
+| `AdventDesk_BI.HumidityDays` | a day of the humidity forecast in use | `day`, `humidity`, `peakHumidity`, `lowHumidity`, `temperature`, `precipitation`, `outlook`: Damp, Normal, Later, Past |
+| `AdventDesk_BI.HumidityReadings` | an hour of the own dataset: history and forecast | `readingTime`, `day`, `relativeHumidity`, `temperature`, `dewPoint`, `precipitation`, `kind` |
+
+Nobody but an administrator may read the views until an account is made for the
+tool. That is one call, and it is not part of the installation:
+
+```bash
+docker compose exec -e ADVENT_DESK_BI_PASSWORD='choose one' sco iris session IRIS -U SC '##class(AdventDesk.BI.Views).Reader()'
+```
+
+It makes the user `advent_bi` (or `ADVENT_DESK_BI_USER`) with one role,
+`AdventDesk_BI_Reader`. The role opens an SQL connection to the SC namespace on the
+superserver port (1972), reads the five views, and reads the definitions of
+properties in the class dictionary, which the Python driver asks for when it lists
+columns. No table, no Native API, no web application. `Reader("disable")` removes
+the account and the role again. The unit tests make such an account and check what it
+may and may not read.
+
+Things to know:
+
+- A day is a timestamp at midnight, and text keeps its case (`%EXACT`). With a plain
+  `DATE` the community Python driver (sqlalchemy-iris 0.18) gives a number back when
+  a query groups by the column, and IRIS groups text in upper case.
+- sqlalchemy-iris from 0.19 on connects through the official driver and calls a
+  class method over the Native API on every connection. The account above has no
+  right to do that, on purpose: use 0.18.1, or JDBC or ODBC.
 
 ### The late-delivery model
 
