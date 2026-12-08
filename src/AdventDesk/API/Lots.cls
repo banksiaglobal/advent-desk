@@ -119,6 +119,7 @@ ClassMethod WriteoffPost() As %Status
 
     // The lot cube learns about it now, so the KPI numbers of the Today screen agree with this answer
     if done.%Size() > 0 {
+        do ##class(AdventDesk.Events.Log).WrittenOff(done)
         do ##class(AdventDesk.Analytics.Kpi).SynchronizeLots()
         // and SCO closes the issues of the lots that are off the shelves
         do ##class(AdventDesk.Issues.UpdateService).Ask("write-off of "_done.%Size()_" lot(s)")

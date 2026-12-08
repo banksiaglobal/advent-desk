@@ -103,6 +103,9 @@ The Web Gateway serves everything IRIS has. The proxy in front of it
 ([nginx.conf](nginx.conf)) lets through:
 
 - `/advent-desk/` the web interface, and `/api/advent-desk/` its API
+- under `/advent-desk/` two classes of IRIS and no other: the sign-in page and the
+  WebSocket of the events (`AdventDesk.Events.Session.cls`,
+  `AdventDesk.Events.Socket.cls`). CloudFront passes a WebSocket on as it is.
 - `GET /api/SC/scbi/v1/kpi/definitions` and `/kpi/values`: the SCO Business KPIs
   behind the Today screen, read only
 
