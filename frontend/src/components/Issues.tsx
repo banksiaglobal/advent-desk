@@ -4,10 +4,10 @@
 import { useId, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError } from '../api/client'
-import { useCreateIssue, useResolveIssue } from '../api/hooks'
+import { useCreateIssue, useResolveIssue, useSimilarIssues } from '../api/hooks'
 import type { Issue, NewIssue, Severity } from '../api/types'
 import { fmtMoment } from '../lib/format'
-import { ErrorState } from './ui'
+import { ErrorState, Loading, SampleBadge } from './ui'
 import './Issues.css'
 
 const SEVERITIES: { value: Severity; label: string }[] = [
@@ -162,6 +162,8 @@ export function IssueCard({ issue }: { issue: Issue }) {
         <p className="issue__advice"><strong>SCO suggests:</strong> {issue.recommendation}</p>
       )}
 
+      {open && <SimilarCases issueId={issue.id} />}
+
       {open && !closing && (
         <button type="button" className="btn btn-small issue__resolve" onClick={() => setClosing(true)}>
           Resolve
@@ -196,5 +198,67 @@ export function IssueCard({ issue }: { issue: Issue }) {
         </form>
       )}
     </article>
+  )
+}
+
+/** "Dec 2025" from the YYYY-MM of a past case */
+function fmtMonth(when: string) {
+  const [y, m] = when.split('-').map(Number)
+  if (!y || !m) return when
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })
+}
+
+/**
+ * The past cases most like an issue (GET /issues/{id}/similar, IRIS Vector Search),
+ * with what was done about them. Asked for when Sam opens them, not for every card.
+ */
+function SimilarCases({ issueId }: { issueId: string }) {
+  const [shown, setShown] = useState(false)
+  const similar = useSimilarIssues(issueId, shown)
+  const panelId = useId()
+
+  return (
+    <div className="similar">
+      <button
+        type="button"
+        className="similar__toggle"
+        aria-expanded={shown}
+        aria-controls={panelId}
+        onClick={() => setShown(!shown)}
+      >
+        {shown ? '▾' : '▸'} Seen this before?
+      </button>
+      {shown && (
+        <div id={panelId} className="similar__panel">
+          {similar.isPending ? (
+            <Loading what="Looking through past cases" />
+          ) : similar.isError ? (
+            <ErrorState error={similar.error} title="No past cases" />
+          ) : similar.data.data.cases.length === 0 ? (
+            <p className="similar__none">Nothing like this before. A first time for everything.</p>
+          ) : (
+            <>
+              <ol className="similar__list">
+                {similar.data.data.cases.map((c, i) => (
+                  <li key={i} className="similar__case">
+                    <span className="similar__meta">
+                      <span className="similar__pct num mono">{c.similarityPct}% alike</span>
+                      <span>{fmtMonth(c.when)}</span>
+                      <span>{c.source === 'issue' ? `closed issue${c.issueId?.startsWith('ISS-') ? ` ${c.issueId}` : ''}` : 'casebook'}</span>
+                    </span>
+                    <span className="similar__what">{c.what}</span>
+                    <span className="similar__fix"><strong>What worked:</strong> {c.fix}</span>
+                  </li>
+                ))}
+              </ol>
+              <p className="similar__note">
+                Found by IRIS Vector Search among earlier seasons and issues closed with a comment.
+                {similar.data.sample && <> <SampleBadge /></>}
+              </p>
+            </>
+          )}
+        </div>
+      )}
+    </div>
   )
 }

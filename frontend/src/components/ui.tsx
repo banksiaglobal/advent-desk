@@ -6,21 +6,26 @@ import { ApiError } from '../api/client'
 import type { LotStatus, Status } from '../api/types'
 import './ui.css'
 
-/** Title row of a screen with the way back to Today */
+/**
+ * Title row of a screen with the way back to Today. Without a title only the way
+ * back is shown: the screen puts its heading somewhere else.
+ */
 export function PageHeader({ code, title, children, sample }: {
   code?: string
-  title: string
+  title?: string
   children?: ReactNode
   sample?: boolean
 }) {
   return (
     <div className="page-header">
       <Link to="/" className="btn btn-small page-header__back">← Back to today</Link>
-      <div className="page-header__title">
-        {code && <span className="page-header__code mono">{code}</span>}
-        <h1>{title}</h1>
-        {sample && <SampleBadge />}
-      </div>
+      {title && (
+        <div className="page-header__title">
+          {code && <span className="page-header__code mono">{code}</span>}
+          <h1>{title}</h1>
+          {sample && <SampleBadge />}
+        </div>
+      )}
       {children && <div className="page-header__lead">{children}</div>}
     </div>
   )
