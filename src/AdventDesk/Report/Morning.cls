@@ -34,6 +34,8 @@ ClassMethod Model() As %DynamicObject
     set model = {"meta": {"today": (##class(AdventDesk.Config).Today())}}
     // "Friday, December 11, 2026"
     set model.meta.dateLabel = $zdate(todayH, 12)_", "_$zdate(todayH, 9)
+    // A look ahead says so: the shelves and trucks are those of the day it was made
+    if ##class(AdventDesk.Config).Preview() set model.meta.dateLabel = model.meta.dateLabel_"  (looking ahead from "_##class(AdventDesk.Core.Dates).ShortLabel(##class(AdventDesk.Config).ActualTodayH())_")"
     do model.meta.%Set("daysToChristmasEve", today.daysToChristmasEve, "number")
     set model.meta.warehouse = ##class(AdventDesk.API.Meta).Warehouse().name
     set model.meta.generatedAt = $zdatetime($ztimestamp, 3, 2)_" UTC"

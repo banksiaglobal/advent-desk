@@ -9,6 +9,9 @@ ClassMethod Get() As %Status
 
     set body = {"app": "advent-desk", "version": (##class(AdventDesk.Config).#VERSION), "today": (today), "clock": (##class(AdventDesk.Config).Clock()), "christmasEve": (eve)}
     do body.%Set("daysToChristmasEve", $zdateh(eve, 3) - $zdateh(today, 3), "number")
+    // The day itself and how far ahead ?today= may look
+    set actual = ##class(AdventDesk.Config).ActualTodayH()
+    set body.applicationDate = $zdate(actual, 3), body.previewUntil = $zdate(actual + ##class(AdventDesk.Config).#PREVIEWDAYS, 3)
     // Where the contest dataset ends and how far the daily feed has continued it
     set body.data = {"snapshotDate": (##class(AdventDesk.Config).#SNAPSHOTDATE), "lastDay": ($zdate(##class(AdventDesk.Feed.Daily).LastDay(), 3))}
     do body.data.%Set("daysGenerated", ##class(AdventDesk.Feed.Daily).DaysGenerated(), "number")
