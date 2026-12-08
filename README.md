@@ -155,6 +155,9 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Core/Baskets.cls        baskets at risk: demand plan, recipes, usable stock, trucks on the road
   Data/WriteOff.cls       the write-off log
   Data/PastCase.cls       past cases with a vector each, searched by IRIS Vector Search
+  Data/Event.cls          the log of events: issues opened and closed, write-offs, late deliveries
+  Events/*.cls            what the desk notices by looking at SCO, the sign-in page and
+                          the WebSocket that pushes the events to the screens
   Analytics/*.cls         five cubes on the application date and the SCO Business KPIs
   Issues/*.cls            the issues of SCO Issue Management: raising them from the issue
                           KPIs, the BPL process that writes the recommendation, logging
@@ -164,7 +167,7 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
                           SCO data model, the storm scenario
   API/Dispatch.cls        REST routes of /api/advent-desk/v1
   API/*.cls               one class per screen: Meta, Today, Summary, Lots, Suppliers, Shipments,
-                          Stores, Humidity, Advent, Issues, Baskets, Report
+                          Stores, Humidity, Advent, Issues, Baskets, Report, Events
   Summary/*.cls           the morning brief: template, call to a Claude model from Embedded
                           Python, check of every number against the data
   Report/Morning.cls      the morning report as a PDF file, written in Embedded Python
@@ -507,9 +510,9 @@ page came from. `POST /writeoff` there writes lots off for real.
   (GET and POST), `/suppliers`, `/suppliers/{id}`, `/shipments/inbound`, `/stores`,
   `/humidity` (GET), `/humidity/threshold` (PUT), `/humidity/history`, `/advent`,
   `/issues` (GET and POST), `/issues/{id}/resolve`, `/issues/{id}/similar`, `/baskets`,
-  `/baskets/{id}`, `/report.pdf`
-- `/events` is in the contract but not built: it answers `501` with
-  `{"error":{"code":"not_implemented", ...}}`
+  `/baskets/{id}`, `/report.pdf`, `/events`
+- A route that is put into the contract before it is built answers `501` with
+  `{"error":{"code":"not_implemented", ...}}`. There is none at the moment.
 
 The lot to pack next (contest task 2):
 
@@ -804,6 +807,55 @@ writes PDF (no reportlab, fpdf2 or matplotlib), and the report installs none: ab
 Helvetica fonts every PDF reader has, text, rectangles and lines. The file is made
 on every request, in about a fifth of a second.
 
+### Alerts in real time
+
+A screen that is open hears what happens on the desk without being reloaded: an
+issue was opened or closed, lots were written off, deliveries arrived late. The
+events come over a WebSocket, a moment after they happen:
+
+```json
+{"id":43,"at":"2026-12-11T08:15:04Z","type":"issue.closed",
+ "title":"Closed: Chocolate Covered Pretzels (8 oz): lot expired Nov 21, 230 units still on the shelf",
+ "target":"issues","params":{"issue":"DEC1A69D-F27B-11F1-9342-42236D89D395"}}
+```
+
+`target` and `params` say which screen the event belongs to and what to select
+there, as for a to-do of the Today screen.
+
+Most of what happens does not pass through Advent Desk: SCO raises and closes issues
+by itself, every minute and from its own task, and the daily feed writes the
+deliveries of a new day at night. So the desk looks
+([`AdventDesk.Events.Watch`](src/AdventDesk/Events/Watch.cls)): it compares the
+issues of `SC_Data.Issue` and the delivered supply shipments with what it saw a few
+seconds before and writes the difference into its log, the table
+`AdventDesk_Data.DeskEvent`. An issue Sam closes in SCO Workbench is an event like
+one he closes in Advent Desk. Late deliveries are told once per supplier and day
+("North Pole Confections: 3 deliveries arrived late on Dec 12, up to 4 days late"),
+not once per truck. A write-off is told by the button itself.
+
+The log is read in two ways:
+
+- `GET /events?after=<id>` answers with the events after the one a screen has seen.
+  ```bash
+  curl -u sam "http://localhost:52773/api/advent-desk/v1/events?after=0"
+  ```
+- The WebSocket `/advent-desk/AdventDesk.Events.Socket.cls?after=<id>`
+  ([`AdventDesk.Events.Socket`](src/AdventDesk/Events/Socket.cls), a
+  `%CSP.WebSocket`) sends the same events as they are written. A browser cannot
+  send the `Authorization` header with a WebSocket, so it first asks for the page
+  `/advent-desk/AdventDesk.Events.Session.cls` with that header; IRIS starts a
+  session and the socket is opened with its cookie.
+
+A signed-in browser holds one of the places the Community Edition of IRIS has for
+them, and there are seven, the Management Portal included. So the desk is careful
+with them: a session lives 15 seconds, long enough to open the socket; at most four
+sockets are open at a time, and the server closes each after five minutes; the
+sign-in that would be one too many is answered `503`, and that screen asks
+`GET /events` every few seconds instead, which holds no place. The REST API is not
+affected when every place is taken. The web application `/advent-desk` runs these
+two classes and no other (`PermittedClasses`), and so does the proxy of the online
+demo.
+
 ## Bonus table
 
 | Bonus | Where |
@@ -848,12 +900,12 @@ docker compose exec sco tail -n 40 /durable/advent-desk/install.log
 
 Tests. The unit tests cover the date helpers, the next-lot rule, the write-off, the
 late-delivery model, the real-time IntegratedML utility, the own dataset, the cubes and Business KPIs
-(against the SQL numbers of the API), the issues, the similar past cases, the baskets at risk, the morning report and the daily feed. The
-smoke test calls every implemented endpoint. On December 11 it compares the answers
+(against the SQL numbers of the API), the issues, the similar past cases, the baskets at risk, the morning report, the events of the desk and the daily feed. The
+smoke test calls every implemented endpoint and opens the WebSocket of the events. On December 11 it compares the answers
 with the contest dataset, on a later date it checks their shape. It changes nothing
 unless it is run with `SMOKE_WRITE=1`, which logs and closes an issue, moves the
-humidity threshold and back, and writes one expired lot off for real
-(GitHub Actions does that on its throwaway stack):
+humidity threshold and back, writes one expired lot off for real and looks for the
+event of each (GitHub Actions does that on its throwaway stack):
 
 ```bash
 docker compose exec -T sco /opt/advent-desk/scripts/run-tests.sh
