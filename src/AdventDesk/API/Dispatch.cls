@@ -54,6 +54,36 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 </Routes>
 }
 
+/// A request that looks ahead (?today=YYYY-MM-DD, see AdventDesk.Config) does so
+/// from here to its answer and no longer: a process serves many requests.
+ClassMethod Page(skipheader As %Boolean = 1) As %Status
+{
+    do ##class(AdventDesk.Config).EndPreview()
+    set sc = ##super(skipheader)
+    do ##class(AdventDesk.Config).EndPreview()
+    quit sc
+}
+
+/// ?today=YYYY-MM-DD on a GET: the answer is the one of that day, with the data as
+/// it is now. Only reading: nothing is written off, logged or closed on a day that
+/// has not come.
+ClassMethod OnPreDispatch(pUrl As %String, pMethod As %String, ByRef pContinue As %Boolean) As %Status
+{
+    set date = $get(%request.Data("today", 1))
+    if date = "" quit $$$OK
+    if '$listfind($listbuild("GET", "HEAD", "OPTIONS"), $zconvert(pMethod, "U")) {
+        set pContinue = 0
+        quit ##class(AdventDesk.API.Base).BadRequest("'today' looks at a later day and changes nothing: it goes with GET only.")
+    }
+    set sc = ##class(AdventDesk.Config).StartPreview(date)
+    if $$$ISERR(sc) {
+        set pContinue = 0
+        set text = $system.Status.GetOneErrorText(sc)
+        quit ##class(AdventDesk.API.Base).BadRequest("'today': "_$select(text [ ": ": $piece(text, ": ", 2, *), 1: text))
+    }
+    quit $$$OK
+}
+
 /// Unhandled errors answer in the same JSON shape as every other error
 ClassMethod Http500(ex As %Exception.AbstractException) As %Status
 {

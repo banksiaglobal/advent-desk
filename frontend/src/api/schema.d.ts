@@ -501,14 +501,24 @@ export interface components {
             version: string;
             /**
              * Format: date
-             * @description Application date used by every calculation
+             * @description The date the answer is computed for: the application date, or the day asked for with `?today=`
              */
             today: string;
             /**
-             * @description `live` when the application date follows the server clock, `frozen` when it is fixed in the settings
+             * @description `live` when the application date follows the server clock, `frozen` when it is fixed in the settings, `preview` when this answer looks ahead with `?today=`
              * @enum {string}
              */
-            clock: "live" | "frozen";
+            clock: "live" | "frozen" | "preview";
+            /**
+             * Format: date
+             * @description The application date itself, also when the answer looks ahead
+             */
+            applicationDate: string;
+            /**
+             * Format: date
+             * @description The last day `?today=` takes: 30 days after the application date
+             */
+            previewUntil: string;
             /**
              * Format: date
              * @description The Christmas Eve the desk counts down to: next year's once this year's has passed
@@ -606,9 +616,10 @@ export interface components {
              *     model (network, key, HTTP error). `refused`: the model declined.
              *     `bad_answer`: the answer was not three sentences. `numbers_not_in_data`:
              *     the model used a number that is not on the Today screen, twice.
+             *     `preview`: the answer looks ahead with `?today=`, and no model is asked.
              * @enum {string}
              */
-            reason?: "no_key" | "llm_unavailable" | "refused" | "bad_answer" | "numbers_not_in_data";
+            reason?: "no_key" | "llm_unavailable" | "refused" | "bad_answer" | "numbers_not_in_data" | "preview";
             /** @description The model that wrote the brief; absent for the template */
             model?: string;
             /** @description Always three: how the day looks, the numbers that matter, what to do first */
@@ -1268,7 +1279,15 @@ export interface components {
             };
         };
     };
-    parameters: never;
+    parameters: {
+        /**
+         * @description Look ahead: answer for this day instead of the application date, with the
+         *     data as it is now. From `applicationDate` to `previewUntil` of `/meta`;
+         *     anything else is a 400. Nothing is stored.
+         * @example 2026-12-18
+         */
+        Today: string;
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;
@@ -1277,7 +1296,15 @@ export type $defs = Record<string, never>;
 export interface operations {
     getMeta: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Look ahead: answer for this day instead of the application date, with the
+                 *     data as it is now. From `applicationDate` to `previewUntil` of `/meta`;
+                 *     anything else is a 400. Nothing is stored.
+                 * @example 2026-12-18
+                 */
+                today?: components["parameters"]["Today"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1298,6 +1325,8 @@ export interface operations {
                      *       "clock": "live",
                      *       "christmasEve": "2026-12-24",
                      *       "daysToChristmasEve": 13,
+                     *       "applicationDate": "2026-12-11",
+                     *       "previewUntil": "2027-01-10",
                      *       "data": {
                      *         "snapshotDate": "2026-12-11",
                      *         "lastDay": "2026-12-11",
@@ -1326,7 +1355,15 @@ export interface operations {
     };
     getToday: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Look ahead: answer for this day instead of the application date, with the
+                 *     data as it is now. From `applicationDate` to `previewUntil` of `/meta`;
+                 *     anything else is a 400. Nothing is stored.
+                 * @example 2026-12-18
+                 */
+                today?: components["parameters"]["Today"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1537,7 +1574,15 @@ export interface operations {
     };
     getSummary: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Look ahead: answer for this day instead of the application date, with the
+                 *     data as it is now. From `applicationDate` to `previewUntil` of `/meta`;
+                 *     anything else is a 400. Nothing is stored.
+                 * @example 2026-12-18
+                 */
+                today?: components["parameters"]["Today"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1626,6 +1671,13 @@ export interface operations {
                 item: string;
                 /** @description Warehouse location id */
                 location?: string;
+                /**
+                 * @description Look ahead: answer for this day instead of the application date, with the
+                 *     data as it is now. From `applicationDate` to `previewUntil` of `/meta`;
+                 *     anything else is a 400. Nothing is stored.
+                 * @example 2026-12-18
+                 */
+                today?: components["parameters"]["Today"];
             };
             header?: never;
             path?: never;
@@ -1652,6 +1704,13 @@ export interface operations {
                 /** @example PART003 */
                 item: string;
                 location?: string;
+                /**
+                 * @description Look ahead: answer for this day instead of the application date, with the
+                 *     data as it is now. From `applicationDate` to `previewUntil` of `/meta`;
+                 *     anything else is a 400. Nothing is stored.
+                 * @example 2026-12-18
+                 */
+                today?: components["parameters"]["Today"];
             };
             header?: never;
             path?: never;
@@ -1732,7 +1791,15 @@ export interface operations {
     };
     getWriteoff: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Look ahead: answer for this day instead of the application date, with the
+                 *     data as it is now. From `applicationDate` to `previewUntil` of `/meta`;
+                 *     anything else is a 400. Nothing is stored.
+                 * @example 2026-12-18
+                 */
+                today?: components["parameters"]["Today"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1843,7 +1910,15 @@ export interface operations {
     };
     listSuppliers: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Look ahead: answer for this day instead of the application date, with the
+                 *     data as it is now. From `applicationDate` to `previewUntil` of `/meta`;
+                 *     anything else is a 400. Nothing is stored.
+                 * @example 2026-12-18
+                 */
+                today?: components["parameters"]["Today"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1923,7 +1998,15 @@ export interface operations {
     };
     getSupplier: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Look ahead: answer for this day instead of the application date, with the
+                 *     data as it is now. From `applicationDate` to `previewUntil` of `/meta`;
+                 *     anything else is a 400. Nothing is stored.
+                 * @example 2026-12-18
+                 */
+                today?: components["parameters"]["Today"];
+            };
             header?: never;
             path: {
                 /** @example SUP-0001 */
@@ -2001,6 +2084,13 @@ export interface operations {
                 supplier?: string;
                 /** @example PART008 */
                 item?: string;
+                /**
+                 * @description Look ahead: answer for this day instead of the application date, with the
+                 *     data as it is now. From `applicationDate` to `previewUntil` of `/meta`;
+                 *     anything else is a 400. Nothing is stored.
+                 * @example 2026-12-18
+                 */
+                today?: components["parameters"]["Today"];
             };
             header?: never;
             path?: never;
@@ -2083,7 +2173,15 @@ export interface operations {
     };
     listStores: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Look ahead: answer for this day instead of the application date, with the
+                 *     data as it is now. From `applicationDate` to `previewUntil` of `/meta`;
+                 *     anything else is a 400. Nothing is stored.
+                 * @example 2026-12-18
+                 */
+                today?: components["parameters"]["Today"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -2134,7 +2232,15 @@ export interface operations {
     };
     getHumidity: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Look ahead: answer for this day instead of the application date, with the
+                 *     data as it is now. From `applicationDate` to `previewUntil` of `/meta`;
+                 *     anything else is a 400. Nothing is stored.
+                 * @example 2026-12-18
+                 */
+                today?: components["parameters"]["Today"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3289,7 +3395,15 @@ export interface operations {
     };
     getAdvent: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Look ahead: answer for this day instead of the application date, with the
+                 *     data as it is now. From `applicationDate` to `previewUntil` of `/meta`;
+                 *     anything else is a 400. Nothing is stored.
+                 * @example 2026-12-18
+                 */
+                today?: components["parameters"]["Today"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3374,7 +3488,15 @@ export interface operations {
     };
     listBaskets: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Look ahead: answer for this day instead of the application date, with the
+                 *     data as it is now. From `applicationDate` to `previewUntil` of `/meta`;
+                 *     anything else is a 400. Nothing is stored.
+                 * @example 2026-12-18
+                 */
+                today?: components["parameters"]["Today"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3456,7 +3578,15 @@ export interface operations {
     };
     getBasket: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Look ahead: answer for this day instead of the application date, with the
+                 *     data as it is now. From `applicationDate` to `previewUntil` of `/meta`;
+                 *     anything else is a 400. Nothing is stored.
+                 * @example 2026-12-18
+                 */
+                today?: components["parameters"]["Today"];
+            };
             header?: never;
             path: {
                 /** @example PROD003 */
@@ -3535,7 +3665,15 @@ export interface operations {
     };
     getReportPdf: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Look ahead: answer for this day instead of the application date, with the
+                 *     data as it is now. From `applicationDate` to `previewUntil` of `/meta`;
+                 *     anything else is a 400. Nothing is stored.
+                 * @example 2026-12-18
+                 */
+                today?: components["parameters"]["Today"];
+            };
             header?: never;
             path?: never;
             cookie?: never;

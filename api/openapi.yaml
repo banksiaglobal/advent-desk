@@ -21,6 +21,17 @@ info:
       adds one day of orders, shipments and lots every night, so the numbers change
       from day to day. The `example` values below are the ones of `2026-12-11`.
       The date can be frozen for tests and demos (`clock: frozen`).
+    - A `GET` can look ahead: `?today=YYYY-MM-DD` answers for a later day, from the
+      application date to `previewUntil` of `/meta`. Nothing is stored, the next
+      request is about today again. The data stays as it is now: nothing arrives,
+      ships or is written off in between. What moves is the date: lots expire and
+      come too close to ship, trucks on the road become overdue, the week and the
+      days to Christmas Eve are those of that day, the baskets are the demand from
+      that day on. Numbers that depend on the date then come from SQL
+      (`source: sql`), because the cubes behind the KPIs are those of today; the
+      brief is the template (`reason: preview`); the issues are those of today.
+      `POST` and `PUT` with `today` answer 400: nothing is changed on a day that has
+      not come.
     - "The week" of the supplier numbers runs from Monday to the application date.
       On a Monday it is the whole previous week (`week.name` is then `last week`).
     - `source` on a number says where it comes from: `sco-kpi` (SCO Business KPI API),
@@ -104,6 +115,8 @@ paths:
       tags: [Meta]
       summary: Application date, settings and backend health
       operationId: getMeta
+      parameters:
+        - { $ref: "#/components/parameters/Today" }
       responses:
         "200":
           description: Settings the frontend needs before the first render
@@ -117,6 +130,8 @@ paths:
                 clock: live
                 christmasEve: "2026-12-24"
                 daysToChristmasEve: 13
+                applicationDate: "2026-12-11"
+                previewUntil: "2027-01-10"
                 data: { snapshotDate: "2026-12-11", lastDay: "2026-12-11", daysGenerated: 0 }
                 shipWindowDays: 21
                 warehouse: { id: LOC-WARE-001, name: CrunchCo Distribution Center, city: Harrisburg, state: PA, latitude: 40.26407, longitude: -76.79541 }
@@ -127,6 +142,8 @@ paths:
       tags: [Today]
       summary: The Today screen, coupons, to-do list and revenue by basket
       operationId: getToday
+      parameters:
+        - { $ref: "#/components/parameters/Today" }
       responses:
         "200":
           description: Everything the main screen shows
@@ -165,6 +182,8 @@ paths:
       tags: [Today]
       summary: The morning brief, three sentences on the numbers of the Today screen
       operationId: getSummary
+      parameters:
+        - { $ref: "#/components/parameters/Today" }
       responses:
         "200":
           description: |
@@ -221,6 +240,7 @@ paths:
       parameters:
         - { name: item, in: query, required: true, schema: { type: string }, example: PART003, description: Item (product) id }
         - { name: location, in: query, required: false, schema: { type: string, default: LOC-WARE-001 }, description: Warehouse location id }
+        - { $ref: "#/components/parameters/Today" }
       responses:
         "200":
           description: "The next lot, or `lot: null` with a reason when nothing is shippable"
@@ -258,6 +278,7 @@ paths:
       parameters:
         - { name: item, in: query, required: true, schema: { type: string }, example: PART003 }
         - { name: location, in: query, required: false, schema: { type: string, default: LOC-WARE-001 } }
+        - { $ref: "#/components/parameters/Today" }
       responses:
         "200":
           description: Lots sorted by expiration date, plus what the right-hand panel needs
@@ -289,6 +310,8 @@ paths:
       tags: [Lots]
       summary: Expired lots that are still on the shelves
       operationId: getWriteoff
+      parameters:
+        - { $ref: "#/components/parameters/Today" }
       responses:
         "200":
           description: Expired lots with quantity above zero, oldest first
@@ -349,6 +372,8 @@ paths:
       tags: [Suppliers]
       summary: Supplier on-time performance (contest task 1)
       operationId: listSuppliers
+      parameters:
+        - { $ref: "#/components/parameters/Today" }
       responses:
         "200":
           description: One row per supplier plus the totals for the coupon
@@ -371,6 +396,7 @@ paths:
       operationId: getSupplier
       parameters:
         - { name: id, in: path, required: true, schema: { type: string }, example: SUP-0001 }
+        - { $ref: "#/components/parameters/Today" }
       responses:
         "200":
           description: Supplier card
@@ -408,6 +434,7 @@ paths:
       parameters:
         - { name: supplier, in: query, required: false, schema: { type: string }, example: SUP-0001 }
         - { name: item, in: query, required: false, schema: { type: string }, example: PART008 }
+        - { $ref: "#/components/parameters/Today" }
       responses:
         "200":
           description: Shipments that have shipped but not arrived, soonest estimated arrival first
@@ -426,6 +453,8 @@ paths:
       tags: [Stores]
       summary: Deliveries to stores and how many were late
       operationId: listStores
+      parameters:
+        - { $ref: "#/components/parameters/Today" }
       responses:
         "200":
           description: One row per store, the store with the largest share of late deliveries first, plus totals
@@ -450,6 +479,8 @@ paths:
         threshold. `scenario: storm` means the days come from a file of the own dataset
         instead of the weather service, so the alert can be shown in a dry week.
       operationId: getHumidity
+      parameters:
+        - { $ref: "#/components/parameters/Today" }
       responses:
         "200":
           description: Seven days of forecast, the threshold and the goods that spoil first
@@ -754,6 +785,8 @@ paths:
         `expiring` counts lots that still have stock, so a past day loses its lots when
         Sam writes them off.
       operationId: getAdvent
+      parameters:
+        - { $ref: "#/components/parameters/Today" }
       responses:
         "200":
           description: 24 windows
@@ -792,6 +825,8 @@ paths:
         even then. Worst first: the short ones by how many baskets are missing, then the
         ones that wait for trucks, then the covered ones.
       operationId: listBaskets
+      parameters:
+        - { $ref: "#/components/parameters/Today" }
       responses:
         "200":
           description: One row per basket, worst first
@@ -819,6 +854,7 @@ paths:
       operationId: getBasket
       parameters:
         - { name: id, in: path, required: true, schema: { type: string }, example: PROD003 }
+        - { $ref: "#/components/parameters/Today" }
       responses:
         "200":
           description: Basket card
@@ -858,6 +894,8 @@ paths:
         The answer is a file, so the web interface asks for it with `fetch` and its
         `Authorization` header and saves the body; a plain link would not be signed in.
       operationId: getReportPdf
+      parameters:
+        - { $ref: "#/components/parameters/Today" }
       responses:
         "200":
           description: The report
@@ -927,6 +965,18 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
 
 components:
+  parameters:
+    Today:
+      name: today
+      in: query
+      required: false
+      schema: { type: string, format: date }
+      example: "2026-12-18"
+      description: |
+        Look ahead: answer for this day instead of the application date, with the
+        data as it is now. From `applicationDate` to `previewUntil` of `/meta`;
+        anything else is a 400. Nothing is stored.
+
   securitySchemes:
     basicAuth:
       type: http
@@ -981,12 +1031,14 @@ components:
 
     Meta:
       type: object
-      required: [app, version, today, clock, christmasEve, daysToChristmasEve, data, shipWindowDays, warehouse, sco]
+      required: [app, version, today, clock, christmasEve, daysToChristmasEve, applicationDate, previewUntil, data, shipWindowDays, warehouse, sco]
       properties:
         app: { type: string }
         version: { type: string }
-        today: { type: string, format: date, description: Application date used by every calculation }
-        clock: { type: string, enum: [live, frozen], description: "`live` when the application date follows the server clock, `frozen` when it is fixed in the settings" }
+        today: { type: string, format: date, description: "The date the answer is computed for: the application date, or the day asked for with `?today=`" }
+        clock: { type: string, enum: [live, frozen, preview], description: "`live` when the application date follows the server clock, `frozen` when it is fixed in the settings, `preview` when this answer looks ahead with `?today=`" }
+        applicationDate: { type: string, format: date, description: "The application date itself, also when the answer looks ahead" }
+        previewUntil: { type: string, format: date, description: "The last day `?today=` takes: 30 days after the application date" }
         christmasEve: { type: string, format: date, description: "The Christmas Eve the desk counts down to: next year's once this year's has passed" }
         daysToChristmasEve: { type: integer }
         data:
@@ -1085,13 +1137,14 @@ components:
           description: Who wrote the sentences, a language model or the template
         reason:
           type: string
-          enum: [no_key, llm_unavailable, refused, bad_answer, numbers_not_in_data]
+          enum: [no_key, llm_unavailable, refused, bad_answer, numbers_not_in_data, preview]
           description: |
             Why the template was used; absent when the model wrote the brief.
             `no_key`: the server has no API key. `llm_unavailable`: no answer from the
             model (network, key, HTTP error). `refused`: the model declined.
             `bad_answer`: the answer was not three sentences. `numbers_not_in_data`:
             the model used a number that is not on the Today screen, twice.
+            `preview`: the answer looks ahead with `?today=`, and no model is asked.
         model: { type: string, description: The model that wrote the brief; absent for the template }
         sentences:
           type: array
