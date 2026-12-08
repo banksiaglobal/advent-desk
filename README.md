@@ -185,11 +185,13 @@ scripts/smoke-test.sh     calls every implemented endpoint and checks the answer
 scripts/build-frontend.sh builds the web interface in the `frontend` container and moves it into place
 scripts/rebuild-check.sh  rebuilds the web interface and checks that no page is missing meanwhile
 scripts/workbench.sh      starts SCO Workbench and loads the dashboard into it
+scripts/superset.sh       starts Apache Superset with a dashboard over the SQL views
 scripts/build-own-dataset.py  builds the files of the own dataset
 scripts/ipm-check.sh      installs the IPM package on a plain SCO image and runs the tests there
 own-dataset/              our own data: humidity history of the warehouse, a damp week for the
                           storm scenario, lots for the next-lot rule, the casebook of past cases
 workbench/dashboard.json  the Advent Desk dashboard for SCO Workbench
+superset/                 Apache Superset for the SQL views: image, settings, the dashboard as files
 .github/workflows/        the same two checks on every push, and the deploy of the online demo
 deploy/aws/               online demo: CloudFormation template, the proxy in front of it, deploy script
 frontend/                 web interface: React + Vite + TypeScript, built into frontend/dist
@@ -832,8 +834,8 @@ docker compose exec -e ADVENT_DESK_BI_PASSWORD='choose one' sco iris session IRI
 It makes the user `advent_bi` (or `ADVENT_DESK_BI_USER`) with one role,
 `AdventDesk_BI_Reader`. The role opens an SQL connection to the SC namespace on the
 superserver port (1972), reads the five views, and reads the definitions of
-properties in the class dictionary, which the Python driver asks for when it lists
-columns. No table, no Native API, no web application. `Reader("disable")` removes
+properties and indices in the class dictionary, which the Python driver asks for
+when it describes a view. No table, no Native API, no web application. `Reader("disable")` removes
 the account and the role again. The unit tests make such an account and check what it
 may and may not read.
 
@@ -845,6 +847,73 @@ Things to know:
 - sqlalchemy-iris from 0.19 on connects through the official driver and calls a
   class method over the Native API on every connection. The account above has no
   right to do that, on purpose: use 0.18.1, or JDBC or ODBC.
+
+### Dashboard in Apache Superset
+
+[Apache Superset](https://superset.apache.org) reads the five views with such an
+account and shows them on a dashboard. With the stack running:
+
+```bash
+scripts/superset.sh
+```
+
+The script makes the account in IRIS, builds an image on `apache/superset:6.1.0`
+with the SQLAlchemy dialect of IRIS in it, starts it, and loads the dashboard of
+[superset/dashboard/](superset/dashboard). Then open
+http://localhost:8088/superset/dashboard/advent-desk/ and sign in as `admin`; the
+password is `SUPERSET_ADMIN_PASSWORD` in `superset/.env`, which the script writes.
+
+![The Advent Desk dashboard in Apache Superset](docs/img/superset-dashboard.png)
+
+| Chart | View |
+| --- | --- |
+| Expired lots still on the shelves; units too close to ship | `Lots` |
+| Units on the shelves by product and lot status | `Lots` |
+| Lots that expire first, a table | `Lots` |
+| Supply deliveries on time, as a share | `SupplyDeliveries` |
+| Supply deliveries by supplier: on time and late | `SupplyDeliveries` |
+| On-time supply deliveries, day by day | `SupplyDeliveries` |
+| Store deliveries that came late, as a share | `StoreDeliveries` |
+| Store deliveries by store: late and not late | `StoreDeliveries` |
+| Late store deliveries, day by day | `StoreDeliveries` |
+| Dock humidity day by day: history and forecast | `HumidityReadings` |
+| Peak humidity on the dock in the days ahead, by outlook | `HumidityDays` |
+
+A click on the late part of a bar filters the other charts of the same view to the
+late deliveries, and so for every status. Every dataset has its measures ready
+(units, the on-time share, the late share, mean and peak humidity), so a new chart
+is a few clicks, and SQL Lab runs free SQL over the views.
+
+Things to know:
+
+- Superset is not part of the compose file and not on the online demo. It runs as a
+  compose project of its own (`superset/docker-compose.yml`), listens on this
+  machine only, keeps its users and charts in a volume, and takes about half a
+  gigabyte of memory. `scripts/superset.sh --down` stops it,
+  `scripts/superset.sh --remove` also deletes its volume, the IRIS account and
+  `superset/.env`.
+- The passwords are made on the first start: the administrator of Superset, its
+  secret key, and the IRIS account `advent_bi`. They are in `superset/.env` and
+  nowhere in the repository. The dashboard files carry the address of IRIS without a
+  password; the container puts it in when it imports them.
+- Superset reads IRIS and nothing else, and IRIS decides what it may read: in SQL
+  Lab `SELECT ... FROM SC_Data.Supplier` ends with a privilege violation.
+- The dashboard is loaded once, and what somebody changes in Superset stays. To keep
+  a change, export the dashboard in Superset and put the content of the archive in
+  the place of `superset/dashboard/`. The unit tests check that every column and
+  measure of the datasets is still there in the views.
+- Superset has no engine class for IRIS. Charts and filters work without one. Two
+  things are done for it in the image: the dialect is pinned to sqlalchemy-iris
+  0.18.1 (see above), and Superset is told to read `SELECT TOP n` with the parser of
+  SQL Server, because it parses every statement before it sends it
+  ([superset/superset_config.py](superset/superset_config.py)). What follows from
+  that: a time axis has the grain of its column, which is why the views give days
+  and weeks as columns; and SQL that only IRIS has (`%EXACT`, `{fn ...}`) does not
+  pass that parser, so it belongs in a view.
+- A colour belongs to a status on every chart: blue for on time, not late and
+  shippable, orange-red for late and expired, amber for too close to ship. The
+  measures have names of their own ("On-time share") because Superset takes a
+  measure called "On time" for the status of that name and colours it differently.
 
 ### The late-delivery model
 
@@ -1191,7 +1260,9 @@ npm run build      # type-check and build into frontend/dist, then open
 
 SCO Workbench (cubes, KPIs, dashboards, issues without code) is not part of the
 compose file. `scripts/workbench.sh` starts it next to the stack, see
-[Dashboard in SCO Workbench](#dashboard-in-sco-workbench).
+[Dashboard in SCO Workbench](#dashboard-in-sco-workbench). The same goes for Apache
+Superset and `scripts/superset.sh`, see
+[Dashboard in Apache Superset](#dashboard-in-apache-superset).
 
 ## License
 

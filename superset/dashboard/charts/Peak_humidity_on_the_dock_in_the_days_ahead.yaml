@@ -1,0 +1,50 @@
+slice_name: Peak humidity on the dock in the days ahead
+description: The highest hourly humidity of each forecast day, coloured by the outlook
+  the desk gives the day.
+certified_by: null
+certification_details: null
+viz_type: echarts_timeseries_bar
+params:
+  viz_type: echarts_timeseries_bar
+  x_axis: day
+  time_grain_sqla: null
+  metrics:
+  - peak_humidity
+  groupby:
+  - outlook
+  adhoc_filters: []
+  row_limit: 10000
+  order_desc: true
+  truncate_metric: true
+  show_empty_columns: true
+  comparison_type: values
+  annotation_layers: []
+  x_axis_title: ''
+  x_axis_title_margin: 15
+  y_axis_title: ''
+  y_axis_title_margin: 15
+  y_axis_title_position: Left
+  color_scheme: supersetColors
+  show_legend: true
+  legendType: scroll
+  legendOrientation: top
+  x_axis_time_format: '%d %b'
+  tooltipTimeFormat: '%d %b %Y'
+  y_axis_format: .0f
+  truncateYAxis: false
+  y_axis_bounds:
+  - 0
+  - 100
+  rich_tooltip: true
+  showTooltipTotal: true
+  show_value: true
+  only_total: true
+  zoomable: false
+  extra_form_data: {}
+  stack: Stack
+  datasource: 1__table
+query_context: null
+cache_timeout: null
+uuid: 24cc13f1-f8b9-4675-a063-2eeea8840c5c
+version: 1.0.0
+dataset_uuid: d14a5ed5-fba1-4daa-bb84-5b156f4ed9f4
