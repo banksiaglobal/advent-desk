@@ -21,7 +21,7 @@ cleanup
 docker network create "$NET" >/dev/null || exit 1
 # The stand-in answers 200 to everything and says what it was asked for
 # shellcheck disable=SC2016  # the variables are nginx's
-STAND_IN='server { listen 80; location / { default_type text/plain; return 200 "PASSED $request_method $request_uri"; } }'
+STAND_IN='server { listen 80; location / { default_type text/plain; add_header X-Seen-Upgrade $http_upgrade; return 200 "PASSED $request_method $request_uri"; } }'
 docker run -d --name "$NET-webgateway" --network "$NET" --network-alias webgateway -e STAND_IN="$STAND_IN" "$IMAGE" \
   sh -c 'printf "%s\n" "$STAND_IN" > /etc/nginx/conf.d/default.conf && exec nginx -g "daemon off;"' >/dev/null || exit 1
 docker run -d --name "$NET-proxy" --network "$NET" -p "127.0.0.1:$PORT:80" \
@@ -47,6 +47,20 @@ expect() {
   echo "ok   $method $path ($got)"
 }
 
+# A WebSocket handshake reaches the Web Gateway as one: the proxy passes Upgrade
+# on for the socket of the events, and for nothing else
+upgrade() {
+  local path seen
+  for path in "/advent-desk/AdventDesk.Events.Socket.cls" "/api/advent-desk/v1/events"; do
+    seen="$(curl -s --noproxy '*' --http1.1 -H "Connection: Upgrade" -H "Upgrade: websocket" -D - -o /dev/null "http://127.0.0.1:$PORT$path" | tr -d '\r' | sed -n 's/^X-Seen-Upgrade: //p')"
+    case "$path" in
+      *Socket.cls) [ "$seen" = "websocket" ] || { echo "FAIL $path: the Web Gateway saw Upgrade '$seen', expected 'websocket'"; FAILED=1; continue; } ;;
+      *) [ -z "$seen" ] || { echo "FAIL $path: the Web Gateway saw Upgrade '$seen', expected none"; FAILED=1; continue; } ;;
+    esac
+    echo "ok   Upgrade on $path ('$seen')"
+  done
+}
+
 # The web interface and its API pass
 expect 302 GET /
 expect 302 GET /advent-desk
@@ -57,6 +71,18 @@ expect 200 GET /advent-desk/assets/index-B1a2c3.min.js
 expect 200 GET "/api/advent-desk/v1/lots/next?item=PART003"
 expect 200 POST /api/advent-desk/v1/writeoff
 expect 404 GET /api/advent-desk
+
+# The WebSocket of the events: its two classes, and no other class of IRIS
+expect 200 GET /advent-desk/AdventDesk.Events.Session.cls
+expect 404 POST /advent-desk/AdventDesk.Events.Session.cls
+expect 200 GET "/advent-desk/AdventDesk.Events.Socket.cls?after=42"
+expect 404 GET /advent-desk/AdventDesk.Events.Log.cls
+expect 404 GET /advent-desk/AdventDesk.API.Dispatch.cls
+expect 404 GET "/advent-desk/%25CSP.Portal.Home.zen"
+expect 404 GET /advent-desk/%25CSP.Broker.cls
+expect 404 GET /advent-desk/assets/x.CLS
+expect 404 GET /advent-desk/menu.csp
+upgrade
 
 # SCO Business KPIs can be read, not changed
 expect 200 GET /api/SC/scbi/v1/kpi/definitions

@@ -222,6 +222,12 @@ ClassMethod CreateWebApps(appDir As %String = "", ui As %Boolean = 1) As %Status
         set props("ServeFilesTimeout") = -1
         set props("Recurse") = 1
         set props("AutheEnabled") = 32
+        // The files of the web interface, and of classes only the two behind the
+        // WebSocket of the events (AdventDesk.Events.Session, AdventDesk.Events.Socket).
+        // Without this any page class of the namespace could be asked for here, and
+        // each such request starts a session that holds one of the few places the
+        // Community Edition has for signed-in browsers for a quarter of an hour.
+        set props("PermittedClasses") = "1""AdventDesk.Events.""1(1""Session"",1""Socket"")"
         set props("Enabled") = 1
         set props("Description") = "Advent Desk web interface"
         set sc = ..CreateWebApp(..#UIURL, .props)

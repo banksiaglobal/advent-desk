@@ -429,6 +429,40 @@ showing a 404 for a page that had been deployed since.
 - With 25 cases the search reads every row. An HNSW index on the column was not
   tried.
 
+## WebSocket and sessions on the Community Edition
+
+The events of the desk (`AdventDesk.Events.Session`, `AdventDesk.Events.Socket`).
+
+- A `%CSP.WebSocket` class in a web application with password authentication is
+  served through the Web Gateway of the compose file as it is: `101`, frames both
+  ways. In `Server()` a `Read()` with a timeout is the wait between two looks for
+  news and the way to notice that the browser has gone
+  (`$$$CSPWebSocketTimeout` against any other error).
+- A browser sends no `Authorization` header with a WebSocket. A `GET` with HTTP
+  Basic to a `%CSP.Page` class of the same application starts a session, and its
+  cookie (`HttpOnly`, `SameSite=Strict`, path of the application) opens the socket
+  as the same user. Without credentials such a page answers `200` with the HTML
+  login page of IRIS, not `401`.
+- `%session.Unlock()` at the start of `Server()`: otherwise every other request of
+  the session (a second tab) waits until the socket closes.
+- A session holds a licence connection until it times out, 15 minutes by default,
+  and SCO Community 1.7.3 (8 licence units) gave seven of them to one user in our
+  test. The eighth sign-in gets `503 Service Unavailable` as HTML, and so does a
+  sign-in to the Management Portal. Requests of the REST API
+  (`UseSession = 0`) and static files are not counted and keep working. An open
+  socket holds its connection for as long as it is open, also after its session
+  has timed out; the socket itself keeps working then.
+- `%session.AppTimeout` set in `OnPreHTTP()` shortens the session of that page, and
+  `%session.EndSession = 1` ends it with the request: the connection is free at once.
+- Any page class of the namespace can be asked for under the path of a web
+  application that serves files (`/advent-desk/Some.Class.cls`), and each such
+  request with credentials starts a 15-minute session. `PermittedClasses` of the
+  application, an ObjectScript pattern, limits that: a class that does not match
+  is a `404` and starts nothing. Static files are not affected.
+- In `deploy/aws/nginx.conf` a location that sets `Upgrade` and `Connection`
+  for the socket has to repeat the `proxy_set_header` lines of the server block:
+  one `proxy_set_header` in a location replaces all inherited ones.
+
 ## SCO bug reports
 
 The problems below are written up with steps to reproduce in

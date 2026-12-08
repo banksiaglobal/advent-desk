@@ -436,21 +436,33 @@ export interface paths {
          *     Without `after` the answer has no events, only `lastId`: where to start from.
          *     With `after` it has the events with a larger id. Ids only grow.
          *
+         *     `lastId` is the newest event the desk has. When an answer is full (`limit`
+         *     events), ask again after the last event of the answer. When `lastId` is
+         *     smaller than the id a screen holds, the log was emptied: start from `lastId`.
+         *
          *     The same events are pushed over a WebSocket, so nothing has to be asked for
          *     twice a minute. A browser cannot send `Authorization` with a WebSocket, so it
          *     signs in to a session first:
          *
          *     1. `GET /advent-desk/AdventDesk.Events.Session.cls` with the `Authorization`
-         *        header of every other call. The answer sets a session cookie.
-         *     2. `new WebSocket("wss://<host>/advent-desk/AdventDesk.Events.Socket.cls?after=<lastId>")`.
-         *        Every message is one `Event` as JSON.
+         *        header of every other call. The answer is
+         *        `{"user": "sam", "socket": "AdventDesk.Events.Socket.cls", "lastId": 43}`
+         *        and sets a session cookie (HttpOnly, SameSite=Strict, path `/advent-desk/`).
+         *     2. `new WebSocket("wss://<host>/advent-desk/AdventDesk.Events.Socket.cls?after=<lastId>")`
+         *        within 15 seconds: that is how long the session lives. Every message is one
+         *        `Event` as JSON. Without `after` the socket starts from now.
          *
-         *     When the socket cannot be opened or closes, ask this endpoint instead. The
-         *     server closes a socket that has been open for a long time; open it again
-         *     with the last id seen.
+         *     Ask this endpoint instead, every 15 seconds or so, when
          *
-         *     Not built yet: the endpoint answers 501 until it is, and the two addresses
-         *     above are not there.
+         *     - the sign-in does not answer 200 with that JSON. It answers 503 with code
+         *       `busy` when every place is taken: the Community Edition of IRIS has room
+         *       for seven signed-in browsers, so the desk keeps at most four sockets open.
+         *       Without valid credentials IRIS answers 200 with its HTML login page;
+         *     - the socket cannot be opened, or closes at once: the last place was taken
+         *       in between.
+         *
+         *     The server closes a socket after five minutes, so that a screen left open
+         *     does not keep its place. Sign in again and open it with the last id seen.
          */
         get: operations["listEvents"];
         put?: never;
@@ -1053,7 +1065,8 @@ export interface components {
              *     `issue.opened`: SCO raised an issue, or somebody logged one.
              *     `issue.closed`: an issue was closed, by a person or by SCO.
              *     `lots.writtenOff`: expired lots were written off.
-             *     `delivery.late`: a supply delivery arrived after its committed day.
+             *     `delivery.late`: supply deliveries of a supplier arrived after their
+             *     committed day, one event per supplier and day.
              * @enum {string}
              */
             type: "issue.opened" | "issue.closed" | "lots.writtenOff" | "delivery.late";
@@ -3593,7 +3606,6 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
-            501: components["responses"]["NotImplemented"];
         };
     };
 }
