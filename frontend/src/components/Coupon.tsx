@@ -13,7 +13,7 @@ function barcode(code: string, bars = 26) {
   })
 }
 
-export function Barcode({ code }: { code: string }) {
+function Barcode({ code }: { code: string }) {
   // The stub is upright, so the bars run across it, top to bottom
   const widths = barcode(code)
   let y = 0

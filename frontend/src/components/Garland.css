@@ -1,0 +1,21 @@
+/* The bulbs of every string of lights twinkle (ui.css), a third of them at a time */
+.bulbs ellipse {
+  animation: twinkle 1.8s ease-in-out infinite;
+}
+
+.bulbs ellipse:nth-child(3n + 1) { animation-delay: 0.6s; }
+.bulbs ellipse:nth-child(3n + 2) { animation-delay: 1.2s; }
+
+/* A garland hung along the top edge of a panel, over what is in it */
+.hanging-garland {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  height: 40px;
+  pointer-events: none;
+}
+
+.hanging-garland svg {
+  display: block;
+  overflow: visible;
+}

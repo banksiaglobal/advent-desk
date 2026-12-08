@@ -72,13 +72,6 @@ export function LotsPage() {
 
         <aside className="lots__side">
           {lots.data && <StockPanel list={lots.data.data} />}
-          <section className="panel">
-            <h3>REST API</h3>
-            <p className="muted lots__api-note">Contest task 2: the same answer for any system that asks.</p>
-            {next.data && (
-              <pre className="lots__json mono">{JSON.stringify(next.data.data, null, 2)}</pre>
-            )}
-          </section>
         </aside>
       </div>
     </div>

@@ -1,7 +1,7 @@
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useBasket, useBaskets } from '../api/hooks'
 import type { BasketDetail, BasketList, Status } from '../api/types'
-import { ErrorState, Loading, PageHeader, StatusDot } from '../components/ui'
+import { ErrorState, Loading, PageHeader, Stat, StatusDot } from '../components/ui'
 import { fmtDay, fmtInt, plural } from '../lib/format'
 import '../components/Inbound.css'
 import './Baskets.css'
@@ -86,10 +86,10 @@ export function BasketsPage() {
         the shelf first, then from the trucks on the road.
       </PageHeader>
 
-      <section className="bsk-summary">
-        <Stat status="short" value={summary.short} sub="short even if every truck arrives" />
-        <Stat status="trucks" value={summary.dependOnTrucks} sub="can be built only if the trucks arrive" />
-        <Stat status="covered" value={summary.covered} sub="covered by the shelf alone" />
+      <section className="stat-strip">
+        <Stat status={STATUS_OF.short} label={STATUS_LABEL.short} value={fmtInt(summary.short)} sub="short even if every truck arrives" />
+        <Stat status={STATUS_OF.trucks} label={STATUS_LABEL.trucks} value={fmtInt(summary.dependOnTrucks)} sub="can be built only if the trucks arrive" />
+        <Stat status={STATUS_OF.covered} label={STATUS_LABEL.covered} value={fmtInt(summary.covered)} sub="covered by the shelf alone" />
       </section>
 
       <section className="panel">
@@ -99,16 +99,6 @@ export function BasketsPage() {
         </div>
         <BasketTable list={data} />
       </section>
-    </div>
-  )
-}
-
-function Stat({ status, value, sub }: { status: BasketStatus; value: number; sub: string }) {
-  return (
-    <div className={`bsk-stat bsk-stat--${status}`}>
-      <span className="bsk-stat__label">{STATUS_LABEL[status]}</span>
-      <span className="bsk-stat__value num">{fmtInt(value)}</span>
-      <span className="bsk-stat__sub">{sub}</span>
     </div>
   )
 }
@@ -131,12 +121,12 @@ function BasketTable({ list }: { list: BasketList }) {
         // The whole row answers the mouse; the keyboard uses the link on the name
         <div
           key={b.id}
-          className="grid-table__row bsk-table__row"
+          className="grid-table__row grid-table__row--link bsk-table__row"
           style={cols}
           onClick={() => navigate(`/baskets/${encodeURIComponent(b.id)}`)}
         >
           <StatusDot status={STATUS_OF[b.status]} />
-          <span className="bsk-table__name">
+          <span className="grid-table__name">
             <Link to={`/baskets/${encodeURIComponent(b.id)}`} onClick={(e) => e.stopPropagation()}>{b.name}</Link>
             <em>{holdsBack(b)}</em>
           </span>
@@ -166,15 +156,15 @@ export function BasketPage() {
   return (
     <div className="page">
       <PageHeader code="BSK" title={b.name} sample={sample}>
-        <Link to="/baskets" className="bsk-back">← All baskets</Link>
+        <Link to="/baskets" className="back-link">← All baskets</Link>
       </PageHeader>
 
-      <div className="bsk-card">
-        <section className={`bsk-verdict paper bsk-verdict--${b.status}`}>
-          <span className="bsk-verdict__eyebrow"><StatusDot status={STATUS_OF[b.status]} /> {STATUS_LABEL[b.status]}</span>
-          <p className="bsk-verdict__text">{b.verdict}</p>
+      <div className="card-layout">
+        <section className={`verdict paper verdict--${STATUS_OF[b.status]} bsk-verdict`}>
+          <span className="verdict__eyebrow"><StatusDot status={STATUS_OF[b.status]} /> {STATUS_LABEL[b.status]}</span>
+          <p className="verdict__text">{b.verdict}</p>
           <BuildBar demand={b.demand} canBuild={b.canBuild} withTrucks={b.withTrucks} label={b.name} />
-          <dl className="bsk-verdict__facts">
+          <dl className="verdict__facts">
             <div><dt>Needed by {by}</dt><dd className="num">{fmtInt(b.demand)}</dd><small>baskets in the demand plan</small></div>
             <div><dt>From the shelf</dt><dd className="num">{fmtInt(b.canBuild)}</dd><small>can be built today</small></div>
             <div><dt>With the trucks</dt><dd className="num">{fmtInt(b.withTrucks)}</dd><small>if every truck arrives</small></div>

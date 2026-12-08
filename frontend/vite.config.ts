@@ -29,6 +29,14 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           headers: { Authorization: auth },
         },
+        // The events of the desk: the page that signs the browser in, and the
+        // WebSocket that follows in the session it started (src/api/events.ts)
+        '/advent-desk/AdventDesk.Events': {
+          target,
+          changeOrigin: true,
+          ws: true,
+          headers: { Authorization: auth },
+        },
       },
     },
     build: {

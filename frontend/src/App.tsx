@@ -6,6 +6,7 @@ import { SignIn } from './components/SignIn'
 import './components/ui.css'
 import { Santa } from './components/Santa'
 import { Gift } from './components/Gift'
+import { LiveEvents } from './components/LiveEvents'
 import { AdventPage } from './pages/Advent'
 import { BasketPage, BasketsPage } from './pages/Baskets'
 import { HumidityPage } from './pages/Humidity'
@@ -32,6 +33,8 @@ function Layout() {
       <main>
         <Outlet />
       </main>
+      {/* Only once signed in: listening takes one of the few places IRIS has */}
+      {meta.data && <LiveEvents />}
       <Gift />
       <Santa />
       <ScrollRestoration />

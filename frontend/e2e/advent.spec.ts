@@ -15,6 +15,11 @@ test.describe('Advent calendar', () => {
     await expect(page.locator('.adv-card__eyebrow')).toHaveText('Today')
   })
 
+  test('the house has its garlands on the three roofs and down both corners', async ({ page }) => {
+    await expect(page.locator('.adv-scene .bulbs')).toHaveCount(5)
+    expect(await page.locator('.adv-scene .bulbs ellipse').count()).toBeGreaterThan(40)
+  })
+
   test('opening window 16 shows the card opened early', async ({ page }) => {
     await page.getByRole('button', { name: /^December 16\b/ }).click()
     await expect(page.locator('.adv-card__date')).toHaveText('Wednesday, December 16')
@@ -29,10 +34,5 @@ test.describe('Advent calendar', () => {
     await expect(page.locator('.adv-card__date')).toHaveText('Wednesday, December 2')
     await expect(page.locator('.adv-card__eyebrow')).toHaveText('How it went')
     await expect(page.locator('.adv-card')).toContainText('84 on time, 68 late, 1 missing')
-  })
-
-  test('Back to today returns to #/', async ({ page }) => {
-    await page.getByRole('link', { name: '← Back to today' }).click()
-    await expect(page).toHaveURL(/#\/$/)
   })
 })

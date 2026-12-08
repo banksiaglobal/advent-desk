@@ -16,7 +16,7 @@ const SEVERITIES: { value: Severity; label: string }[] = [
   { value: 'low', label: 'Low' },
 ]
 
-export function SeverityTag({ severity }: { severity: Severity }) {
+function SeverityTag({ severity }: { severity: Severity }) {
   return <span className={`sev-tag sev-tag--${severity}`}>{severity}</span>
 }
 
@@ -129,7 +129,7 @@ function Impacted({ issue }: { issue: Issue }) {
   return <span>{type}</span>
 }
 
-export function IssueCard({ issue }: { issue: Issue }) {
+export function IssueCard({ issue, marked = false }: { issue: Issue; marked?: boolean }) {
   const resolve = useResolveIssue()
   const [closing, setClosing] = useState(false)
   const [comment, setComment] = useState('')
@@ -142,7 +142,10 @@ export function IssueCard({ issue }: { issue: Issue }) {
   }
 
   return (
-    <article className={`issue paper issue--${issue.severity} ${open ? '' : 'issue--closed'}`}>
+    <article
+      id={`issue-${issue.id}`}
+      className={`issue paper issue--${issue.severity} ${open ? '' : 'issue--closed'} ${marked ? 'issue--marked' : ''}`}
+    >
       <header className="issue__head">
         <SeverityTag severity={issue.severity} />
         <span className="issue__source">{issue.sourceLabel}</span>

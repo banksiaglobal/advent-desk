@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { useMeta } from '../api/hooks'
 import { API_MODE } from '../api/client'
 import { fmtLongDay } from '../lib/format'
+import { EventsLinkBadge } from './LiveEvents'
 import { Snow } from './Snow'
 import './Header.css'
 
@@ -34,6 +35,7 @@ export function Header() {
             <div className="header__date">
               <span>{fmtLongDay(m.today)}</span>
               {m.clock === 'frozen' && <span className="header__frozen" title="The application date is fixed in the settings">frozen</span>}
+              <EventsLinkBadge />
             </div>
           )}
           {m && (
