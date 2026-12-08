@@ -1,0 +1,50 @@
+slice_name: Late store deliveries, day by day
+description: Share of the shipments promised to the stores for a day that arrived
+  late.
+certified_by: null
+certification_details: null
+viz_type: echarts_timeseries_line
+params:
+  viz_type: echarts_timeseries_line
+  x_axis: committedDay
+  time_grain_sqla: null
+  metrics:
+  - late_share
+  groupby: []
+  adhoc_filters: []
+  row_limit: 10000
+  order_desc: true
+  truncate_metric: true
+  show_empty_columns: true
+  comparison_type: values
+  annotation_layers: []
+  x_axis_title: ''
+  x_axis_title_margin: 15
+  y_axis_title: ''
+  y_axis_title_margin: 15
+  y_axis_title_position: Left
+  color_scheme: supersetColors
+  show_legend: false
+  legendType: scroll
+  legendOrientation: top
+  x_axis_time_format: '%d %b'
+  tooltipTimeFormat: '%d %b %Y'
+  y_axis_format: .0%
+  truncateYAxis: false
+  y_axis_bounds:
+  - 0
+  - 1
+  rich_tooltip: true
+  showTooltipTotal: true
+  show_value: false
+  only_total: true
+  zoomable: false
+  extra_form_data: {}
+  markerEnabled: true
+  markerSize: 5
+  datasource: 4__table
+query_context: null
+cache_timeout: null
+uuid: ac435c77-4449-45e4-9d52-166b6f115888
+version: 1.0.0
+dataset_uuid: 7d1bb42f-ac04-48b6-90e1-45d32c4b4f1c

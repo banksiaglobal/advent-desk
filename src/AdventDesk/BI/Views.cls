@@ -85,8 +85,9 @@ ClassMethod Definition(view As %String) As %String
 
 /// Makes the account of a BI tool, or resets its password: it may open an SQL
 /// connection to this namespace, SELECT from the five views, and read the
-/// definitions of properties in the class dictionary (a driver asks for them to
-/// list columns). No table, no global, no method of a class, no web application.
+/// definitions of properties and indices in the class dictionary (a driver asks
+/// for them to describe a view). No table, no global, no method of a class, no
+/// web application.
 /// Name and password come from the environment when they are not given
 /// (ADVENT_DESK_BI_USER, ADVENT_DESK_BI_PASSWORD). Without a password nothing is made.
 ClassMethod EnableReader(username As %String = "", password As %String = "") As %Status
@@ -107,9 +108,11 @@ ClassMethod EnableReader(username As %String = "", password As %String = "") As 
     for n = 1:1:$length(..#FUNCTIONS, ",") {
         set sc = $$$ADDSC(sc, ..Grant("EXECUTE ON AdventDesk_BI."_$piece(..#FUNCTIONS, ",", n)))
     }
-    // sqlalchemy-iris joins the class dictionary when it lists the columns of a view.
-    // Definitions of properties, no data: without it a BI tool cannot show a column list.
+    // sqlalchemy-iris joins the class dictionary when it lists the columns of a view
+    // and when it looks for its indices. Definitions, no data: without them a BI
+    // tool cannot show a column list, and Superset does not take a view as a dataset.
     set sc = $$$ADDSC(sc, ..Grant("SELECT ON %Dictionary.PropertyDefinition"))
+    set sc = $$$ADDSC(sc, ..Grant("SELECT ON %Dictionary.IndexDefinition"))
     quit sc
 }
 
