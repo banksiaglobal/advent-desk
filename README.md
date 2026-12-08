@@ -642,11 +642,14 @@ The tiles:
 | Suppliers on time, with the watching and warning thresholds | KPI `SupplierOnTimeDelivery` |
 | Warehouse lots too close to ship | KPI `InventoryExpiringSoon` |
 | Late store deliveries | KPI `SalesOrdersLate` |
+| Baskets short by Christmas Eve | KPI `BasketsShort` |
+| Dock humidity peak in the days ahead | KPI `WarehouseHumidityHigh` |
 | Expired lots still on the shelves | KPI `InventoryExpired` |
-| On-time deliveries by supplier and by week | KPI `SupplierOnTimeDelivery`, expanded |
-| Late deliveries by store | KPI `SalesOrdersLate`, expanded |
-| Lots by status | cube `AdventDeskLots` |
+| Supply deliveries by supplier: on time and late | cube `AdventDeskDeliveries` |
+| On-time deliveries by week | KPI `SupplierOnTimeDelivery`, expanded |
+| Suppliers on the naughty list | KPI `SuppliersOnNaughtyList` |
 | Units on the shelves by product and lot status | cube `AdventDeskLots` |
+| Store deliveries by store: early, on time and late | cube `SalesShipmentCube` (SCO), delivered shipments |
 
 Things to know:
 
@@ -661,6 +664,12 @@ Things to know:
   (60% where Advent Desk says 59.6%).
 - Workbench finds a cube by the last part of its class name, so the cube classes are
   named after their cubes (`AdventDesk.Analytics.AdventDeskLots`).
+- Workbench chooses the colours: a chart of one series gets a colour per bar, a chart
+  of several series a colour per series, in the order of their size. So the
+  breakdowns are charts of two or three series (on time and late, the lot statuses):
+  the same blue, orange and green on every tile, and bars in the order of their
+  totals. A colour cannot be given to a status, and only one tile is coloured by lot
+  status, so that no two tiles disagree.
 
 ### The late-delivery model
 

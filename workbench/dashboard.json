@@ -24,31 +24,18 @@
         "selection": { "source": "kpi", "kpi": "SalesOrdersLate", "chartType": "bullet" }
       },
       {
-        "id": "advent-desk-suppliers-by-name",
+        "id": "advent-desk-baskets-short",
         "kind": "chart",
-        "title": "On-time deliveries by supplier, %",
-        "layout": { "w": 2, "h": 2 },
-        "selection": { "source": "kpi", "kpi": "SupplierOnTimeDelivery", "expandDimension": "supplierName", "chartType": "bar" }
+        "title": "Baskets short by Christmas Eve",
+        "layout": { "w": 1, "h": 1 },
+        "selection": { "source": "kpi", "kpi": "BasketsShort", "chartType": "bullet" }
       },
       {
-        "id": "advent-desk-lots-by-status",
+        "id": "advent-desk-humidity-peak",
         "kind": "chart",
-        "title": "Lots by status",
-        "layout": { "w": 1, "h": 2 },
-        "selection": {
-          "source": "cube",
-          "cube": "AdventDeskLots",
-          "measures": ["%COUNT"],
-          "dimensions": [{ "name": "LotStatus", "role": "category" }],
-          "chartType": "bar"
-        }
-      },
-      {
-        "id": "advent-desk-suppliers-by-week",
-        "kind": "chart",
-        "title": "On-time deliveries by week, %",
-        "layout": { "w": 2, "h": 1 },
-        "selection": { "source": "kpi", "kpi": "SupplierOnTimeDelivery", "expandDimension": "week", "chartType": "column" }
+        "title": "Dock humidity peak in the days ahead",
+        "layout": { "w": 1, "h": 1 },
+        "selection": { "source": "kpi", "kpi": "WarehouseHumidityHigh", "chartType": "bullet" }
       },
       {
         "id": "advent-desk-lots-expired",
@@ -56,6 +43,36 @@
         "title": "Expired lots still on the shelves",
         "layout": { "w": 1, "h": 1 },
         "selection": { "source": "kpi", "kpi": "InventoryExpired", "chartType": "solidgauge" }
+      },
+      {
+        "id": "advent-desk-suppliers-by-name",
+        "kind": "chart",
+        "title": "Supply deliveries by supplier: on time and late",
+        "layout": { "w": 2, "h": 2 },
+        "selection": {
+          "source": "cube",
+          "cube": "AdventDeskDeliveries",
+          "measures": ["%COUNT"],
+          "dimensions": [
+            { "name": "SupplierName", "role": "category" },
+            { "name": "Punctuality", "role": "series" }
+          ],
+          "chartType": "bar"
+        }
+      },
+      {
+        "id": "advent-desk-suppliers-by-week",
+        "kind": "chart",
+        "title": "On-time deliveries by week, %",
+        "layout": { "w": 1, "h": 1 },
+        "selection": { "source": "kpi", "kpi": "SupplierOnTimeDelivery", "expandDimension": "week", "chartType": "line" }
+      },
+      {
+        "id": "advent-desk-suppliers-naughty",
+        "kind": "chart",
+        "title": "Suppliers on the naughty list",
+        "layout": { "w": 1, "h": 1 },
+        "selection": { "source": "kpi", "kpi": "SuppliersOnNaughtyList", "chartType": "bullet" }
       },
       {
         "id": "advent-desk-units-by-product",
@@ -76,9 +93,19 @@
       {
         "id": "advent-desk-stores-by-name",
         "kind": "chart",
-        "title": "Late deliveries by store, %",
+        "title": "Store deliveries by store: early, on time and late",
         "layout": { "w": 3, "h": 2 },
-        "selection": { "source": "kpi", "kpi": "SalesOrdersLate", "expandDimension": "store", "chartType": "bar" }
+        "selection": {
+          "source": "cube",
+          "cube": "SalesShipmentCube",
+          "measures": ["%COUNT"],
+          "dimensions": [
+            { "name": "customer", "role": "category", "level": "[customer].[H1].[name]" },
+            { "name": "actualVsCommittedDelivery", "role": "series" },
+            { "name": "status", "role": "filter", "member": "Delivered" }
+          ],
+          "chartType": "bar"
+        }
       }
     ]
   }
