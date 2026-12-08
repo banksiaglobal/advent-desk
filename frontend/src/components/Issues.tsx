@@ -53,7 +53,9 @@ export function IssueForm({ draft, onCancel, onDone, tone = 'paper' }: {
     const issue = create.data.data
     return (
       <div className={`issue-form issue-form--${tone} issue-form--done`} role="status">
-        <strong>Logged as <span className="mono">{issue.id}</span> in Supply Chain Orchestrator.</strong>
+        <strong>
+          {issueNumber(issue) ? <>Logged as <span className="mono">{issueNumber(issue)}</span></> : 'Logged'} in Supply Chain Orchestrator.
+        </strong>
         <span>
           <Link to="/issues">Open issues →</Link>
         </span>
@@ -108,13 +110,23 @@ export function IssueForm({ draft, onCancel, onDone, tone = 'paper' }: {
   )
 }
 
+/**
+ * The number Sam can say out loud: ISS-1001 for an issue logged from the desk. An
+ * issue SCO raised from a KPI has a GUID instead, which tells Sam nothing: null.
+ */
+export function issueNumber(issue: Issue): string | null {
+  return /^ISS-\d+$/.test(issue.id) ? issue.id : null
+}
+
 /** Where the issue points to, as a link when the app has a screen for it */
 function Impacted({ issue }: { issue: Issue }) {
   const { impactedObjectType: type, impactedObjectId: id } = issue
   if (!type) return null
   if (type === 'Supplier' && id) return <Link to={`/suppliers/${encodeURIComponent(id)}`}>Supplier {id}</Link>
   if (type === 'ProductInventory') return <Link to="/writeoff">{id ? 'Lot' : 'Lots'} in the warehouse</Link>
-  return <span>{type}{id ? ` ${id}` : ''}</span>
+  if (type === 'Product' && id) return <Link to={`/baskets/${encodeURIComponent(id)}`}>Basket {id}</Link>
+  if (type === 'HumidityDay') return <Link to="/humidity">Humidity forecast</Link>
+  return <span>{type}</span>
 }
 
 export function IssueCard({ issue }: { issue: Issue }) {
@@ -134,7 +146,7 @@ export function IssueCard({ issue }: { issue: Issue }) {
       <header className="issue__head">
         <SeverityTag severity={issue.severity} />
         <span className="issue__source">{issue.sourceLabel}</span>
-        <span className="issue__id mono">{issue.id}</span>
+        {issueNumber(issue) && <span className="issue__id mono">{issueNumber(issue)}</span>}
       </header>
 
       <h3 className="issue__title">{issue.title}</h3>

@@ -1,0 +1,234 @@
+/* Baskets at risk: the board and the card of one basket */
+
+/* Summary strip */
+.bsk-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s5);
+  margin-bottom: var(--s5);
+}
+
+@media (max-width: 860px) {
+  .bsk-summary {
+    grid-template-columns: 1fr;
+  }
+}
+
+.bsk-stat {
+  --accent: var(--status-ok);
+  display: grid;
+  gap: var(--s1);
+  padding: var(--s5) var(--s6);
+  border-radius: var(--radius-l);
+  background: linear-gradient(180deg, rgba(30, 38, 86, 0.75), rgba(21, 28, 66, 0.75));
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--accent);
+}
+
+.bsk-stat--trucks { --accent: var(--status-watching); }
+.bsk-stat--short { --accent: var(--status-warning); }
+
+.bsk-stat__label {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-mute);
+}
+
+.bsk-stat__value {
+  font-family: var(--font-display);
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.bsk-stat--short .bsk-stat__value {
+  color: #ff8b96;
+}
+
+.bsk-stat__sub {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+/* The demand bar: shelf, trucks, missing */
+.bsk-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.bsk-bar i {
+  display: block;
+  height: 100%;
+}
+
+.bsk-bar__shelf { background: var(--mint); }
+.bsk-bar__road { background: var(--amber); }
+.bsk-bar__missing { background: var(--red); }
+
+.bsk-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s4);
+  font-size: 12.5px;
+  color: var(--ink-mute);
+}
+
+.bsk-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+
+/* The board */
+.bsk-table__row {
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.bsk-table__row:hover {
+  background: rgba(255, 122, 92, 0.07);
+}
+
+.bsk-table__name {
+  display: grid;
+}
+
+.bsk-table__name a {
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.bsk-table__name em {
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  color: var(--peach);
+}
+
+.bsk-table__short {
+  color: #ff8b96;
+  font-weight: 600;
+}
+
+/* Status of a basket or a part */
+.bsk-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.bsk-tag--covered { background: rgba(127, 224, 181, 0.15); color: var(--mint); }
+.bsk-tag--trucks { background: rgba(255, 200, 97, 0.15); color: var(--amber); }
+.bsk-tag--short { background: rgba(255, 77, 94, 0.18); color: #ff8b96; }
+
+/* The card of one basket */
+.bsk-back {
+  color: var(--peach);
+  text-decoration: none;
+}
+
+.bsk-back:hover {
+  text-decoration: underline;
+}
+
+.bsk-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: var(--s5);
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .bsk-card {
+    grid-template-columns: 1fr;
+  }
+}
+
+.bsk-verdict {
+  --accent: var(--status-ok);
+  display: grid;
+  gap: var(--s4);
+  padding: var(--s8);
+  border-top: 6px solid var(--accent);
+}
+
+.bsk-verdict--trucks { --accent: var(--status-watching); }
+.bsk-verdict--short { --accent: var(--red); }
+
+.bsk-verdict .bsk-bar {
+  background: var(--paper-2);
+}
+
+.bsk-verdict__eyebrow {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--paper-ink-soft);
+}
+
+.bsk-verdict__text {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.bsk-verdict--short .bsk-verdict__text {
+  color: var(--red-deep);
+}
+
+.bsk-verdict__facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s4) var(--s6);
+  margin: 0;
+}
+
+.bsk-verdict__facts div {
+  display: grid;
+}
+
+.bsk-verdict__facts dt {
+  font-size: 12px;
+  color: var(--paper-ink-soft);
+}
+
+.bsk-verdict__facts dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.bsk-verdict__facts small {
+  font-size: 12px;
+  color: var(--paper-ink-soft);
+}
+
+.bsk-parts__name {
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.bsk-parts__name:hover {
+  color: var(--peach);
+}
+
+.bsk-trucks {
+  margin-top: var(--s5);
+}

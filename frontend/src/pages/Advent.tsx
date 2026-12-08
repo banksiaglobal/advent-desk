@@ -1,39 +1,32 @@
-import { useState } from 'react'
+import { useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useAdvent, useMeta } from '../api/hooks'
 import type { AdventWindow } from '../api/types'
-import facade from '../assets/warehouse.svg'
+import { HOUSE, HouseBack, HouseFacade, HouseFront, windowBox } from '../components/AdventHouse'
 import { ErrorState, Loading, PageHeader } from '../components/ui'
 import { fmtInt, fmtLongDay, fmtMoney, parseDay } from '../lib/format'
 import './Advent.css'
 
-// The advent calendar: the warehouse facade with 24 windows, December 1 to 24.
-// Past days tell how the deliveries went, today glows, a future window can be opened
-// early to see what expires that day and how many trucks are due.
-//
-// The windows sit over the empty wall of the facade (#calendar-area in
-// assets/warehouse.svg): x 150..1050, y 340..800 of a 1200 x 900 drawing.
-
-const AREA = { x: 150, y: 340, w: 900, h: 460, gap: 14 }
-const COLS = 6
-const ROWS = 4
+// The advent calendar: a house with 24 windows, December 1 to 24 (the drawing is in
+// components/AdventHouse.tsx). Past days tell how the deliveries went, today glows, a
+// future window can be opened early to see what expires that day and how many trucks
+// are due. The house leans after the pointer, in three layers, so it looks 3D.
 
 type State = AdventWindow['state']
 
 /** Position of a window in percent of the drawing */
-function windowBox(day: number) {
-  const i = day - 1
-  const col = i % COLS
-  const row = Math.floor(i / COLS)
-  const cw = (AREA.w - AREA.gap * (COLS + 1)) / COLS
-  const ch = (AREA.h - AREA.gap * (ROWS + 1)) / ROWS
+function windowStyle(day: number): CSSProperties {
+  const b = windowBox(day)
   return {
-    left: `${((AREA.x + AREA.gap + col * (cw + AREA.gap)) / 1200) * 100}%`,
-    top: `${((AREA.y + AREA.gap + row * (ch + AREA.gap)) / 900) * 100}%`,
-    width: `${(cw / 1200) * 100}%`,
-    height: `${(ch / 900) * 100}%`,
+    left: `${(b.x / HOUSE.width) * 100}%`,
+    top: `${(b.y / HOUSE.height) * 100}%`,
+    width: `${(b.w / HOUSE.width) * 100}%`,
+    height: `${(b.h / HOUSE.height) * 100}%`,
   }
 }
+
+/** The wrapping paper of a closed window: six patterns, by day */
+const WRAPS = 6
 
 /** Where a day stands against the application date, for days the API sent nothing about */
 function stateOf(day: number, today: string): State {
@@ -66,6 +59,20 @@ export function AdventPage() {
   const advent = useAdvent()
   const [selected, setSelected] = useState<number | null>(null)
   const [opened, setOpened] = useState<Set<number>>(new Set())
+  const scene = useRef<HTMLDivElement>(null)
+
+  // The house leans a few degrees towards the pointer
+  const lean = (e: PointerEvent<HTMLDivElement>) => {
+    const el = scene.current
+    if (!el || e.pointerType === 'touch') return
+    const r = el.getBoundingClientRect()
+    el.style.setProperty('--ry', `${((e.clientX - r.left) / r.width - 0.5) * 10}deg`)
+    el.style.setProperty('--rx', `${(0.5 - (e.clientY - r.top) / r.height) * 6}deg`)
+  }
+  const straighten = () => {
+    scene.current?.style.setProperty('--ry', '0deg')
+    scene.current?.style.setProperty('--rx', '0deg')
+  }
 
   if (advent.isError) return <div className="page"><ErrorState error={advent.error} /></div>
   if (meta.isError && !advent.data) return <div className="page"><ErrorState error={meta.error} /></div>
@@ -94,52 +101,77 @@ export function AdventPage() {
 
   return (
     <div className="page">
-      <PageHeader title="Advent calendar" sample={sample}>
-        Every window is a day of December. Past days show how the deliveries went, future windows can be
-        opened early. A <span className="adv-dot adv-dot--expiring" /> red dot means stock expires that day, a{' '}
-        <span className="adv-dot adv-dot--supply" /> yellow one means trucks are missing or likely late.
-      </PageHeader>
+      <PageHeader title="Advent calendar" sample={sample} />
 
       <div className="adv-layout">
-        <div className="adv-house">
-          <img src={facade} alt="" className="adv-house__facade" />
-          {Array.from({ length: 24 }, (_, i) => i + 1).map((day) => {
-            const w = byDay.get(day)
-            const state = stateFor(day)
-            return (
-              <button
-                key={day}
-                type="button"
-                className={[
-                  'adv-window',
-                  `adv-window--${state}`,
-                  isOpen(day) ? 'adv-window--open' : '',
-                  current === day ? 'adv-window--selected' : '',
-                ].join(' ')}
-                style={windowBox(day)}
-                onClick={() => choose(day)}
-                aria-label={windowLabel(day, state, w)}
-                aria-pressed={current === day}
-              >
-                <span className="adv-window__inside">
-                  <span className="adv-window__day">{day}</span>
-                  {w && w.flag !== 'none' && <span className={`adv-dot adv-dot--${w.flag}`} />}
-                  <WindowGlance w={w} state={state} />
-                </span>
-                <span className="adv-window__door" aria-hidden>
-                  <span className="adv-window__number">{day}</span>
-                </span>
-              </button>
-            )
-          })}
+        <div className="adv-scene" ref={scene} onPointerMove={lean} onPointerLeave={straighten}>
+          <div className="adv-house">
+            <div className="adv-layer adv-layer--back"><HouseBack /></div>
+            <div className="adv-layer adv-layer--facade"><HouseFacade /></div>
+            <div className="adv-layer adv-layer--windows">
+              {Array.from({ length: 24 }, (_, i) => i + 1).map((day) => {
+                const w = byDay.get(day)
+                const state = stateFor(day)
+                const { shape, hinge } = windowBox(day)
+                return (
+                  <button
+                    key={day}
+                    type="button"
+                    className={[
+                      'adv-window',
+                      `adv-window--${shape}`,
+                      hinge === 'right' ? 'adv-window--hinge-right' : '',
+                      `adv-window--${state}`,
+                      `adv-wrap--${day % WRAPS}`,
+                      isOpen(day) ? 'adv-window--open' : '',
+                      current === day ? 'adv-window--selected' : '',
+                    ].join(' ')}
+                    style={windowStyle(day)}
+                    onClick={() => choose(day)}
+                    aria-label={windowLabel(day, state, w)}
+                    aria-pressed={current === day}
+                  >
+                    <span className="adv-window__inside">
+                      <span className="adv-window__day">{day}</span>
+                      {w && w.flag !== 'none' && <span className={`adv-dot adv-dot--${w.flag}`} />}
+                      <WindowGlance w={w} state={state} />
+                    </span>
+                    {/* A square window has two shutters, the others one door */}
+                    {shape === 'square' ? (
+                      <>
+                        <span className="adv-window__door adv-window__door--left" aria-hidden />
+                        <span className="adv-window__door adv-window__door--right" aria-hidden />
+                      </>
+                    ) : (
+                      <span className="adv-window__door" aria-hidden />
+                    )}
+                    <span className="adv-window__number" aria-hidden>{day}</span>
+                  </button>
+                )
+              })}
+            </div>
+            <div className="adv-layer adv-layer--front"><HouseFront /></div>
+          </div>
         </div>
 
         <aside className="adv-detail">
-          {current ? (
-            <Detail year={year} day={current} w={byDay.get(current)} state={stateFor(current)} />
-          ) : (
-            <div className="panel"><p className="muted">Pick a window.</p></div>
-          )}
+          <section className="adv-card paper">
+            <div className="adv-intro">
+              <p>
+                Every window is a day of December. Past days show how the deliveries went, a future window can
+                be opened early.
+              </p>
+              <p className="adv-intro__legend">
+                <span><span className="adv-dot adv-dot--expiring" /> stock expires</span>
+                <span><span className="adv-dot adv-dot--supply" /> trucks missing or likely late</span>
+              </p>
+            </div>
+            {current ? (
+              <Detail year={year} day={current} w={byDay.get(current)} state={stateFor(current)} />
+            ) : (
+              <p className="muted">Pick a window.</p>
+            )}
+          </section>
         </aside>
       </div>
     </div>
@@ -174,7 +206,7 @@ function Detail({ year, day, w, state }: { year: number; day: number; w?: Advent
   const date = w?.date ?? `${year}-12-${String(day).padStart(2, '0')}`
   const caption = CAPTIONS[w?.flag ?? 'none'][day % 3]
   return (
-    <section className={`adv-card paper adv-card--${w?.flag ?? 'none'}`}>
+    <div className={`adv-day adv-day--${w?.flag ?? 'none'}`}>
       <span className="adv-card__eyebrow">
         {state === 'today' ? 'Today' : state === 'past' ? 'How it went' : 'Opened early'}
       </span>
@@ -182,7 +214,7 @@ function Detail({ year, day, w, state }: { year: number; day: number; w?: Advent
       <p className="adv-card__caption">{caption}</p>
 
       {!w ? (
-        <p className="adv-card__empty">No numbers for this day yet. They come with the calendar endpoint of the backend.</p>
+        <p className="adv-card__empty">No numbers for this day.</p>
       ) : (
         <dl className="adv-card__facts">
           <div>
@@ -229,6 +261,6 @@ function Detail({ year, day, w, state }: { year: number; day: number; w?: Advent
       {w?.flag === 'expiring' && state !== 'past' && <Link to="/lots" className="btn btn-small adv-card__go">Pick the lots →</Link>}
       {w?.flag === 'expiring' && state === 'past' && <Link to="/writeoff" className="btn btn-small adv-card__go">Write-off list →</Link>}
       {w?.flag === 'supply' && <Link to="/suppliers" className="btn btn-small adv-card__go">Suppliers →</Link>}
-    </section>
+    </div>
   )
 }

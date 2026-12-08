@@ -7,9 +7,10 @@ import './components/ui.css'
 import { Santa } from './components/Santa'
 import { Gift } from './components/Gift'
 import { AdventPage } from './pages/Advent'
+import { BasketPage, BasketsPage } from './pages/Baskets'
 import { HumidityPage } from './pages/Humidity'
 import { LotsPage } from './pages/Lots'
-import { Placeholder } from './pages/Placeholder'
+import { NotFound } from './pages/NotFound'
 import { Issues } from './pages/Issues'
 import { SupplierPage } from './pages/Supplier'
 import { StoresPage } from './pages/Stores'
@@ -69,9 +70,9 @@ const router = createHashRouter([
       { path: 'humidity', element: <HumidityPage /> },
       { path: 'issues', element: <Issues /> },
       { path: 'advent', element: <AdventPage /> },
-      { path: 'baskets', element: <Placeholder code="BSK" title="Baskets at risk" stage="stage 4 (Dec 16–17)" /> },
-      { path: 'baskets/:id', element: <Placeholder code="BSK" title="Basket" stage="stage 4 (Dec 16–17)" /> },
-      { path: '*', element: <Placeholder title="Nothing here" stage="no stage at all, this address does not exist" /> },
+      { path: 'baskets', element: <BasketsPage /> },
+      { path: 'baskets/:id', element: <BasketPage /> },
+      { path: '*', element: <NotFound /> },
     ],
   },
 ])

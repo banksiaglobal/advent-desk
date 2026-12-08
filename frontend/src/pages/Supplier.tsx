@@ -4,7 +4,7 @@ import { useInbound, useIssues, useSupplier, useSuppliers } from '../api/hooks'
 import type { Severity, Status, SupplierDetail } from '../api/types'
 import { Lollipops } from '../components/charts'
 import { InboundTable, ModelNote } from '../components/Inbound'
-import { IssueForm } from '../components/Issues'
+import { IssueForm, issueNumber } from '../components/Issues'
 import { ErrorState, Loading, PageHeader, StatusDot } from '../components/ui'
 import { fmtInt, fmtPct } from '../lib/format'
 import { onTimeStatus } from '../lib/status'
@@ -94,7 +94,7 @@ function Verdict({ s, weekLabel, weekShort }: { s: SupplierDetail; weekLabel: st
       </dl>
       {already && (
         <p className="sup-verdict__open">
-          Already open: <Link to="/issues">{already.id}</Link>, {already.title}
+          Already open: <Link to="/issues">{issueNumber(already) ?? 'an issue'}</Link>, {already.title}
         </p>
       )}
       {logging ? (
