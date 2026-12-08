@@ -66,8 +66,11 @@ info:
       bill of materials, the shelf is the stock the next-lot rule can still ship, the
       road is the supply shipments that are shipped and not delivered. A part several
       baskets use is divided between them in proportion to what each needs.
-    - `/report.pdf` and `/events` are in the contract and not built yet: they answer
-      `501` with code `not_implemented`.
+    - `/report.pdf` is the morning report as a PDF file: the coupons and to-dos of
+      `/today`, the brief of `/summary`, the suppliers of the week, the baskets, the
+      humidity forecast and the open issues, laid out on A4 pages by Embedded Python.
+    - `/events` is in the contract and not built yet: it answers `501` with code
+      `not_implemented`.
     - `/issues/{id}/similar` finds past cases that look like the issue and says what
       was done about them. The cases are the casebook of the own dataset
       (`own-dataset/past-cases.csv`) and the SCO issues a person closed with a comment.
@@ -844,14 +847,13 @@ paths:
       tags: [Reports]
       summary: The morning report as a PDF file
       description: |
-        What the Today screen says, on paper: the coupons, the to-do list, the baskets
-        at risk and the open issues of the application date. It is made on the server
-        on every request.
+        What the Today screen says, on paper: the morning brief, the coupons, the
+        to-do list, the suppliers of the week, the baskets at risk, the humidity
+        forecast and the open issues of the application date, on two or three A4
+        pages. It is made on the server on every request.
 
         The answer is a file, so the web interface asks for it with `fetch` and its
         `Authorization` header and saves the body; a plain link would not be signed in.
-
-        Not built yet: the endpoint answers 501 until it is.
       operationId: getReportPdf
       responses:
         "200":
@@ -864,7 +866,6 @@ paths:
           content:
             application/pdf:
               schema: { type: string, format: binary }
-        "501": { $ref: "#/components/responses/NotImplemented" }
 
   /events:
     get:
