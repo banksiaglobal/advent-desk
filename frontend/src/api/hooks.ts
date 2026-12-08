@@ -2,14 +2,18 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request, type Loaded, type Query } from './client'
+import { usePreviewDay } from '../lib/preview'
 import type {
   Advent, BasketDetail, BasketList, Humidity, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, NewIssue, NextLot, StoreList, SupplierDetail,
   SimilarCase, Summary, SupplierList, InboundShipmentList, Today, Writeoff, WriteoffResult,
 } from './types'
 
 function useGet<T>(path: string, query?: Query, enabled = true) {
+  // The day Sam looks ahead to is part of the key: each day has its own answers,
+  // and choosing another day reads the screen again (the client adds ?today=)
+  const day = usePreviewDay()
   return useQuery({
-    queryKey: [path, query ?? {}],
+    queryKey: [path, query ?? {}, day],
     queryFn: () => request<T>('GET', path, { query }),
     enabled,
   })

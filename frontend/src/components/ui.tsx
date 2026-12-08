@@ -32,6 +32,24 @@ export function PageHeader({ code, title, children, sample }: {
 }
 
 /** The numbers are examples from the API contract, not real data */
+/** One big number of a .stat-strip, its top edge in the colour of its status */
+export function Stat({ label, value, sub, status, children }: {
+  label: string
+  value: string
+  sub: string
+  status: Status
+  children?: ReactNode
+}) {
+  return (
+    <div className={`stat stat--${status}`}>
+      <span className="stat__label">{label}</span>
+      <span className="stat__value num">{value}</span>
+      {children}
+      <span className="stat__sub">{sub}</span>
+    </div>
+  )
+}
+
 export function SampleBadge() {
   return (
     <span className="sample-badge" title="Example from the API contract: this part of the backend is not built yet">

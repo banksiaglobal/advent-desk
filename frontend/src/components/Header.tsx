@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom'
 import { useMeta } from '../api/hooks'
 import { API_MODE } from '../api/client'
-import { fmtLongDay } from '../lib/format'
+import { DayPicker } from './DayPicker'
+import { EventsLinkBadge } from './LiveEvents'
 import { Snow } from './Snow'
 import './Header.css'
 
@@ -32,8 +33,9 @@ export function Header() {
           {API_MODE === 'mock' && <span className="header__mode">mock data</span>}
           {m && (
             <div className="header__date">
-              <span>{fmtLongDay(m.today)}</span>
+              <DayPicker meta={m} />
               {m.clock === 'frozen' && <span className="header__frozen" title="The application date is fixed in the settings">frozen</span>}
+              <EventsLinkBadge />
             </div>
           )}
           {m && (

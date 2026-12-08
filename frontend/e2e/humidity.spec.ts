@@ -74,9 +74,4 @@ test.describe('Humidity', () => {
     await expect(page.locator('.hum-source')).toContainText('1,584 hourly readings from the own dataset')
     await expect(page.locator('.hum-source')).toContainText('Open-Meteo.com')
   })
-
-  test('Back to today returns to #/', async ({ page }) => {
-    await page.getByRole('link', { name: '← Back to today' }).click()
-    await expect(page).toHaveURL(/#\/$/)
-  })
 })

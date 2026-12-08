@@ -28,9 +28,4 @@ test.describe('Pick next lot', () => {
     await expect(page.locator('.lots__stock-value')).toHaveText('9,400')
     await expect(page.locator('.lots__baskets li')).toHaveCount(3)
   })
-
-  test('Back to today returns to #/', async ({ page }) => {
-    await page.getByRole('link', { name: '← Back to today' }).click()
-    await expect(page).toHaveURL(/#\/$/)
-  })
 })

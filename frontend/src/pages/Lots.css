@@ -139,24 +139,7 @@
   gap: var(--s3);
 }
 
-.lots__api-note {
-  margin: var(--s1) 0 var(--s3);
-  font-size: 13px;
-}
-
-.lots__json {
-  margin: var(--s3) 0 0;
-  padding: var(--s3);
-  max-height: 320px;
-  overflow: auto;
-  border-radius: var(--radius);
-  background: var(--night-900);
-  border: 1px solid var(--line);
-  font-size: 12px;
-  color: var(--ink-soft);
-}
-
-/* Long JSON lines scroll inside their panel instead of widening the column */
+/* Grid columns may shrink below their content: the lot table scrolls inside its panel */
 .lots__main > *,
 .lots__side > * {
   min-width: 0;

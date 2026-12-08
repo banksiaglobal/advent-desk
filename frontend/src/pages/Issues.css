@@ -15,6 +15,11 @@
   background: var(--night-900);
 }
 
+/* The order stands next to the filter; the button to log an issue goes right */
+.iss-filter--order {
+  margin-right: auto;
+}
+
 .iss-filter__btn {
   padding: 6px 16px;
   border: 0;
@@ -39,10 +44,17 @@
   margin-bottom: var(--s5);
 }
 
-.iss-list {
+.iss-list,
+.iss-list__column {
   display: grid;
+  align-content: start;
   gap: var(--s4);
-  max-width: 900px;
+}
+
+/* Two columns side by side (IssueColumns), from 900px on */
+.iss-list--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
 }
 
 .iss-empty {

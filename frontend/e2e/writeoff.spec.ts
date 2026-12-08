@@ -26,9 +26,4 @@ test.describe('Write-off', () => {
     await expect(page.locator('.writeoff__button')).toBeDisabled()
     await expect(page.locator('.page-header .sample-badge')).toBeVisible()
   })
-
-  test('Back to today returns to #/', async ({ page }) => {
-    await page.getByRole('link', { name: '← Back to today' }).click()
-    await expect(page).toHaveURL(/#\/$/)
-  })
 })

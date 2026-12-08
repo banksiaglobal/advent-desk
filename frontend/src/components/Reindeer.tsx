@@ -15,7 +15,7 @@ const DEER = {
 }
 
 /* Where Dasher is: with Santa, in the air, or on the game field */
-export type ReindeerSpot = 'santa' | 'flying' | 'field'
+type ReindeerSpot = 'santa' | 'flying' | 'field'
 
 let spot: ReindeerSpot = 'santa'
 const listeners = new Set<() => void>()
@@ -26,7 +26,7 @@ export function setReindeerSpot(next: ReindeerSpot) {
   for (const listener of listeners) listener()
 }
 
-export function useReindeerSpot(): ReindeerSpot {
+function useReindeerSpot(): ReindeerSpot {
   return useSyncExternalStore(
     (listener) => {
       listeners.add(listener)
