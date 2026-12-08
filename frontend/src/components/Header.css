@@ -1,6 +1,7 @@
 .header {
   position: relative;
-  overflow: hidden;
+  /* Above the page, so the choice of day (DayPicker) opens over it */
+  z-index: 20;
   background: linear-gradient(180deg, var(--night-900), var(--night-700));
   border-bottom: 1px solid var(--line);
 }
@@ -80,6 +81,41 @@
   color: var(--amber);
 }
 
+/* How the events reach the screen (EventsLinkBadge in LiveEvents.tsx) */
+.header__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(127, 224, 181, 0.5);
+  color: var(--mint);
+}
+
+.header__live::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 8px currentColor;
+}
+
+.header__live--polling {
+  border-color: var(--line-strong);
+  color: var(--ink-soft);
+  text-transform: none;
+  letter-spacing: 0.02em;
+}
+
+.header__live--polling::before {
+  box-shadow: none;
+}
+
 .header__countdown {
   display: flex;
   align-items: center;
@@ -110,6 +146,7 @@
 .snow {
   position: absolute;
   inset: 0;
+  overflow: hidden;
   pointer-events: none;
 }
 

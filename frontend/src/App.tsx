@@ -1,22 +1,27 @@
-import { Link, Outlet, createHashRouter, RouterProvider, ScrollRestoration, useRouteError } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Link, Outlet, useLocation, createHashRouter, RouterProvider, ScrollRestoration, useRouteError } from 'react-router-dom'
 import { ApiError } from './api/client'
 import { useMeta } from './api/hooks'
 import { Header } from './components/Header'
+import { PreviewNote } from './components/DayPicker'
 import { SignIn } from './components/SignIn'
 import './components/ui.css'
 import { Santa } from './components/Santa'
 import { Gift } from './components/Gift'
+import { LiveEvents } from './components/LiveEvents'
 import { AdventPage } from './pages/Advent'
 import { BasketPage, BasketsPage } from './pages/Baskets'
 import { HumidityPage } from './pages/Humidity'
 import { LotsPage } from './pages/Lots'
 import { NotFound } from './pages/NotFound'
+import { LabelsPage, PickItemPage, PickPage } from './pages/Pick'
 import { Issues } from './pages/Issues'
 import { SupplierPage } from './pages/Supplier'
 import { StoresPage } from './pages/Stores'
 import { SuppliersPage } from './pages/Suppliers'
 import { TodayPage } from './pages/Today'
 import { WriteoffPage } from './pages/Writeoff'
+import { setPreviewDay, usePreviewDay } from './lib/preview'
 
 // Hash routing: IRIS serves the built files as they are and has no fallback to
 // index.html, so every screen lives behind /advent-desk/index.html#/...
@@ -24,16 +29,27 @@ import { WriteoffPage } from './pages/Writeoff'
 function Layout() {
   // Every screen starts with /meta: a 401 there means nobody signed in yet
   const meta = useMeta()
+  const ahead = usePreviewDay()
+  // The screens of the warehouse floor are for a phone in one hand: no gift, no Santa
+  const floor = /^\/(pick|labels)\b/.test(useLocation().pathname)
+  // A day the API no longer takes (it has passed overnight): back to today
+  const refused = ahead && meta.error instanceof ApiError && meta.error.status === 400
+  useEffect(() => {
+    if (refused) setPreviewDay(null)
+  }, [refused])
   if (meta.error instanceof ApiError && meta.error.status === 401) return <SignIn />
 
   return (
     <>
       <Header />
+      {meta.data && <PreviewNote meta={meta.data.data} />}
       <main>
         <Outlet />
       </main>
-      <Gift />
-      <Santa />
+      {/* Only once signed in: listening takes one of the few places IRIS has */}
+      {meta.data && <LiveEvents />}
+      {!floor && <Gift />}
+      {!floor && <Santa />}
       <ScrollRestoration />
     </>
   )
@@ -72,6 +88,9 @@ const router = createHashRouter([
       { path: 'advent', element: <AdventPage /> },
       { path: 'baskets', element: <BasketsPage /> },
       { path: 'baskets/:id', element: <BasketPage /> },
+      { path: 'pick', element: <PickPage /> },
+      { path: 'pick/:item', element: <PickItemPage /> },
+      { path: 'labels', element: <LabelsPage /> },
       { path: '*', element: <NotFound /> },
     ],
   },

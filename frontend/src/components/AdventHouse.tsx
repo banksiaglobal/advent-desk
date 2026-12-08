@@ -6,11 +6,13 @@
 // (x 90..330 and 870..1110), the middle part with a gable (x 330..870), a chimney.
 // Day 1 is the round window of the gable, the 24th is the front door.
 
+import { Lights } from './Garland'
+
 export const HOUSE = { width: 1200, height: 1000 }
 
-export type WindowShape = 'round' | 'arch' | 'square' | 'door'
+type WindowShape = 'round' | 'arch' | 'square' | 'door'
 
-export interface WindowBox {
+interface WindowBox {
   x: number
   y: number
   w: number
@@ -115,8 +117,8 @@ export function HouseFacade() {
       <Lights points={[[352, 318], [600, 104], [848, 318]]} />
       <Lights points={[[78, 340], [210, 134], [342, 340]]} start={1} />
       <Lights points={[[858, 340], [990, 134], [1122, 340]]} start={2} />
-      <Lights points={[[100, 372], [100, 920]]} step={40} start={3} />
-      <Lights points={[[1100, 372], [1100, 920]]} step={40} />
+      <Lights points={[[100, 372], [100, 920]]} start={3} />
+      <Lights points={[[1100, 372], [1100, 920]]} />
       <circle cx="210" cy="96" r="12" fill="#ffc861" />
       <circle cx="990" cy="96" r="12" fill="#ffc861" />
 
@@ -124,13 +126,6 @@ export function HouseFacade() {
       <rect x="490" y="300" width="220" height="38" rx="6" fill="#151c42" stroke="#ffd2b3" strokeWidth="3" />
       <text x="600" y="326" textAnchor="middle" className="adv-sign">CRUNCHCO · DOCK 1</text>
 
-      {/* The garland across the middle part */}
-      <path d="M336 364 Q370 384 404 366 Q438 386 472 366 Q506 386 540 366 Q574 386 608 366 Q642 386 676 366 Q710 386 744 366 Q778 386 812 366 Q840 382 864 364" fill="none" stroke="#151c42" strokeWidth="3" />
-      <g className="adv-bulbs">
-        {[370, 404, 438, 472, 506, 540, 574, 608, 642, 676, 710, 744, 778, 812, 846].map((x, i) => (
-          <ellipse key={x} cx={x} cy={i % 2 ? 368 : 378} rx="6" ry="8" fill={['#ff7a5c', '#ffc861', '#8fd3ff', '#7fe0b5'][i % 4]} />
-        ))}
-      </g>
 
       {/* The porch over the door of the 24th */}
       <path d="M476 786 L600 744 L724 786" fill="none" stroke="#fff7ee" strokeWidth="12" strokeLinecap="round" strokeLinejoin="round" />
@@ -157,52 +152,6 @@ export function HouseFront() {
       <Present x={430} y={928} w={34} h={26} box="#3fa7e6" ribbon="#fff7ee" />
       <Present x={760} y={922} w={40} h={32} box="#ffc861" ribbon="#d42f43" />
     </svg>
-  )
-}
-
-const BULBS = ['#ff7a5c', '#ffc861', '#8fd3ff', '#7fe0b5']
-
-/**
- * A string of lights along a line of points: the wire sags a little between each
- * pair of bulbs, the bulbs hang from it and twinkle (.adv-bulbs in Advent.css).
- */
-function Lights({ points, step = 40, sag = 8, start = 0 }: {
-  points: [number, number][]
-  step?: number
-  sag?: number
-  start?: number
-}) {
-  let wire = ''
-  const bulbs: { x: number; y: number }[] = []
-  for (let k = 0; k + 1 < points.length; k++) {
-    const [ax, ay] = points[k]
-    const [bx, by] = points[k + 1]
-    const len = Math.hypot(bx - ax, by - ay)
-    const n = Math.max(1, Math.round(len / step))
-    // The side the wire sags to: down, or outwards on a vertical line
-    let nx = -(by - ay) / len
-    let ny = (bx - ax) / len
-    if (ny < 0 || (Math.abs(ny) < 0.01 && nx * (ax - 600) < 0)) { nx = -nx; ny = -ny }
-    for (let i = 0; i < n; i++) {
-      const x0 = ax + ((bx - ax) * i) / n
-      const y0 = ay + ((by - ay) * i) / n
-      const x1 = ax + ((bx - ax) * (i + 1)) / n
-      const y1 = ay + ((by - ay) * (i + 1)) / n
-      const mx = (x0 + x1) / 2 + nx * sag
-      const my = (y0 + y1) / 2 + ny * sag
-      wire += `${i === 0 && k === 0 ? `M${x0} ${y0}` : ''} Q${mx + nx * sag} ${my + ny * sag} ${x1} ${y1}`
-      bulbs.push({ x: mx + nx * 8, y: my + ny * 8 })
-    }
-  }
-  return (
-    <g>
-      <path d={wire} fill="none" stroke="#151c42" strokeWidth="3" />
-      <g className="adv-bulbs">
-        {bulbs.map((b, i) => (
-          <ellipse key={i} cx={b.x} cy={b.y} rx="7" ry="9.5" fill={BULBS[(i + start) % BULBS.length]} />
-        ))}
-      </g>
-    </g>
   )
 }
 

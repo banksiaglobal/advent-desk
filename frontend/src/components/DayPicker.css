@@ -1,0 +1,134 @@
+/* The date in the header and the choice of the day to look at */
+.day-picker {
+  position: relative;
+}
+
+.day-picker__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  cursor: pointer;
+}
+
+.day-picker__button:hover,
+.day-picker__button[aria-expanded='true'] {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.day-picker__button--ahead {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.day-picker__caret {
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.day-picker__panel {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 60;
+  display: grid;
+  gap: var(--s3);
+  width: 300px;
+  padding: var(--s4);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--paper-ink);
+  box-shadow: var(--shadow-card);
+}
+
+.day-picker__title {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.day-picker__text {
+  margin: 0;
+  font-size: 13px;
+  color: var(--paper-ink-soft);
+}
+
+.day-picker__input {
+  padding: 8px 10px;
+  border: 1px solid var(--paper-line);
+  border-radius: var(--radius-s);
+  background: #fff;
+  color: var(--paper-ink);
+  font: inherit;
+}
+
+.day-picker__quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.day-picker__quick .btn {
+  color: var(--paper-ink);
+  border-color: var(--paper-line);
+}
+
+.day-picker__quick-day {
+  color: var(--paper-ink-soft);
+  font-size: 12px;
+}
+
+.day-picker__back {
+  justify-self: start;
+}
+
+/* Under the header while looking ahead */
+.preview-note {
+  background: rgba(255, 200, 97, 0.12);
+  border-bottom: 1px solid rgba(255, 200, 97, 0.45);
+}
+
+.preview-note__inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3) var(--s4);
+  max-width: var(--page-width);
+  margin: 0 auto;
+  padding: var(--s3) var(--s6);
+}
+
+.preview-note__tag {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--amber);
+  color: var(--night-900);
+  font-weight: 600;
+}
+
+.preview-note__text {
+  flex: 1 1 360px;
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.preview-note__text strong {
+  color: var(--ink);
+}
+
+@media (max-width: 480px) {
+  .preview-note__inner {
+    padding: var(--s3) var(--s4);
+  }
+}

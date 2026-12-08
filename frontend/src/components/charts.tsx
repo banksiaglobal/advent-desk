@@ -24,7 +24,7 @@ export function Garland({ pct, status = 'ok', bulbs = 20, label }: {
   )
 }
 
-export interface LollipopPoint {
+interface LollipopPoint {
   label: string
   value: number
   /** Shown above the candy, defaults to the value */

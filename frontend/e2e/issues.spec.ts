@@ -5,20 +5,55 @@ test.describe('Issues', () => {
     await page.goto('/#/issues')
   })
 
-  test('shows the open issues of the example, newest first', async ({ page }) => {
+  const TITLES = [
+    'Dock door 3 sticks – call maintenance',
+    'North Pole Confections: 1 of 20 deliveries on time, Dec 7–11',
+    'Chocolate Covered Pretzels (8 oz): lot expired Nov 21, 230 units still on the shelf',
+  ]
+
+  test('shows the open issues of the example in two columns, newest first: left, right, left', async ({ page }) => {
     await expect(page.locator('.issue')).toHaveCount(3)
-    await expect(page.locator('.issue__title')).toHaveText([
-      'Dock door 3 sticks – call maintenance',
-      'North Pole Confections: 1 of 20 deliveries on time, Dec 7–11',
-      'Chocolate Covered Pretzels (8 oz): lot expired Nov 21, 230 units still on the shelf',
-    ])
+    const columns = page.locator('.iss-list__column')
+    await expect(columns).toHaveCount(2)
+    await expect(columns.nth(0).locator('.issue__title')).toHaveText([TITLES[0], TITLES[2]])
+    await expect(columns.nth(1).locator('.issue__title')).toHaveText([TITLES[1]])
     await expect(page.getByRole('button', { name: 'Open 3' })).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.locator('.issue').nth(1)).toContainText('SCO suggests: Call North Pole Confections')
+    await expect(page.locator('.issue', { hasText: 'North Pole' })).toContainText('SCO suggests: Call North Pole Confections')
+  })
+
+  test('the columns grow each on its own: past cases on the left move nothing on the right', async ({ page }) => {
+    const right = page.locator('.iss-list__column').nth(1).locator('.issue').first()
+    const before = await right.boundingBox()
+    await page.locator('.iss-list__column').nth(0).getByRole('button', { name: /Seen this before/ }).first().click()
+    await expect(page.locator('.similar__case').first()).toBeVisible()
+    expect(await right.boundingBox()).toEqual(before)
+  })
+
+  test('Most severe first puts the high ones on top, and the address keeps it', async ({ page }) => {
+    await page.getByRole('button', { name: 'Most severe first' }).click()
+    await expect(page).toHaveURL(/sort=severity/)
+    await expect(page.getByRole('button', { name: 'Most severe first' })).toHaveAttribute('aria-pressed', 'true')
+    const columns = page.locator('.iss-list__column')
+    // High, high, low: left, right, left
+    await expect(columns.nth(0).locator('.issue__title')).toHaveText([TITLES[1], TITLES[0]])
+    await expect(columns.nth(1).locator('.issue__title')).toHaveText([TITLES[2]])
+    // The filter keeps the order
+    await page.getByRole('button', { name: /^All/ }).click()
+    await expect(page).toHaveURL(/status=all/)
+    await expect(page).toHaveURL(/sort=severity/)
+    await page.getByRole('button', { name: 'Newest first' }).click()
+    await expect(page).not.toHaveURL(/sort=/)
+  })
+
+  test('a narrow screen has one column in the order of the list', async ({ page }) => {
+    await page.setViewportSize({ width: 700, height: 900 })
+    await expect(page.locator('.iss-list__column')).toHaveCount(0)
+    await expect(page.locator('.issue__title')).toHaveText(TITLES)
   })
 
   test('an issue logged from the desk shows its number, one SCO raised shows no GUID', async ({ page }) => {
-    await expect(page.locator('.issue').nth(0).locator('.issue__id')).toHaveText('ISS-1001')
-    await expect(page.locator('.issue').nth(1).locator('.issue__id')).toHaveCount(0)
+    await expect(page.locator('.issue', { hasText: 'Dock door 3' }).locator('.issue__id')).toHaveText('ISS-1001')
+    await expect(page.locator('.issue', { hasText: 'North Pole' }).locator('.issue__id')).toHaveCount(0)
     await expect(page.locator('.iss-list')).not.toContainText('DECEBAF7')
   })
 

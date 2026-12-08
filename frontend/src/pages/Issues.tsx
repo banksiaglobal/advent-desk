@@ -1,19 +1,81 @@
-import { useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useIssues } from '../api/hooks'
+import type { Issue } from '../api/types'
 import { IssueCard, IssueForm } from '../components/Issues'
 import { ErrorState, Loading, PageHeader } from '../components/ui'
+import { PREVIEW_LOCKED, usePreviewDay } from '../lib/preview'
 import './Issues.css'
 
 type Filter = 'open' | 'closed' | 'all'
 const FILTERS: Filter[] = ['open', 'closed', 'all']
+
+// As the API gives them (newest first), or the most severe first and the newest
+// first within a severity
+type Order = 'newest' | 'severity'
+const ORDERS: { order: Order; label: string }[] = [
+  { order: 'newest', label: 'Newest first' },
+  { order: 'severity', label: 'Most severe first' },
+]
+const SEVERITY_RANK: Record<Issue['severity'], number> = { high: 0, medium: 1, low: 2 }
+
+function bySeverity(issues: Issue[]) {
+  // The sort is stable: the order of the API stays within a severity
+  return [...issues].sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity])
+}
+
+// Two columns from this width on (Issues.css has the same number)
+const TWO_COLUMNS = '(min-width: 900px)'
+const wide = () => window.matchMedia(TWO_COLUMNS).matches
+function watchWidth(change: () => void) {
+  const query = window.matchMedia(TWO_COLUMNS)
+  query.addEventListener('change', change)
+  return () => query.removeEventListener('change', change)
+}
+
+/**
+ * The cards in two columns that grow each on its own, so opening the past cases of
+ * one card moves nothing in the other. The first card goes left, the second right,
+ * and so on: the most urgent stay at the top. A narrow screen has one column.
+ */
+function IssueColumns({ issues, focus }: { issues: Issue[]; focus: string | null }) {
+  const two = useSyncExternalStore(watchWidth, wide)
+  const card = (issue: Issue) => <IssueCard key={issue.id} issue={issue} marked={issue.id === focus} />
+  if (!two) return <div className="iss-list">{issues.map(card)}</div>
+  return (
+    <div className="iss-list iss-list--two">
+      {[0, 1].map((side) => (
+        <div key={side} className="iss-list__column">
+          {issues.filter((_, i) => i % 2 === side).map(card)}
+        </div>
+      ))}
+    </div>
+  )
+}
 
 /** Issues from SCO Issue Management: open ones first, Sam closes them here */
 export function Issues() {
   const issues = useIssues()
   const [params, setParams] = useSearchParams()
   const filter: Filter = FILTERS.includes(params.get('status') as Filter) ? (params.get('status') as Filter) : 'open'
+  const order: Order = params.get('sort') === 'severity' ? 'severity' : 'newest'
+  // One choice changes, the other stays; the default is left out of the address
+  const choose = (key: 'status' | 'sort', value: string | null) => {
+    const next = new URLSearchParams(params)
+    next.delete('issue')
+    if (value) next.set(key, value)
+    else next.delete(key)
+    setParams(next, { replace: true })
+  }
   const [logging, setLogging] = useState(false)
+  const ahead = !!usePreviewDay()
+  // The issue a note of the desk led here to (LiveEvents): shown and marked
+  const focus = params.get('issue')
+
+  useEffect(() => {
+    if (!focus || !issues.data) return
+    document.getElementById(`issue-${focus}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }, [focus, issues.data])
 
   if (issues.isPending) return <div className="page"><Loading /></div>
   if (issues.isError) return <div className="page"><ErrorState error={issues.error} /></div>
@@ -24,7 +86,8 @@ export function Issues() {
     closed: data.issues.filter((i) => i.status === 'closed').length,
     all: data.issues.length,
   }
-  const shown = data.issues.filter((i) => filter === 'all' || i.status === filter)
+  const filtered = data.issues.filter((i) => filter === 'all' || i.status === filter)
+  const shown = order === 'severity' ? bySeverity(filtered) : filtered
 
   return (
     <div className="page">
@@ -41,14 +104,33 @@ export function Issues() {
               type="button"
               className={`iss-filter__btn ${filter === f ? 'iss-filter__btn--on' : ''}`}
               aria-pressed={filter === f}
-              onClick={() => setParams(f === 'open' ? {} : { status: f }, { replace: true })}
+              onClick={() => choose('status', f === 'open' ? null : f)}
             >
               {f[0].toUpperCase() + f.slice(1)} <span className="num">{count[f]}</span>
             </button>
           ))}
         </div>
+        <div className="iss-filter iss-filter--order" role="group" aria-label="Order of issues">
+          {ORDERS.map(({ order: o, label }) => (
+            <button
+              key={o}
+              type="button"
+              className={`iss-filter__btn ${order === o ? 'iss-filter__btn--on' : ''}`}
+              aria-pressed={order === o}
+              onClick={() => choose('sort', o === 'newest' ? null : o)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         {!logging && (
-          <button type="button" className="btn btn-primary" onClick={() => setLogging(true)}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => setLogging(true)}
+            disabled={ahead}
+            title={ahead ? PREVIEW_LOCKED : undefined}
+          >
             Log an issue
           </button>
         )}
@@ -70,9 +152,7 @@ export function Issues() {
           {filter === 'open' ? 'No open issues. Time for a cookie.' : 'Nothing here yet.'}
         </div>
       ) : (
-        <div className="iss-list">
-          {shown.map((issue) => <IssueCard key={issue.id} issue={issue} />)}
-        </div>
+        <IssueColumns issues={shown} focus={focus} />
       )}
     </div>
   )

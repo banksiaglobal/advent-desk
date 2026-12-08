@@ -39,12 +39,8 @@
 .garland i.on {
   background: var(--bulb);
   box-shadow: 0 0 6px var(--bulb);
+  --twinkle-dim: 0.7;
   animation: twinkle 2.4s ease-in-out infinite;
-}
-
-@keyframes twinkle {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.7; }
 }
 
 .lollipops {

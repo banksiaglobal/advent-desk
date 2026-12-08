@@ -7,6 +7,7 @@ import { InboundTable, ModelNote } from '../components/Inbound'
 import { IssueForm, issueNumber } from '../components/Issues'
 import { ErrorState, Loading, PageHeader, StatusDot } from '../components/ui'
 import { fmtInt, fmtPct } from '../lib/format'
+import { PREVIEW_LOCKED, usePreviewDay } from '../lib/preview'
 import { onTimeStatus } from '../lib/status'
 import './Suppliers.css'
 
@@ -27,10 +28,10 @@ export function SupplierPage() {
   return (
     <div className="page">
       <PageHeader code="SUP" title={s.name} sample={sample}>
-        <Link to="/suppliers" className="sup-back">← All suppliers</Link>
+        <Link to="/suppliers" className="back-link">← All suppliers</Link>
       </PageHeader>
 
-      <div className="sup-card">
+      <div className="card-layout">
         <Verdict s={s} weekLabel={week ? `${week.name}, ${week.label}` : 'this week'} weekShort={week?.label ?? 'this week'} />
 
         <section className="panel sup-chart">
@@ -74,6 +75,7 @@ const SEVERITY_OF: Record<Status, Severity> = { warning: 'high', watching: 'medi
 
 function Verdict({ s, weekLabel, weekShort }: { s: SupplierDetail; weekLabel: string; weekShort: string }) {
   const [logging, setLogging] = useState(false)
+  const ahead = !!usePreviewDay()
   // An issue about this supplier that is still open, so Sam does not log it twice
   const issues = useIssues()
   const already = issues.data?.data.issues.find(
@@ -81,10 +83,10 @@ function Verdict({ s, weekLabel, weekShort }: { s: SupplierDetail; weekLabel: st
   )
 
   return (
-    <section className={`sup-verdict paper sup-verdict--${s.status}`}>
-      <span className="sup-verdict__eyebrow"><StatusDot status={s.status} /> Verdict</span>
-      <p className="sup-verdict__text">{s.verdict}</p>
-      <dl className="sup-verdict__facts">
+    <section className={`verdict paper verdict--${s.status}`}>
+      <span className="verdict__eyebrow"><StatusDot status={s.status} /> Verdict</span>
+      <p className="verdict__text">{s.verdict}</p>
+      <dl className="verdict__facts">
         <div><dt>On time, all</dt><dd className="num">{fmtPct(s.onTimePct)}</dd><small>{fmtInt(s.onTime)} of {fmtInt(s.deliveries)}</small></div>
         <div><dt>On time, {weekLabel}</dt><dd className="num">{fmtPct(s.weekOnTimePct)}</dd><small>{s.weekOnTime} of {s.weekDeliveries}</small></div>
         <div><dt>When late</dt><dd className="num">{s.avgDaysLate.toFixed(1)}</dd><small>days on average</small></div>
@@ -109,7 +111,13 @@ function Verdict({ s, weekLabel, weekShort }: { s: SupplierDetail; weekLabel: st
           onCancel={() => setLogging(false)}
         />
       ) : (
-        <button type="button" className="btn btn-primary sup-verdict__issue" onClick={() => setLogging(true)}>
+        <button
+          type="button"
+          className="btn btn-primary sup-verdict__issue"
+          onClick={() => setLogging(true)}
+          disabled={ahead}
+          title={ahead ? PREVIEW_LOCKED : undefined}
+        >
           Log a late-delivery issue
         </button>
       )}

@@ -4,7 +4,7 @@ import { useInbound, useSuppliers } from '../api/hooks'
 import type { SupplierList } from '../api/types'
 import { Garland } from '../components/charts'
 import { InboundTable, ModelNote } from '../components/Inbound'
-import { ErrorState, Loading, PageHeader, StatusDot } from '../components/ui'
+import { ErrorState, Loading, PageHeader, Stat, StatusDot } from '../components/ui'
 import { fmtInt, fmtPct } from '../lib/format'
 import { onTimeStatus } from '../lib/status'
 import './Suppliers.css'
@@ -32,9 +32,13 @@ export function SuppliersPage() {
         {kpi && <> Below {kpi.watchingThreshold ?? 75}% is worth watching, below {kpi.warningThreshold ?? 50}% is a problem (thresholds of the SCO Business KPI <span className="mono">{kpi.name}</span>).</>}
       </PageHeader>
 
-      <section className="sup-summary">
-        <Stat label="On time, all deliveries" value={fmtPct(totals.onTimePct)} sub={`${fmtInt(totals.onTime)} of ${fmtInt(totals.deliveries)}`} status={onTimeStatus(totals.onTimePct, kpi)} pct={totals.onTimePct} />
-        <Stat label={`On time, ${week.name} (${week.label})`} value={fmtPct(totals.weekOnTimePct)} sub={`${fmtInt(totals.weekOnTime)} of ${fmtInt(totals.weekDeliveries)}`} status={onTimeStatus(totals.weekOnTimePct, kpi)} pct={totals.weekOnTimePct} />
+      <section className="stat-strip">
+        <Stat label="On time, all deliveries" value={fmtPct(totals.onTimePct)} sub={`${fmtInt(totals.onTime)} of ${fmtInt(totals.deliveries)}`} status={onTimeStatus(totals.onTimePct, kpi)}>
+          <Garland pct={totals.onTimePct} status={onTimeStatus(totals.onTimePct, kpi)} bulbs={25} />
+        </Stat>
+        <Stat label={`On time, ${week.name} (${week.label})`} value={fmtPct(totals.weekOnTimePct)} sub={`${fmtInt(totals.weekOnTime)} of ${fmtInt(totals.weekDeliveries)}`} status={onTimeStatus(totals.weekOnTimePct, kpi)}>
+          <Garland pct={totals.weekOnTimePct} status={onTimeStatus(totals.weekOnTimePct, kpi)} bulbs={25} />
+        </Stat>
         <Stat label="On the road now" value={fmtInt(onRoad)} sub={`${fmtInt(likelyLate)} past due or likely late`} status={likelyLate > onRoad / 2 ? 'warning' : likelyLate > 0 ? 'watching' : 'ok'} />
       </section>
 
@@ -67,23 +71,6 @@ export function SuppliersPage() {
   )
 }
 
-function Stat({ label, value, sub, status, pct }: {
-  label: string
-  value: string
-  sub: string
-  status: 'ok' | 'watching' | 'warning'
-  pct?: number
-}) {
-  return (
-    <div className={`sup-stat sup-stat--${status}`}>
-      <span className="sup-stat__label">{label}</span>
-      <span className="sup-stat__value num">{value}</span>
-      {pct !== undefined && <Garland pct={pct} status={status} bulbs={25} />}
-      <span className="sup-stat__sub">{sub}</span>
-    </div>
-  )
-}
-
 function SupplierTable({ list }: { list: SupplierList }) {
   const navigate = useNavigate()
   const cols = { ['--cols' as string]: '16px 1.8fr 1.7fr 1.2fr 0.8fr 0.7fr 0.7fr 0.8fr' }
@@ -104,12 +91,12 @@ function SupplierTable({ list }: { list: SupplierList }) {
         // link on the name, so there is one tab stop per supplier
         <div
           key={s.id}
-          className="grid-table__row sup-table__row"
+          className="grid-table__row grid-table__row--link sup-table__row"
           style={cols}
           onClick={() => navigate(`/suppliers/${encodeURIComponent(s.id)}`)}
         >
           <StatusDot status={s.status} />
-          <span className="sup-table__name">
+          <span className="grid-table__name">
             <Link to={`/suppliers/${encodeURIComponent(s.id)}`} onClick={(e) => e.stopPropagation()}>{s.name}</Link>
             <em>{s.verdict}</em>
           </span>

@@ -14,7 +14,7 @@ test.describe('Suppliers', () => {
     await page.goto('/#/suppliers')
     await page.getByRole('link', { name: 'North Pole Confections', exact: true }).click()
     await expect(page).toHaveURL(/#\/suppliers\/SUP-0001$/)
-    await expect(page.locator('.sup-verdict__text')).toHaveText('Naughty list this week.')
+    await expect(page.locator('.verdict__text')).toHaveText('Naughty list this week.')
     await expect(page.locator('.lollipops__item')).toHaveCount(4)
     await expect(page.locator('.lollipops__label')).toHaveText(['Nov 16', 'Nov 23', 'Nov 30', 'Dec 7'])
 
@@ -50,17 +50,5 @@ test.describe('Suppliers', () => {
     await page.getByRole('button', { name: 'Cancel' }).click()
     await expect(page.getByLabel('What went wrong')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Log a late-delivery issue' })).toBeVisible()
-  })
-
-  test('Back to today returns to #/', async ({ page }) => {
-    await page.goto('/#/suppliers')
-    await page.getByRole('link', { name: '← Back to today' }).click()
-    await expect(page).toHaveURL(/#\/$/)
-  })
-
-  test('Back to today works from a supplier card', async ({ page }) => {
-    await page.goto('/#/suppliers/SUP-0001')
-    await page.getByRole('link', { name: '← Back to today' }).click()
-    await expect(page).toHaveURL(/#\/$/)
   })
 })

@@ -1,5 +1,7 @@
 /* Reindeer Run: the game strip above the coupons */
 .rr {
+  /* The garland hangs along the top edge (HangingGarland) */
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 150px;
   gap: var(--s4);
