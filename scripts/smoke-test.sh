@@ -6,7 +6,7 @@
 #   scripts/smoke-test.sh
 # EXPECT_TODAY=YYYY-MM-DD also checks that the application date is the given one.
 # SMOKE_WRITE=1 also logs and closes two issues, moves the humidity threshold and back,
-# and writes one expired lot off for real. It changes the data for good, so it is
+# and writes one expired lot off for real, and looks for the events of all that. It changes the data for good, so it is
 # meant for a stack that is thrown away afterwards (GitHub Actions).
 # Credentials come from ADVENT_DESK_USER / ADVENT_DESK_PASSWORD, or from .env,
 # or, for what .env does not set, from the local demo defaults in .env.example.
@@ -105,6 +105,32 @@ fresh() {
     echo "FAIL $path: a browser may keep this answer (${cache:-no Cache-Control and no Expires})"; FAILED=1; return
   fi
   echo "ok   $path ($status, $cache)"
+}
+
+# socket <id of an event> [text a message must contain]...
+# Does what a browser does for the events of the desk: signs in to a session with
+# the page AdventDesk.Events.Session, opens the WebSocket with the cookie it got and
+# listens for a few seconds. The socket sends the events after the given id.
+socket() {
+  local after="$1"; shift
+  local root="${BASE%/api/advent-desk/v1}" jar signin frames text
+  jar="$(mktemp)"
+  signin="$(curl -s -u "$AUTH" -c "$jar" -w $'\n%{http_code}' "$root/advent-desk/AdventDesk.Events.Session.cls")"
+  if [ "${signin##*$'\n'}" != "200" ] || ! printf '%s' "$signin" | grep -qF '"socket":"AdventDesk.Events.Socket.cls"'; then
+    echo "FAIL /advent-desk/AdventDesk.Events.Session.cls: status ${signin##*$'\n'}, no sign-in for the socket"; FAILED=1; rm -f "$jar"; return
+  fi
+  # curl speaks no WebSocket: it asks for one, and what the server sends is read as it comes
+  frames="$(curl -s -i --http1.1 --max-time 6 -b "$jar" -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$root/advent-desk/AdventDesk.Events.Socket.cls?after=$after" | tr -c '[:print:]\n' '.')"
+  rm -f "$jar"
+  if ! printf '%s' "$frames" | head -1 | grep -q '^HTTP/1.1 101'; then
+    echo "FAIL WebSocket of the events: $(printf '%s' "$frames" | head -1), expected 101"; FAILED=1; return
+  fi
+  for text in "$@"; do
+    if ! printf '%s' "$frames" | grep -qF -- "$text"; then
+      echo "FAIL WebSocket of the events after $after: no message with $text"; FAILED=1; return
+    fi
+  done
+  echo "ok   WebSocket of the events after $after (101${1:+, $# text(s) found})"
 }
 
 # The web gateway may need a few seconds after the SCO container is healthy
@@ -210,8 +236,21 @@ case "$REPORT_TYPE" in
   application/pdf*) echo "ok   /report.pdf is $REPORT_TYPE" ;;
   *) echo "FAIL /report.pdf: content type $REPORT_TYPE, expected application/pdf"; FAILED=1 ;;
 esac
-# In the contract, not built yet
-check "/events" 501 '"code":"not_implemented"'
+# The events of the desk. Asked without an id: where to start from, and no events.
+LAST_EVENT="$(curl -s -u "$AUTH" "$BASE/events" | sed -n 's/^{"lastId":\([0-9]*\),"events":\[\]}$/\1/p')"
+if [ -z "$LAST_EVENT" ]; then
+  echo "FAIL /events: no lastId next to an empty list of events"; FAILED=1; LAST_EVENT=0
+else
+  echo "ok   /events (the newest event is $LAST_EVENT)"
+fi
+check "/events?after=$LAST_EVENT" 200 '"lastId":' '"events":['
+check "/events?after=soon" 400 '"code":"bad_request"'
+check "/events?limit=0" 400 '"code":"bad_request"'
+# The same events over a WebSocket, for a browser that signed in to a session
+socket "$LAST_EVENT"
+# The web interface runs those two classes and no other
+check "/advent-desk/AdventDesk.API.Dispatch.cls" 404
+check "/advent-desk/AdventDesk.Events.Log.cls" 404
 # The Swagger page with the API contract is built with the web interface and served next to it
 check "/advent-desk/swagger.html" 200 '<title>Advent Desk API</title>'
 # Browsers ask for the pages every time, also for one that is not there
@@ -290,6 +329,9 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
     send "/issues/$ISSUE/resolve" '' 200 '"status":"closed"'
     check "/issues?status=closed" 200 "\"openCount\":$OPEN" "\"id\":\"$ISSUE\""
     check "/api/SC/scdata/v1/issues/$ISSUE" 200 '"status":"closed"' '"resolutionType":"manual"' '"resolutionNote":"Maintenance fixed the door"'
+    # The other screens hear of both: asked for, and pushed over the WebSocket
+    check "/events?after=$LAST_EVENT&limit=200" 200 "\"type\":\"issue.opened\",\"title\":\"New issue: Smoke test: dock door 3 sticks – call maintenance\",\"target\":\"issues\",\"params\":{\"issue\":\"$ISSUE\"}" "\"type\":\"issue.closed\",\"title\":\"Closed: Smoke test: dock door 3 sticks – call maintenance\",\"target\":\"issues\",\"params\":{\"issue\":\"$ISSUE\"}"
+    socket "$LAST_EVENT" '"type":"issue.opened","title":"New issue: Smoke test: dock door 3 sticks' "\"type\":\"issue.closed\"" "\"params\":{\"issue\":\"$ISSUE\"}"
     # Closed with a comment, the issue is a past case for the next one like it
     AGAIN="$(curl -s -u "$AUTH" -X POST -H 'Content-Type: application/json' --data-raw '{"title":"Smoke test: dock door 3 sticks again","source":"manual","severity":"low"}' "$BASE/issues" | sed -n 's/.*"id":"\(ISS-[0-9]*\)".*/\1/p')"
     if [ -z "$AGAIN" ]; then
@@ -304,15 +346,18 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
   echo "SMOKE_WRITE=1: changing the humidity threshold at $BASE"
   # At 100% no day is damp. SCO has the threshold in its KPI definition; then it is put back.
   DAMP="$(count_of "/issues?status=open" '"kpi":"HumidityDampDays"')"
+  CLOSED="$(count_of "/events?after=$LAST_EVENT&limit=200" '"type":"issue.closed"')"
   METHOD=PUT send "/humidity/threshold" '{"threshold":100}' 200 '{"threshold":100}'
   check "/humidity" 200 '"threshold":100' '"watchingThreshold":90,"warningThreshold":100' '"daysAbove":0'
   check "/api/SC/scbi/v1/kpi/definitions/WarehouseHumidityHigh" 200 '"watchingThreshold":90,"warningThreshold":100'
   # SCO closes the issues of the days that are not damp any more, and they are open
   # again when the threshold is back
   settle "/issues?status=open" '"kpi":"HumidityDampDays"' 0
+  settle "/events?after=$LAST_EVENT&limit=200" '"type":"issue.closed"' "$((CLOSED + DAMP))" 30
   METHOD=PUT send "/humidity/threshold" "{\"threshold\":${THRESHOLD:-80}}" 200 "{\"threshold\":${THRESHOLD:-80}}"
   check "/humidity" 200 "\"threshold\":${THRESHOLD:-80}"
   settle "/issues?status=open" '"kpi":"HumidityDampDays"' "$DAMP"
+  settle "/events?after=$LAST_EVENT&limit=200" '"title":"Open again: ' "$DAMP" 30
 
   echo "SMOKE_WRITE=1: writing one expired lot off at $BASE"
   # Sam presses the button for the oldest expired lot. Last, because it changes the data.
@@ -320,7 +365,9 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
   if [ -z "$LOT" ]; then
     echo "skip POST /writeoff: no expired lot on the shelves"
   else
+    CLOSED="$(count_of "/events?after=$LAST_EVENT&limit=200" '"type":"issue.closed"')"
     send "/writeoff" "{\"lotIds\":[\"$LOT\"]}" 200 '"lotCount":1' "\"lotId\":\"$LOT\"" '"remaining":{"lotCount":'
+    check "/events?after=$LAST_EVENT&limit=200" 200 '"type":"lots.writtenOff","title":"1 expired lot written off: ' '"target":"writeoff","params":{}'
     send "/writeoff" "{\"lotIds\":[\"$LOT\"]}" 400 'Nothing was written off'
     check "/writeoff" 200 "\"writtenOff\":{\"lotCount\":$((WRITTEN_OFF + 1))"
     [ "$TODAY" = "$SNAPSHOT" ] && [ "$WRITTEN_OFF" = "0" ] && check "/writeoff" 200 '"lotCount":7' '"totalQuantity":4861'
@@ -330,6 +377,8 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
     check "/api/SC/scbi/v1/kpi/values/InventoryExpired" 200 "\"value\":$LEFT"
     # And SCO closes the issue of the lot: one issue for every expired lot that is left
     settle "/issues?status=open" '"kpi":"InventoryExpired"' "$LEFT"
+    # which is an event too
+    settle "/events?after=$LAST_EVENT&limit=200" '"type":"issue.closed"' "$((CLOSED + 1))" 30
   fi
 fi
 

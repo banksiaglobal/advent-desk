@@ -45,6 +45,8 @@ ClassMethod Create() As %Status
     if $$$ISERR(sc) quit ..BadRequest("SCO did not take the issue: "_..Reason(sc))
     // The recommendation comes a moment later, from the analysis process of the SCO production
     if kind '= "manual" do ##class(AdventDesk.Issues.Sco).Analyse(uid)
+    // The other screens hear of it now (GET /events)
+    do ##class(AdventDesk.Events.Watch).Collect(1)
     quit ..Send(..IssueBody(uid), "201 Created")
 }
 
@@ -65,6 +67,7 @@ ClassMethod Resolve(id As %String) As %Status
     if status '= "closed" {
         set sc = ##class(AdventDesk.Issues.Sco).Close(id, comment)
         if $$$ISERR(sc) quit ..SendError("500 Internal Server Error", "internal", ..Reason(sc))
+        do ##class(AdventDesk.Events.Watch).Collect(1)
     }
     quit ..Send(..IssueBody(id))
 }

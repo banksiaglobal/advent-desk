@@ -50,7 +50,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 
   <!-- Extras -->
   <Route Url="/report.pdf" Method="GET" Call="AdventDesk.API.Report:Pdf"/>
-  <Route Url="/events" Method="GET" Call="AdventDesk.API.Base:NotImplemented"/>
+  <Route Url="/events" Method="GET" Call="AdventDesk.API.Events:List"/>
 </Routes>
 }
 
