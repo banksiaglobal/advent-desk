@@ -320,8 +320,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Similar past cases (optional, Vector Search)
-         * @description Only if time allows. Until then the endpoint answers 501 and the frontend hides the panel.
+         * Similar past cases (IRIS Vector Search)
+         * @description The past cases most similar to the issue, most similar first: at most three,
+         *     none less similar than 30%. The list is empty when nothing looks like the issue.
+         *     An issue is never its own past case.
          */
         get: operations["listSimilarIssues"];
         put?: never;
@@ -967,10 +969,21 @@ export interface components {
             issues: components["schemas"]["Issue"][];
         };
         SimilarCase: {
+            /** @description The month it happened, YYYY-MM */
             when: string;
+            /** @description What went wrong */
             what: string;
+            /** @description What was done about it */
             fix: string;
+            /** @description Cosine similarity of the two vectors in percent */
             similarityPct: number;
+            /**
+             * @description `casebook` for a case of earlier seasons from the own dataset, `issue` for an SCO issue a person closed with a comment
+             * @enum {string}
+             */
+            source: "casebook" | "issue";
+            /** @description The id of the closed issue when `source` is `issue`, null otherwise */
+            issueId: string | null;
         };
         AdventWindow: {
             /** Format: date */
@@ -3111,9 +3124,27 @@ export interface operations {
                      *       "cases": [
                      *         {
                      *           "when": "2025-12",
+                     *           "what": "North Pole Confections late all week: only 3 of 16 trucks on time",
+                     *           "fix": "Called their dispatcher on Monday: one carrier was short of drivers. They moved our loads to a second carrier, and we split the candy cane order with Golden Oven Bakery for two weeks. 13 of 15 on time by Dec 19.",
+                     *           "similarityPct": 81,
+                     *           "source": "casebook",
+                     *           "issueId": null
+                     *         },
+                     *         {
+                     *           "when": "2025-11",
+                     *           "what": "Harvest Hollow Nut Co.: nut deliveries slipped, 2 of 11 on time in the week before Thanksgiving",
+                     *           "fix": "A harvest backlog on their side. Switched the urgent nut orders from partial loads to full truckloads, which they ship first. 9 of 10 on time the week after.",
+                     *           "similarityPct": 52,
+                     *           "source": "casebook",
+                     *           "issueId": null
+                     *         },
+                     *         {
+                     *           "when": "2025-12",
                      *           "what": "Golden Oven Bakery missed 6 of 9 deliveries in a week",
-                     *           "fix": "Moved 40% of the cookie order to Prairie Crunch for two weeks. On time again by Dec 19.",
-                     *           "similarityPct": 91
+                     *           "fix": "Moved 40% of the cookie order to Prairie Crunch Snacks for two weeks. On time again by Dec 19.",
+                     *           "similarityPct": 45,
+                     *           "source": "casebook",
+                     *           "issueId": null
                      *         }
                      *       ]
                      *     }
@@ -3123,15 +3154,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Not implemented yet */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
+            404: components["responses"]["NotFound"];
         };
     };
     getAdvent: {

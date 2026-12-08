@@ -154,10 +154,11 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Core/Lots.cls           lot statuses, the next-lot rule (contest task 2), write-off
   Core/Baskets.cls        baskets at risk: demand plan, recipes, usable stock, trucks on the road
   Data/WriteOff.cls       the write-off log
+  Data/PastCase.cls       past cases with a vector each, searched by IRIS Vector Search
   Analytics/*.cls         five cubes on the application date and the SCO Business KPIs
   Issues/*.cls            the issues of SCO Issue Management: raising them from the issue
                           KPIs, the BPL process that writes the recommendation, logging
-                          and closing through the SCO APIs
+                          and closing through the SCO APIs, similar past cases
   Weather/*.cls           the humidity forecast: call to Open-Meteo from Embedded Python,
                           service and operation for the SCO production, the days in the
                           SCO data model, the storm scenario
@@ -182,7 +183,7 @@ scripts/workbench.sh      starts SCO Workbench and loads the dashboard into it
 scripts/build-own-dataset.py  builds the files of the own dataset
 scripts/ipm-check.sh      installs the IPM package on a plain SCO image and runs the tests there
 own-dataset/              our own data: humidity history of the warehouse, a damp week for the
-                          storm scenario, lots for the next-lot rule
+                          storm scenario, lots for the next-lot rule, the casebook of past cases
 workbench/dashboard.json  the Advent Desk dashboard for SCO Workbench
 .github/workflows/        the same two checks on every push, and the deploy of the online demo
 deploy/aws/               online demo: CloudFormation template, the proxy in front of it, deploy script
@@ -254,7 +255,13 @@ therefore brings data of its own, in [own-dataset/](own-dataset/README.md):
   [own-dataset/README.md](own-dataset/README.md). The unit tests check the rule
   against them.
 
-`scripts/build-own-dataset.py` builds both files again.
+- `past-cases.csv`: the casebook, 25 cases of earlier seasons with what went wrong
+  and what was done about it. They are written for this project, nobody's real
+  records. The installer gives every case a vector and
+  [similar past cases](#similar-past-cases) are found among them.
+
+`scripts/build-own-dataset.py` builds the humidity files and the lots again; the
+casebook is written by hand.
 
 ### The humidity forecast
 
@@ -357,6 +364,52 @@ go through the KPIs at once. One thing SCO does not do is raise an issue a secon
 time for a record that matched, stopped and matches again (the threshold went up
 and came back): the desk opens the issue SCO closed again.
 
+### Similar past cases
+
+An issue rarely happens for the first time. `GET /issues/{id}/similar` answers with
+the past cases that look most like the issue and with what was done about each:
+
+```bash
+curl -u sam http://localhost:52773/api/advent-desk/v1/issues/ISS-1001/similar
+```
+
+```json
+{"cases": [{"when": "2025-12", "what": "Dock door 3 sticks halfway",
+            "fix": "Maintenance replaced the roller track the same afternoon. Trucks used doors 1 and 2 meanwhile.",
+            "similarityPct": 87, "source": "casebook", "issueId": null}]}
+```
+
+The search is IRIS Vector Search. The cases are rows of `AdventDesk_Data.PastCase`
+with a `VECTOR(DOUBLE, 256)` column, and one SQL statement ranks them against the
+vector of the issue:
+
+```sql
+SELECT TOP 3 caseId, happenedIn, what, fix,
+       VECTOR_COSINE(embedding, TO_VECTOR(?, DOUBLE, 256)) AS similarity
+  FROM AdventDesk_Data.PastCase
+ ORDER BY similarity DESC
+```
+
+The cases come from two places:
+
+- the casebook of the own dataset, [own-dataset/past-cases.csv](own-dataset/README.md),
+  loaded by the installer (`source: casebook`);
+- every SCO issue a person closed with a comment: the title is what went wrong, the
+  comment is what was done (`source: issue`). The table is brought up to date with
+  `SC_Data.Issue` on every question, so an issue closed in SCO Workbench counts as
+  well. An issue SCO closed by itself has no comment and is no case.
+
+The vectors are not made by a language model. The SCO image has none, and the answer
+should not depend on a service outside. A text is cut into word stems (lower case,
+no numbers, dates or stop words, the first five letters), every stem is hashed into
+one of 256 places with a sign, the kind of the issue (supplier, expiry, humidity,
+basket) is one more feature with a weight of 1.5, and the vector is scaled to length
+1: [`AdventDesk.Issues.Similar`](src/AdventDesk/Issues/Similar.cls). So "similar"
+means "shares words": `Dark Chocolate Santas: lot expired` finds the expired Santas
+of last year, and would not find a case that says the same in other words. A case
+below 30% is not shown, and an answer has three cases at most. There is no vector
+index: with a few dozen cases the search reads every row.
+
 ### Baskets at risk
 
 The three problems of the contest meet in one question: can the warehouse build
@@ -452,9 +505,8 @@ page came from. `POST /writeoff` there writes lots off for real.
 - Implemented: `/meta`, `/today`, `/summary`, `/items`, `/lots/next`, `/lots`, `/writeoff`
   (GET and POST), `/suppliers`, `/suppliers/{id}`, `/shipments/inbound`, `/stores`,
   `/humidity` (GET), `/humidity/threshold` (PUT), `/humidity/history`, `/advent`,
-  `/issues` (GET and POST), `/issues/{id}/resolve`, `/baskets`, `/baskets/{id}`
-- `/issues/{id}/similar` is in the contract but not built: it answers `501` with
-  `{"error":{"code":"not_implemented", ...}}`
+  `/issues` (GET and POST), `/issues/{id}/resolve`, `/issues/{id}/similar`, `/baskets`,
+  `/baskets/{id}`
 
 The lot to pack next (contest task 2):
 
@@ -731,7 +783,7 @@ answers in the shape of the Messages API.
 | Embedded Python | The late-delivery model is fitted in Embedded Python and turned into PMML there: [`AdventDesk.ML.LateDelivery`](src/AdventDesk/ML/LateDelivery.cls). The morning brief asks a Claude model for its sentences from Embedded Python: [`AdventDesk.Summary.Llm`](src/AdventDesk/Summary/Llm.cls), see [The morning brief](#the-morning-brief). The weather service of the production reads the forecast from Embedded Python: [`AdventDesk.Weather.OpenMeteo`](src/AdventDesk/Weather/OpenMeteo.cls) |
 | Docker | `docker compose up -d`, see [Quick start](#quick-start) |
 | IPM package | [module.xml](module.xml): `zpm "load <folder>"` installs the SCO components and the REST API, see [Install with IPM](#install-with-ipm). `scripts/ipm-check.sh` repeats the installation on a plain SCO image |
-| Own dataset | Humidity history of the warehouse, a damp week for the storm scenario and lots for the next-lot rule: [own-dataset/](own-dataset/README.md). The application reads it: the Humidity screen (`#/humidity`, `GET /humidity/history`) is drawn from the humidity readings, the storm scenario of `GET /humidity` from the damp week, and the unit tests check the next-lot rule against the lots. See [The own dataset](#the-own-dataset) |
+| Own dataset | Humidity history of the warehouse, a damp week for the storm scenario, lots for the next-lot rule and a casebook of past cases: [own-dataset/](own-dataset/README.md). The application reads it: the Humidity screen (`#/humidity`, `GET /humidity/history`) is drawn from the humidity readings, the storm scenario of `GET /humidity` from the damp week, the unit tests check the next-lot rule against the lots, and `GET /issues/{id}/similar` searches the casebook. See [The own dataset](#the-own-dataset) |
 | Find a bug in SCO | Seven problems with steps to reproduce, written up for [sco-bug-reports](https://github.com/intersystems-community/sco-bug-reports): [docs/sco-bug-reports/](docs/sco-bug-reports/README.md). The issue links go here once they are filed |
 | Online Demo | https://d1c09ukiyt3l2f.cloudfront.net, sign in as `sam` with the password `cookies-before-coffee`, see [Online demo](#online-demo) |
 
@@ -767,7 +819,7 @@ docker compose exec sco tail -n 40 /durable/advent-desk/install.log
 
 Tests. The unit tests cover the date helpers, the next-lot rule, the write-off, the
 late-delivery model, the real-time IntegratedML utility, the own dataset, the cubes and Business KPIs
-(against the SQL numbers of the API), the issues, the baskets at risk and the daily feed. The
+(against the SQL numbers of the API), the issues, the similar past cases, the baskets at risk and the daily feed. The
 smoke test calls every implemented endpoint. On December 11 it compares the answers
 with the contest dataset, on a later date it checks their shape. It changes nothing
 unless it is run with `SMOKE_WRITE=1`, which logs and closes an issue, moves the

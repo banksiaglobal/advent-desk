@@ -1,8 +1,9 @@
 # Advent Desk own dataset
 
 Data that the contest dataset does not have. Advent Desk loads it into Supply Chain
-Orchestrator next to the contest data. The files are built by
-[scripts/build-own-dataset.py](../scripts/build-own-dataset.py).
+Orchestrator next to the contest data. The humidity files and the lots are built by
+[scripts/build-own-dataset.py](../scripts/build-own-dataset.py); the casebook is
+written by hand.
 
 ## humidity-history.csv
 
@@ -96,6 +97,40 @@ docker compose exec -T sco iris session IRIS -U SC '##class(AdventDesk.Setup.Own
 Like all data in Advent Desk, the lots cannot be taken out again. The unit tests load
 them inside a transaction and roll it back.
 
+## past-cases.csv
+
+The casebook of the warehouse: 25 cases of earlier seasons (October 2024 to December
+2025), each with what went wrong and what was done about it. Six are about suppliers
+that delivered late, six about expired lots, five about humidity on the loading dock,
+five about baskets that could not be built, three about things Sam logged by hand.
+
+| Column | Meaning |
+| --- | --- |
+| `CaseId` | `CASE-001` to `CASE-025` |
+| `When` | the month it happened, `YYYY-MM` |
+| `Kind` | `supplier`, `expiry`, `humidity`, `basket` or `manual`: the sources of an issue in Advent Desk |
+| `What` | what went wrong, one sentence |
+| `Fix` | what was done about it and how it ended |
+
+Source: written for this project. The suppliers, parts and baskets are the ones of
+the contest dataset, which is fictional itself; the events, numbers and fixes are
+made up, and they are nobody's real records. The contest dataset starts in 2026, so
+it has no history of what was done about a problem, which is what a search for
+similar cases needs.
+
+Licence: MIT, like the rest of the repository.
+
+Where it goes: the table `AdventDesk_Data.PastCase`, on every installation, each case
+with a vector of its kind and its `What` in a `VECTOR(DOUBLE, 256)` column
+([`AdventDesk.Issues.Similar`](../src/AdventDesk/Issues/Similar.cls)). The table
+follows the file: a case that changed is replaced, a case the file no longer has is
+taken out.
+
+Where it is used: `GET /api/advent-desk/v1/issues/{id}/similar`
+([`AdventDesk.API.Issues`](../src/AdventDesk/API/Issues.cls)) ranks the cases against
+the issue with IRIS Vector Search and answers with the three most similar ones. The
+SCO issues a person closed with a comment are searched together with them.
+
 ## Rebuilding
 
 ```bash
@@ -103,4 +138,5 @@ python3 scripts/build-own-dataset.py
 ```
 
 `--from` and `--to` choose another period for the humidity history, `--offline`
-builds `lots.csv` only. Only the Python standard library is needed.
+builds `lots.csv` only. Only the Python standard library is needed. `past-cases.csv`
+is not built: edit it by hand and install again.

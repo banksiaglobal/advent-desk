@@ -1,6 +1,7 @@
 /// REST API of Advent Desk, web application /api/advent-desk/v1.
-/// The contract is api/openapi.yaml. Routes that are in the contract but not
-/// built yet answer 501, so the frontend can tell "not yet" from a wrong URL.
+/// The contract is api/openapi.yaml, and every route of it is built. A route that
+/// is added to the contract before it is built answers 501 (Base:NotImplemented),
+/// so the frontend can tell "not yet" from a wrong URL.
 Class AdventDesk.API.Dispatch Extends %CSP.REST
 {
 
@@ -40,7 +41,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/issues" Method="GET" Call="AdventDesk.API.Issues:List"/>
   <Route Url="/issues" Method="POST" Call="AdventDesk.API.Issues:Create"/>
   <Route Url="/issues/:id/resolve" Method="POST" Call="AdventDesk.API.Issues:Resolve"/>
-  <Route Url="/issues/:id/similar" Method="GET" Call="AdventDesk.API.Base:NotImplemented"/>
+  <Route Url="/issues/:id/similar" Method="GET" Call="AdventDesk.API.Issues:Similar"/>
   <Route Url="/advent" Method="GET" Call="AdventDesk.API.Advent:Get"/>
 
   <!-- Stage 4, by Dec 17 -->
