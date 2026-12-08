@@ -277,7 +277,12 @@ Nothing for PDF is in the image (no reportlab, fpdf2, matplotlib or weasyprint).
 `pip install --dry-run fpdf2 matplotlib` resolves from inside the container, and
 `/durable/iris/mgr/python` is first in `sys.path` of Embedded Python and writable,
 so `pip install --target /durable/iris/mgr/python` from `scripts/iris-init.sh` is
-the way to add them. Not installed yet.
+the way to add them. Not installed: the morning report (`AdventDesk.Report.Morning`)
+writes its PDF without a package. A PDF with the standard fonts (Helvetica,
+`/WinAnsiEncoding`), uncompressed page contents and text escaped as octal codes is
+plain ASCII, so an Embedded Python method can return it as a string and a REST
+handler can `write` it with `ContentType = "application/pdf"`. The character widths
+of Helvetica are in the class, for wrapping and right alignment.
 
 ## Calling an outside API from a REST handler
 
