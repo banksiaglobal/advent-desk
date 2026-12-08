@@ -1,0 +1,23 @@
+slice_name: Store deliveries that came late
+description: Share of the shipments to the stores that arrived after the promised
+  time.
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  viz_type: big_number_total
+  metric: late_share
+  adhoc_filters: []
+  subheader: of the shipments to the stores
+  header_font_size: 0.6
+  subheader_font_size: 0.2
+  y_axis_format: .0%
+  time_format: smart_date
+  extra_form_data: {}
+  datasource: 4__table
+  annotation_layers: []
+query_context: null
+cache_timeout: null
+uuid: ce3d7890-6aff-443f-a93d-0b97fe8ca8d9
+version: 1.0.0
+dataset_uuid: 7d1bb42f-ac04-48b6-90e1-45d32c4b4f1c

@@ -1,0 +1,18 @@
+database_name: Advent Desk (IRIS)
+sqlalchemy_uri: iris://advent_bi:XXXXXXXXXX@host.docker.internal:1972/SC
+cache_timeout: null
+expose_in_sqllab: true
+allow_run_async: false
+allow_ctas: false
+allow_cvas: false
+allow_dml: false
+allow_file_upload: false
+extra:
+  metadata_params: {}
+  engine_params: {}
+  metadata_cache_timeout: {}
+  schemas_allowed_for_file_upload: []
+impersonate_user: false
+configuration_method: sqlalchemy_form
+uuid: 739bc0c8-eb10-45c6-8494-121077a64c94
+version: 1.0.0
