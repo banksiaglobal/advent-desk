@@ -32,13 +32,13 @@ test.describe('Suppliers', () => {
   test('logs a late-delivery issue with a suggested title', async ({ page }) => {
     await page.goto('/#/suppliers/SUP-0001')
     // The example list has an open issue about this supplier
-    await expect(page.locator('.sup-verdict__open')).toContainText('Already open: ISS-1040')
+    await expect(page.locator('.sup-verdict__open')).toContainText('Already open: an issue, North Pole Confections')
     await page.getByRole('button', { name: 'Log a late-delivery issue' }).click()
     await expect(page.getByLabel('What went wrong')).toHaveValue('North Pole Confections: 1 of 20 deliveries on time, Dec 7–11')
     // A supplier on the warning list is a high-severity issue by default
     await expect(page.getByRole('radio', { name: 'High' })).toBeChecked()
     await page.getByRole('button', { name: 'Log to SCO' }).click()
-    await expect(page.getByRole('status')).toContainText('Logged as ISS-1042')
+    await expect(page.getByRole('status')).toContainText('Logged as ISS-1002')
     await page.getByRole('link', { name: 'Open issues →' }).click()
     await expect(page).toHaveURL(/#\/issues$/)
     await expect(page.locator('.issue').first()).toContainText('North Pole Confections: 1 of 20 deliveries on time')

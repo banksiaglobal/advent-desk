@@ -29,9 +29,9 @@ test('the brand link in the header returns to Today', async ({ page }) => {
 for (const [hash, title] of [
   ['issues', 'Issues'],
   ['baskets', 'Baskets at risk'],
-  ['baskets/PROD003', 'Basket'],
+  ['baskets/PROD003', 'Chocolate Deluxe Basket'],
 ] as const) {
-  test(`placeholder #/${hash} has a way back`, async ({ page }) => {
+  test(`#/${hash} has a way back`, async ({ page }) => {
     await page.goto(`/#/${hash}`)
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
     await page.getByRole('link', { name: '← Back to today' }).click()

@@ -11,19 +11,76 @@
   }
 }
 
-/* The house: the facade keeps its 4:3 shape, windows are placed in percent */
-.adv-house {
-  position: relative;
-  aspect-ratio: 1200 / 900;
+/* The scene: the house leans after the pointer (--rx, --ry from Advent.tsx) */
+.adv-scene {
   container-type: inline-size;
+  perspective: 1400px;
+  perspective-origin: 50% 40%;
 }
 
-.adv-house__facade {
+.adv-house {
+  position: relative;
+  aspect-ratio: 1200 / 1000;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Three layers at different depths, so the house has a front and a back */
+.adv-layer {
   position: absolute;
   inset: 0;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+
+.adv-layer--back { transform: translateZ(-80px) scale(1.06); }
+.adv-layer--windows { transform: translateZ(16px); }
+.adv-layer--front { transform: translateZ(70px) scale(0.95); }
+
+.adv-layer__art {
+  display: block;
   width: 100%;
   height: 100%;
-  pointer-events: none;
+  overflow: visible;
+}
+
+.adv-sign {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  fill: var(--peach);
+}
+
+/* Smoke from the chimney and the garland lights */
+.adv-smoke circle {
+  fill: rgba(244, 241, 255, 0.3);
+  filter: blur(3px);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: adv-smoke 4.5s ease-out infinite;
+}
+
+.adv-smoke circle:nth-child(2) { animation-delay: 1.5s; }
+.adv-smoke circle:nth-child(3) { animation-delay: 3s; }
+
+@keyframes adv-smoke {
+  0% { transform: translate(0, 10px) scale(0.5); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translate(30px, -90px) scale(1.8); opacity: 0; }
+}
+
+.adv-bulbs ellipse {
+  animation: adv-twinkle 1.8s ease-in-out infinite;
+}
+
+.adv-bulbs ellipse:nth-child(3n + 1) { animation-delay: 0.6s; }
+.adv-bulbs ellipse:nth-child(3n + 2) { animation-delay: 1.2s; }
+
+@keyframes adv-twinkle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
 }
 
 .adv-dot {
@@ -37,15 +94,56 @@
 .adv-dot--expiring { background: var(--red); box-shadow: 0 0 8px var(--red); }
 .adv-dot--supply { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
 
-/* A window: the inside, and a door that swings open on its left hinge */
+/* A window: a white frame with snow on it, the lit room inside and the doors */
 .adv-window {
+  --shape: 6px;
   position: absolute;
   padding: 0;
   border: 0;
   background: none;
   cursor: pointer;
-  perspective: 600px;
-  font-size: clamp(9px, 1.6cqi, 15px);
+  pointer-events: auto;
+  perspective: 500px;
+  transform-style: preserve-3d;
+  font-size: clamp(8px, 1.4cqi, 14px);
+}
+
+.adv-window--arch { --shape: 50% 50% 6px 6px / 34% 34% 6px 6px; }
+.adv-window--round { --shape: 50%; }
+.adv-window--door { --shape: 50% 50% 4px 4px / 26% 26% 4px 4px; }
+
+.adv-window::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: var(--shape);
+  background: var(--paper);
+  box-shadow: 0 6px 0 rgba(10, 15, 38, 0.35);
+}
+
+.adv-window--round::before,
+.adv-window--door::before {
+  background: var(--peach);
+}
+
+/* Snow on the top of the frame */
+.adv-window--square::after,
+.adv-window--arch::after {
+  content: '';
+  position: absolute;
+  left: -10px;
+  right: -10px;
+  top: -12px;
+  height: 12px;
+  border-radius: 10px 10px 4px 4px;
+  background: #fff;
+  box-shadow: 0 2px 0 rgba(10, 15, 38, 0.15);
+}
+
+.adv-window--arch::after {
+  left: 18%;
+  right: 18%;
+  top: -10px;
 }
 
 .adv-window__inside {
@@ -53,18 +151,26 @@
   inset: 0;
   display: grid;
   grid-template-rows: auto 1fr;
-  padding: 0.4em 0.6em;
-  border-radius: 8px;
-  background: var(--paper);
+  padding: 0.45em 0.6em;
+  border-radius: var(--shape);
+  background: #fff3e2;
   color: var(--paper-ink);
   text-align: left;
   overflow: hidden;
-  box-shadow: inset 0 0 0 2px rgba(27, 29, 58, 0.12);
+  box-shadow: inset 0 8px 14px rgba(10, 15, 38, 0.28);
+}
+
+.adv-window--round .adv-window__inside,
+.adv-window--arch .adv-window__inside,
+.adv-window--door .adv-window__inside {
+  padding-top: 1.1em;
+  text-align: center;
+  justify-items: center;
 }
 
 .adv-window__day {
   font-family: var(--font-display);
-  font-size: 1.6em;
+  font-size: 1.5em;
   font-weight: 700;
   line-height: 1;
 }
@@ -75,63 +181,133 @@
   right: 0.6em;
 }
 
+/* Under a rounded top the dot sits next to the number */
+.adv-window--arch .adv-window__inside .adv-dot,
+.adv-window--door .adv-window__inside .adv-dot {
+  top: 1.35em;
+  right: 18%;
+}
+
+.adv-window--round .adv-window__inside .adv-dot {
+  top: 1.35em;
+  right: 26%;
+}
+
 .adv-window__glance {
   align-self: end;
   display: grid;
   font-family: var(--font-display);
-  font-size: 1.35em;
+  font-size: 1.25em;
   font-weight: 700;
   line-height: 1.05;
 }
 
 .adv-window__glance small {
   font-family: var(--font-sans);
-  font-size: 0.6em;
+  font-size: 0.62em;
   font-weight: 500;
   color: var(--paper-ink-soft);
 }
 
+/* The doors swing open on their hinges, in 3D */
 .adv-window__door {
   position: absolute;
   inset: 0;
+  border-radius: var(--shape);
+  transform-origin: left center;
+  transition: transform 0.8s cubic-bezier(0.3, 0.7, 0.3, 1);
+  box-shadow: inset 0 0 0 2px rgba(10, 15, 38, 0.18);
+}
+
+.adv-window__door--left {
+  right: 50%;
+  border-radius: 6px 0 0 6px;
+}
+
+.adv-window__door--right {
+  left: 50%;
+  border-radius: 0 6px 6px 0;
+  transform-origin: right center;
+}
+
+.adv-window:hover .adv-window__door { transform: rotateY(-22deg); }
+.adv-window:hover .adv-window__door--right { transform: rotateY(22deg); }
+
+.adv-window--hinge-right .adv-window__door { transform-origin: right center; }
+.adv-window--hinge-right:hover .adv-window__door { transform: rotateY(22deg); }
+
+/* Open doors stand out from the wall, almost square to it, clear of the next window */
+.adv-window--open .adv-window__door,
+.adv-window--open:hover .adv-window__door { transform: rotateY(-100deg); }
+.adv-window--open .adv-window__door--right,
+.adv-window--open:hover .adv-window__door--right,
+.adv-window--open.adv-window--hinge-right .adv-window__door { transform: rotateY(100deg); }
+
+/* The number on a closed window, like a sticker over the seam */
+.adv-window__number {
+  position: absolute;
+  left: 50%;
+  top: 50%;
   display: grid;
   place-items: center;
-  border-radius: 8px;
-  background: var(--violet-500);
-  border: 2px dashed rgba(255, 210, 179, 0.6);
-  transform-origin: left center;
-  transition: transform 0.7s cubic-bezier(0.3, 0.7, 0.3, 1), opacity 0.7s;
-  backface-visibility: hidden;
-}
-
-.adv-window__number {
+  min-width: 2em;
+  height: 2em;
+  padding: 0 0.3em;
+  border-radius: 1em;
+  transform: translate(-50%, -50%) translateZ(2px);
+  background: var(--paper);
+  color: var(--paper-ink);
   font-family: var(--font-display);
-  font-size: 2.2em;
+  font-size: 1.35em;
   font-weight: 700;
-  color: var(--peach);
+  box-shadow: 0 2px 6px rgba(10, 15, 38, 0.35);
+  transition: opacity 0.3s;
+  pointer-events: none;
 }
 
-.adv-window:hover .adv-window__door {
-  transform: rotateY(-18deg);
+.adv-window--door .adv-window__number {
+  font-size: 1.8em;
+  background: var(--peach);
 }
 
-.adv-window--open .adv-window__door,
-.adv-window--open:hover .adv-window__door {
-  transform: rotateY(-105deg);
+.adv-window--open .adv-window__number {
   opacity: 0;
 }
 
-/* Past days are faded, today glows */
+/* Six wrapping papers for the closed windows */
+.adv-wrap--0 .adv-window__door { background: radial-gradient(#fff7ee 22%, transparent 25%) 0 0 / 12px 12px, var(--coral); }
+.adv-wrap--1 .adv-window__door { background: repeating-linear-gradient(45deg, #2a8f66 0 7px, #3fbf8a 7px 14px); }
+.adv-wrap--2 .adv-window__door {
+  background:
+    linear-gradient(90deg, rgba(212, 47, 67, 0.35) 50%, transparent 0) 0 0 / 14px 14px,
+    linear-gradient(rgba(212, 47, 67, 0.35) 50%, transparent 0) 0 0 / 14px 14px,
+    var(--amber);
+}
+.adv-wrap--3 .adv-window__door { background: radial-gradient(#fff 18%, transparent 21%) 0 0 / 9px 9px, var(--ice-deep); }
+.adv-wrap--4 .adv-window__door { background: repeating-linear-gradient(-45deg, var(--red-deep) 0 6px, #fff7ee 6px 10px); }
+.adv-wrap--5 .adv-window__door { background: radial-gradient(#2a8f66 22%, transparent 25%) 0 0 / 14px 14px, var(--peach); }
+
+/* The front door of the 24th is green with a wreath */
+.adv-window--door .adv-window__door {
+  background:
+    radial-gradient(circle at 50% 34%, transparent 18%, #3fbf8a 19%, #3fbf8a 25%, transparent 26%),
+    linear-gradient(90deg, transparent 47%, rgba(10, 15, 38, 0.15) 48%, rgba(10, 15, 38, 0.15) 52%, transparent 53%),
+    #2a8f66;
+}
+
+/* Past days are a little dimmer, today glows */
 .adv-window--past .adv-window__inside {
   background: var(--paper-2);
-  opacity: 0.82;
 }
 
 .adv-window--today .adv-window__inside {
   background: var(--coral);
   color: #1a0f14;
-  box-shadow: 0 0 0 3px var(--peach), 0 0 24px rgba(255, 122, 92, 0.8);
   animation: today-glow 2.4s ease-in-out infinite;
+}
+
+.adv-window--today::before {
+  background: var(--amber);
 }
 
 .adv-window--today .adv-window__glance {
@@ -142,41 +318,66 @@
   letter-spacing: 0.12em;
 }
 
-.adv-window--future.adv-window--open .adv-window__inside {
-  background: #fff3e2;
-}
-
-.adv-window--selected .adv-window__inside {
-  outline: 3px solid var(--ice);
-  outline-offset: 2px;
+.adv-window--selected::before {
+  box-shadow: 0 0 0 3px var(--ice), 0 0 18px rgba(143, 211, 255, 0.7);
 }
 
 .adv-window:focus-visible {
   outline: none;
 }
 
-.adv-window:focus-visible .adv-window__inside,
-.adv-window:focus-visible .adv-window__door {
-  outline: 2px solid var(--coral);
-  outline-offset: 3px;
+.adv-window:focus-visible::before {
+  box-shadow: 0 0 0 3px var(--coral);
 }
 
 @keyframes today-glow {
-  0%, 100% { box-shadow: 0 0 0 3px var(--peach), 0 0 18px rgba(255, 122, 92, 0.6); }
-  50% { box-shadow: 0 0 0 3px var(--peach), 0 0 34px rgba(255, 122, 92, 0.95); }
+  0%, 100% { box-shadow: inset 0 0 12px rgba(255, 200, 97, 0.6), 0 0 14px rgba(255, 122, 92, 0.6); }
+  50% { box-shadow: inset 0 0 20px rgba(255, 200, 97, 0.9), 0 0 30px rgba(255, 122, 92, 0.95); }
 }
 
-/* The card of the chosen day */
+@media (prefers-reduced-motion: reduce) {
+  .adv-house { transform: none; transition: none; }
+  .adv-window__door { transition: none; }
+  .adv-smoke circle,
+  .adv-bulbs ellipse,
+  .adv-window--today .adv-window__inside { animation: none; }
+}
+
+/* The card: what the calendar is, then the chosen day */
 .adv-card {
   --accent: var(--ice-deep);
   display: grid;
-  gap: var(--s3);
+  gap: var(--s4);
   padding: var(--s6) var(--s6) var(--s8);
   border-top: 6px solid var(--accent);
 }
 
-.adv-card--expiring { --accent: var(--red); }
-.adv-card--supply { --accent: var(--amber); }
+.adv-card:has(.adv-day--expiring) { --accent: var(--red); }
+.adv-card:has(.adv-day--supply) { --accent: var(--amber); }
+
+.adv-intro {
+  display: grid;
+  gap: var(--s2);
+  padding-bottom: var(--s4);
+  border-bottom: 1px dashed var(--paper-line);
+  font-size: 13.5px;
+  color: var(--paper-ink-soft);
+}
+
+.adv-intro__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+}
+
+.adv-intro__legend .adv-dot {
+  margin-right: 4px;
+}
+
+.adv-day {
+  display: grid;
+  gap: var(--s3);
+}
 
 .adv-card__eyebrow {
   font-size: 12px;
@@ -267,10 +468,14 @@
   .adv-window__inside {
     grid-template-rows: 1fr;
     place-items: center;
-    padding: 0;
+    padding: 0 !important;
   }
 
   .adv-window__day {
-    font-size: 1.4em;
+    font-size: 1.3em;
   }
+
+  .adv-window::before { inset: -3px; }
+  .adv-window--square::after,
+  .adv-window--arch::after { top: -7px; height: 7px; left: -5px; right: -5px; }
 }

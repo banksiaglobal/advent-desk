@@ -61,7 +61,7 @@ test.describe('Today', () => {
     const items = page.locator('a.huddle__item')
     await expect(items).toHaveCount(5)
     await expect(items.nth(0)).toHaveAttribute('href', '#/lots?item=PART003')
-    await expect(items.nth(1)).toHaveAttribute('href', '#/baskets/PROD003')
+    await expect(items.nth(1)).toHaveAttribute('href', '#/baskets/PROD008')
     await expect(items.nth(2)).toHaveAttribute('href', '#/writeoff')
     await expect(items.nth(3)).toHaveAttribute('href', '#/suppliers/SUP-0001')
     await expect(items.nth(4)).toHaveAttribute('href', '#/humidity')
