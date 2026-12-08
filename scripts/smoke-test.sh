@@ -288,6 +288,8 @@ done
 for cube in $(tr -d ' \n' < "$DASHBOARD" | grep -o '"cube":"[A-Za-z]*"' | sed 's/"cube":"\([A-Za-z]*\)"/\1/' | sort -u); do
   check "/api/deepsee/v3/SC/Info/Measures/$cube" 200 '"name":"%COUNT"'
 done
+# The tile of the stores reads a cube of SCO itself: it still has the levels the tile names
+check "/api/deepsee/v3/SC/Info/Filters/SalesShipmentCube" 200 '[customer].[H1].[name]' '[actualVsCommittedDelivery].[H1].[status]' '[status].[H1].[status]'
 
 # The write-off button refuses anything that is not an expired lot with stock
 send "/writeoff" '{"lotIds":"all"}' 400 '"code":"bad_request"'
