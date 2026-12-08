@@ -1,8 +1,9 @@
+/* The card stands in the middle of the house's height, beside its walls */
 .adv-layout {
   display: grid;
   grid-template-columns: minmax(0, 2.2fr) minmax(280px, 1fr);
   gap: var(--s6);
-  align-items: start;
+  align-items: center;
 }
 
 @media (max-width: 1080px) {
@@ -362,6 +363,17 @@
   border-bottom: 1px dashed var(--paper-line);
   font-size: 13.5px;
   color: var(--paper-ink-soft);
+}
+
+.adv-intro__title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s3);
+  margin: 0 0 var(--s1);
+  font-size: 30px;
+  line-height: 1.1;
+  color: var(--paper-ink);
 }
 
 .adv-intro__legend {
