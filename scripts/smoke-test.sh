@@ -5,7 +5,7 @@
 # the answers is checked. Run it on the host after `docker compose up -d`:
 #   scripts/smoke-test.sh
 # EXPECT_TODAY=YYYY-MM-DD also checks that the application date is the given one.
-# SMOKE_WRITE=1 also logs and closes an issue, moves the humidity threshold and back,
+# SMOKE_WRITE=1 also logs and closes two issues, moves the humidity threshold and back,
 # and writes one expired lot off for real. It changes the data for good, so it is
 # meant for a stack that is thrown away afterwards (GitHub Actions).
 # Credentials come from ADVENT_DESK_USER / ADVENT_DESK_PASSWORD, or from .env,
@@ -177,7 +177,7 @@ check "/api/SC/scdata/v1/humiditydays?scenario=storm" 200 '"uid":"hum-day-storm-
 check "/issues" 200 '"openCount":' '"issues":['
 check "/issues?status=closed" 200 '"openCount":' '"issues":['
 check "/issues?status=sleeping" 400 '"code":"bad_request"'
-check "/issues/no-such-issue/similar" 501 '"code":"not_implemented"'
+check "/issues/no-such-issue/similar" 404 '"code":"not_found"'
 for kpi in InventoryExpired HumidityDampDays SuppliersOnNaughtyList BasketsShort; do
   check "/api/SC/scbi/v1/kpi/definitions/$kpi" 200 '"issueKpi":true' '"analysisService":"Advent Desk issue analysis"'
 done
@@ -187,6 +187,14 @@ if [ "$(count_of "/issues?status=open" '"kpi":"')" = "0" ]; then
 else
   check "/api/SC/scdata/v1/issues?status=open" 200 '"triggerType":"KPI"' '"processName":"Advent Desk issue analysis"'
   settle "/issues?status=open" '"recommendation":"' some 180
+fi
+# Similar past cases come from IRIS Vector Search over the casebook of the own
+# dataset: an issue about a supplier finds what was done about late suppliers before
+SUPPLIER_ISSUE="$(curl -s -u "$AUTH" "$BASE/issues?status=open" | grep -o '"id":"[^"]*","title":"[^"]*","source":"supplier"' | head -n 1 | sed 's/"id":"\([^"]*\)".*/\1/')"
+if [ -z "$SUPPLIER_ISSUE" ]; then
+  echo "skip the similar cases: no open issue about a supplier"
+else
+  check "/issues/$SUPPLIER_ISSUE/similar" 200 '{"cases":[{"when":"20' '"what":"' '"fix":"' '"similarityPct":' '"source":"casebook","issueId":null'
 fi
 # Logging an issue refuses what the contract does not know and what SCO does not have
 send "/issues" '{"title":" ","source":"manual","severity":"low"}' 400 '"code":"bad_request"'
@@ -267,10 +275,21 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
   else
     check "/issues?status=open" 200 "\"openCount\":$((OPEN + 1))" "{\"id\":\"$ISSUE\",\"title\":\"Smoke test: dock door 3 sticks – call maintenance\",\"source\":\"manual\",\"sourceLabel\":\"Logged by Sam\",\"severity\":\"low\",\"status\":\"open\"" '"closedAt":null,"impactedObjectType":null,"impactedObjectId":null,"kpi":null,"recommendation":null'
     check "/api/SC/scdata/v1/issues/$ISSUE" 200 '"status":"open"' '"triggerType":"API"'
+    # The casebook has a dock door that stuck before
+    check "/issues/$ISSUE/similar" 200 '"what":"Dock door 3 sticks halfway"' '"source":"casebook"'
     send "/issues/$ISSUE/resolve" '{"comment":"Maintenance fixed the door"}' 200 "\"id\":\"$ISSUE\"" '"status":"closed"' '"closedAt":"20'
     send "/issues/$ISSUE/resolve" '' 200 '"status":"closed"'
     check "/issues?status=closed" 200 "\"openCount\":$OPEN" "\"id\":\"$ISSUE\""
     check "/api/SC/scdata/v1/issues/$ISSUE" 200 '"status":"closed"' '"resolutionType":"manual"' '"resolutionNote":"Maintenance fixed the door"'
+    # Closed with a comment, the issue is a past case for the next one like it
+    AGAIN="$(curl -s -u "$AUTH" -X POST -H 'Content-Type: application/json' --data-raw '{"title":"Smoke test: dock door 3 sticks again","source":"manual","severity":"low"}' "$BASE/issues" | sed -n 's/.*"id":"\(ISS-[0-9]*\)".*/\1/p')"
+    if [ -z "$AGAIN" ]; then
+      echo "FAIL POST /issues: no second issue came back"; FAILED=1
+    else
+      check "/issues/$AGAIN/similar" 200 '"what":"Smoke test: dock door 3 sticks – call maintenance","fix":"Maintenance fixed the door"' "\"source\":\"issue\",\"issueId\":\"$ISSUE\""
+      send "/issues/$AGAIN/resolve" '' 200 '"status":"closed"'
+      check "/issues/$ISSUE/similar" 200 '"cases":['
+    fi
   fi
 
   echo "SMOKE_WRITE=1: changing the humidity threshold at $BASE"
