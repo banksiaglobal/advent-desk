@@ -251,6 +251,27 @@ socket "$LAST_EVENT"
 # The web interface runs those two classes and no other
 check "/advent-desk/AdventDesk.API.Dispatch.cls" 404
 check "/advent-desk/AdventDesk.Events.Log.cls" 404
+# A GET can look ahead: ?today= answers for a later day and stores nothing
+check "/meta" 200 "\"applicationDate\":\"$TODAY\"" '"previewUntil":"20'
+AHEAD="$(curl -s -u "$AUTH" "$BASE/meta" | sed -n 's/.*"previewUntil":"\([0-9-]*\)".*/\1/p')"
+check "/meta?today=$AHEAD" 200 "\"today\":\"$AHEAD\",\"clock\":\"preview\"" "\"applicationDate\":\"$TODAY\""
+check "/today?today=$AHEAD" 200 "{\"today\":\"$AHEAD\"" '"coupons":[' '"code":"EXP"'
+check "/writeoff?today=$AHEAD" 200 "\"today\":\"$AHEAD\"" '"lotCount":'
+check "/summary?today=$AHEAD" 200 "{\"today\":\"$AHEAD\",\"source\":\"template\",\"reason\":\"preview\""
+check "/advent?today=$AHEAD" 200 "\"today\":\"$AHEAD\""
+check "/report.pdf?today=$AHEAD" 200 '%PDF-1.4' 'looking ahead from'
+check "/meta?today=$TODAY" 200 "\"today\":\"$TODAY\"" '"clock":"'
+check "/meta?today=2026-12-10" 400 'The desk can look ahead from'
+check "/meta?today=${AHEAD%-*}-99" 400 'is not a date'
+check "/today?today=tomorrow" 400 '"code":"bad_request"'
+# Not with a request that changes something
+send "/writeoff?today=$AHEAD" '{"lotIds":["no-such-lot"]}' 400 'it goes with GET only'
+send "/issues?today=$AHEAD" '{"title":"Smoke test: an issue of a day that has not come","source":"manual","severity":"low"}' 400 'it goes with GET only'
+# And the next requests are about today again, whichever process answers them
+for attempt in 1 2 3 4 5 6; do
+  [ "$(curl -s -u "$AUTH" "$BASE/meta" | sed -n 's/.*"today":"\([0-9-]*\)","clock":"\([a-z]*\)".*/\1 \2/p' | grep -c "^$TODAY [lf]")" = "1" ] || { echo "FAIL /meta: not about today after a look ahead"; FAILED=1; }
+done
+echo "ok   /meta is about $TODAY after the looks ahead"
 # The Swagger page with the API contract is built with the web interface and served next to it
 check "/advent-desk/swagger.html" 200 '<title>Advent Desk API</title>'
 # Browsers ask for the pages every time, also for one that is not there
@@ -282,6 +303,9 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   check "/api/SC/scbi/v1/kpi/values/SalesOrdersLate" 200 '"rawValue":1054,"baseValue":3934'
   if [ "$WRITTEN_OFF" = "0" ]; then
     check "/writeoff" 200 '"lotCount":8' '"totalQuantity":5091'
+    # A week later, with nothing written off meanwhile
+    check "/writeoff?today=2026-12-18" 200 '"today":"2026-12-18","lotCount":23,"totalQuantity":25622'
+    check "/today?today=2026-12-18" 200 '"daysToChristmasEve":6' '"display":"23 lots","note":"25,622 units to write off","status":"warning","target":"writeoff","source":"sql"'
     check "/today" 200 '"display":"8 lots"'
     # How many numbers need a look depends on the weather: the humidity coupon is one of them
     [ "$BRIEF_BY" = "template" ] && check "/summary" 200 '"sentences":["13 days to Christmas Eve, and ' ' numbers on the desk need a look."' 'Baskets at risk by Dec 24: 6 / 8 (2 short even if every truck arrives); Expired, still on shelves: 8 lots (5,091 units to write off); ' 'Start with: pack Butter Sugar Cookies from LOT-003-006; then order 1,969 more Dark Chocolate Santas today; then pull 8 expired lots off the shelves.'

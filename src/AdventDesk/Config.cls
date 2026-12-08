@@ -4,6 +4,9 @@
 /// last day the data covers: the contest dataset ends on the snapshot date, and the
 /// daily feed (AdventDesk.Feed.Daily) adds one day at a time after it.
 /// The date can be frozen, for tests and for recording a demo.
+///
+/// One request can look ahead (GET ...?today=YYYY-MM-DD): for that request the
+/// application date is a later day, and nothing is stored. See StartPreview().
 Class AdventDesk.Config
 {
 
@@ -21,6 +24,9 @@ Parameter DEFAULTWAREHOUSE = "LOC-WARE-001";
 
 /// Average relative humidity of a day (percent) above which the day counts as damp
 Parameter DEFAULTHUMIDITYTHRESHOLD = 80;
+
+/// How many days ahead of the application date a request may look
+Parameter PREVIEWDAYS = 30;
 
 ClassMethod Get(name As %String, default As %String = "") As %String
 {
@@ -40,10 +46,47 @@ ClassMethod Today() As %String
 }
 
 /// Application date in $HOROLOG day format: the frozen date when there is one,
-/// the server date otherwise, and in both cases not earlier than the data goes
+/// the server date otherwise, and in both cases not earlier than the data goes.
+/// For a request that looks ahead, the day it looks at.
 ClassMethod TodayH() As %Integer
 {
+    if $get(%AdventDeskPreview) '= "" quit %AdventDeskPreview
+    quit ..ActualTodayH()
+}
+
+/// The application date itself, whatever day a request looks at
+ClassMethod ActualTodayH() As %Integer
+{
     quit ..Resolve(..Get("today"), +$horolog, ..DataEndH())
+}
+
+/// Has this process look at a later day until EndPreview(): TodayH() and everything
+/// computed from it answer for that day, with the data as it is now. Nothing is
+/// stored: the date lives in a variable of the process, and the REST dispatcher
+/// ends the preview with the request (AdventDesk.API.Dispatch).
+/// date is YYYY-MM-DD, from the application date to PREVIEWDAYS days after it; the
+/// application date itself is no preview. The desk does not look back: what was
+/// written off, delivered and shipped since an earlier day cannot be taken away.
+ClassMethod StartPreview(date As %String) As %Status
+{
+    do ..EndPreview()
+    set h = $select(date ? 4N1"-"2N1"-"2N: $zdateh(date, 3, , , , , , , ""), 1: "")
+    if h = "" quit $$$ERROR($$$GeneralError, "'"_date_"' is not a date, expected YYYY-MM-DD")
+    set todayH = ..ActualTodayH()
+    if (h < todayH) || (h > (todayH + ..#PREVIEWDAYS)) quit $$$ERROR($$$GeneralError, "The desk can look ahead from "_$zdate(todayH, 3)_" to "_$zdate(todayH + ..#PREVIEWDAYS, 3)_", not at "_date)
+    if h > todayH set %AdventDeskPreview = h
+    quit $$$OK
+}
+
+ClassMethod EndPreview()
+{
+    kill %AdventDeskPreview
+}
+
+/// True while this process looks at a later day
+ClassMethod Preview() As %Boolean
+{
+    quit $get(%AdventDeskPreview) '= ""
 }
 
 /// The rule behind TodayH(), separated so that it can be tested with any clock
@@ -53,10 +96,11 @@ ClassMethod Resolve(frozen As %String, clockH As %Integer, dataEndH As %Integer)
     quit $select(day < dataEndH: dataEndH, 1: day)
 }
 
-/// "frozen" when the application date is fixed, "live" when it follows the server clock
+/// "frozen" when the application date is fixed, "live" when it follows the server
+/// clock, "preview" for a request that looks at a later day
 ClassMethod Clock() As %String
 {
-    quit $select(..Get("today") = "": "live", 1: "frozen")
+    quit $select(..Preview(): "preview", ..Get("today") = "": "live", 1: "frozen")
 }
 
 /// Last day the data covers: the snapshot date, or the last day the daily feed generated
