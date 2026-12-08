@@ -66,6 +66,8 @@ info:
       bill of materials, the shelf is the stock the next-lot rule can still ship, the
       road is the supply shipments that are shipped and not delivered. A part several
       baskets use is divided between them in proportion to what each needs.
+    - `/report.pdf` and `/events` are in the contract and not built yet: they answer
+      `501` with code `not_implemented`.
     - `/issues/{id}/similar` finds past cases that look like the issue and says what
       was done about them. The cases are the casebook of the own dataset
       (`own-dataset/past-cases.csv`) and the SCO issues a person closed with a comment.
@@ -87,6 +89,8 @@ tags:
   - name: Issues
   - name: Advent
   - name: Baskets
+  - name: Reports
+  - name: Events
 
 paths:
   /meta:
@@ -835,6 +839,78 @@ paths:
                   - { shipmentId: 7fb4a071-7102-4b65-8403-5f6a0772981a, supplierId: SUP-0005, supplierName: Prairie Crunch Snacks, committedDeliveryDate: "2026-12-12", quantity: 60, pastDue: false, lateChancePct: 93 }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /report.pdf:
+    get:
+      tags: [Reports]
+      summary: The morning report as a PDF file
+      description: |
+        What the Today screen says, on paper: the coupons, the to-do list, the baskets
+        at risk and the open issues of the application date. It is made on the server
+        on every request.
+
+        The answer is a file, so the web interface asks for it with `fetch` and its
+        `Authorization` header and saves the body; a plain link would not be signed in.
+
+        Not built yet: the endpoint answers 501 until it is.
+      operationId: getReportPdf
+      responses:
+        "200":
+          description: The report
+          headers:
+            Content-Disposition:
+              description: The name to save the file under
+              schema: { type: string }
+              example: attachment; filename="advent-desk-2026-12-11.pdf"
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+
+  /events:
+    get:
+      tags: [Events]
+      summary: What happened on the desk since an event
+      description: |
+        The events of the desk, oldest first: an issue was opened or closed, lots were
+        written off, a delivery turned out late. A screen shows them as they come and
+        loads its data again.
+
+        Without `after` the answer has no events, only `lastId`: where to start from.
+        With `after` it has the events with a larger id. Ids only grow.
+
+        The same events are pushed over a WebSocket, so nothing has to be asked for
+        twice a minute. A browser cannot send `Authorization` with a WebSocket, so it
+        signs in to a session first:
+
+        1. `GET /advent-desk/AdventDesk.Events.Session.cls` with the `Authorization`
+           header of every other call. The answer sets a session cookie.
+        2. `new WebSocket("wss://<host>/advent-desk/AdventDesk.Events.Socket.cls?after=<lastId>")`.
+           Every message is one `Event` as JSON.
+
+        When the socket cannot be opened or closes, ask this endpoint instead. The
+        server closes a socket that has been open for a long time; open it again
+        with the last id seen.
+
+        Not built yet: the endpoint answers 501 until it is, and the two addresses
+        above are not there.
+      operationId: listEvents
+      parameters:
+        - { name: after, in: query, required: false, schema: { type: integer, minimum: 0 }, description: The id of the last event the client has seen }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200":
+          description: Events after the given one
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EventList" }
+              example:
+                lastId: 43
+                events:
+                  - { id: 42, at: "2026-12-11T08:15:02Z", type: lots.writtenOff, title: "1 expired lot written off: 230 units of Chocolate Covered Pretzels (8 oz)", target: writeoff, params: {} }
+                  - { id: 43, at: "2026-12-11T08:15:04Z", type: issue.closed, title: "Closed: Chocolate Covered Pretzels (8 oz): lot expired Nov 21, 230 units still on the shelf", target: issues, params: { issue: DEC1A69D-F27B-11F1-9342-42236D89D395 } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+
 components:
   securitySchemes:
     basicAuth:
@@ -855,6 +931,12 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
           example: { error: { code: not_found, message: "Item 'PART999' does not exist." } }
+    NotImplemented:
+      description: The endpoint is in the contract and not built yet
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: not_implemented, message: "This endpoint is in the API contract but is not implemented yet." } }
 
   schemas:
     Error:
@@ -1446,6 +1528,41 @@ components:
         issues:
           type: array
           items: { $ref: "#/components/schemas/Issue" }
+
+    EventList:
+      type: object
+      required: [lastId, events]
+      properties:
+        lastId: { type: integer, description: "The id of the newest event the desk has, 0 when it has none. Ask for what comes after it." }
+        events:
+          type: array
+          items: { $ref: "#/components/schemas/Event" }
+
+    Event:
+      type: object
+      required: [id, at, type, title, target, params]
+      properties:
+        id: { type: integer, description: Grows with every event }
+        at: { type: string, format: date-time, description: Server time, UTC }
+        type:
+          type: string
+          description: |
+            What happened. More types may follow: show an unknown one by its `title`.
+            `issue.opened`: SCO raised an issue, or somebody logged one.
+            `issue.closed`: an issue was closed, by a person or by SCO.
+            `lots.writtenOff`: expired lots were written off.
+            `delivery.late`: a supply delivery arrived after its committed day.
+          enum: [issue.opened, issue.closed, lots.writtenOff, delivery.late]
+        title: { type: string, description: One line for the person at the desk }
+        target: { $ref: "#/components/schemas/Screen" }
+        params:
+          type: object
+          description: What to preselect on the target screen, as for a to-do
+          properties:
+            item: { type: string }
+            supplier: { type: string }
+            basket: { type: string }
+            issue: { type: string }
 
     SimilarCase:
       type: object
