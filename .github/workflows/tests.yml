@@ -54,6 +54,10 @@ jobs:
       - name: API smoke test
         run: EXPECT_TODAY="${{ matrix.today }}" SMOKE_WRITE=1 scripts/smoke-test.sh
 
+      # A deploy builds the web interface again next to the running stack
+      - name: Pages stay up while the web interface is rebuilt
+        run: scripts/rebuild-check.sh
+
       - name: Web gateway log
         if: failure()
         run: docker compose logs --tail 100 webgateway

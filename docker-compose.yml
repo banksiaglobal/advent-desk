@@ -16,20 +16,11 @@ services:
   # enough to ship a new frontend: no Node on the host. The sources are copied into
   # the container and built there; only dist is written back to the repository, so
   # the container's Linux packages never land in the developer's frontend/.
+  # The pages stay up while it runs: see scripts/build-frontend.sh.
   frontend:
     image: node:22-slim
-    working_dir: /build/frontend
-    command:
-      - sh
-      - -ec
-      - >-
-        mkdir -p /build/frontend &&
-        tar -C /repo --exclude=frontend/node_modules --exclude=frontend/dist -cf - frontend api |
-        tar -C /build -xf - &&
-        npm ci --no-audit --no-fund &&
-        npx tsc -b &&
-        npx vite build --outDir /repo/frontend/dist --emptyOutDir &&
-        chown -R "$$(stat -c %u:%g /repo/frontend/package.json)" /repo/frontend/dist
+    working_dir: /build
+    command: ["sh", "/repo/scripts/build-frontend.sh"]
     volumes:
       - ./:/repo
       - frontend-node-modules:/build/frontend/node_modules
