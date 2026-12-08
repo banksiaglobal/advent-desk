@@ -537,6 +537,34 @@ A written-off lot keeps its row in `SC_Data.ProductInventory` with quantity 0, a
 the table `AdventDesk_Data.WriteOff` remembers how many units it had, when it was
 written off and by whom. Nothing is deleted.
 
+### Looking ahead
+
+"What will the shelves look like next Friday if I do nothing?" Every `GET` takes
+`?today=YYYY-MM-DD` and answers for that day, from the application date to 30 days
+after it (`previewUntil` of `/meta`):
+
+```bash
+curl -u sam "http://localhost:52773/api/advent-desk/v1/writeoff?today=2026-12-18"
+```
+
+On December 11 the desk has 8 expired lots with 5,091 units; a week later, with the
+same shelves, 23 lots and 25,622 units. The data stays as it is now: nothing
+arrives, ships or is written off in between. What moves is the date, and with it
+which lots are expired or too close to ship, which trucks are overdue, the week of
+the supplier numbers, the days to Christmas Eve and the demand the baskets are
+counted against.
+
+The look ahead belongs to the one request. Nothing is stored and no setting
+changes: the next request is about today again, and so is everybody else's
+(`AdventDesk.Config.StartPreview()`; the REST dispatcher ends it with the answer).
+That is why it is safe on a shared demo, and why there is no "set the date" call:
+moving the date of the whole installation forward cannot be taken back, because
+the daily feed writes the days in between. A `POST` or `PUT` with `today` answers
+400. Numbers that depend on the date come from SQL in a look ahead
+(`source: sql`), because the cubes behind the Business KPIs are those of today;
+the morning brief is the template; the issues are those of today. The desk does
+not look back.
+
 ### Cubes and Business KPIs
 
 The numbers on the Today screen are SCO Business KPIs. Advent Desk defines them
@@ -900,7 +928,7 @@ docker compose exec sco tail -n 40 /durable/advent-desk/install.log
 
 Tests. The unit tests cover the date helpers, the next-lot rule, the write-off, the
 late-delivery model, the real-time IntegratedML utility, the own dataset, the cubes and Business KPIs
-(against the SQL numbers of the API), the issues, the similar past cases, the baskets at risk, the morning report, the events of the desk and the daily feed. The
+(against the SQL numbers of the API), the issues, the similar past cases, the baskets at risk, the morning report, the events of the desk, the look ahead and the daily feed. The
 smoke test calls every implemented endpoint and opens the WebSocket of the events. On December 11 it compares the answers
 with the contest dataset, on a later date it checks their shape. It changes nothing
 unless it is run with `SMOKE_WRITE=1`, which logs and closes an issue, moves the
