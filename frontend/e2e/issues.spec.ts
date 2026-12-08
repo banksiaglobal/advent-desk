@@ -6,10 +6,20 @@ test.describe('Issues', () => {
   })
 
   test('shows the open issues of the example, newest first', async ({ page }) => {
-    await expect(page.locator('.issue')).toHaveCount(2)
-    await expect(page.locator('.issue__id')).toHaveText(['ISS-1041', 'ISS-1040'])
-    await expect(page.getByRole('button', { name: 'Open 2' })).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.locator('.issue').first()).toContainText('SCO suggests: Pull the lot today')
+    await expect(page.locator('.issue')).toHaveCount(3)
+    await expect(page.locator('.issue__title')).toHaveText([
+      'Dock door 3 sticks – call maintenance',
+      'North Pole Confections: 1 of 20 deliveries on time, Dec 7–11',
+      'Chocolate Covered Pretzels (8 oz): lot expired Nov 21, 230 units still on the shelf',
+    ])
+    await expect(page.getByRole('button', { name: 'Open 3' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('.issue').nth(1)).toContainText('SCO suggests: Call North Pole Confections')
+  })
+
+  test('an issue logged from the desk shows its number, one SCO raised shows no GUID', async ({ page }) => {
+    await expect(page.locator('.issue').nth(0).locator('.issue__id')).toHaveText('ISS-1001')
+    await expect(page.locator('.issue').nth(1).locator('.issue__id')).toHaveCount(0)
+    await expect(page.locator('.iss-list')).not.toContainText('DECEBAF7')
   })
 
   test('the supplier issue links to the supplier card', async ({ page }) => {
@@ -18,27 +28,27 @@ test.describe('Issues', () => {
   })
 
   test('resolving an issue moves it to Closed', async ({ page }) => {
-    const card = page.locator('.issue', { hasText: 'ISS-1040' })
+    const card = page.locator('.issue', { hasText: 'North Pole Confections' })
     await card.getByRole('button', { name: 'Resolve' }).click()
     await card.getByLabel('What was done (optional)').fill('Two trucks moved to Monday.')
     await card.getByRole('button', { name: 'Close issue' }).click()
 
-    await expect(page.locator('.issue')).toHaveCount(1)
-    await expect(page.getByRole('button', { name: 'Open 1' })).toBeVisible()
+    await expect(page.locator('.issue')).toHaveCount(2)
+    await expect(page.getByRole('button', { name: 'Open 2' })).toBeVisible()
     await page.getByRole('button', { name: 'Closed 1' }).click()
     await expect(page).toHaveURL(/status=closed/)
     await expect(page.locator('.issue')).toHaveCount(1)
-    await expect(page.locator('.issue')).toContainText('ISS-1040')
+    await expect(page.locator('.issue')).toContainText('North Pole Confections')
     await expect(page.locator('.issue')).toContainText('Closed')
     await expect(page.locator('.issue').getByRole('button', { name: 'Resolve' })).toHaveCount(0)
   })
 
   test('cancel keeps the issue open', async ({ page }) => {
-    const card = page.locator('.issue', { hasText: 'ISS-1041' })
+    const card = page.locator('.issue', { hasText: 'Chocolate Covered Pretzels' })
     await card.getByRole('button', { name: 'Resolve' }).click()
     await card.getByRole('button', { name: 'Cancel' }).click()
     await expect(card.getByRole('button', { name: 'Resolve' })).toBeVisible()
-    await expect(page.locator('.issue')).toHaveCount(2)
+    await expect(page.locator('.issue')).toHaveCount(3)
   })
 
   test('logs an issue by hand', async ({ page }) => {
@@ -55,7 +65,7 @@ test.describe('Issues', () => {
     await expect(first).toContainText('Dock door 3 does not close')
     await expect(first).toContainText('Logged by Sam')
     await expect(first.locator('.sev-tag')).toHaveText('low')
-    await expect(page.getByRole('button', { name: 'Open 3' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Open 4' })).toBeVisible()
   })
 
   test('the Open issues coupon on Today leads here', async ({ page }) => {

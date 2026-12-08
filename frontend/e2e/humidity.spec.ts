@@ -31,6 +31,45 @@ test.describe('Humidity', () => {
     await expect(page.locator('.grid-table__row--hi')).toContainText('25.8%')
   })
 
+  test('the week ahead names the damp days and what goes soft first', async ({ page }) => {
+    const alert = page.locator('.fc-alert')
+    await expect(alert.locator('.fc-alert__text')).toHaveText('3 damp days ahead')
+    await expect(alert).toContainText('Above 80% on Tue 15, Wed 16 and Thu 17. Dampest: Wed 16, 91%.')
+    await expect(alert.locator('.fc-soft li')).toHaveCount(4)
+    await expect(alert.locator('.fc-soft li').first()).toContainText('Butter Sugar Cookies (12 ct)')
+    await expect(alert.locator('.fc-soft li').first()).toContainText('9,400')
+  })
+
+  test('a day of the forecast is red above the threshold', async ({ page }) => {
+    await expect(page.locator('.fc-day')).toHaveCount(7)
+    await expect(page.locator('.fc-day--above .fc-day__label')).toHaveText(['Tue 15', 'Wed 16', 'Thu 17'])
+    await expect(page.locator('.fc-day').nth(5)).toContainText('14.8 mm')
+    await expect(page.locator('.fc-source')).toContainText('Open-Meteo.com')
+  })
+
+  test('a goods line opens Lots for that item', async ({ page }) => {
+    await page.getByRole('link', { name: 'Gingerbread Cookies (10 ct)' }).click()
+    await expect(page).toHaveURL(/#\/lots\?item=PART004$/)
+  })
+
+  test('moving the threshold judges the days again', async ({ page }) => {
+    const field = page.getByLabel('Alert when a day is above')
+    const save = page.getByRole('button', { name: 'Save' })
+    await expect(field).toHaveValue('80')
+    await expect(save).toBeDisabled()
+
+    await field.fill('30')
+    await expect(page.locator('.fc-threshold__note--bad')).toHaveText('A whole number from 40 to 100.')
+    await expect(save).toBeDisabled()
+
+    await field.fill('85')
+    await save.click()
+    await expect(page.locator('.fc-alert__text')).toHaveText('2 damp days ahead')
+    await expect(page.locator('.fc-day--above .fc-day__label')).toHaveText(['Tue 15', 'Wed 16'])
+    await expect(field).toHaveValue('85')
+    await expect(save).toBeDisabled()
+  })
+
   test('says where the readings come from', async ({ page }) => {
     await expect(page.locator('.hum-source')).toContainText('1,584 hourly readings from the own dataset')
     await expect(page.locator('.hum-source')).toContainText('Open-Meteo.com')

@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request, type Loaded, type Query } from './client'
 import type {
-  Advent, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, NewIssue, NextLot, StoreList, SupplierDetail,
+  Advent, BasketDetail, BasketList, Humidity, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, NewIssue, NextLot, StoreList, SupplierDetail,
   Summary, SupplierList, InboundShipmentList, Today, Writeoff, WriteoffResult,
 } from './types'
 
@@ -27,11 +27,44 @@ export const useSuppliers = () => useGet<SupplierList>('/suppliers')
 export const useSupplier = (id?: string) => useGet<SupplierDetail>(`/suppliers/${encodeURIComponent(id ?? '')}`, undefined, !!id)
 export const useInbound = (supplier?: string) => useGet<InboundShipmentList>('/shipments/inbound', { supplier })
 export const useStores = () => useGet<StoreList>('/stores')
+// The week ahead at the warehouse, the alert threshold and the goods that go soft first
+export const useHumidity = () => useGet<Humidity>('/humidity')
 // What the air at the warehouse was like, from the own dataset
 export const useHumidityHistory = () => useGet<HumidityHistory>('/humidity/history')
+
+/**
+ * PUT /humidity/threshold. The real API judges the days again, so the forecast, the
+ * history, the coupons and the issues are read again. A sample answer (mock mode) is
+ * the example of the contract whatever was sent: the forecast in the cache is judged
+ * against the threshold Sam chose instead.
+ */
+export function useSetHumidityThreshold() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (threshold: number) =>
+      request<{ threshold: number }>('PUT', '/humidity/threshold', { body: { threshold } }),
+    onSuccess: ({ sample }, threshold) => {
+      if (!sample) {
+        client.invalidateQueries()
+        return
+      }
+      client.setQueriesData<Loaded<Humidity>>({ queryKey: ['/humidity'] }, (old) => {
+        if (!old) return old
+        const forecast = old.data.forecast.map((d) => ({ ...d, above: d.humidityPct > threshold }))
+        return {
+          ...old,
+          data: { ...old.data, threshold, forecast, daysAbove: forecast.filter((d) => d.above).length },
+        }
+      })
+    },
+  })
+}
 export const useAdvent = () => useGet<Advent>('/advent')
 // All issues, open and closed: the screen filters them, so one list stays in the cache
 export const useIssues = () => useGet<IssueList>('/issues')
+// Can the warehouse build what the demand plan asks for before the horizon
+export const useBaskets = () => useGet<BasketList>('/baskets')
+export const useBasket = (id?: string) => useGet<BasketDetail>(`/baskets/${encodeURIComponent(id ?? '')}`, undefined, !!id)
 
 /**
  * POST /writeoff with the lots Sam ticked. The screen never sends the form without
