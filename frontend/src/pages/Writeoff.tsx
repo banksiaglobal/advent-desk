@@ -4,11 +4,13 @@ import { useWriteoff, useWriteoffAction } from '../api/hooks'
 import type { WriteoffResult } from '../api/types'
 import { ErrorState, Loading, PageHeader } from '../components/ui'
 import { fmtDay, fmtInt, plural } from '../lib/format'
+import { PREVIEW_LOCKED, usePreviewDay } from '../lib/preview'
 import './Writeoff.css'
 
 export function WriteoffPage() {
   const writeoff = useWriteoff()
   const action = useWriteoffAction()
+  const ahead = !!usePreviewDay()
   const lots = writeoff.data?.data.lots
   // Every lot is selected when the list first arrives (also from the cache, so the
   // first frame never says "0 lots")
@@ -95,9 +97,9 @@ export function WriteoffPage() {
               <button
                 type="button"
                 className="btn btn-primary writeoff__button"
-                disabled={chosen.length === 0 || sample}
+                disabled={chosen.length === 0 || sample || ahead}
                 onClick={() => setConfirming(true)}
-                title={sample ? 'Sample data, nothing to write off' : undefined}
+                title={ahead ? PREVIEW_LOCKED : sample ? 'Sample data, nothing to write off' : undefined}
               >
                 Write off {all ? 'all' : chosen.length} {chosen.length === 1 ? 'lot' : 'lots'}
               </button>

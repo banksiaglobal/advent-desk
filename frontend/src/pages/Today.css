@@ -1,5 +1,31 @@
 .today__intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s4);
   margin: var(--s4) 0 var(--s6);
+}
+
+/* At the right of the greeting: the floor screens and the morning report as a PDF */
+.today__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s2);
+}
+
+.today__report {
+  display: grid;
+  justify-items: end;
+  gap: var(--s1);
+  max-width: 320px;
+}
+
+.today__report-error {
+  font-size: 13px;
+  color: #ff8b96;
+  text-align: right;
 }
 
 .today__intro h1 {

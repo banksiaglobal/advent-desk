@@ -15,6 +15,11 @@
   background: var(--night-900);
 }
 
+/* The order stands next to the filter; the button to log an issue goes right */
+.iss-filter--order {
+  margin-right: auto;
+}
+
 .iss-filter__btn {
   padding: 6px 16px;
   border: 0;

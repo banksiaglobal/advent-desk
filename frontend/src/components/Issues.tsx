@@ -7,6 +7,7 @@ import { ApiError } from '../api/client'
 import { useCreateIssue, useResolveIssue, useSimilarIssues } from '../api/hooks'
 import type { Issue, NewIssue, Severity } from '../api/types'
 import { fmtMoment } from '../lib/format'
+import { PREVIEW_LOCKED, usePreviewDay } from '../lib/preview'
 import { ErrorState, Loading, SampleBadge } from './ui'
 import './Issues.css'
 
@@ -45,6 +46,7 @@ export function IssueForm({ draft, onCancel, onDone, tone = 'paper' }: {
   tone?: 'paper' | 'night'
 }) {
   const create = useCreateIssue()
+  const ahead = !!usePreviewDay()
   const [title, setTitle] = useState(draft.title)
   const [severity, setSeverity] = useState<Severity>(draft.severity)
   const titleId = useId()
@@ -97,7 +99,12 @@ export function IssueForm({ draft, onCancel, onDone, tone = 'paper' }: {
       </fieldset>
       {create.isError && <WriteError error={create.error} title="The issue was not logged" />}
       <div className="issue-form__actions">
-        <button type="submit" className="btn btn-primary" disabled={create.isPending || !title.trim()}>
+        <button
+          type="submit"
+          className="btn btn-primary"
+          disabled={create.isPending || !title.trim() || ahead}
+          title={ahead ? PREVIEW_LOCKED : undefined}
+        >
           {create.isPending ? 'Logging…' : 'Log to SCO'}
         </button>
         {onCancel && (
@@ -131,6 +138,7 @@ function Impacted({ issue }: { issue: Issue }) {
 
 export function IssueCard({ issue, marked = false }: { issue: Issue; marked?: boolean }) {
   const resolve = useResolveIssue()
+  const ahead = !!usePreviewDay()
   const [closing, setClosing] = useState(false)
   const [comment, setComment] = useState('')
   const commentId = useId()
@@ -168,7 +176,13 @@ export function IssueCard({ issue, marked = false }: { issue: Issue; marked?: bo
       {open && <SimilarCases issueId={issue.id} />}
 
       {open && !closing && (
-        <button type="button" className="btn btn-small issue__resolve" onClick={() => setClosing(true)}>
+        <button
+          type="button"
+          className="btn btn-small issue__resolve"
+          onClick={() => setClosing(true)}
+          disabled={ahead}
+          title={ahead ? PREVIEW_LOCKED : undefined}
+        >
           Resolve
         </button>
       )}

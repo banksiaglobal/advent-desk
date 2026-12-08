@@ -496,6 +496,141 @@ Two things follow from the live calendar. Numbers on the screens change from day
 day, and lots that pass their expiration date stay on the shelves as "expired" until
 somebody writes them off: the feed does not do Sam's job for him.
 
+## The web interface
+
+Sam's desk in the browser: http://localhost:52773/, signed in with the application
+account (see [Accounts](#accounts)). Every number on it comes from the API, and every
+number leads to the list it is made of. The screens are written for one person at
+7:45 on a Monday: what needs doing, in what order, and where to do it.
+
+<!-- Screenshot: the Today screen
+![Today: the morning brief, the seven coupons and the to-do list before the 9 a.m. huddle](docs/img/today-screen.png)
+-->
+
+| Screen | Address | What it answers |
+|---|---|---|
+| Today | [`#/`](http://localhost:52773/advent-desk/index.html#/) | What needs Sam before the trucks come in |
+| Pick next lot | [`#/lots`](http://localhost:52773/advent-desk/index.html#/lots?item=PART003) | Which lot of an item to pack first (contest task 2) |
+| Write-off list | [`#/writeoff`](http://localhost:52773/advent-desk/index.html#/writeoff) | Which expired lots are still on the shelves |
+| Suppliers | [`#/suppliers`](http://localhost:52773/advent-desk/index.html#/suppliers) | Who delivers on time, and who to call (contest task 1) |
+| Supplier card | [`#/suppliers/SUP-0001`](http://localhost:52773/advent-desk/index.html#/suppliers/SUP-0001) | One supplier week by week, its trucks on the road |
+| Store deliveries | [`#/stores`](http://localhost:52773/advent-desk/index.html#/stores) | Which stores got their boxes late |
+| Humidity | [`#/humidity`](http://localhost:52773/advent-desk/index.html#/humidity) | Whether the loading dock gets damp this week |
+| Baskets at risk | [`#/baskets`](http://localhost:52773/advent-desk/index.html#/baskets) | Which gift baskets cannot be built by Christmas Eve |
+| Basket card | [`#/baskets/PROD003`](http://localhost:52773/advent-desk/index.html#/baskets/PROD003) | One basket part by part, and the trucks it waits for |
+| Issues | [`#/issues`](http://localhost:52773/advent-desk/index.html#/issues) | The open issues of SCO, and what helped last time |
+| Advent calendar | [`#/advent`](http://localhost:52773/advent-desk/index.html#/advent) | A window for every day of December 1 to 24 |
+| On the floor | [`#/pick`](http://localhost:52773/advent-desk/index.html#/pick) | The lot to take, on a phone at the shelf |
+| Shelf labels | [`#/labels`](http://localhost:52773/advent-desk/index.html#/labels) | QR labels to print, one per part |
+| API contract | [`swagger.html`](http://localhost:52773/advent-desk/swagger.html) | `api/openapi.yaml` in Swagger UI, with "Try it out" |
+
+### Today
+
+The first screen after signing in. From the top:
+
+- **Morning brief.** Three sentences on the numbers below, written by a Claude model
+  or by the template (see [The morning brief](#the-morning-brief)). It loads apart
+  from the rest, and the screen works without it.
+- **Coupons.** Seven numbers: baskets at risk, suppliers on time, lots expiring soon,
+  expired lots on the shelves, the humidity peak, late store deliveries, open issues.
+  The colour of a coupon is its status, its foot says where the number comes from
+  (SCO KPI, SQL, the model, Open-Meteo), and a click opens the screen behind it.
+- **Before the 9 a.m. huddle.** The to-do list, most urgent first. Every line opens
+  its screen with the right item, supplier or basket already chosen.
+- **Revenue by basket** and the **Monday-morning test**: Sam's own checklist of what
+  the desk has to answer.
+- **Download PDF** saves the morning report (see
+  [The morning report as PDF](#the-morning-report-as-pdf)). **On the floor** opens
+  the phone screens of the warehouse.
+- A small game over the coupons: Dasher the reindeer runs and jumps for gifts. The
+  best score stays in the browser.
+
+<!-- Screenshot: the coupons and the to-do list
+![The coupons of Today and the to-do list](docs/img/today-coupons.png)
+-->
+
+### Lots, write-off, suppliers, stores
+
+- **Pick next lot** shows the lot to pack for the chosen item, the lots it skipped and
+  why, and every lot of the item with its status. The right panel says how much stock
+  can still ship and which baskets the item goes into.
+- **Write-off list** has the expired lots that still have stock. Sam ticks the ones
+  to pull, confirms, and SCO sets them to zero.
+- **Suppliers** has the on-time share of every supplier, overall and for the week, its
+  open orders and the trucks on the road with their chance of being late (see
+  [The late-delivery model](#the-late-delivery-model)). The card of a supplier has the
+  weeks as a chart, a verdict and a button that logs a late-delivery issue in SCO.
+- **Store deliveries** has the share of late deliveries per store.
+
+<!-- Screenshot: a supplier card
+![The card of North Pole Confections: the verdict, the weeks and the trucks on the road](docs/img/supplier-card.png)
+-->
+
+### Humidity, baskets, issues
+
+- **Humidity** has the forecast for the next seven days against the alert threshold,
+  and the history of the warehouse. Sam can move the threshold: it is the warning
+  threshold of the SCO KPI, so the coupons and the issues follow (see
+  [The humidity forecast](#the-humidity-forecast)).
+- **Baskets at risk** says for every basket whether the shelf covers it, whether it
+  waits for trucks, or whether it is short even then. The card of a basket has its
+  parts and the trucks it waits for.
+- **Issues** has the issues of SCO Issue Management in two columns, newest first or
+  most severe first. An issue names the record it is about and links to its screen,
+  shows what SCO suggests, and is closed with a comment if Sam has one. **Seen this before?** opens
+  the past cases most like it, found by IRIS Vector Search (see
+  [Similar past cases](#similar-past-cases)).
+
+<!-- Screenshot: the Issues screen with the past cases of one issue open
+![Issues in two columns, the past cases of one issue open](docs/img/issues-screen.png)
+-->
+
+### The advent calendar
+
+A house with 24 windows, one for every day of December 1 to 24. It tilts after the
+pointer, and the windows open: a day that has passed shows its numbers, today glows,
+and a day still to come can be peeked into. Santa in the corner of every screen
+leads here. See [The calendar](#the-calendar).
+
+<!-- Screenshot: the advent calendar
+![The advent house, window 11 open](docs/img/advent-calendar.png)
+-->
+
+### On the floor
+
+The screens for the warehouse floor, made for a phone in one hand:
+
+- `#/pick` lists the parts as big buttons.
+- `#/pick/PART003` shows the lot to take, as big as the screen allows: its code, how
+  much of it is on the shelf, until when it is good, and which lots to leave on the
+  shelf and why.
+- `#/labels` is a sheet of QR labels, one per part, to print and stick on the shelves.
+  A label holds the address of the pick screen of its part on this desk, so scanning
+  it with a phone opens the lot to take. The codes are drawn in the browser.
+
+<!-- Screenshot: the pick screen on a phone, next to a printed label
+![The lot to take on a phone, and its QR label](docs/img/pick-on-phone.png)
+-->
+
+### On every screen
+
+- **Looking ahead.** The date in the header opens a choice of day, up to 30 days
+  after today. Every screen then answers for that day, with the data as it is now, and
+  a Preview note under the header says so (see [Looking ahead](#looking-ahead)).
+  Nothing can be changed on such a day: the buttons that write are off. A reload is
+  about today again.
+- **Events in real time.** An issue opened or closed, lots written off, a delivery
+  that came late: a note at the bottom of the screen, with a link to where it
+  happened, and the numbers on the screen are read again. The mark next to the date
+  says how the events come: `live` over a WebSocket, or `every 15 s` when every place
+  for a live connection is taken (see [Alerts in real time](#alerts-in-real-time)).
+- **Sample.** An endpoint that is not built yet answers `501`, and its screen shows
+  the example of the contract with a `sample` mark.
+
+<!-- Screenshot: looking ahead to December 18, a note of an event at the bottom
+![Looking ahead to December 18, and the note of an issue just closed](docs/img/look-ahead.png)
+-->
+
 ## API
 
 The contract is [api/openapi.yaml](api/openapi.yaml), with an example response for
@@ -1044,6 +1179,15 @@ npm run build      # type-check and build into frontend/dist, then open
   `ADVENT_DESK_PASSWORD` from `frontend/.env.local`, or the defaults of
   `docker-compose.yml`.
 - Fonts (Fraunces, IBM Plex) are bundled, the page loads nothing from the internet.
+- End-to-end tests are Playwright, in `frontend/e2e`. Most run against
+  `npm run dev:mock`; the ones named `live-*` run the dev server against the API and
+  play the server themselves in the browser (the events socket, the PDF). Neither
+  needs the stack. They use the installed Google Chrome:
+
+  ```bash
+  cd frontend
+  npm run test:e2e
+  ```
 
 SCO Workbench (cubes, KPIs, dashboards, issues without code) is not part of the
 compose file. `scripts/workbench.sh` starts it next to the stack, see

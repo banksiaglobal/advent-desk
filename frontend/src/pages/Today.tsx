@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { downloadReport } from '../api/client'
 import { Link } from 'react-router-dom'
 import { useSummary, useToday } from '../api/hooks'
 import type { Today as TodayData } from '../api/types'
@@ -19,11 +20,17 @@ export function TodayPage() {
   return (
     <div className="page today">
       <div className="today__intro">
-        <h1>Good morning, Sam.</h1>
-        <p className="today__lead">
-          {fmtLongDay(data.today)}. Here is what needs you before the trucks come in.
-          {sample && <> <SampleBadge /></>}
-        </p>
+        <div>
+          <h1>Good morning, Sam.</h1>
+          <p className="today__lead">
+            {fmtLongDay(data.today)}. Here is what needs you before the trucks come in.
+            {sample && <> <SampleBadge /></>}
+          </p>
+        </div>
+        <div className="today__actions">
+          <Link to="/pick" className="btn">On the floor →</Link>
+          <ReportButton />
+        </div>
       </div>
 
       <ReindeerRun />
@@ -40,6 +47,34 @@ export function TodayPage() {
       </div>
 
       <MondayTest coupons={data.coupons.map((c) => c.code)} />
+    </div>
+  )
+}
+
+/**
+ * The morning report on paper: GET /report.pdf, fetched with the account and saved
+ * as a file (a plain link would not be signed in). It is made on the server, which
+ * takes a few seconds.
+ */
+function ReportButton() {
+  const [state, setState] = useState<'idle' | 'busy' | Error>('idle')
+
+  async function download() {
+    setState('busy')
+    try {
+      await downloadReport()
+      setState('idle')
+    } catch (e) {
+      setState(e instanceof Error ? e : new Error(String(e)))
+    }
+  }
+
+  return (
+    <div className="today__report">
+      <button type="button" className="btn" onClick={download} disabled={state === 'busy'}>
+        <span aria-hidden>⤓</span> {state === 'busy' ? 'Making the PDF…' : 'Download PDF'}
+      </button>
+      {state instanceof Error && <span className="today__report-error" role="alert">{state.message}</span>}
     </div>
   )
 }

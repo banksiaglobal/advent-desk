@@ -86,6 +86,16 @@ test.describe('Today', () => {
     await expect(quote).not.toHaveText(first!)
   })
 
+  test('On the floor, next to the PDF, opens the pick screen', async ({ page }) => {
+    await page.getByRole('link', { name: 'On the floor →' }).click()
+    await expect(page).toHaveURL(/#\/pick$/)
+  })
+
+  test('Download PDF says that mock mode has no report', async ({ page }) => {
+    await page.getByRole('button', { name: /Download PDF/ }).click()
+    await expect(page.getByRole('alert')).toHaveText('The report is made by the server, and mock mode has none.')
+  })
+
   test('revenue by basket lists 8 baskets', async ({ page }) => {
     await expect(page.locator('.revenue__list li')).toHaveCount(8)
     await expect(page.locator('.revenue__list li').first()).toContainText('$79,641')
