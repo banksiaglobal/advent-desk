@@ -1,0 +1,30 @@
+slice_name: Expired lots still on the shelves
+description: Lots past their expiration date with units left. The desk never writes
+  them off by itself.
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  viz_type: big_number_total
+  metric: lots
+  adhoc_filters:
+  - expressionType: SIMPLE
+    subject: status
+    operator: IN
+    operatorId: IN
+    comparator:
+    - Expired
+    clause: WHERE
+  subheader: lots to take off the shelves
+  header_font_size: 0.6
+  subheader_font_size: 0.2
+  y_axis_format: ',d'
+  time_format: smart_date
+  extra_form_data: {}
+  datasource: 3__table
+  annotation_layers: []
+query_context: null
+cache_timeout: null
+uuid: d5605778-c66d-42b1-aec4-1de3d27bc295
+version: 1.0.0
+dataset_uuid: ec342e77-49df-469d-8c39-5e267feedd6a

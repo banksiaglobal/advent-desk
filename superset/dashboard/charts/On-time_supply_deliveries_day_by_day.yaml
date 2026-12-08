@@ -1,0 +1,49 @@
+slice_name: On-time supply deliveries, day by day
+description: Share of the supply shipments promised for a day that arrived by it.
+certified_by: null
+certification_details: null
+viz_type: echarts_timeseries_line
+params:
+  viz_type: echarts_timeseries_line
+  x_axis: committedDay
+  time_grain_sqla: null
+  metrics:
+  - on_time_share
+  groupby: []
+  adhoc_filters: []
+  row_limit: 10000
+  order_desc: true
+  truncate_metric: true
+  show_empty_columns: true
+  comparison_type: values
+  annotation_layers: []
+  x_axis_title: ''
+  x_axis_title_margin: 15
+  y_axis_title: ''
+  y_axis_title_margin: 15
+  y_axis_title_position: Left
+  color_scheme: supersetColors
+  show_legend: false
+  legendType: scroll
+  legendOrientation: top
+  x_axis_time_format: '%d %b'
+  tooltipTimeFormat: '%d %b %Y'
+  y_axis_format: .0%
+  truncateYAxis: false
+  y_axis_bounds:
+  - 0
+  - 1
+  rich_tooltip: true
+  showTooltipTotal: true
+  show_value: false
+  only_total: true
+  zoomable: false
+  extra_form_data: {}
+  markerEnabled: true
+  markerSize: 5
+  datasource: 5__table
+query_context: null
+cache_timeout: null
+uuid: 7469ba34-0108-44e1-b01c-5bf11635ec42
+version: 1.0.0
+dataset_uuid: 7b4aa280-fb09-46ba-b748-7f66f0cfdabe

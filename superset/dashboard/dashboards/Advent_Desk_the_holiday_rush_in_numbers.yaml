@@ -1,0 +1,334 @@
+dashboard_title: 'Advent Desk: the holiday rush in numbers'
+description: null
+css: null
+slug: advent-desk
+certified_by: null
+certification_details: null
+published: true
+uuid: 9b57b55f-69c0-4cf0-a05f-03105470b8f6
+position:
+  DASHBOARD_VERSION_KEY: v2
+  ROOT_ID:
+    type: ROOT
+    id: ROOT_ID
+    children:
+    - GRID_ID
+  GRID_ID:
+    type: GRID
+    id: GRID_ID
+    children:
+    - ROW-1
+    - HEADER-1
+    - ROW-2
+    - HEADER-2
+    - ROW-3
+    - HEADER-3
+    - ROW-4
+    - HEADER-4
+    - ROW-5
+    parents:
+    - ROOT_ID
+  HEADER_ID:
+    type: HEADER
+    id: HEADER_ID
+    meta:
+      text: 'Advent Desk: the holiday rush in numbers'
+  ROW-1:
+    type: ROW
+    id: ROW-1
+    children:
+    - CHART-expired
+    - CHART-too_close
+    - CHART-on_time
+    - CHART-stores_late
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  CHART-expired:
+    type: CHART
+    id: CHART-expired
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-1
+    meta:
+      chartId: 2
+      uuid: d5605778-c66d-42b1-aec4-1de3d27bc295
+      width: 3
+      height: 18
+      sliceName: Expired lots still on the shelves
+  CHART-too_close:
+    type: CHART
+    id: CHART-too_close
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-1
+    meta:
+      chartId: 12
+      uuid: a39da775-1992-4ca9-a3c4-fcd24fab6eb0
+      width: 3
+      height: 18
+      sliceName: Units too close to ship
+  CHART-on_time:
+    type: CHART
+    id: CHART-on_time
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-1
+    meta:
+      chartId: 10
+      uuid: 5076dfb8-4d33-4278-b97b-5b3a253119f5
+      width: 3
+      height: 18
+      sliceName: Supply deliveries on time
+  CHART-stores_late:
+    type: CHART
+    id: CHART-stores_late
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-1
+    meta:
+      chartId: 8
+      uuid: ce3d7890-6aff-443f-a93d-0b97fe8ca8d9
+      width: 3
+      height: 18
+      sliceName: Store deliveries that came late
+  HEADER-1:
+    type: HEADER
+    id: HEADER-1
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    meta:
+      text: Suppliers
+      headerSize: MEDIUM_HEADER
+      background: BACKGROUND_TRANSPARENT
+  ROW-2:
+    type: ROW
+    id: ROW-2
+    children:
+    - CHART-suppliers
+    - CHART-on_time_days
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  CHART-suppliers:
+    type: CHART
+    id: CHART-suppliers
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-2
+    meta:
+      chartId: 9
+      uuid: 96740680-d786-46c2-8974-4b87f1da8dc5
+      width: 6
+      height: 46
+      sliceName: 'Supply deliveries by supplier: on time and late'
+  CHART-on_time_days:
+    type: CHART
+    id: CHART-on_time_days
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-2
+    meta:
+      chartId: 5
+      uuid: 7469ba34-0108-44e1-b01c-5bf11635ec42
+      width: 6
+      height: 46
+      sliceName: On-time supply deliveries, day by day
+  HEADER-2:
+    type: HEADER
+    id: HEADER-2
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    meta:
+      text: Warehouse
+      headerSize: MEDIUM_HEADER
+      background: BACKGROUND_TRANSPARENT
+  ROW-3:
+    type: ROW
+    id: ROW-3
+    children:
+    - CHART-products
+    - CHART-lots_first
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  CHART-products:
+    type: CHART
+    id: CHART-products
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-3
+    meta:
+      chartId: 11
+      uuid: 015ddb0b-a9f7-4a46-933d-4a46d8ade46e
+      width: 6
+      height: 54
+      sliceName: Units on the shelves by product and lot status
+  CHART-lots_first:
+    type: CHART
+    id: CHART-lots_first
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-3
+    meta:
+      chartId: 4
+      uuid: 8b27a095-b884-450c-92f8-ab5f7ac8a77a
+      width: 6
+      height: 54
+      sliceName: Lots that expire first
+  HEADER-3:
+    type: HEADER
+    id: HEADER-3
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    meta:
+      text: Stores
+      headerSize: MEDIUM_HEADER
+      background: BACKGROUND_TRANSPARENT
+  ROW-4:
+    type: ROW
+    id: ROW-4
+    children:
+    - CHART-stores
+    - CHART-stores_late_days
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  CHART-stores:
+    type: CHART
+    id: CHART-stores
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-4
+    meta:
+      chartId: 7
+      uuid: fac3c410-4f29-422f-a756-5e99156692cd
+      width: 6
+      height: 46
+      sliceName: 'Store deliveries by store: late and not late'
+  CHART-stores_late_days:
+    type: CHART
+    id: CHART-stores_late_days
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-4
+    meta:
+      chartId: 3
+      uuid: ac435c77-4449-45e4-9d52-166b6f115888
+      width: 6
+      height: 46
+      sliceName: Late store deliveries, day by day
+  HEADER-4:
+    type: HEADER
+    id: HEADER-4
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    meta:
+      text: Dock humidity
+      headerSize: MEDIUM_HEADER
+      background: BACKGROUND_TRANSPARENT
+  ROW-5:
+    type: ROW
+    id: ROW-5
+    children:
+    - CHART-humidity_history
+    - CHART-humidity_ahead
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  CHART-humidity_history:
+    type: CHART
+    id: CHART-humidity_history
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-5
+    meta:
+      chartId: 1
+      uuid: 87f6bdf2-f6f7-4453-bfef-57464106d6d7
+      width: 7
+      height: 46
+      sliceName: 'Dock humidity day by day: history and forecast'
+  CHART-humidity_ahead:
+    type: CHART
+    id: CHART-humidity_ahead
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-5
+    meta:
+      chartId: 6
+      uuid: 24cc13f1-f8b9-4675-a063-2eeea8840c5c
+      width: 5
+      height: 46
+      sliceName: Peak humidity on the dock in the days ahead
+metadata:
+  color_scheme: supersetColors
+  label_colors:
+    On time: '#0072B2'
+    Late: '#D55E00'
+    Not late: '#0072B2'
+    Shippable: '#0072B2'
+    Too close to ship: '#E69F00'
+    Expired: '#D55E00'
+    Empty: '#999999'
+    history: '#0072B2'
+    forecast: '#56B4E9'
+    Normal: '#0072B2'
+    Damp: '#D55E00'
+    Later: '#999999'
+    On-time share: '#0072B2'
+    on_time_share: '#0072B2'
+    Late share: '#D55E00'
+    late_share: '#D55E00'
+    Peak humidity, %: '#0072B2'
+  cross_filters_enabled: true
+  refresh_frequency: 0
+  timed_refresh_immune_slices: []
+  expanded_slices: {}
+  shared_label_colors: []
+  map_label_colors: {}
+  color_scheme_domain: []
+  native_filter_configuration: []
+theme_uuid: null
+version: 1.0.0
