@@ -403,14 +403,13 @@ export interface paths {
         };
         /**
          * The morning report as a PDF file
-         * @description What the Today screen says, on paper: the coupons, the to-do list, the baskets
-         *     at risk and the open issues of the application date. It is made on the server
-         *     on every request.
+         * @description What the Today screen says, on paper: the morning brief, the coupons, the
+         *     to-do list, the suppliers of the week, the baskets at risk, the humidity
+         *     forecast and the open issues of the application date, on two or three A4
+         *     pages. It is made on the server on every request.
          *
          *     The answer is a file, so the web interface asks for it with `fetch` and its
          *     `Authorization` header and saves the body; a plain link would not be signed in.
-         *
-         *     Not built yet: the endpoint answers 501 until it is.
          */
         get: operations["getReportPdf"];
         put?: never;
@@ -3544,7 +3543,6 @@ export interface operations {
                     "application/pdf": string;
                 };
             };
-            501: components["responses"]["NotImplemented"];
         };
     };
     listEvents: {

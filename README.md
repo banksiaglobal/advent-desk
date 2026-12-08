@@ -164,9 +164,10 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
                           SCO data model, the storm scenario
   API/Dispatch.cls        REST routes of /api/advent-desk/v1
   API/*.cls               one class per screen: Meta, Today, Summary, Lots, Suppliers, Shipments,
-                          Stores, Humidity, Advent, Issues, Baskets
+                          Stores, Humidity, Advent, Issues, Baskets, Report
   Summary/*.cls           the morning brief: template, call to a Claude model from Embedded
                           Python, check of every number against the data
+  Report/Morning.cls      the morning report as a PDF file, written in Embedded Python
   ML/LateDelivery.cls     late-delivery model: features in SQL, fit in Embedded Python,
                           published to IntegratedML as PMML
   RealTimeML/*.cls        real-time IntegratedML utility: scoring operation, watcher
@@ -506,9 +507,9 @@ page came from. `POST /writeoff` there writes lots off for real.
   (GET and POST), `/suppliers`, `/suppliers/{id}`, `/shipments/inbound`, `/stores`,
   `/humidity` (GET), `/humidity/threshold` (PUT), `/humidity/history`, `/advent`,
   `/issues` (GET and POST), `/issues/{id}/resolve`, `/issues/{id}/similar`, `/baskets`,
-  `/baskets/{id}`
-- `/report.pdf` and `/events` are in the contract but not built: they answer `501`
-  with `{"error":{"code":"not_implemented", ...}}`
+  `/baskets/{id}`, `/report.pdf`
+- `/events` is in the contract but not built: it answers `501` with
+  `{"error":{"code":"not_implemented", ...}}`
 
 The lot to pack next (contest task 2):
 
@@ -777,12 +778,38 @@ The unit tests never call a real model. The path through the API is tested again
 a small HTTP server that the test starts inside its own IRIS process and that
 answers in the shape of the Messages API.
 
+### The morning report as PDF
+
+The same morning on paper, for the huddle at the dock door or for a mail to the
+boss: `GET /report.pdf` answers with a PDF file of two or three A4 pages.
+
+```bash
+curl -u sam -o advent-desk.pdf http://localhost:52773/api/advent-desk/v1/report.pdf
+```
+
+![The first page of the morning report: brief, coupons, to-do list, suppliers of the week](docs/img/morning-report.png)
+
+On it, in this order: the morning brief, the coupons with where each number comes
+from (SCO Business KPI or SQL), the to-do list, the suppliers of the week against
+the thresholds of the SCO KPI, every basket with what the shelf covers, what is on
+the road and what is missing, the humidity forecast against its threshold, and the
+open issues of SCO Issue Management with their recommendations, the worst first.
+The numbers are the ones the screens show: the report asks the same methods
+([`AdventDesk.Report.Morning`](src/AdventDesk/Report/Morning.cls), `Model()`).
+
+This is the community idea [DPI-I-282, PDF reports for IRIS BI](https://ideas.intersystems.com/ideas/DPI-I-282):
+KPIs and charts put on PDF pages on the server. The SCO image has no package that
+writes PDF (no reportlab, fpdf2 or matplotlib), and the report installs none: about
+300 lines of Embedded Python write the file themselves, with the two standard
+Helvetica fonts every PDF reader has, text, rectangles and lines. The file is made
+on every request, in about a fifth of a second.
+
 ## Bonus table
 
 | Bonus | Where |
 |---|---|
-| Community Idea Implementation | [DP-I-110, Real-Time IntegratedML Utility](https://ideas.intersystems.com/ideas/DP-I-110): package [`AdventDesk.RealTimeML`](src/AdventDesk/RealTimeML), see [Real-time IntegratedML utility](#real-time-integratedml-utility) |
-| Embedded Python | The late-delivery model is fitted in Embedded Python and turned into PMML there: [`AdventDesk.ML.LateDelivery`](src/AdventDesk/ML/LateDelivery.cls). The morning brief asks a Claude model for its sentences from Embedded Python: [`AdventDesk.Summary.Llm`](src/AdventDesk/Summary/Llm.cls), see [The morning brief](#the-morning-brief). The weather service of the production reads the forecast from Embedded Python: [`AdventDesk.Weather.OpenMeteo`](src/AdventDesk/Weather/OpenMeteo.cls) |
+| Community Idea Implementation | [DP-I-110, Real-Time IntegratedML Utility](https://ideas.intersystems.com/ideas/DP-I-110): package [`AdventDesk.RealTimeML`](src/AdventDesk/RealTimeML), see [Real-time IntegratedML utility](#real-time-integratedml-utility). And [DPI-I-282, PDF reports for IRIS BI](https://ideas.intersystems.com/ideas/DPI-I-282): [`AdventDesk.Report.Morning`](src/AdventDesk/Report/Morning.cls), see [The morning report as PDF](#the-morning-report-as-pdf) |
+| Embedded Python | The morning report is laid out and written as a PDF file in Embedded Python: [`AdventDesk.Report.Morning`](src/AdventDesk/Report/Morning.cls). The late-delivery model is fitted in Embedded Python and turned into PMML there: [`AdventDesk.ML.LateDelivery`](src/AdventDesk/ML/LateDelivery.cls). The morning brief asks a Claude model for its sentences from Embedded Python: [`AdventDesk.Summary.Llm`](src/AdventDesk/Summary/Llm.cls), see [The morning brief](#the-morning-brief). The weather service of the production reads the forecast from Embedded Python: [`AdventDesk.Weather.OpenMeteo`](src/AdventDesk/Weather/OpenMeteo.cls) |
 | Docker | `docker compose up -d`, see [Quick start](#quick-start) |
 | IPM package | [module.xml](module.xml): `zpm "load <folder>"` installs the SCO components and the REST API, see [Install with IPM](#install-with-ipm). `scripts/ipm-check.sh` repeats the installation on a plain SCO image |
 | Own dataset | Humidity history of the warehouse, a damp week for the storm scenario, lots for the next-lot rule and a casebook of past cases: [own-dataset/](own-dataset/README.md). The application reads it: the Humidity screen (`#/humidity`, `GET /humidity/history`) is drawn from the humidity readings, the storm scenario of `GET /humidity` from the damp week, the unit tests check the next-lot rule against the lots, and `GET /issues/{id}/similar` searches the casebook. See [The own dataset](#the-own-dataset) |
@@ -821,7 +848,7 @@ docker compose exec sco tail -n 40 /durable/advent-desk/install.log
 
 Tests. The unit tests cover the date helpers, the next-lot rule, the write-off, the
 late-delivery model, the real-time IntegratedML utility, the own dataset, the cubes and Business KPIs
-(against the SQL numbers of the API), the issues, the similar past cases, the baskets at risk and the daily feed. The
+(against the SQL numbers of the API), the issues, the similar past cases, the baskets at risk, the morning report and the daily feed. The
 smoke test calls every implemented endpoint. On December 11 it compares the answers
 with the contest dataset, on a later date it checks their shape. It changes nothing
 unless it is run with `SMOKE_WRITE=1`, which logs and closes an issue, moves the
