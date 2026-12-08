@@ -394,6 +394,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/report.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The morning report as a PDF file
+         * @description What the Today screen says, on paper: the coupons, the to-do list, the baskets
+         *     at risk and the open issues of the application date. It is made on the server
+         *     on every request.
+         *
+         *     The answer is a file, so the web interface asks for it with `fetch` and its
+         *     `Authorization` header and saves the body; a plain link would not be signed in.
+         *
+         *     Not built yet: the endpoint answers 501 until it is.
+         */
+        get: operations["getReportPdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What happened on the desk since an event
+         * @description The events of the desk, oldest first: an issue was opened or closed, lots were
+         *     written off, a delivery turned out late. A screen shows them as they come and
+         *     loads its data again.
+         *
+         *     Without `after` the answer has no events, only `lastId`: where to start from.
+         *     With `after` it has the events with a larger id. Ids only grow.
+         *
+         *     The same events are pushed over a WebSocket, so nothing has to be asked for
+         *     twice a minute. A browser cannot send `Authorization` with a WebSocket, so it
+         *     signs in to a session first:
+         *
+         *     1. `GET /advent-desk/AdventDesk.Events.Session.cls` with the `Authorization`
+         *        header of every other call. The answer sets a session cookie.
+         *     2. `new WebSocket("wss://<host>/advent-desk/AdventDesk.Events.Socket.cls?after=<lastId>")`.
+         *        Every message is one `Event` as JSON.
+         *
+         *     When the socket cannot be opened or closes, ask this endpoint instead. The
+         *     server closes a socket that has been open for a long time; open it again
+         *     with the last id seen.
+         *
+         *     Not built yet: the endpoint answers 501 until it is, and the two addresses
+         *     above are not there.
+         */
+        get: operations["listEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -968,6 +1036,39 @@ export interface components {
             openCount: number;
             issues: components["schemas"]["Issue"][];
         };
+        EventList: {
+            /** @description The id of the newest event the desk has, 0 when it has none. Ask for what comes after it. */
+            lastId: number;
+            events: components["schemas"]["Event"][];
+        };
+        Event: {
+            /** @description Grows with every event */
+            id: number;
+            /**
+             * Format: date-time
+             * @description Server time
+             */
+            at: string;
+            /**
+             * @description What happened. More types may follow: show an unknown one by its `title`.
+             *     `issue.opened`: SCO raised an issue, or somebody logged one.
+             *     `issue.closed`: an issue was closed, by a person or by SCO.
+             *     `lots.writtenOff`: expired lots were written off.
+             *     `delivery.late`: a supply delivery arrived after its committed day.
+             * @enum {string}
+             */
+            type: "issue.opened" | "issue.closed" | "lots.writtenOff" | "delivery.late";
+            /** @description One line for the person at the desk */
+            title: string;
+            target: components["schemas"]["Screen"];
+            /** @description What to preselect on the target screen, as for a to-do */
+            params: {
+                item?: string;
+                supplier?: string;
+                basket?: string;
+                issue?: string;
+            };
+        };
         SimilarCase: {
             /** @description The month it happened, YYYY-MM */
             when: string;
@@ -1131,6 +1232,23 @@ export interface components {
                  *       "error": {
                  *         "code": "not_found",
                  *         "message": "Item 'PART999' does not exist."
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The endpoint is in the contract and not built yet */
+        NotImplemented: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "error": {
+                 *         "code": "not_implemented",
+                 *         "message": "This endpoint is in the API contract but is not implemented yet."
                  *       }
                  *     }
                  */
@@ -3401,6 +3519,83 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    getReportPdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report */
+            200: {
+                headers: {
+                    /**
+                     * @description The name to save the file under
+                     * @example attachment; filename="advent-desk-2026-12-11.pdf"
+                     */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            501: components["responses"]["NotImplemented"];
+        };
+    };
+    listEvents: {
+        parameters: {
+            query?: {
+                /** @description The id of the last event the client has seen */
+                after?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Events after the given one */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "lastId": 43,
+                     *       "events": [
+                     *         {
+                     *           "id": 42,
+                     *           "at": "2026-12-11T08:15:02Z",
+                     *           "type": "lots.writtenOff",
+                     *           "title": "1 expired lot written off: 230 units of Chocolate Covered Pretzels (8 oz)",
+                     *           "target": "writeoff",
+                     *           "params": {}
+                     *         },
+                     *         {
+                     *           "id": 43,
+                     *           "at": "2026-12-11T08:15:04Z",
+                     *           "type": "issue.closed",
+                     *           "title": "Closed: Chocolate Covered Pretzels (8 oz): lot expired Nov 21, 230 units still on the shelf",
+                     *           "target": "issues",
+                     *           "params": {
+                     *             "issue": "DEC1A69D-F27B-11F1-9342-42236D89D395"
+                     *           }
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["EventList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            501: components["responses"]["NotImplemented"];
         };
     };
 }
