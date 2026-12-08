@@ -1,0 +1,48 @@
+slice_name: 'Dock humidity day by day: history and forecast'
+description: Mean relative humidity of a day from the hourly readings of the own dataset.
+certified_by: null
+certification_details: null
+viz_type: echarts_timeseries_line
+params:
+  viz_type: echarts_timeseries_line
+  x_axis: day
+  time_grain_sqla: null
+  metrics:
+  - mean_humidity
+  groupby:
+  - kind
+  adhoc_filters: []
+  row_limit: 10000
+  order_desc: true
+  truncate_metric: true
+  show_empty_columns: true
+  comparison_type: values
+  annotation_layers: []
+  x_axis_title: ''
+  x_axis_title_margin: 15
+  y_axis_title: Mean relative humidity, %
+  y_axis_title_margin: 50
+  y_axis_title_position: Left
+  color_scheme: supersetColors
+  show_legend: true
+  legendType: scroll
+  legendOrientation: top
+  x_axis_time_format: '%d %b'
+  tooltipTimeFormat: '%d %b %Y'
+  y_axis_format: .0f
+  truncateYAxis: true
+  y_axis_bounds:
+  - 40
+  - 100
+  rich_tooltip: true
+  showTooltipTotal: true
+  show_value: false
+  only_total: true
+  zoomable: false
+  extra_form_data: {}
+  datasource: 2__table
+query_context: null
+cache_timeout: null
+uuid: 87f6bdf2-f6f7-4453-bfef-57464106d6d7
+version: 1.0.0
+dataset_uuid: b3431a58-b940-4c56-a6bd-4420903fdcc3

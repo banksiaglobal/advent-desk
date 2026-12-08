@@ -1,0 +1,168 @@
+table_name: HumidityReadings
+main_dttm_col: readingTime
+currency_code_column: null
+description: 'Hourly readings of the own dataset: the history of the warehouse and
+  the forecast.'
+default_endpoint: null
+offset: 0
+cache_timeout: null
+catalog: null
+schema: AdventDesk_BI
+sql: null
+params: null
+template_params: null
+filter_select_enabled: true
+fetch_values_predicate: null
+extra: null
+normalize_columns: false
+always_filter_main_dttm: false
+folders: null
+uuid: b3431a58-b940-4c56-a6bd-4420903fdcc3
+metrics:
+- metric_name: mean_humidity
+  verbose_name: Mean humidity, %
+  metric_type: null
+  expression: AVG(relativeHumidity)
+  description: null
+  d3format: .0f
+  currency: null
+  extra: null
+  warning_text: null
+- metric_name: peak_humidity
+  verbose_name: Peak humidity, %
+  metric_type: null
+  expression: MAX(relativeHumidity)
+  description: null
+  d3format: .0f
+  currency: null
+  extra: null
+  warning_text: null
+- metric_name: readings
+  verbose_name: Readings
+  metric_type: null
+  expression: COUNT(*)
+  description: null
+  d3format: ',d'
+  currency: null
+  extra: null
+  warning_text: null
+columns:
+- column_name: relativeHumidity
+  verbose_name: Relative humidity, %
+  is_dttm: false
+  is_active: true
+  type: NUMERIC(15, 2)
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: null
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: dewPoint
+  verbose_name: Dew point, C
+  is_dttm: false
+  is_active: true
+  type: NUMERIC(15, 2)
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: null
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: temperature
+  verbose_name: Temperature, C
+  is_dttm: false
+  is_active: true
+  type: NUMERIC(15, 2)
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: null
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: precipitation
+  verbose_name: Precipitation, mm
+  is_dttm: false
+  is_active: true
+  type: NUMERIC(15, 2)
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: null
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: kind
+  verbose_name: History or forecast
+  is_dttm: false
+  is_active: true
+  type: VARCHAR(32)
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: null
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: readingTime
+  verbose_name: Time of reading
+  is_dttm: true
+  is_active: true
+  type: TIMESTAMP
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: null
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: locationId
+  verbose_name: Location
+  is_dttm: false
+  is_active: true
+  type: VARCHAR(128)
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: null
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: source
+  verbose_name: Source
+  is_dttm: false
+  is_active: true
+  type: VARCHAR(64)
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: null
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+- column_name: day
+  verbose_name: Day
+  is_dttm: true
+  is_active: true
+  type: TIMESTAMP
+  advanced_data_type: null
+  groupby: true
+  filterable: true
+  expression: null
+  description: null
+  python_date_format: null
+  datetime_format: null
+  extra: null
+version: 1.0.0
+database_uuid: 739bc0c8-eb10-45c6-8494-121077a64c94

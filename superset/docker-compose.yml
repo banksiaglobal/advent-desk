@@ -1,0 +1,27 @@
+# Apache Superset over the SQL views of Advent Desk. A project of its own, so
+# that the stack runs the same with it and without it: scripts/superset.sh
+# starts it and writes the .env file it reads.
+name: advent-desk-superset
+
+services:
+  superset:
+    build: .
+    image: advent-desk-superset:6.1.0
+    ports:
+      # This machine only: Superset is here to look at the data, not to be served
+      - "127.0.0.1:${SUPERSET_PORT:-8088}:8088"
+    env_file:
+      - .env
+    environment:
+      # IRIS as the container sees it: the superserver port the stack publishes
+      ADVENT_DESK_BI_HOST: ${ADVENT_DESK_BI_HOST:-host.docker.internal}
+      ADVENT_DESK_BI_PORT: ${SCO_SUPERSERVER_PORT:-1972}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # Superset's own data: its users, charts and dashboards, in a SQLite file
+      - superset_home:/app/superset_home
+    restart: unless-stopped
+
+volumes:
+  superset_home:

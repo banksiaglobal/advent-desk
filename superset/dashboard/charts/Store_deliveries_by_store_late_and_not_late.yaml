@@ -1,0 +1,52 @@
+slice_name: 'Store deliveries by store: late and not late'
+description: Shipments delivered to the stores, by store.
+certified_by: null
+certification_details: null
+viz_type: echarts_timeseries_bar
+params:
+  viz_type: echarts_timeseries_bar
+  x_axis: storeName
+  time_grain_sqla: null
+  metrics:
+  - deliveries
+  groupby:
+  - arrival
+  adhoc_filters: []
+  row_limit: 10000
+  order_desc: true
+  truncate_metric: true
+  show_empty_columns: true
+  comparison_type: values
+  annotation_layers: []
+  x_axis_title: ''
+  x_axis_title_margin: 15
+  y_axis_title: ''
+  y_axis_title_margin: 15
+  y_axis_title_position: Left
+  color_scheme: supersetColors
+  show_legend: true
+  legendType: scroll
+  legendOrientation: top
+  x_axis_time_format: '%d %b'
+  tooltipTimeFormat: '%d %b %Y'
+  y_axis_format: SMART_NUMBER
+  truncateYAxis: false
+  y_axis_bounds:
+  - null
+  - null
+  rich_tooltip: true
+  showTooltipTotal: true
+  show_value: true
+  only_total: true
+  zoomable: false
+  extra_form_data: {}
+  stack: Stack
+  orientation: horizontal
+  x_axis_sort: sum
+  x_axis_sort_asc: true
+  datasource: 4__table
+query_context: null
+cache_timeout: null
+uuid: fac3c410-4f29-422f-a756-5e99156692cd
+version: 1.0.0
+dataset_uuid: 7d1bb42f-ac04-48b6-90e1-45d32c4b4f1c

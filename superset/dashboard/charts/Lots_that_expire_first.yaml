@@ -1,0 +1,41 @@
+slice_name: Lots that expire first
+description: Expired lots and lots too close to ship, the earliest date first.
+certified_by: null
+certification_details: null
+viz_type: table
+params:
+  viz_type: table
+  query_mode: raw
+  all_columns:
+  - lotId
+  - itemName
+  - quantity
+  - expirationDate
+  - status
+  order_by_cols:
+  - '["expirationDate", true]'
+  adhoc_filters:
+  - expressionType: SIMPLE
+    subject: status
+    operator: IN
+    operatorId: IN
+    comparator:
+    - Expired
+    - Too close to ship
+    clause: WHERE
+  row_limit: 100
+  server_pagination: false
+  page_length: 5
+  table_timestamp_format: '%d %b %Y'
+  include_search: false
+  show_cell_bars: false
+  allow_render_html: false
+  color_pn: false
+  extra_form_data: {}
+  datasource: 3__table
+  annotation_layers: []
+query_context: null
+cache_timeout: null
+uuid: 8b27a095-b884-450c-92f8-ab5f7ac8a77a
+version: 1.0.0
+dataset_uuid: ec342e77-49df-469d-8c39-5e267feedd6a
