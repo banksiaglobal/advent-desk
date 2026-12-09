@@ -1,5 +1,13 @@
 # Advent Desk for Supply Chain
 
+**TL;DR** A Monday-morning desk for a warehouse manager, built on InterSystems Supply
+Chain Orchestrator. It says which lot to pack first, which supplier to call, which
+days are too damp for the loading dock and which gift baskets cannot be built by
+Christmas Eve, and it raises issues in SCO with what to do about each problem. Run
+it with `docker compose up -d` and open http://localhost:52773/ as `sam` (password
+`cookies-before-coffee`), or try the
+[online demo](https://d1c09ukiyt3l2f.cloudfront.net) with the same account.
+
 A Monday-morning desk for Sam, the warehouse manager at CrunchCo Distribution.
 Built on InterSystems Supply Chain Orchestrator (SCO) for the
 [InterSystems "Holiday Rush Supply Chain" contest](https://community.intersystems.com/post/intersystems-programming-contest-holiday-rush-supply-chain).
@@ -20,6 +28,11 @@ a process of the SCO production writes what to do about each, and Sam closes the
 the Issues screen. And the desk says which gift baskets the warehouse cannot build
 by Christmas Eve: the demand plan against the recipes, the stock that can still ship
 and the trucks on the road.
+
+## Team
+
+- [Elena Karpova](https://community.intersystems.com/user/elena-karpova): web interface
+- [Maria Nesterenko](https://community.intersystems.com/user/maria-nesterenko): backend
 
 ## Quick start
 
