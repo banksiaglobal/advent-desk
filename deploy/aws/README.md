@@ -108,19 +108,18 @@ To put it on record:
    It lists what was changed by hand since the stack was last updated. Expect the
    distribution, with its alternate domain name and its certificate.
 2. Update stack, Make a direct update, Replace existing template, upload
-   `deploy/aws/stack.yml`. Fill in `DomainName` and `CertificateArn` and leave the
-   other parameters as they are.
+   `deploy/aws/stack.yml`. Fill in `DomainName` and `CertificateArn`, and make sure
+   `ImageId` names the image the server runs on, see
+   [Updating the stack](#updating-the-stack). Leave the other parameters as they
+   are.
 3. Before you submit, look at the preview of the changes on the last page. Only
    the distribution (`Distribution`) and the hourly check (`DemoCheck`) are expected
-   there. The template takes the latest Amazon Linux image through a Systems Manager
-   parameter, and CloudFormation reads that parameter again on every update of the
-   stack. If AWS has published a newer image since the last update, the server
-   (`Instance`) is listed with Replacement "True": stop there. The server would be
-   replaced by an empty one. The address stays, but the demo is down until `deploy`
-   has run, and what visitors changed in the demo (lots written off, for example)
-   is lost.
+   there. If the server (`Instance`) is listed, stop: see
+   [Updating the stack](#updating-the-stack).
 4. Submit. CloudFront takes a few minutes. The demo answers the whole time, and the
    next `deploy` checks it on the own domain.
+
+This demo went through these steps on December 11, 2026.
 
 ## Day to day
 
@@ -213,8 +212,58 @@ a month.
 - **Remove:** S3, empty the bucket whose name starts with `advent-desk-demo-`, then
   CloudFormation, delete the stack. What stays and can be deleted by hand: the
   parameters under `/advent-desk-demo/` in Systems Manager, Parameter Store (the
-  account of the demo and the key of the AI summary), and the log group
+  account of the demo, the key of the AI summary and the image of the server), and
+  the log group
   `/aws/lambda/cwsyn-advent-desk-demo-...` in CloudWatch.
+
+## Updating the stack
+
+To change a parameter of a stack that exists, or to give it a newer template:
+CloudFormation, the stack, Update stack, Make a direct update, Replace existing
+template, upload `deploy/aws/stack.yml`, change the parameters, submit. Two things
+come first, every time.
+
+**Keep the server.** The parameter `ImageId` is not an image but the name of a
+Systems Manager parameter that holds one. Its default is a public parameter of AWS,
+"the latest Amazon Linux 2023", and CloudFormation looks the name up again on every
+update of the stack. When AWS has published a newer image since, the update replaces
+the server with a new one, whatever you meant to change. So create the stack with
+the default, and before its first update give it a parameter of its own, which
+holds the image the server runs on:
+
+1. Find the image: CloudFormation, the stack, Parameters, the row `ImageId`, column
+   "Resolved value" (`ami-...`). Or EC2, Instances, the server, Details, AMI ID.
+2. Systems Manager, Parameter Store, in the region of the stack, Create parameter:
+   name `/<stack name>/server-image`, tier Standard, type String, data type `text`,
+   and the image as the value.
+3. In Update stack put that name into `ImageId`, in place of the path that starts
+   with `/aws/service/`. From then on the value stays, and the server with it.
+
+The parameter is made by hand and is not part of the stack: an update leaves it
+alone, and it stays behind when the stack is deleted.
+
+For this demo it is done: `ImageId` is `/advent-desk-demo/server-image`. Leave it
+there on every update.
+
+**Read the preview** of the changes on the last page before you submit. It lists
+every resource the update touches. If the server (`Instance`) is there with
+Replacement "True", cancel: `ImageId` names another image than the one the server
+runs on. The address (`ElasticIp`) and the role of GitHub Actions (`DeployRole`)
+are listed with it, because both refer to the server.
+
+A server that is replaced comes back empty: its disk goes with it. The address of
+the demo stays, but the demo is down until `deploy` has run, as long as the first
+time, and what visitors changed in the demo is lost: lots written off, issues
+raised and resolved, settings.
+
+To move to a newer Amazon Linux on purpose, put the new image into the parameter in
+Parameter Store, or the path that starts with `/aws/service/` back into `ImageId`
+(it is the default in `stack.yml`). Then update the stack. That is a new empty
+server, at the cost above: run `deploy` afterwards, and write the image it runs on
+into the parameter again.
+
+A change of `CloudFrontPrefixListId` touches the firewall rule only, and a change of
+`DomainName` or `CertificateArn` the distribution and the hourly check.
 
 ## Good to know
 
@@ -223,14 +272,6 @@ a month.
 - The data lives in the Docker volume `sco-durable` on the disk of the server. If
   the server is lost, deploy again: the dataset is loaded and the feed writes every
   day since December 11 again, the same as before. Only write-offs are not repeated.
-- To change a parameter of a stack that exists (`CloudFrontPrefixListId`, for
-  example): CloudFormation, the stack, Update stack, Make a direct update, Replace
-  existing template, upload `deploy/aws/stack.yml`, change the parameter, submit.
-  A change of `CloudFrontPrefixListId` alone touches the firewall rule only: the
-  server and the address of the demo stay.
-- Updating the stack later (a bigger instance, for example) can replace the server
-  with a new empty one, because the template takes the latest Amazon Linux image.
-  The address of the demo stays. Run `deploy` afterwards.
 - The hourly check runs on a CloudWatch Synthetics runtime (`CanaryRuntime`,
   `syn-python-selenium-14.0`). AWS retires old runtimes: if creating the stack fails
   on `DemoCheck` for that reason, put the newest `syn-python-selenium` version into
