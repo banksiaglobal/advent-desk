@@ -6,7 +6,7 @@ days are too damp for the loading dock and which gift baskets cannot be built by
 Christmas Eve, and it raises issues in SCO with what to do about each problem. Run
 it with `docker compose up -d` and open http://localhost:52773/ as `sam` (password
 `cookies-before-coffee`), or try the
-[online demo](https://d1c09ukiyt3l2f.cloudfront.net) with the same account.
+[online demo](https://advent-desk.sandbox.banksia.global) with the same account.
 
 A Monday-morning desk for Sam, the warehouse manager at CrunchCo Distribution.
 Built on InterSystems Supply Chain Orchestrator (SCO) for the
@@ -651,7 +651,7 @@ The screens for the warehouse floor, made for a phone in one hand:
 The contract is [api/openapi.yaml](api/openapi.yaml), with an example response for
 every endpoint. The running stack shows it as a Swagger page next to the web
 interface: http://localhost:52773/advent-desk/swagger.html, and
-https://d1c09ukiyt3l2f.cloudfront.net/advent-desk/swagger.html on the online demo.
+https://advent-desk.sandbox.banksia.global/advent-desk/swagger.html on the online demo.
 Press Authorize, give the application account, and "Try it out" calls the server the
 page came from. `POST /writeoff` there writes lots off for real.
 
@@ -1160,13 +1160,13 @@ demo.
 | IPM package | [module.xml](module.xml): `zpm "load <folder>"` installs the SCO components and the REST API, see [Install with IPM](#install-with-ipm). `scripts/ipm-check.sh` repeats the installation on a plain SCO image |
 | Own dataset | Humidity history of the warehouse, a damp week for the storm scenario, lots for the next-lot rule and a casebook of past cases: [own-dataset/](own-dataset/README.md). The application reads it: the Humidity screen (`#/humidity`, `GET /humidity/history`) is drawn from the humidity readings, the storm scenario of `GET /humidity` from the damp week, the unit tests check the next-lot rule against the lots, and `GET /issues/{id}/similar` searches the casebook. See [The own dataset](#the-own-dataset) |
 | Find a bug in SCO | Seven problems with steps to reproduce, written up for [sco-bug-reports](https://github.com/intersystems-community/sco-bug-reports): [docs/sco-bug-reports/](docs/sco-bug-reports/README.md). The issue links go here once they are filed |
-| Online Demo | https://d1c09ukiyt3l2f.cloudfront.net, sign in as `sam` with the password `cookies-before-coffee`, see [Online demo](#online-demo) |
+| Online Demo | https://advent-desk.sandbox.banksia.global, sign in as `sam` with the password `cookies-before-coffee`, see [Online demo](#online-demo) |
 
 Rows are added as the other bonuses are built.
 
 ## Online demo
 
-https://d1c09ukiyt3l2f.cloudfront.net, sign in as `sam` with the password
+https://advent-desk.sandbox.banksia.global, sign in as `sam` with the password
 `cookies-before-coffee`. The account can do what Sam does: read every screen and
 write expired lots off.
 

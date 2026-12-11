@@ -14,7 +14,8 @@ CloudWatch Synthetics --every hour--> the https address, as a visitor; two failu
 
 One server is enough: IRIS serves the web interface and the API from the same
 container, so there is nothing to split. CloudFront is there for one reason, an
-`https://` address without buying a domain name. It caches nothing.
+`https://` address without buying a domain name. It caches nothing. A name of your
+own can be put in front of it, see [Own domain](#own-domain).
 
 | File | What it is |
 |---|---|
@@ -76,6 +77,50 @@ Optional settings in GitHub (Settings, Secrets and variables, Actions):
 | `DEMO_USER` | variable | name of the application account, `sam` by default |
 | `ANTHROPIC_API_KEY` | secret | key of the Anthropic API for the AI summary. Without it the summary is written from a template |
 | `AWS_STACK_NAME` | variable | if the stack is not called `advent-desk-demo` |
+
+## Own domain
+
+The demo can answer on a name of your own next to its `cloudfront.net` address. The
+stack takes two parameters for it and leaves DNS to you.
+
+- `DomainName`: the name, for example `advent-desk.sandbox.banksia.global`.
+- `CertificateArn`: the certificate for that name in AWS Certificate Manager. It has
+  to be in N. Virginia (`us-east-1`), whatever the region of the stack: CloudFront
+  takes certificates from there only. Copy the ARN from Certificate Manager (region
+  `us-east-1`, the certificate, ARN), or, when the certificate is attached to the
+  distribution already, from CloudFront, the distribution, General, Custom SSL
+  certificate.
+- The DNS record is not part of the stack. It is an alias record of the name to the
+  `cloudfront.net` name of the demo, which is the output `CloudFrontDomainName`. For
+  this demo the record is in the Route 53 zone `sandbox.banksia.global` and stays as
+  it is.
+
+With both parameters set, the output `DemoUrl`, the check after a deploy and the
+hourly check use the own domain. The `cloudfront.net` address keeps working. Visitors
+need TLS 1.2 or newer (security policy `TLSv1.2_2025`).
+
+The domain of this demo was first attached by hand, in the CloudFront console. The
+template has to know it too: an update of the stack that touches the distribution
+sets it to what the template says, and a name the template does not know is gone.
+To put it on record:
+
+1. CloudFormation, the stack, Stack actions, Detect drift, then View drift results.
+   It lists what was changed by hand since the stack was last updated. Expect the
+   distribution, with its alternate domain name and its certificate.
+2. Update stack, Make a direct update, Replace existing template, upload
+   `deploy/aws/stack.yml`. Fill in `DomainName` and `CertificateArn` and leave the
+   other parameters as they are.
+3. Before you submit, look at the preview of the changes on the last page. Only
+   the distribution (`Distribution`) and the hourly check (`DemoCheck`) are expected
+   there. The template takes the latest Amazon Linux image through a Systems Manager
+   parameter, and CloudFormation reads that parameter again on every update of the
+   stack. If AWS has published a newer image since the last update, the server
+   (`Instance`) is listed with Replacement "True": stop there. The server would be
+   replaced by an empty one. The address stays, but the demo is down until `deploy`
+   has run, and what visitors changed in the demo (lots written off, for example)
+   is lost.
+4. Submit. CloudFront takes a few minutes. The demo answers the whole time, and the
+   next `deploy` checks it on the own domain.
 
 ## Day to day
 

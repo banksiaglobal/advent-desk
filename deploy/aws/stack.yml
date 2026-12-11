@@ -12,6 +12,8 @@ Metadata:
         Parameters: [GitHubOwner, GitHubRepository, GitHubBranch, CreateGitHubOidcProvider]
       - Label: { default: Server }
         Parameters: [InstanceType, VolumeSizeGiB, ImageId, CloudFrontPrefixListId]
+      - Label: { default: Own domain of the demo }
+        Parameters: [DomainName, CertificateArn]
       - Label: { default: Hourly check of the demo }
         Parameters: [AlertEmail, CanaryRuntime]
 
@@ -65,6 +67,23 @@ Parameters:
       Managed prefix lists. Empty: the server also answers on its own address, over
       plain http.
 
+  DomainName:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$"
+    Description: >-
+      Own domain of the demo, for example advent-desk.sandbox.banksia.global. The DNS
+      record of that name is yours to make: it points to the output
+      CloudFrontDomainName. Empty: the demo answers on its cloudfront.net address only.
+  CertificateArn:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^arn:aws:acm:us-east-1:[0-9]{12}:certificate/[0-9a-f-]{36}$"
+    Description: >-
+      ARN of the certificate for DomainName in AWS Certificate Manager. It has to be
+      in N. Virginia (us-east-1), whatever the region of the stack: CloudFront takes
+      certificates from there only. Needed with DomainName, ignored without it.
+
   AlertEmail:
     Type: String
     Default: ""
@@ -86,6 +105,16 @@ Conditions:
   CreateOidcProvider: !Equals [!Ref CreateGitHubOidcProvider, "true"]
   InUsEast1: !Equals [!Ref "AWS::Region", us-east-1]
   OnlyCloudFront: !Not [!Equals [!Ref CloudFrontPrefixListId, ""]]
+  HasDomain: !Not [!Equals [!Ref DomainName, ""]]
+
+Rules:
+  DomainNeedsCertificate:
+    RuleCondition: !Not [!Equals [!Ref DomainName, ""]]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref CertificateArn, ""]]
+        AssertDescription: >-
+          DomainName needs CertificateArn: the ARN of the certificate for that name
+          in AWS Certificate Manager, region us-east-1.
 
 Resources:
   # ---------------------------------------------------------------- network
@@ -269,6 +298,16 @@ Resources:
         HttpVersion: http2and3
         IPV6Enabled: true
         PriceClass: PriceClass_All
+        # The own domain of the demo and its certificate, when there is one. Without
+        # them the distribution answers on its cloudfront.net name, which keeps
+        # working next to the own domain too.
+        Aliases: !If [HasDomain, [!Ref DomainName], !Ref "AWS::NoValue"]
+        ViewerCertificate: !If
+          - HasDomain
+          - AcmCertificateArn: !Ref CertificateArn
+            SslSupportMethod: sni-only
+            MinimumProtocolVersion: TLSv1.2_2025
+          - !Ref "AWS::NoValue"
         Origins:
           - Id: server
             # CloudFront wants a name, not an address: the public DNS name of the fixed address
@@ -375,7 +414,11 @@ Resources:
       RunConfig:
         TimeoutInSeconds: 120
         EnvironmentVariables:
-          DEMO_URL: !Sub https://${Distribution.DomainName}
+          # The address a visitor uses: the own domain when there is one
+          DEMO_URL: !If
+            - HasDomain
+            - !Sub https://${DomainName}
+            - !Sub https://${Distribution.DomainName}
           # The deploy workflow stores the application account under this prefix
           SETTINGS: !Sub /${AWS::StackName}
       Code:
@@ -550,7 +593,15 @@ Resources:
 Outputs:
   DemoUrl:
     Description: Address of the online demo
-    Value: !Sub https://${Distribution.DomainName}
+    Value: !If
+      - HasDomain
+      - !Sub https://${DomainName}
+      - !Sub https://${Distribution.DomainName}
+  CloudFrontDomainName:
+    Description: >-
+      The cloudfront.net name of the demo. The DNS record of the own domain points
+      to it, and the demo keeps answering on it.
+    Value: !GetAtt Distribution.DomainName
   DeployRoleArn:
     Description: Value of the GitHub repository variable AWS_ROLE_ARN
     Value: !GetAtt DeployRole.Arn
