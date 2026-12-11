@@ -32,27 +32,34 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 
-# expect <status> <method> <path as sent>
+# expect <status> <method> <path as sent> [more curl arguments: a header, a cookie]
 expect() {
-  local want="$1" method="$2" path="$3" got body
-  body="$(curl -s --noproxy '*' --path-as-is -X "$method" -w $'\n%{http_code}' "http://127.0.0.1:$PORT$path")"
-  got="${body##*$'\n'}"
+  local want="$1" method="$2" path="$3" got answer body
+  shift 3
+  answer="$(curl -s -i --noproxy '*' --path-as-is -X "$method" "$@" -w $'\n%{http_code}' "http://127.0.0.1:$PORT$path")"
+  got="${answer##*$'\n'}"
+  answer="${answer%$'\n'*}"
+  body="${answer##*$'\n'}"
   if [ "$got" != "$want" ]; then
     echo "FAIL $method $path: status $got, expected $want"; FAILED=1; return
   fi
   # What passes reaches the Web Gateway with the path it was sent with
-  if [ "$want" = "200" ] && [ "${body%$'\n'*}" != "PASSED $method $path" ]; then
-    echo "FAIL $method $path: the Web Gateway saw '${body%$'\n'*}'"; FAILED=1; return
+  if [ "$want" = "200" ] && [ "$body" != "PASSED $method $path" ]; then
+    echo "FAIL $method $path: the Web Gateway saw '$body'"; FAILED=1; return
   fi
-  echo "ok   $method $path ($got)"
+  # A 401 of the proxy asks no browser for a password
+  if [ "$want" = "401" ] && printf '%s' "$answer" | grep -qi '^WWW-Authenticate:'; then
+    echo "FAIL $method $path: the 401 comes with WWW-Authenticate"; FAILED=1; return
+  fi
+  echo "ok   $method $path${1:+ $*} ($got)"
 }
 
 # A WebSocket handshake reaches the Web Gateway as one: the proxy passes Upgrade
-# on for the socket of the events, and for nothing else
+# on for the socket of the events (asked with a cookie), and for nothing else
 upgrade() {
   local path seen
   for path in "/advent-desk/AdventDesk.Events.Socket.cls" "/api/advent-desk/v1/events"; do
-    seen="$(curl -s --noproxy '*' --http1.1 -H "Connection: Upgrade" -H "Upgrade: websocket" -D - -o /dev/null "http://127.0.0.1:$PORT$path" | tr -d '\r' | sed -n 's/^X-Seen-Upgrade: //p')"
+    seen="$(curl -s --noproxy '*' --http1.1 -b "session=test" -H "Connection: Upgrade" -H "Upgrade: websocket" -D - -o /dev/null "http://127.0.0.1:$PORT$path" | tr -d '\r' | sed -n 's/^X-Seen-Upgrade: //p')"
     case "$path" in
       *Socket.cls) [ "$seen" = "websocket" ] || { echo "FAIL $path: the Web Gateway saw Upgrade '$seen', expected 'websocket'"; FAILED=1; continue; } ;;
       *) [ -z "$seen" ] || { echo "FAIL $path: the Web Gateway saw Upgrade '$seen', expected none"; FAILED=1; continue; } ;;
@@ -72,10 +79,30 @@ expect 200 GET "/api/advent-desk/v1/lots/next?item=PART003"
 expect 200 POST /api/advent-desk/v1/writeoff
 expect 404 GET /api/advent-desk
 
-# The WebSocket of the events: its two classes, and no other class of IRIS
-expect 200 GET /advent-desk/AdventDesk.Events.Session.cls
-expect 404 POST /advent-desk/AdventDesk.Events.Session.cls
-expect 200 GET "/advent-desk/AdventDesk.Events.Socket.cls?after=42"
+# The WebSocket of the events: its two classes, and no other class of IRIS.
+# The sign-in page passes with Authorization and the socket with a cookie; without,
+# the proxy answers 401 itself. No other spelling of the two passes at all, and no
+# class with something after its name, which IRIS would serve as the class.
+expect 401 GET /advent-desk/AdventDesk.Events.Session.cls
+expect 401 GET /advent-desk/AdventDesk.Events.Session.cls -b "session=test"
+expect 200 GET /advent-desk/AdventDesk.Events.Session.cls -u test:test
+expect 404 POST /advent-desk/AdventDesk.Events.Session.cls -u test:test
+expect 401 GET "/advent-desk/AdventDesk.Events.Socket.cls?after=42"
+expect 401 GET "/advent-desk/AdventDesk.Events.Socket.cls?after=42" -u test:test
+expect 200 GET "/advent-desk/AdventDesk.Events.Socket.cls?after=42" -b "session=test"
+expect 404 GET /advent-desk/adventdesk.events.session.cls
+expect 404 GET /advent-desk/adventdesk.events.session.cls -u test:test
+expect 404 GET /advent-desk/adventdesk.events.socket.cls
+expect 404 GET /advent-desk/adventdesk.events.socket.cls -b "session=test"
+expect 404 GET /advent-desk/AdventDesk.Events.Session.CLS -u test:test
+expect 404 GET /advent-desk/AdventDesk.Events.Session.cls/
+expect 404 GET /advent-desk/AdventDesk.Events.Session.cls/ -u test:test
+expect 404 GET /advent-desk/AdventDesk.Events.Session.cls/x -u test:test
+expect 404 GET /advent-desk/AdventDesk.Events.Session.cls%20
+expect 404 GET /advent-desk/AdventDesk.Events.Socket.cls/ -b "session=test"
+expect 404 GET /advent-desk/%25CSP.Broker.cls/
+expect 404 GET /advent-desk/menu.csp/x
+expect 200 GET /advent-desk/assets/index-B1a2c3.min.css
 expect 404 GET /advent-desk/AdventDesk.Events.Log.cls
 expect 404 GET /advent-desk/AdventDesk.API.Dispatch.cls
 expect 404 GET "/advent-desk/%25CSP.Portal.Home.zen"
