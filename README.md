@@ -8,6 +8,43 @@ it with `docker compose up -d` and open http://localhost:52773/ as `sam` (passwo
 `cookies-before-coffee`), or try the
 [online demo](https://advent-desk.sandbox.banksia.global) with the same account.
 
+## Contents
+
+- [Team](#team)
+- [Quick start](#quick-start)
+- [Accounts](#accounts)
+- [Install with IPM](#install-with-ipm)
+- [How it is put together](#how-it-is-put-together)
+  - [The dataset](#the-dataset)
+  - [The own dataset](#the-own-dataset)
+  - [The humidity forecast](#the-humidity-forecast)
+  - [The issues](#the-issues)
+  - [Similar past cases](#similar-past-cases)
+  - [Baskets at risk](#baskets-at-risk)
+  - [The calendar](#the-calendar)
+- [The web interface](#the-web-interface)
+  - [Today](#today)
+  - [Lots, write-off, suppliers, stores](#lots-write-off-suppliers-stores)
+  - [Humidity, baskets, issues](#humidity-baskets-issues)
+  - [The advent calendar](#the-advent-calendar)
+  - [On the floor](#on-the-floor)
+  - [On every screen](#on-every-screen)
+- [API](#api)
+  - [Looking ahead](#looking-ahead)
+  - [Cubes and Business KPIs](#cubes-and-business-kpis)
+  - [Dashboard in SCO Workbench](#dashboard-in-sco-workbench)
+  - [SQL views for BI tools](#sql-views-for-bi-tools)
+  - [Dashboard in Apache Superset](#dashboard-in-apache-superset)
+  - [The late-delivery model](#the-late-delivery-model)
+  - [Real-time IntegratedML utility](#real-time-integratedml-utility)
+  - [The morning brief](#the-morning-brief)
+  - [The morning report as PDF](#the-morning-report-as-pdf)
+  - [Alerts in real time](#alerts-in-real-time)
+- [Bonus table](#bonus-table)
+- [Online demo](#online-demo)
+- [Development](#development)
+- [License](#license)
+
 A Monday-morning desk for Sam, the warehouse manager at CrunchCo Distribution.
 Built on InterSystems Supply Chain Orchestrator (SCO) for the
 [InterSystems "Holiday Rush Supply Chain" contest](https://community.intersystems.com/post/intersystems-programming-contest-holiday-rush-supply-chain).
