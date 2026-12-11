@@ -106,6 +106,9 @@ The Web Gateway serves everything IRIS has. The proxy in front of it
 - under `/advent-desk/` two classes of IRIS and no other: the sign-in page and the
   WebSocket of the events (`AdventDesk.Events.Session.cls`,
   `AdventDesk.Events.Socket.cls`). CloudFront passes a WebSocket on as it is.
+  Without a sign-in the proxy answers both with 401 itself (the page without
+  `Authorization`, the socket without a cookie): IRIS would answer 200 with its
+  login page.
 - `GET /api/SC/scbi/v1/kpi/definitions` and `/kpi/values`: the SCO Business KPIs
   behind the Today screen, read only
 
