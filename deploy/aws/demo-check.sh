@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Looks at the online demo the way a visitor does, from the outside:
 #   deploy/aws/demo-check.sh https://dxxxxxxxxxxxxx.cloudfront.net
-# The web interface opens, the API answers for the application account, the daily
-# feed has written today, and what the demo must not show is closed.
-# It only reads. Credentials come from ADVENT_DESK_USER / ADVENT_DESK_PASSWORD,
+# The web interface opens, the API answers for the application account, the events
+# come over a WebSocket, the daily feed has written today, and what the demo must
+# not show is closed.
+# It only reads, and needs nothing but curl. Credentials come from ADVENT_DESK_USER / ADVENT_DESK_PASSWORD,
 # or from the local demo defaults in .env.example.
 set -uo pipefail
 
@@ -22,6 +23,8 @@ AUTH="$ADVENT_DESK_USER:$ADVENT_DESK_PASSWORD"
 API="$URL/api/advent-desk/v1"
 SNAPSHOT="2026-12-11"
 FAILED=0
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
 
 # status <expected> <curl arguments, the address last>
 status() {
@@ -56,6 +59,59 @@ status 404 "$URL/csp/sys/UtilHome.csp"
 status 404 -u "$AUTH" "$URL/api/SC/scdata/v1/products"
 status 404 -u "$AUTH" -X POST "$URL/api/SC/scbi/v1/kpi/definitions"
 status 404 -u "$AUTH" "$URL/api/atelier/"
+
+# The events of the desk. Without a sign-in the proxy answers 401: IRIS would show
+# its login page, and start a session for it. And no class of IRIS is reached with
+# a slash after its name.
+status 401 "$URL/advent-desk/AdventDesk.Events.Session.cls"
+status 401 "$URL/advent-desk/AdventDesk.Events.Socket.cls"
+status 404 "$URL/advent-desk/AdventDesk.Events.Session.cls/"
+status 404 "$URL/advent-desk/%25CSP.Broker.cls/"
+
+# With a sign-in, what a browser does (frontend/src/api/events.ts): the page
+# AdventDesk.Events.Session with the Authorization of the API, then the WebSocket
+# with the cookie it got. curl speaks no WebSocket: it asks for one and reads what
+# comes. 101 alone proves nothing, a socket nobody signed in for gets it too and is
+# closed at once. So the socket must still be open after five seconds (curl gives
+# up, exit code 28), or have sent an event.
+websocket() {
+  local page="$URL/advent-desk/AdventDesk.Events.Session.cls" signin code last rc first event=""
+  signin="$(curl -s --max-time 60 -u "$AUTH" -c "$TMP/cookies" -w $'\n%{http_code}' "$page")"
+  code="${signin##*$'\n'}"
+  if [ "$code" = "503" ] && printf '%s' "$signin" | grep -qF '"code":"busy"'; then
+    # Not a fault: the server has a few places, and visitors hold them all
+    echo "note: every place for a live connection is taken, the WebSocket was not checked"; return
+  fi
+  if [ "$code" != "200" ] || ! printf '%s' "$signin" | grep -qF '"socket":"AdventDesk.Events.Socket.cls"'; then
+    echo "FAIL $page: status $code, no sign-in for the WebSocket"; FAILED=1; return
+  fi
+  # From the event before the newest, so that there is one to send
+  last="$(printf '%s' "$signin" | sed -n 's/.*"lastId":\([0-9]*\).*/\1/p')"
+  [ "${last:-0}" -gt 0 ] && last="$((last - 1))"
+  curl -s -i --http1.1 --max-time 5 -b "$TMP/cookies" -o "$TMP/socket" \
+    -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
+    -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
+    "$URL/advent-desk/AdventDesk.Events.Socket.cls?after=${last:-0}"
+  rc=$?
+  first="$(head -n 1 "$TMP/socket" 2>/dev/null | tr -d '\r')"
+  # What follows the headers are the frames; an event is JSON with an id
+  if LC_ALL=C sed '1,/^[[:space:]]*$/d' "$TMP/socket" 2>/dev/null | LC_ALL=C grep -aqF '{"id":'; then event=", an event came"; fi
+  case "$first" in
+    "HTTP/1.1 101"*) ;;
+    *)
+      echo "FAIL WebSocket of the events with sign-in: ${first:-no answer}, expected 101"
+      LC_ALL=C grep -ai -e '^server:' -e '^via:' -e '^x-cache:' "$TMP/socket" 2>/dev/null | tr -d '\r'
+      FAILED=1; return ;;
+  esac
+  if [ "$rc" = "28" ]; then
+    echo "ok   WebSocket of the events with sign-in (101, open after 5 s$event)"
+  elif [ -n "$event" ]; then
+    echo "ok   WebSocket of the events with sign-in (101$event)"
+  else
+    echo "FAIL WebSocket of the events with sign-in: 101, then closed at once with nothing sent (curl exit code $rc)"; FAILED=1
+  fi
+}
+websocket
 
 # The calendar is live: the application date is today (UTC) and the feed has written it
 META="$(curl -s --max-time 60 -u "$AUTH" "$API/meta")"
