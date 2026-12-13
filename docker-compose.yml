@@ -64,6 +64,21 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ADVENT_DESK_LLM_MODEL: ${ADVENT_DESK_LLM_MODEL:-}
       ADVENT_DESK_LLM_URL: ${ADVENT_DESK_LLM_URL:-}
+      # Alerts (GET /alerts): what Sam should know before he opens the desk. They are
+      # always kept; the two ways out below are off until their variables are set.
+      # See README, "Alerts". Where the web interface is, for the links in a message:
+      ADVENT_DESK_PUBLIC_URL: ${ADVENT_DESK_PUBLIC_URL:-http://localhost:${WEB_PORT:-52773}/advent-desk/}
+      # E-mail over SMTP: on when a server and a recipient are named
+      ADVENT_DESK_SMTP_HOST: ${ADVENT_DESK_SMTP_HOST:-}
+      ADVENT_DESK_SMTP_PORT: ${ADVENT_DESK_SMTP_PORT:-}
+      ADVENT_DESK_SMTP_SECURITY: ${ADVENT_DESK_SMTP_SECURITY:-}
+      ADVENT_DESK_SMTP_USER: ${ADVENT_DESK_SMTP_USER:-}
+      ADVENT_DESK_SMTP_PASSWORD: ${ADVENT_DESK_SMTP_PASSWORD:-}
+      ADVENT_DESK_ALERT_FROM: ${ADVENT_DESK_ALERT_FROM:-}
+      ADVENT_DESK_ALERT_TO: ${ADVENT_DESK_ALERT_TO:-}
+      # Telegram: on when the token of a bot and a chat are named
+      ADVENT_DESK_TELEGRAM_TOKEN: ${ADVENT_DESK_TELEGRAM_TOKEN:-}
+      ADVENT_DESK_TELEGRAM_CHAT_ID: ${ADVENT_DESK_TELEGRAM_CHAT_ID:-}
       # Where the contest dataset is downloaded to (inside the durable volume).
       DATASET_DIR: /durable/advent-desk/dataset
       # Optional pinned commit of the contest dataset repository.
@@ -94,6 +109,21 @@ services:
       ISC_CSP_INI_FILE: /webgateway-shared/CSP.ini
     volumes:
       - ./webgateway:/webgateway-shared
+    restart: unless-stopped
+
+  # A mailbox for trying the alert e-mails on this machine: it takes every message
+  # and delivers none. Not part of a plain `docker compose up`:
+  #   docker compose --profile mail up -d      and open http://localhost:8025
+  # with ADVENT_DESK_SMTP_HOST=mailpit, ADVENT_DESK_SMTP_PORT=1025 and a recipient
+  # in .env (see .env.example). The port answers on this machine only.
+  mailpit:
+    image: ${MAILPIT_IMAGE:-axllent/mailpit:v1.35}
+    profiles: ["mail"]
+    hostname: mailpit
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
+    environment:
+      MP_MAX_MESSAGES: 500
     restart: unless-stopped
 
 volumes:
