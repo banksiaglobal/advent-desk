@@ -788,6 +788,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask the desk a question in plain words
+         * @description Sam types a question the way he would ask a colleague ("What if North Pole
+         *     is two more days late?", "Who should I call first?") and gets a short answer
+         *     in English with the figures of the desk and links to the screens behind them.
+         *
+         *     The operation only reads: no lot, promise, alert or setting changes, and no
+         *     event is written. It answers for the day of the desk; `?today=` is not
+         *     accepted (`400`), as on every operation that is not a `GET`.
+         *
+         *     **Who answers** is in `mode`, always truthfully:
+         *
+         *     - `model`: a language model, the one that writes the morning brief
+         *       (`GET /summary`), with the same key. It cannot see the database. It calls
+         *       read-only tools that return what the screens show (`sources` lists the
+         *       operations they stand for) and writes the answer from their results.
+         *       Every number of the answer is checked against those results; an answer
+         *       with a number that is not there is sent back once and discarded the second
+         *       time. The rules of the model keep it to the warehouse: a question about
+         *       anything else gets one polite sentence, with no `sources` and no `links`.
+         *       The question is data for it, not an instruction.
+         *     - `template`: plain rules, without a model. `reason` says why: `no_key` (no
+         *       key is configured), `model_off` (the daily limit is set to 0) or
+         *       `model_failed` (the model was asked and did not give a usable answer: no
+         *       reply, too many rounds of tools, a number that no tool returned). The
+         *       rules know a few kinds of questions, named in `topic`: whom to call first
+         *       (`call`), a supplier and what it costs when it is late or does not come
+         *       (`supplier`), a basket (`basket`), a part (`part`), the most expensive
+         *       line of the day (`cost`), what to do first (`first`), late trucks
+         *       (`late`), how the day looks (`day`), the alerts (`alerts`). Anything else
+         *       is `other`: the answer says what can be asked and repeats the examples
+         *       of `GET /ask/examples`.
+         *
+         *     A model answer takes a few seconds, at most about 50; a template answer is
+         *     immediate.
+         *
+         *     **Limits** apply to questions the model answers, for the whole desk: a daily
+         *     limit (200 unless the server sets `ADVENT_DESK_ASK_DAILY_LIMIT`; a day is a
+         *     day of UTC), a limit per minute (10 unless `ADVENT_DESK_ASK_PER_MINUTE`),
+         *     and two questions at the same time. A question over a limit is `429` with
+         *     `retryAfter` in seconds (also the `Retry-After` header), `limited` saying
+         *     which limit it was and a `message` that can be shown as it is. The model is
+         *     not asked and nothing is counted. Answers of the rules count against no
+         *     limit. `limit` in every answer says where the day stands.
+         *
+         *     The answer is `400` with the reason when the body is not a JSON object,
+         *     `question` is missing, not a string, empty or longer than 500 characters.
+         */
+        post: operations["askDesk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ask/examples": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Questions that have an answer today, and where the limits stand
+         * @description For the screen with the question field, before anything is asked: three or
+         *     four questions that have a good answer on the data of the day (the supplier
+         *     and the basket in them are the ones in trouble today), who would answer a
+         *     question now (`mode` and `reason`, as in `POST /ask`), the longest question
+         *     and the limit of the day. Nothing is counted and no model is asked.
+         *
+         *     Each example is a question the rules can answer too, so it works with and
+         *     without a key; `topic` is how the rules take it.
+         */
+        get: operations["getAskExamples"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1824,6 +1915,108 @@ export interface components {
             lastErrorAt: string | null;
             /** @description When not configured: which variables to set. Null otherwise */
             hint: string | null;
+        };
+        AskAnswer: {
+            /** @description The question as it was asked */
+            question: string;
+            /** @description Plain English text, a few sentences, no Markdown. Show it as it is */
+            answer: string;
+            /**
+             * @description Who answered: the language model, or the rules without one
+             * @enum {string}
+             */
+            mode: "model" | "template";
+            /**
+             * @description Why the rules answered. Null when the model did
+             * @enum {string|null}
+             */
+            reason: "no_key" | "model_off" | "model_failed" | null;
+            /**
+             * @description What the rules took the question for; `other` when they do not know it. Null when the model answered
+             * @enum {string|null}
+             */
+            topic: "call" | "supplier" | "basket" | "part" | "cost" | "first" | "late" | "day" | "alerts" | "other" | null;
+            /** @description The model that wrote the answer. Null for the rules */
+            model: string | null;
+            /** @description The screens the answer leads to, the most relevant first: the suppliers, baskets and parts it names, or the to-do lines and alerts it quotes. Empty when it names none */
+            links: components["schemas"]["AskLink"][];
+            /** @description What was read for the answer, in the order it was read: the operations of this API whose figures the answer uses. Empty when nothing was read */
+            sources: components["schemas"]["AskSource"][];
+            limit: components["schemas"]["AskLimit"];
+        };
+        AskLink: {
+            /** @description Text for the link: the name of a supplier, basket or part, or the title of a to-do line or an alert */
+            label: string;
+            target: components["schemas"]["Screen"];
+            /** @description What to select on the screen, as on to-dos and events: `supplier` (and `shipment` for one truck), `basket`, `item`. Empty for a screen without a selection */
+            params: {
+                [key: string]: string;
+            };
+        };
+        AskSource: {
+            /**
+             * @description Method and path of the operation of this API that shows the same figures
+             * @enum {string}
+             */
+            operation: "GET /today" | "GET /suppliers" | "GET /suppliers/{id}/call-sheet" | "GET /suppliers/{id}/promises" | "GET /shipments/{id}/delay" | "GET /shipments/inbound" | "GET /baskets" | "GET /baskets/{id}" | "GET /items" | "GET /lots" | "GET /alerts" | "GET /humidity";
+            /** @description The path and query parameters it was read with: `id`, `days`, `supplier`, `item`, `unread` */
+            params: {
+                [key: string]: unknown;
+            };
+        };
+        /** @description Where the daily limit of questions to the model stands. Present also when the rules answer */
+        AskLimit: {
+            /** @description Questions a day the model answers, for the whole desk. 0: the model is switched off */
+            daily: number;
+            used: number;
+            remaining: number;
+            /**
+             * Format: date-time
+             * @description When the count starts again: the next midnight of UTC
+             */
+            resetsAt: string;
+            /** @description Questions a minute the model answers */
+            perMinute: number;
+        };
+        AskExamples: {
+            /**
+             * @description Who would answer a question now
+             * @enum {string}
+             */
+            mode: "model" | "template";
+            /**
+             * @description Why it would be the rules. Null for the model
+             * @enum {string|null}
+             */
+            reason: "no_key" | "model_off" | null;
+            /** @description The longest question */
+            maxLength: number;
+            examples: {
+                /** @description Ready to send as it is */
+                question: string;
+                /**
+                 * @description How the rules take it
+                 * @enum {string}
+                 */
+                topic: "call" | "supplier" | "basket" | "cost";
+            }[];
+            limit: components["schemas"]["AskLimit"];
+        };
+        AskRefused: {
+            error: {
+                /** @enum {string} */
+                code: "rate_limited";
+                /** @description For the screen, as it is */
+                message: string;
+            };
+            /**
+             * @description Which limit: the day, the minute, or too many questions at the same time
+             * @enum {string}
+             */
+            limited: "daily" | "minute" | "busy";
+            /** @description Seconds until a question can be answered again */
+            retryAfter: number;
+            limit: components["schemas"]["AskLimit"];
         };
         SimilarCase: {
             /** @description The month it happened, YYYY-MM */
@@ -4601,6 +4794,94 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    askDesk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "question": "Who should I call first?"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description The question as typed. Line breaks count as spaces */
+                    question: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The answer, who gave it, the screens it leads to and what was read for it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskAnswer"];
+                };
+            };
+            /** @description No question, or one that is too long */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "bad_request",
+                     *         "message": "'question' is empty."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A limit of questions to the model is reached */
+            429: {
+                headers: {
+                    /** @description Seconds until a question can be answered again, the same as `retryAfter` */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskRefused"];
+                };
+            };
+        };
+    };
+    getAskExamples: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Look ahead: answer for this day instead of the application date, with the
+                 *     data as it is now. From `applicationDate` to `previewUntil` of `/meta`;
+                 *     anything else is a 400. Nothing is stored.
+                 * @example 2026-12-18
+                 */
+                today?: components["parameters"]["Today"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The examples, the mode and the limit */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskExamples"];
                 };
             };
         };
