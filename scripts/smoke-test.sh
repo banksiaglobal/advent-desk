@@ -323,6 +323,13 @@ if [ "$ASK_BY" = "template" ]; then
 else
   echo "skip the answers of /ask: the model would answer them (mode ${ASK_BY:-unknown})"
 fi
+# The late-delivery model against what happened. Whatever the sample, the answer
+# says which one it is, and a bad number of weeks is refused.
+check "/model/late-delivery/accuracy" 200 "\"today\":\"$TODAY\",\"weeks\":1,\"period\":{\"from\":\"" "\"to\":\"$TODAY\"}" '"likelyLatePct":50' '"enough":true,"reason":null,"basis":{"kind":"' '"minRows":30' '"overall":{"shipments":' '"bands":[{"fromPct":0,"toPct":24,' '{"fromPct":75,"toPct":100,' '"summary":"' ' likely late, and ' '"model":{"name":"LateDelivery","trainedAt":"20'
+check "/model/late-delivery/accuracy?weeks=3" 200 '"weeks":3' '"basis":{"kind":"'
+check "/model/late-delivery/accuracy?weeks=0" 400 'weeks is a whole number from 1 to 12.'
+check "/model/late-delivery/accuracy?weeks=13" 400 'weeks is a whole number from 1 to 12.'
+check "/model/late-delivery/accuracy?weeks=two" 400 'weeks is a whole number from 1 to 12.'
 # The numbers of the Today screen are SCO Business KPIs, and SCO answers for them itself
 check "/today" 200 '"source":"sco-kpi"' '"kpi":"SupplierOnTimeDelivery"' '"kpi":"InventoryExpiringSoon"' '"kpi":"InventoryExpired"' '"kpi":"SalesOrdersLate"'
 check "/api/SC/scbi/v1/kpi/definitions/SupplierOnTimeDelivery" 200 '"cube":"AdventDeskDeliveries"' '"valueType":"percentage"'
@@ -488,6 +495,10 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   check "/lots/next?item=PART003" 200 '"lotCode":"LOT-003-006"' '"expirationDate":"2027-01-11"' '"tooCloseToShip":5'
   check "/today" 200 '"display":"59.6%"' '"display":"51 / 120"' '"display":"1,054"' '"note":"26.8% of 3,934 delivered"'
   check "/api/SC/scbi/v1/kpi/values/SalesOrdersLate" 200 '"rawValue":1054,"baseValue":3934'
+  # The model against the last week of the dataset. A stack on the snapshot date has
+  # kept no chances for deliveries, so the days are replayed.
+  check "/model/late-delivery/accuracy" 200 '"period":{"from":"2026-12-05","to":"2026-12-11"},"delivered":324' '"basis":{"kind":"replay"' '(1,343 to 1,657 of them)' '"rows":324,"leftOut":0,"minRows":30,"from":"2026-12-05","to":"2026-12-11"}' '"overall":{"shipments":324,"late":212,"latePct":65.4}' '"called":{"shipments":159,"late":150,"latePct":94.3}' '"notCalled":{"shipments":165,"late":62,"latePct":37.6}'
+  check "/model/late-delivery/accuracy?weeks=3" 200 '"delivered":1665' '"rows":1604,"leftOut":61,"minRows":30,"from":"2026-11-24","to":"2026-12-11"}' '61 deliveries are left out'
   if [ "$WRITTEN_OFF" = "0" ]; then
     check "/writeoff" 200 '"lotCount":8' '"totalQuantity":5091'
     # A week later, with nothing written off meanwhile

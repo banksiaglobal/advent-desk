@@ -117,6 +117,7 @@ tags:
   - name: Events
   - name: Alerts
   - name: Ask
+  - name: Model
 
 paths:
   /meta:
@@ -3136,6 +3137,147 @@ paths:
                       - { question: "What is the most expensive problem today?", topic: cost }
                     limit: { daily: 40, used: 11, remaining: 29, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
 
+  /model/late-delivery/accuracy:
+    get:
+      tags: [Model]
+      summary: What the late-delivery model said against what happened
+      description: |
+        For the supply deliveries that arrived in the last `weeks` weeks (the period
+        ends today): how many the model called "likely late" before they arrived and
+        how many of those were late, how many it did not call and how many of those
+        were late all the same, the share of late deliveries overall to compare with,
+        and the same by band of the chance the model gave.
+
+        **What is compared, honestly.** The model in use is fitted on every delivered
+        shipment, so asking it about those shipments would flatter it: it has seen
+        how they ended. The answer never does that. `basis.kind` names the sample it
+        used and `basis.text` says it in words for the screen:
+
+        - `live`: the chances the desk kept while the trucks were on the road. A
+          chance is only given to a shipment that has not arrived, by a model fitted
+          before it arrived, and it stays after the arrival. This is used when the
+          desk has such chances for at least `basis.minRows` deliveries of the
+          period, which takes a desk that has been running for some days.
+        - `replay`: a desk installed today has no chances of its own for past
+          deliveries (the installer trains once, when the whole history is loaded).
+          Then every day of the period is replayed the way the nightly task works:
+          the same fit, only on the deliveries that arrived before that day, is asked
+          about the deliveries of that day. A day with fewer than 50 earlier
+          deliveries is not replayed.
+        - `none`: nothing arrived in the period.
+
+        `basis.rows` deliveries are compared and every figure of the answer is about
+        them; `basis.leftOut` deliveries of the period are not in the figures.
+
+        **Not enough.** With fewer than `basis.minRows` compared deliveries `enough`
+        is `false`, `reason` says why in words, and `overall`, `called`, `notCalled`
+        are `null` and `bands` is empty: no percentage is given on a handful of
+        trucks.
+
+        A delivery is "called" when its chance, rounded to a whole percent as the
+        desk shows it, is `likelyLatePct` or more: the same mark that makes a truck
+        "likely late" on the screens. Late means arrived after the committed date.
+
+        The period always ends on the day of the desk: `?today=` changes nothing
+        here, a later day has no deliveries yet. `400` when `weeks` is not a whole
+        number from 1 to 12.
+      operationId: getLateDeliveryAccuracy
+      parameters:
+        - { name: weeks, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 12, default: 1 }, description: "How many weeks back the period goes, today included", example: 1 }
+      responses:
+        "200":
+          description: The comparison, the sample it was made on and a sentence for the screen
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModelAccuracy" }
+              examples:
+                replay:
+                  summary: The last week on a desk installed on December 14, replayed day by day
+                  value:
+                    today: "2026-12-14"
+                    weeks: 1
+                    period: { from: "2026-12-08", to: "2026-12-14" }
+                    delivered: 190
+                    likelyLatePct: 50
+                    enough: true
+                    reason: null
+                    basis: { kind: replay, text: "The desk has kept no chances of its own for these deliveries, so the days are replayed the way the nightly task works: for each day the model is fitted only on the deliveries that arrived before it (1,581 to 1,759 of them) and asked about the trucks that arrived that day. The model in use today is not the one compared: it has learned from these deliveries.", rows: 190, leftOut: 0, minRows: 30, from: "2026-12-08", to: "2026-12-14" }
+                    overall: { shipments: 190, late: 108, latePct: 56.8 }
+                    called: { shipments: 72, late: 63, latePct: 87.5 }
+                    notCalled: { shipments: 118, late: 45, latePct: 38.1 }
+                    bands:
+                      - { fromPct: 0, toPct: 24, shipments: 91, chancePct: 7.7, late: 29, latePct: 31.9 }
+                      - { fromPct: 25, toPct: 49, shipments: 27, chancePct: 37.3, late: 16, latePct: 59.3 }
+                      - { fromPct: 50, toPct: 74, shipments: 29, chancePct: 62.8, late: 24, latePct: 82.8 }
+                      - { fromPct: 75, toPct: 100, shipments: 43, chancePct: 92.6, late: 39, latePct: 90.7 }
+                    summary: "Dec 8 to Dec 14: the model called 72 of 190 deliveries likely late, and 63 of them were late (87.5%). Of the 118 it did not call, 45 were late (38.1%). Overall 56.8% arrived late."
+                    model: { name: LateDelivery, trainedAt: "2026-12-13T20:29:46Z", trainedOn: 1771, trainedModel: "LateDelivery_t1" }
+                live:
+                  summary: A desk that was installed on December 11 and ran until December 14, from the chances it kept on the way
+                  value:
+                    today: "2026-12-14"
+                    weeks: 1
+                    period: { from: "2026-12-08", to: "2026-12-14" }
+                    delivered: 190
+                    likelyLatePct: 50
+                    enough: true
+                    reason: null
+                    basis: { kind: live, text: "The chances the desk kept while these trucks were on the road, set against how they arrived. Every chance was given before the arrival, by a model fitted without that delivery. 86 deliveries of the period have no kept chance and are left out.", rows: 104, leftOut: 86, minRows: 30, from: "2026-12-12", to: "2026-12-14" }
+                    overall: { shipments: 104, late: 34, latePct: 32.7 }
+                    called: { shipments: 17, late: 12, latePct: 70.6 }
+                    notCalled: { shipments: 87, late: 22, latePct: 25.3 }
+                    bands:
+                      - { fromPct: 0, toPct: 24, shipments: 73, chancePct: 6.9, late: 17, latePct: 23.3 }
+                      - { fromPct: 25, toPct: 49, shipments: 14, chancePct: 34.8, late: 5, latePct: 35.7 }
+                      - { fromPct: 50, toPct: 74, shipments: 8, chancePct: 64.4, late: 6, latePct: 75 }
+                      - { fromPct: 75, toPct: 100, shipments: 9, chancePct: 88.3, late: 6, latePct: 66.7 }
+                    summary: "Dec 12 to Dec 14: the model called 17 of 104 deliveries likely late, and 12 of them were late (70.6%). Of the 87 it did not call, 22 were late (25.3%). Overall 32.7% arrived late."
+                    model: { name: LateDelivery, trainedAt: "2026-12-13T20:41:17Z", trainedOn: 1771, trainedModel: "LateDelivery_t4" }
+                leftOut:
+                  summary: Three weeks on December 11, the first days of the history cannot be replayed
+                  value:
+                    today: "2026-12-11"
+                    weeks: 3
+                    period: { from: "2026-11-21", to: "2026-12-11" }
+                    delivered: 1665
+                    likelyLatePct: 50
+                    enough: true
+                    reason: null
+                    basis: { kind: replay, text: "The desk has kept no chances of its own for these deliveries, so the days are replayed the way the nightly task works: for each day the model is fitted only on the deliveries that arrived before it (63 to 1,657 of them) and asked about the trucks that arrived that day. The model in use today is not the one compared: it has learned from these deliveries. 61 deliveries are left out: on their days fewer than 50 earlier deliveries were there to learn from, or they had all ended the same way.", rows: 1604, leftOut: 61, minRows: 30, from: "2026-11-24", to: "2026-12-11" }
+                    overall: { shipments: 1604, late: 671, latePct: 41.8 }
+                    called: { shipments: 473, late: 411, latePct: 86.9 }
+                    notCalled: { shipments: 1131, late: 260, latePct: 23 }
+                    bands:
+                      - { fromPct: 0, toPct: 24, shipments: 875, chancePct: 6.8, late: 120, latePct: 13.7 }
+                      - { fromPct: 25, toPct: 49, shipments: 256, chancePct: 36.2, late: 140, latePct: 54.7 }
+                      - { fromPct: 50, toPct: 74, shipments: 205, chancePct: 62.1, late: 154, latePct: 75.1 }
+                      - { fromPct: 75, toPct: 100, shipments: 268, chancePct: 89, late: 257, latePct: 95.9 }
+                    summary: "Nov 24 to Dec 11: the model called 473 of 1,604 deliveries likely late, and 411 of them were late (86.9%). Of the 1,131 it did not call, 260 were late (23%). Overall 41.8% arrived late."
+                    model: { name: LateDelivery, trainedAt: "2026-12-13T20:29:44Z", trainedOn: 1667, trainedModel: "LateDelivery_t1" }
+                notEnough:
+                  summary: Too few deliveries to compare (made-up deliveries of the unit test, the contest data always has enough)
+                  value:
+                    today: "2026-12-14"
+                    weeks: 1
+                    period: { from: "2026-12-08", to: "2026-12-14" }
+                    delivered: 12
+                    likelyLatePct: 50
+                    enough: false
+                    reason: None of the 12 deliveries of Dec 8 to Dec 14 can be compared honestly. Below 30 the percentages would mean nothing.
+                    basis: { kind: replay, text: "The desk has kept chances of its own for only 5 of these deliveries, so the days are replayed the way the nightly task works: for each day the model is fitted only on the deliveries that arrived before it and asked about the trucks that arrived that day. The model in use today is not the one compared: it has learned from these deliveries. 12 deliveries are left out: on their days fewer than 50 earlier deliveries were there to learn from, or they had all ended the same way.", rows: 0, leftOut: 12, minRows: 30, from: null, to: null }
+                    overall: null
+                    called: null
+                    notCalled: null
+                    bands: []
+                    summary: Too early to judge the model. None of the 12 deliveries of Dec 8 to Dec 14 can be compared honestly. Below 30 the percentages would mean nothing.
+                    model: { name: LateDelivery, trainedAt: "2026-12-13T20:29:46Z", trainedOn: 1771, trainedModel: "LateDelivery_t1" }
+        "400":
+          description: weeks is not a whole number from 1 to 12
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: "bad_request", message: weeks is a whole number from 1 to 12. } }
+
 components:
   parameters:
     Today:
@@ -4316,6 +4458,82 @@ components:
         limited: { type: string, enum: [daily, minute, busy], description: "Which limit: the day, the minute, or too many questions at the same time" }
         retryAfter: { type: integer, minimum: 1, description: Seconds until a question can be answered again }
         limit: { $ref: "#/components/schemas/AskLimit" }
+
+    ModelAccuracy:
+      type: object
+      required: [today, weeks, period, delivered, likelyLatePct, enough, reason, basis, overall, called, notCalled, bands, summary, model]
+      properties:
+        today: { type: string, format: date }
+        weeks: { type: integer, description: "The period asked for, weeks" }
+        period:
+          type: object
+          required: [from, to]
+          properties:
+            from: { type: string, format: date }
+            to: { type: string, format: date, description: "Today" }
+        delivered: { type: integer, description: "Supply deliveries that arrived in the period, compared or not" }
+        likelyLatePct: { type: integer, description: "A delivery is called likely late at this chance or more, percent" }
+        enough: { type: boolean, description: "false when too few deliveries can be compared honestly: then there are no figures" }
+        reason: { type: string, nullable: true, description: "Why there are no figures, in words. null when enough is true" }
+        basis: { $ref: "#/components/schemas/ModelAccuracyBasis" }
+        overall:
+          allOf: [{ $ref: "#/components/schemas/ModelAccuracyShare" }]
+          nullable: true
+          description: "Every compared delivery: the share of late ones is what a guess without a model gets. null when enough is false"
+        called:
+          allOf: [{ $ref: "#/components/schemas/ModelAccuracyShare" }]
+          nullable: true
+          description: "The deliveries the model called likely late, and how many of them were late. null when enough is false"
+        notCalled:
+          allOf: [{ $ref: "#/components/schemas/ModelAccuracyShare" }]
+          nullable: true
+          description: "The deliveries it did not call, and how many of them were late all the same. null when enough is false"
+        bands:
+          type: array
+          description: "The compared deliveries by the chance the model gave, four bands from the lowest. Empty when enough is false"
+          items: { $ref: "#/components/schemas/ModelAccuracyBand" }
+        summary: { type: string, description: "The figures as a sentence or two in English, or why there are none" }
+        model:
+          type: object
+          nullable: true
+          description: "The model in use today, for reference. In a replay it is not the one compared. null when no model is trained"
+          required: [name, trainedAt, trainedOn, trainedModel]
+          properties:
+            name: { type: string }
+            trainedAt: { type: string, format: date-time }
+            trainedOn: { type: integer, description: "Delivered shipments it was fitted on" }
+            trainedModel: { type: string, nullable: true, description: "The trained version in IntegratedML" }
+
+    ModelAccuracyBasis:
+      type: object
+      required: [kind, text, rows, leftOut, minRows, from, to]
+      properties:
+        kind: { type: string, enum: [live, replay, none], description: "live: chances the desk kept while the trucks were on the road. replay: each day judged by a fit on the deliveries before it. none: nothing arrived" }
+        text: { type: string, description: "What the figures were computed on, in words for the screen" }
+        rows: { type: integer, description: "Deliveries compared: every figure is about these" }
+        leftOut: { type: integer, description: "Deliveries of the period that are not compared" }
+        minRows: { type: integer, description: "Fewer compared deliveries than this give no figures" }
+        from: { type: string, format: date, nullable: true, description: "Arrival day of the first compared delivery" }
+        to: { type: string, format: date, nullable: true, description: "Arrival day of the last compared delivery" }
+
+    ModelAccuracyShare:
+      type: object
+      required: [shipments, late, latePct]
+      properties:
+        shipments: { type: integer }
+        late: { type: integer, description: "How many of them arrived after the committed date" }
+        latePct: { type: number, nullable: true, description: "late of shipments, percent with one decimal. null without shipments" }
+
+    ModelAccuracyBand:
+      type: object
+      required: [fromPct, toPct, shipments, chancePct, late, latePct]
+      properties:
+        fromPct: { type: integer, description: "The band of the chance, from" }
+        toPct: { type: integer, description: "to, inclusive" }
+        shipments: { type: integer, description: "Compared deliveries whose chance was in the band" }
+        chancePct: { type: number, nullable: true, description: "Predicted: the average chance the model gave them. null for an empty band" }
+        late: { type: integer, description: "Happened: how many of them were late" }
+        latePct: { type: number, nullable: true, description: "Happened: late of shipments, percent. null for an empty band" }
 
     SimilarCase:
       type: object
