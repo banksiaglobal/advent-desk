@@ -16,6 +16,9 @@
 # Not a secret: switches the frontend to mock mode (npm run dev:mock, the e2e tests)
 !frontend/.env.mock
 
+# What Tableau Desktop keeps next to a workbook while it is open
+.~*.twbr
+
 # Frontend
 node_modules/
 /frontend/dist/

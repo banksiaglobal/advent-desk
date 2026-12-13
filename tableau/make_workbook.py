@@ -13,9 +13,9 @@ A rerun overwrites the workbook. Whatever was adjusted by hand in Tableau
 Desktop and saved into advent-desk.twb is lost then: either carry the change
 over into this script, or stop using the script and keep the saved workbook.
 
-The file follows the workbook schema Tableau publishes
-(https://github.com/tableau/tableau-document-schemas, 2026.1) and opens in
-Tableau Desktop 2026.1 or later. Standard library only.
+The file declares itself the way Tableau Desktop does in the workbooks it saves
+(see FORMAT and FEATURES below). It was opened with Tableau Desktop 2026.3.
+Standard library only.
 """
 import hashlib
 import sys
@@ -45,6 +45,24 @@ COLUMNS = [
     ("weekStart", "Week of", "datetime", None),
     ("punctuality", "Punctuality", "string", 50),
     ("daysLate", "Days late", "integer", None),
+]
+
+# How the file declares itself, the way Tableau Desktop does in the workbooks it
+# saves: the format version has stayed 18.1 since Tableau 2018.1, and what came
+# later is listed feature by feature. Tableau checks the file against a schema
+# put together from this list, so the list and the elements below go together:
+# the object model of the data source (object-graph, object-id), the uuid of
+# every sheet and window (simple-id), and computed-sort / natural-sort.
+FORMAT = "18.1"
+FEATURES = [
+    "AnimationOnByDefault",
+    "MarkAnimation",
+    "ObjectModelEncapsulateLegacy",
+    "ObjectModelTableType",
+    "SchemaViewerObjectModel",
+    "SheetIdentifierTracking",
+    "SortTagCleanup",
+    "WindowsPersistSimpleIdentifiers",
 ]
 
 DASHBOARD = "Whom to call"
@@ -396,7 +414,7 @@ def dashboard():
         zone({"h": "50000", "id": "6", "name": SHIPMENTS, "w": "59000", "x": "40200", "y": "49000"}),
     ]
     return E(
-        "dashboard", {"enable-sort-zone-taborder": "true", "name": DASHBOARD},
+        "dashboard", {"name": DASHBOARD},
         E("style"),
         E("size", {"maxheight": "800", "maxwidth": "1280", "minheight": "800", "minwidth": "1280"}),
         E("zones", None,
@@ -451,10 +469,10 @@ def windows():
 
 def workbook():
     root = E(
-        "workbook", {"original-version": "26.1", "source-build": "0.0.0 (0000.0.0.0)",
-                     "source-platform": "mac", "version": "26.1",
+        "workbook", {"original-version": FORMAT, "source-build": "0.0.0 (0000.0.0.0)",
+                     "source-platform": "mac", "version": FORMAT,
                      "xmlns:user": "http://www.tableausoftware.com/xml/user"},
-        E("document-format-change-manifest", None, E("ManifestByVersion")),
+        E("document-format-change-manifest", None, *[E(feature) for feature in FEATURES]),
         E("preferences", None,
           E("preference", {"name": "ui.encoding.shelf.height", "value": "24"}),
           E("preference", {"name": "ui.shelf.height", "value": "26"})),
