@@ -38,11 +38,13 @@ Method TestFiguresAreTheScreens()
 
     // Task 1: the coupon "Suppliers on time"
     do $$$AssertEquals($piece(suppliers.value, " "), coupons("SUP").display, "the supplier figure is the coupon: "_suppliers.value)
-    do $$$AssertEquals(suppliers.ok, coupons("SUP").source = "sco-kpi", "and it is ok when SCO answers for the KPI")
     if suppliers.ok do $$$AssertTrue(suppliers.evidence [ "SCO Business KPI SupplierOnTimeDelivery", suppliers.evidence)
-    // The statement speaks of purchase orders and supply shipments: the KPI counts
-    // the shipments, and the task says so itself
-    if suppliers.ok do $$$AssertTrue(suppliers.evidence [ "purchase orders are not part of it", "the task says what the KPI does not count")
+    // The statement speaks of purchase orders and supply shipments: a KPI for each,
+    // and the figure of the orders is the one of the Suppliers screen
+    set list = ##class(AdventDesk.API.Suppliers).ListBody()
+    if suppliers.ok do $$$AssertTrue(suppliers.evidence [ ("SCO Business KPI PurchaseOrdersOnTime on the cube AdventDeskPurchaseOrders: "_$fnumber(list.totals.ordersOnTime, ",")_" of "_$fnumber(list.totals.orders, ",")_" closed purchase orders"), "the purchase orders are a KPI too: "_suppliers.evidence)
+    do $$$AssertEquals(suppliers.ok, (coupons("SUP").source = "sco-kpi") && (list.orderKpi.source = "sco-kpi"), "ok needs SCO to answer for both")
+    if list.totals.orders > 0 do $$$AssertTrue(suppliers.value [ (", "_$fnumber(list.totals.ordersOnTimePct, "", 1)_"% of "_$fnumber(list.totals.orders, ",")_" purchase orders;"), "the orders of the Suppliers screen: "_suppliers.value)
 
     // Task 2: what GET /lots/next answers for the item the task leads to
     if lot.ok {
@@ -68,7 +70,8 @@ Method TestFiguresAreTheScreens()
     do $$$AssertTrue(dashboard.value [ ($fnumber(coupons("LOT").value, ",")_" of "_$fnumber(coupons("LOT").total, ",")_" lots expiring"), "the lots of the coupon: "_dashboard.value)
     do $$$AssertTrue(dashboard.value [ (", "_coupons("STR").display_" late store deliveries"), "the late deliveries of the coupon")
     do $$$AssertTrue(dashboard.value [ ("$"_$fnumber(revenue, ",")_" revenue over "_today.revenueByBasket.%Size()_" basket"), "the revenue of the screen")
-    do $$$AssertTrue(dashboard.evidence [ "it is not a KPI", "revenue is said to be SQL, not a KPI")
+    do $$$AssertEquals(today.revenueSource.source, "sco-kpi", "revenue by basket is read from SCO")
+    do $$$AssertTrue(dashboard.evidence [ "the SCO Business KPI RevenueByBasket on the SCO cube SalesOrderLineCube", "and the task names the KPI: "_dashboard.evidence)
 }
 
 /// ok is computed, not written: when SCO has no answer for the humidity KPI the

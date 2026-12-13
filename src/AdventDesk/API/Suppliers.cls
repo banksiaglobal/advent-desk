@@ -5,6 +5,13 @@
 /// here and the number of the Today screen, and a unit test checks that the two agree
 /// supplier by supplier. "likelyLate" counts the shipments on the road that are past
 /// their committed date or that the late-delivery model expects late.
+/// The statement of the task speaks of purchase orders and supply shipments, so
+/// every supplier also has its closed purchase orders (`orders`) and how many of
+/// them were delivered on time (`ordersOnTime`): an order is on time when every
+/// supply shipment that carried it arrived on or before its committed day. These
+/// are read from the SCO Business KPI PurchaseOrdersOnTime (cube
+/// AdventDeskPurchaseOrders), expanded by supplier; when SCO has no answer they
+/// are counted by SQL, by the same rule, and `orderKpi.source` says which it was.
 Class AdventDesk.API.Suppliers Extends AdventDesk.API.Base
 {
 
@@ -56,9 +63,19 @@ ClassMethod ListBody() As %DynamicObject
     do totals.%Set("weekOnTimePct", ##class(AdventDesk.Core.Dates).Pct(+$get(stats("total", "weekOnTime")), +$get(stats("total", "weekDeliveries"))), "number")
     set body.totals = totals
 
+    do totals.%Set("orders", +$get(stats("total", "orders")), "number")
+    do totals.%Set("ordersOnTime", +$get(stats("total", "ordersOnTime")), "number")
+    do totals.%Set("ordersOnTimePct", ##class(AdventDesk.Core.Dates).Pct(+$get(stats("total", "ordersOnTime")), +$get(stats("total", "orders"))), "number")
+
     set body.kpi = {"name": (..#KPINAME)}
     do body.kpi.%Set("watchingThreshold", ##class(AdventDesk.Config).SupplierWatchingPct(), "number")
     do body.kpi.%Set("warningThreshold", ##class(AdventDesk.Config).SupplierWarningPct(), "number")
+    // The KPI of the purchase orders, and whether SCO answered for it just now
+    set orderKpi = ##class(AdventDesk.Analytics.Kpi).#ORDERKPI
+    set body.orderKpi = {"name": (orderKpi)}
+    do body.orderKpi.%Set("watchingThreshold", ##class(AdventDesk.Analytics.Kpi).Threshold(orderKpi, "watching", ##class(AdventDesk.Config).SupplierWatchingPct()), "number")
+    do body.orderKpi.%Set("warningThreshold", ##class(AdventDesk.Analytics.Kpi).Threshold(orderKpi, "warning", ##class(AdventDesk.Config).SupplierWarningPct()), "number")
+    set body.orderKpi.source = $get(stats("orderSource"), "sql")
 
     set body.suppliers = []
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, name FROM SC_Data.Supplier ORDER BY uid")
@@ -125,6 +142,63 @@ ClassMethod Collect(Output stats)
         set stats(rs.%Get("supplierId"), "openOrders") = +rs.%Get("orders")
         do $increment(stats("total", "openOrders"), +rs.%Get("orders"))
     }
+
+    do ..CollectOrders(.stats)
+}
+
+/// The closed purchase orders of every supplier and how many of them were delivered
+/// on time: stats(supplier, "orders"), stats(supplier, "ordersOnTime"), the same
+/// under "total", and stats("orderSource"). They are the SCO Business KPI
+/// PurchaseOrdersOnTime, expanded by supplier; while SCO has no answer for it they
+/// are counted by SQL.
+ClassMethod CollectOrders(ByRef stats)
+{
+    set kpi = ##class(AdventDesk.Analytics.Kpi).#ORDERKPI
+    if ##class(AdventDesk.Analytics.Kpi).Value(kpi, .value, .onTime, .orders) && ##class(AdventDesk.Analytics.Kpi).Breakdown(kpi, "supplier", .bySupplier) {
+        set stats("total", "orders") = orders, stats("total", "ordersOnTime") = onTime
+        set supplier = ""
+        for {
+            set supplier = $order(bySupplier(supplier), 1, entry)
+            quit:supplier=""
+            set stats(supplier, "orders") = $list(entry, 3), stats(supplier, "ordersOnTime") = $list(entry, 2)
+        }
+        set stats("orderSource") = "sco-kpi"
+        quit
+    }
+    do ..CountOrders(.counted)
+    merge stats = counted
+    set stats("orderSource") = "sql"
+}
+
+/// The same figures counted by SQL over the purchase orders and the supply
+/// shipments of SC_Data, by the rule of the cube (AdventDesk.Analytics.Facts):
+/// counted(supplier, "orders"), counted(supplier, "ordersOnTime"), and under "total".
+ClassMethod CountOrders(Output counted)
+{
+    kill counted
+    // Every supply shipment once for each purchase order it carries. A shipment has
+    // a line per part, and DISTINCT would return the ids in upper case.
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT l.purchaseOrderId, s.uid, s.status, s.actualTimeOfArrival, s.committedTimeOfArrival FROM SC_Data.SupplyShipmentLine l JOIN SC_Data.SupplyShipment s ON s.uid = l.supplyShipmentId WHERE l.purchaseOrderId IS NOT NULL")
+    if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message)
+    while rs.%Next() {
+        set order = rs.%Get("purchaseOrderId")
+        continue:$data(carried(order, "shipment", rs.%Get("uid")))
+        set carried(order, "shipment", rs.%Get("uid")) = 1
+        set shipments = +$get(carried(order, "shipments")), late = +$get(carried(order, "late")), waiting = +$get(carried(order, "waiting")), last = ""
+        do ##class(AdventDesk.Analytics.Facts).CountShipment(rs.%Get("status"), rs.%Get("committedTimeOfArrival"), rs.%Get("actualTimeOfArrival"), .shipments, .late, .waiting, .last)
+        set carried(order, "shipments") = shipments, carried(order, "late") = late, carried(order, "waiting") = waiting
+    }
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, supplierId FROM SC_Data.PurchaseOrder WHERE orderStatus = 'Closed'")
+    if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message)
+    while rs.%Next() {
+        set order = rs.%Get("uid"), supplier = rs.%Get("supplierId")
+        set verdict = ##class(AdventDesk.Analytics.Facts).OrderVerdict(+$get(carried(order, "shipments")), +$get(carried(order, "late")), +$get(carried(order, "waiting")))
+        continue:verdict="Not delivered"
+        for key = $select(supplier = "": "Unknown", 1: supplier), "total" {
+            do $increment(counted(key, "orders"))
+            do $increment(counted(key, "ordersOnTime"), verdict = "On time")
+        }
+    }
 }
 
 /// The Supplier schema of the contract for one supplier
@@ -145,6 +219,10 @@ ClassMethod SupplierObject(id As %String, name As %String, ByRef stats) As %Dyna
     do supplier.%Set("weekOnTimePct", weekOnTimePct, "number")
     do supplier.%Set("avgDaysLate", $select(late = 0: 0, 1: +$fnumber(+$get(stats(id, "lateDays")) / late, "", 1)), "number")
     do supplier.%Set("openOrders", +$get(stats(id, "openOrders")), "number")
+    set orders = +$get(stats(id, "orders")), ordersOnTime = +$get(stats(id, "ordersOnTime"))
+    do supplier.%Set("orders", orders, "number")
+    do supplier.%Set("ordersOnTime", ordersOnTime, "number")
+    do supplier.%Set("ordersOnTimePct", ##class(AdventDesk.Core.Dates).Pct(ordersOnTime, orders), "number")
     do supplier.%Set("inbound", +$get(stats(id, "inbound")), "number")
     do supplier.%Set("overdue", +$get(stats(id, "overdue")), "number")
     // Null until the late-delivery model is trained

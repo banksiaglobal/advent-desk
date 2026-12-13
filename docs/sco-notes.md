@@ -135,6 +135,34 @@ What we learned while building our own KPIs (`AdventDesk.Analytics.Kpi`):
   on the date (`AdventDeskLots`) has to be rebuilt when the date changes; until then
   we do not use its KPIs and fall back to SQL.
 
+What the KPIs of the purchase orders and of the revenue added (`PurchaseOrdersOnTime`,
+`RevenueByBasket`):
+
+- SCO ships no cube over purchase orders, and `SC.Data.PurchaseOrder` has no `DSTIME`
+  parameter (the shipments, the sales orders and their lines have `AUTO`): a cube over
+  it cannot be synchronised, only built. `AdventDeskPurchaseOrders` is built again
+  when the number of closed orders or of delivered shipments has changed since its
+  build (0.8 s for 1,250 orders); until then its KPI is treated as having no answer.
+- The purchase orders of the contest dataset have no committed dates: of 1,510 orders
+  `committedDeliveryDate` and `committedShipDate` are empty on every one. They have
+  `requestedShipDate` and `requestedDeliveryDate`, and every supply shipment repeats
+  the requested day of its order in `requestedTimeOfArrival`. The promise of the
+  supplier (`committedTimeOfArrival`) is on the shipment only. A shipment belongs to
+  exactly one purchase order (through `SupplyShipmentLine.purchaseOrderId`); an order
+  has one or two shipments. `orderStatus`: `Closed` 1,250 (every shipment delivered),
+  `FullShip` 60 and `PartialShip` 50 (one shipment on the road), `Open` 150 (none).
+- Measured against the requested day of the order instead, 1,021 of the 1,250 closed
+  orders (81.7%) were complete in time; against the committed day of each shipment
+  672 (53.8%). The desk uses the committed day everywhere, so the KPI does too.
+- A raw KPI on a measure with decimals is not rounded: `RevenueByBasket` answers
+  `361968.39`. (A percentage KPI is rounded up to a whole number, see above.)
+- The SCO cube `SalesOrderLineCube` has the measure `lineValue` and the product name
+  as the second level of four hierarchies (`[productBrand].[H1].[productName]` and
+  the like); it has no level with the product id, so a breakdown by product names
+  its members by product name.
+- `GET /kpi/listings/{name}` answers 500 for a business user for these two KPIs as
+  for every other (see below). Nothing of ours reads listings.
+
 What the humidity KPI added (`WarehouseHumidityHigh`, `AdventDesk.Weather`):
 
 - A `valueType: raw` KPI needs no condition at all, and `kpiMeasure` can name a

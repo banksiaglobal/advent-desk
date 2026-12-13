@@ -53,6 +53,12 @@ export interface paths {
          *     comes without `how`, so render it only when it is there. The example
          *     `howComputed` is the answer of the server as it is now, with `how` on every
          *     coupon.
+         *
+         *     `revenueByBasket` is the SCO Business KPI `RevenueByBasket` (the value of the
+         *     lines of the store orders on the SCO cube `SalesOrderLineCube`), expanded by
+         *     basket, and `revenueSource` says so the way a coupon does: `source: sco-kpi`
+         *     with the name of the KPI, or `source: sql` while SCO has no answer and the
+         *     same rows are summed by SQL over the sales order lines.
          */
         get: operations["getToday"];
         put?: never;
@@ -172,7 +178,26 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Supplier on-time performance (contest task 1) */
+        /**
+         * Supplier on-time performance (contest task 1)
+         * @description The task asks for on-time delivery by supplier "using purchase orders and
+         *     supply shipments", and every supplier has both. `deliveries`, `onTime` and
+         *     `onTimePct` count the delivered supply shipments: a shipment is on time when
+         *     it arrived on or before its committed delivery date (SCO Business KPI
+         *     `SupplierOnTimeDelivery`, named in `kpi`). `orders`, `ordersOnTime` and
+         *     `ordersOnTimePct` count the closed purchase orders: an order is on time when
+         *     every supply shipment that carried it was on time, and one late shipment
+         *     makes the order late (SCO Business KPI `PurchaseOrdersOnTime`, named in
+         *     `orderKpi`). The purchase orders of SC_Data have no committed date of their
+         *     own, so the promise is the one of each shipment. An order came in one or two
+         *     shipments, which is why the share of orders is the lower of the two.
+         *
+         *     The figures of the orders are read from the KPI, expanded by supplier;
+         *     `orderKpi.source` is `sql` for the moment SCO has no answer and they are
+         *     counted by SQL instead, by the same rule. The first example is the answer
+         *     as it was before the orders were added: the tests of the web interface read
+         *     it. `status` and `verdict` of a supplier are still decided by the shipments.
+         */
         get: operations["listSuppliers"];
         put?: never;
         post?: never;
@@ -966,8 +991,9 @@ export interface paths {
          *     when it is asked for, by the calculations of the screens: the figure of a
          *     task is the figure the screen under `target` shows.
          *
-         *     `ok` is a check, not a claim. `supplier-kpi` is ok when SCO answers for the
-         *     KPI and expands it by supplier; `next-lot` when at least one part gets a lot;
+         *     `ok` is a check, not a claim. `supplier-kpi` is ok when SCO answers for both
+         *     of its KPIs, the one over the supply shipments and the one over the purchase
+         *     orders, and expands them by supplier; `next-lot` when at least one part gets a lot;
          *     `humidity-alerts` when a forecast is there, SCO answers for its KPI and a
          *     damp day has its SCO issue; `dashboard` when the three figures the statement
          *     names (expiring inventory, late sales orders, revenue by product) are there.
@@ -1234,7 +1260,14 @@ export interface components {
             todos: components["schemas"]["Todo"][];
             /** @description The rule the to-do list is ordered by, in one or two sentences. The server always sends it */
             todoOrder?: string;
+            /** @description Revenue of the store orders by basket, largest first: the SCO Business KPI `RevenueByBasket` expanded by basket, see `revenueSource` */
             revenueByBasket: components["schemas"]["BasketRevenue"][];
+            /** @description Where `revenueByBasket` comes from, as `source` and `kpi` say it for a coupon. The server always sends it */
+            revenueSource?: {
+                source: components["schemas"]["Source"];
+                /** @description Name of the SCO Business KPI, when `source` is `sco-kpi` */
+                kpi?: string;
+            };
         };
         Summary: {
             /** Format: date */
@@ -1374,6 +1407,8 @@ export interface components {
             name: string;
             watchingThreshold?: number | null;
             warningThreshold?: number | null;
+            /** @description On `orderKpi` only: `sco-kpi` when the figures of the purchase orders were read from the KPI, `sql` while SCO has no answer for it and they were counted by SQL, by the same rule */
+            source?: components["schemas"]["Source"];
         };
         Supplier: {
             id: string;
@@ -1390,6 +1425,12 @@ export interface components {
             avgDaysLate: number;
             /** @description Open purchase orders */
             openOrders: number;
+            /** @description Closed purchase orders: everything on them has shipped and arrived. The server always sends the three `orders` fields */
+            orders?: number;
+            /** @description Closed purchase orders whose every supply shipment arrived on or before its committed delivery date. One late shipment makes the order late */
+            ordersOnTime?: number;
+            /** @description `ordersOnTime` as a share of `orders`, in percent with one decimal; 0 without closed orders */
+            ordersOnTimePct?: number;
             /** @description Shipments on the road */
             inbound: number;
             /** @description Inbound shipments whose committed date has passed */
@@ -1422,8 +1463,15 @@ export interface components {
                 weekDeliveries: number;
                 weekOnTime: number;
                 weekOnTimePct: number;
+                /** @description Closed purchase orders of all suppliers. The server always sends the three `orders` fields */
+                orders?: number;
+                /** @description Closed purchase orders whose every supply shipment arrived on or before its committed delivery date */
+                ordersOnTime?: number;
+                ordersOnTimePct?: number;
             };
             kpi?: components["schemas"]["KpiRef"];
+            /** @description The SCO Business KPI behind `orders` and `ordersOnTime`, `PurchaseOrdersOnTime` on the cube `AdventDeskPurchaseOrders`, with its thresholds and where the figures came from this time (`source`). The server always sends it */
+            orderKpi?: components["schemas"]["KpiRef"];
             suppliers: components["schemas"]["Supplier"][];
         };
         SupplierDetail: components["schemas"]["Supplier"] & {
@@ -2967,66 +3015,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "today": "2026-12-11",
-                     *       "week": {
-                     *         "from": "2026-12-07",
-                     *         "to": "2026-12-11",
-                     *         "label": "Dec 7–11",
-                     *         "name": "this week"
-                     *       },
-                     *       "totals": {
-                     *         "deliveries": 1667,
-                     *         "onTime": 994,
-                     *         "onTimePct": 59.6,
-                     *         "weekDeliveries": 138,
-                     *         "weekOnTime": 28,
-                     *         "weekOnTimePct": 20.3
-                     *       },
-                     *       "kpi": {
-                     *         "name": "SupplierOnTimeDelivery",
-                     *         "watchingThreshold": 75,
-                     *         "warningThreshold": 50
-                     *       },
-                     *       "suppliers": [
-                     *         {
-                     *           "id": "SUP-0001",
-                     *           "name": "North Pole Confections",
-                     *           "deliveries": 304,
-                     *           "onTime": 169,
-                     *           "onTimePct": 55.6,
-                     *           "weekDeliveries": 20,
-                     *           "weekOnTime": 1,
-                     *           "weekOnTimePct": 5,
-                     *           "avgDaysLate": 2.5,
-                     *           "openOrders": 22,
-                     *           "inbound": 13,
-                     *           "overdue": 3,
-                     *           "likelyLate": 3,
-                     *           "status": "warning",
-                     *           "verdict": "Naughty list this week."
-                     *         },
-                     *         {
-                     *           "id": "SUP-0002",
-                     *           "name": "Golden Oven Bakery",
-                     *           "deliveries": 292,
-                     *           "onTime": 165,
-                     *           "onTimePct": 56.5,
-                     *           "weekDeliveries": 28,
-                     *           "weekOnTime": 7,
-                     *           "weekOnTimePct": 25,
-                     *           "avgDaysLate": 2.4,
-                     *           "openOrders": 20,
-                     *           "inbound": 21,
-                     *           "overdue": 3,
-                     *           "likelyLate": 4,
-                     *           "status": "warning",
-                     *           "verdict": "Coal in the stocking this week."
-                     *         }
-                     *       ]
-                     *     }
-                     */
                     "application/json": components["schemas"]["SupplierList"];
                 };
             };
@@ -3058,55 +3046,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "id": "SUP-0001",
-                     *       "name": "North Pole Confections",
-                     *       "deliveries": 304,
-                     *       "onTime": 169,
-                     *       "onTimePct": 55.6,
-                     *       "weekDeliveries": 20,
-                     *       "weekOnTime": 1,
-                     *       "weekOnTimePct": 5,
-                     *       "avgDaysLate": 2.5,
-                     *       "openOrders": 22,
-                     *       "inbound": 13,
-                     *       "overdue": 3,
-                     *       "likelyLate": 3,
-                     *       "status": "warning",
-                     *       "verdict": "Naughty list this week.",
-                     *       "weeks": [
-                     *         {
-                     *           "weekStart": "2026-11-16",
-                     *           "label": "Nov 16",
-                     *           "deliveries": 4,
-                     *           "onTime": 4,
-                     *           "onTimePct": 100
-                     *         },
-                     *         {
-                     *           "weekStart": "2026-11-23",
-                     *           "label": "Nov 23",
-                     *           "deliveries": 123,
-                     *           "onTime": 75,
-                     *           "onTimePct": 61
-                     *         },
-                     *         {
-                     *           "weekStart": "2026-11-30",
-                     *           "label": "Nov 30",
-                     *           "deliveries": 157,
-                     *           "onTime": 89,
-                     *           "onTimePct": 56.7
-                     *         },
-                     *         {
-                     *           "weekStart": "2026-12-07",
-                     *           "label": "Dec 7",
-                     *           "deliveries": 20,
-                     *           "onTime": 1,
-                     *           "onTimePct": 5
-                     *         }
-                     *       ]
-                     *     }
-                     */
                     "application/json": components["schemas"]["SupplierDetail"];
                 };
             };
