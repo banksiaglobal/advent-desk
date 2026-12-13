@@ -28,7 +28,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The Today screen, coupons, to-do list and revenue by basket */
+        /**
+         * The Today screen, coupons, to-do list and revenue by basket
+         * @description Every line of `todos` carries `impact`, the price of the decision: the gift
+         *     baskets of the plan to the horizon that depend on doing it, and their revenue.
+         *     It is counted from the data the Baskets screen reads (demand plan, recipes,
+         *     shelf, trucks on the road), never estimated: the baskets that the supply
+         *     builds, less the baskets it builds without (or with) the units the line is
+         *     about, each basket at its average price in the store orders. A line the data
+         *     gives no figure for says so (`kind: safety` or `none`, `baskets: null`).
+         *
+         *     The list is ordered by it, and `todoOrder` says how: safety lines first
+         *     (expired stock, a damp dock), then the lines by `impact.revenue`, largest
+         *     first, then the lines without a figure. `rank` is the place in that order.
+         *     `impact` follows `?today=` and `?scenario=storm` like the rest of the answer.
+         *
+         *     The examples `live` and `storm` show the list as it was before it had a price
+         *     (no `impact`, the earlier order): the tests of the web interface read the first
+         *     one. `ranked` is the answer of the server as it is now.
+         */
         get: operations["getToday"];
         put?: never;
         post?: never;
@@ -183,6 +201,44 @@ export interface paths {
         };
         /** Supply shipments on the road with the chance of being late */
         get: operations["listInboundShipments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shipments/{id}/delay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What if this truck is late, the baskets and the revenue it costs
+         * @description For one shipment on the road: the gift baskets of the plan that can no longer
+         *     be built by the horizon (Christmas Eve in season) and their revenue, when the
+         *     truck is late by a number of days and when it is not here by the horizon at
+         *     all. The count is the one behind `impact` of the to-do list of `/today`: the
+         *     baskets the shelf and every truck on the road build, less the baskets they
+         *     build without this truck. It only reads: nothing is stored and nothing is
+         *     written to SCO.
+         *
+         *     The board counts what can be built by the horizon, not day by day, so a delay
+         *     costs nothing while the truck is still here by then, and from the first day
+         *     past it costs what not arriving costs. `slackDays` is that edge: the number of
+         *     days the truck can be late and lose nothing. For a truck past its committed
+         *     date the days are counted from today.
+         *
+         *     Without `days` the answer has four options: 1, 2 and 3 days late, and not here
+         *     by the horizon (`days: null`). With `days=N` it has two: N days late, and not
+         *     here by the horizon. A shipment without a committed date has only the last
+         *     one. `shipment.lateChancePct` is the chance of a late arrival from the
+         *     late-delivery model, to read next to the cost.
+         */
+        get: operations["getShipmentDelay"];
         put?: never;
         post?: never;
         delete?: never;
@@ -587,6 +643,84 @@ export interface components {
                 supplier?: string;
                 basket?: string;
             };
+            /** @description The price of the decision. The server sends it with every line; it is not in `required` only because the examples `live` and `storm` of `/today` show the list as it was before. */
+            impact?: components["schemas"]["Impact"];
+        };
+        /** @description What depends on a to-do line, or what a late truck costs: gift baskets of the plan to the horizon and their revenue, counted from the demand plan, the recipes, the shelf and the trucks on the road. `display`, `summary`, `how` and `explain` say it in words and show the rows behind the figure. */
+        Impact: {
+            /**
+             * @description `revenue`: counted, `baskets` and `revenue` are numbers (0 when nothing depends on it). `safety`: a line about what goes into the boxes (expired stock, a damp dock), with no honest basket figure. `none`: the data has no basket with a recipe to count.
+             * @enum {string}
+             */
+            kind: "revenue" | "safety" | "none";
+            /** @description Gift baskets of the plan that depend on it. Null when kind is safety or none */
+            baskets: number | null;
+            /** @description Those baskets at their average price in the store orders. Null when kind is safety or none */
+            revenue: number | null;
+            /** @example USD */
+            currency: string;
+            /**
+             * @description The figure in a few words, for the line itself
+             * @example 553 baskets, $31,609
+             */
+            display: string;
+            /** @description One sentence on what the figure means for this line */
+            summary: string;
+            /** @description How the figure is counted */
+            how: string;
+            /** @description For a line without baskets at stake: what doing it protects instead (units kept out of the boxes or from being lost) */
+            protects?: string;
+            /** @description For a supplier with baskets at stake: the part of the figure that waits for its trucks past the committed date or likely late by the model */
+            late?: {
+                baskets: number;
+                revenue: number;
+            };
+            /** @description The rows behind the figure. Every list is empty when no basket changes */
+            explain: {
+                /** @description The count in sentences */
+                steps: string[];
+                /** @description The baskets that change, largest revenue first; `id` is the one of `GET /baskets/{id}` */
+                baskets: {
+                    id: string;
+                    name: string;
+                    /** @description How many can be built with the units in question */
+                    with: number;
+                    /** @description How many without them */
+                    without: number;
+                    /** @description The difference */
+                    baskets: number;
+                    /** @description Average price in the store orders, null when no store order has the basket */
+                    price: number | null;
+                    revenue: number | null;
+                }[];
+                /** @description The parts whose units alone change the result */
+                parts: {
+                    item: string;
+                    itemName: string;
+                    /** @description What the plan to the horizon needs */
+                    needed: number;
+                    onShelf: number;
+                    onRoad: number;
+                    /** @description The units in question: to order, on the trucks, in the lot */
+                    units: number;
+                    /** @description Baskets that depend on these units of this part alone */
+                    baskets: number;
+                }[];
+                /** @description The shipment lines on the road behind the figure, soonest first; `shipmentId` is the `id` of `GET /shipments/inbound` */
+                trucks: {
+                    shipmentId: string;
+                    supplierId: string;
+                    supplierName: string;
+                    /** Format: date */
+                    committedDeliveryDate: string | null;
+                    item: string;
+                    itemName: string;
+                    quantity: number;
+                    pastDue: boolean;
+                    /** @description As in `GET /shipments/inbound`: null when pastDue or when the model is not trained */
+                    lateChancePct: number | null;
+                }[];
+            };
         };
         BasketRevenue: {
             productId: string;
@@ -599,7 +733,10 @@ export interface components {
             today: string;
             daysToChristmasEve: number;
             coupons: components["schemas"]["Coupon"][];
+            /** @description In the order of `todoOrder` */
             todos: components["schemas"]["Todo"][];
+            /** @description The rule the to-do list is ordered by, in one or two sentences. The server always sends it */
+            todoOrder?: string;
             revenueByBasket: components["schemas"]["BasketRevenue"][];
         };
         Summary: {
@@ -856,6 +993,52 @@ export interface components {
                     itemName: string;
                     quantity: number;
                 }[];
+            }[];
+        };
+        ShipmentDelay: {
+            /** Format: date */
+            today: string;
+            /**
+             * Format: date
+             * @description The day the plan is counted to, Christmas Eve in season
+             */
+            horizon: string;
+            shipment: {
+                id: string;
+                supplierId: string;
+                supplierName: string;
+                /** Format: date */
+                committedDeliveryDate: string | null;
+                /** @description The committed date has already passed */
+                pastDue: boolean;
+                /** @description Chance of arriving after the committed date from the late-delivery model, 0 to 100. Null when pastDue or when the model is not trained */
+                lateChancePct: number | null;
+                /** @description True when pastDue or when the chance is 50 or more, null when the model is not trained */
+                likelyLate: boolean | null;
+                lines: {
+                    item: string;
+                    itemName: string;
+                    quantity: number;
+                }[];
+            };
+            /** @description How many days late the truck can be and still be here by the horizon: a delay up to it costs nothing, one day more costs what the last option says. Counted from today for a truck past its date. Null without a committed date */
+            slackDays: number | null;
+            /** @description The same in a sentence */
+            slack: string;
+            /** @description One answer per delay asked for, shortest first; the last one is always not here by the horizon */
+            options: {
+                /** @description Days late; null for not here by the horizon */
+                days: number | null;
+                /**
+                 * Format: date
+                 * @description The day it would arrive
+                 */
+                arrival: string | null;
+                /** @description Still here by the horizon */
+                arrivesInTime: boolean;
+                /** @example 1 day late */
+                label: string;
+                impact: components["schemas"]["Impact"];
             }[];
         };
         StoreList: {
@@ -1244,7 +1427,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description The item, supplier, issue or basket does not exist */
+        /** @description The item, supplier, issue, basket or shipment does not exist */
         NotFound: {
             headers: {
                 [name: string]: unknown;
@@ -2002,6 +2185,47 @@ export interface operations {
                     "application/json": components["schemas"]["InboundShipmentList"];
                 };
             };
+        };
+    };
+    getShipmentDelay: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Answer for a delay of this many days instead of 1, 2 and 3
+                 * @example 10
+                 */
+                days?: number;
+                /**
+                 * @description Look ahead: answer for this day instead of the application date, with the
+                 *     data as it is now. From `applicationDate` to `previewUntil` of `/meta`;
+                 *     anything else is a 400. Nothing is stored.
+                 * @example 2026-12-18
+                 */
+                today?: components["parameters"]["Today"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description `id` of a shipment of `GET /shipments/inbound`
+                 * @example 1a2c5e98-262c-4ae9-b0a0-178b0b37234e
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The cost of each delay, with the baskets, parts and trucks behind it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShipmentDelay"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
         };
     };
     listStores: {

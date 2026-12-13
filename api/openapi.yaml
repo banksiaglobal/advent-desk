@@ -148,6 +148,23 @@ paths:
     get:
       tags: [Today]
       summary: The Today screen, coupons, to-do list and revenue by basket
+      description: |
+        Every line of `todos` carries `impact`, the price of the decision: the gift
+        baskets of the plan to the horizon that depend on doing it, and their revenue.
+        It is counted from the data the Baskets screen reads (demand plan, recipes,
+        shelf, trucks on the road), never estimated: the baskets that the supply
+        builds, less the baskets it builds without (or with) the units the line is
+        about, each basket at its average price in the store orders. A line the data
+        gives no figure for says so (`kind: safety` or `none`, `baskets: null`).
+
+        The list is ordered by it, and `todoOrder` says how: safety lines first
+        (expired stock, a damp dock), then the lines by `impact.revenue`, largest
+        first, then the lines without a figure. `rank` is the place in that order.
+        `impact` follows `?today=` and `?scenario=storm` like the rest of the answer.
+
+        The examples `live` and `storm` show the list as it was before it had a price
+        (no `impact`, the earlier order): the tests of the web interface read the first
+        one. `ranked` is the answer of the server as it is now.
       operationId: getToday
       parameters:
         - { $ref: "#/components/parameters/Today" }
@@ -206,6 +223,123 @@ paths:
                       - { rank: 3, title: Pull 8 expired lots off the shelves, why: "5,091 units, oldest is Chocolate Covered Pretzels from Nov 21.", status: warning, target: writeoff, params: {} }
                       - { rank: 4, title: Call North Pole Confections, why: "1 of 20 deliveries on time last week. 13 shipments on the road, about 10 likely late.", status: watching, target: suppliers, params: { supplier: SUP-0001 } }
                       - { rank: 5, title: Clear the loading dock by Sunday evening, why: "Storm scenario: humidity 82% Monday, 83% Tuesday, 84% Wednesday and 93% Thursday. 12,443 units of soft goods go stale first, Butter Sugar Cookies most of all.", status: warning, target: humidity, params: {} }
+                    revenueByBasket:
+                      - { productId: PROD007, name: Winter Wonderland Grand Basket, revenue: 79641, currency: USD }
+                      - { productId: PROD003, name: Chocolate Deluxe Basket, revenue: 53091, currency: USD }
+                      - { productId: PROD008, name: Office Party Sharing Tray, revenue: 50371, currency: USD }
+                      - { productId: PROD005, name: Nutcracker Nut Sampler, revenue: 43991, currency: USD }
+                      - { productId: PROD004, name: Gingerbread House Kit Basket, revenue: 38781, currency: USD }
+                      - { productId: PROD001, name: Classic Holiday Cookie Basket, revenue: 38510, currency: USD }
+                      - { productId: PROD002, name: Peppermint Lovers Basket, revenue: 31491, currency: USD }
+                      - { productId: PROD006, name: Fireside Snack Box, revenue: 26091, currency: USD }
+                ranked:
+                  summary: "The answer as the server gives it: every line with its impact, in the order of todoOrder"
+                  value:
+                    today: "2026-12-11"
+                    daysToChristmasEve: 13
+                    coupons:
+                      - { code: BSK, label: Baskets at risk by Dec 24, value: 6, unit: count, display: "6 / 8", note: "2 short even if every truck arrives", status: warning, target: baskets, source: sql, total: 8 }
+                      - { code: SUP, label: Suppliers on time, value: 59.6, unit: percent, display: "59.6%", note: "only 20.3% in Dec 7–11", status: watching, target: suppliers, source: sco-kpi, kpi: SupplierOnTimeDelivery }
+                      - { code: LOT, label: Lots expiring in 3 weeks, value: 51, unit: count, display: "51 / 120", note: "61,189 units can't ship", status: watching, target: lots, source: sco-kpi, kpi: InventoryExpiringSoon, total: 120 }
+                      - { code: EXP, label: "Expired, still on shelves", value: 8, unit: count, display: "8 lots", note: "5,091 units to write off", status: warning, target: writeoff, source: sco-kpi, kpi: InventoryExpired }
+                      - { code: HUM, label: Dock humidity peak, value: 92, unit: percent, display: "92%", note: "Tue, forecast", status: warning, target: humidity, source: sco-kpi, kpi: WarehouseHumidityHigh }
+                      - { code: STR, label: Late store deliveries, value: 1054, unit: count, display: "1,054", note: "26.8% of 3,934 delivered", status: ok, target: stores, source: sco-kpi, kpi: SalesOrdersLate, total: 3934 }
+                      - { code: ISS, label: Open issues, value: 13, unit: count, display: "13", note: in Supply Chain Orchestrator, status: watching, target: issues, source: sql }
+                    todos:
+                      - rank: 1
+                        title: Pull 8 expired lots off the shelves
+                        why: "5,091 units, oldest is Chocolate Covered Pretzels from Nov 21."
+                        status: warning
+                        target: writeoff
+                        params: {}
+                        impact:
+                          kind: safety
+                          currency: USD
+                          display: Safety first
+                          summary: "No basket figure: expired lots are already left out of every count, so pulling them changes no basket."
+                          baskets: null
+                          revenue: null
+                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure."
+                          explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                          protects: "It keeps 5,091 expired units in 8 lots out of the boxes that go to the stores."
+                      - rank: 2
+                        title: Clear the loading dock by Sunday evening
+                        why: "Humidity forecast 88% Monday and 92% Tuesday. 34,276 units of soft goods go stale first, Butter Sugar Cookies most of all."
+                        status: warning
+                        target: humidity
+                        params: {}
+                        impact:
+                          kind: safety
+                          currency: USD
+                          display: Safety first
+                          summary: "No honest basket figure: the desk knows the 34,276 units of soft goods in the warehouse, not which of them stand on the dock."
+                          baskets: null
+                          revenue: null
+                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure."
+                          explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                          protects: Clearing the dock keeps soft goods out of the damp air on the 2 damp days of the forecast.
+                      - rank: 3
+                        title: "Order 1,969 more Dark Chocolate Santas today"
+                        why: "Office Party Sharing Tray and Chocolate Deluxe need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278."
+                        status: warning
+                        target: baskets
+                        params: { basket: PROD008 }
+                        impact:
+                          kind: revenue
+                          baskets: 553
+                          revenue: 31609.47
+                          currency: USD
+                          display: "553 baskets, $31,609"
+                          summary: "Ordering 1,969 more Dark Chocolate Santas lets the warehouse build 553 more baskets of the plan to Dec 24, if they arrive by then."
+                          how: "The baskets that the shelf, every truck on the road and the ordered units build, less the baskets the shelf and the trucks build without them. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                          explain:
+                            steps: [ "Dark Chocolate Santas: the plan needs 4,247, the shelf holds 380 and the trucks on the road bring 1,898, so 1,969 are missing even if every truck arrives." ]
+                            baskets:
+                              - { id: PROD008, name: Office Party Sharing Tray, with: 674, without: 361, baskets: 313, price: 54.99, revenue: 17211.87 }
+                              - { id: PROD003, name: Chocolate Deluxe Basket, with: 517, without: 277, baskets: 240, price: 59.99, revenue: 14397.6 }
+                            parts: [ { item: PART008, itemName: Dark Chocolate Santas, needed: 4247, onShelf: 380, onRoad: 1898, units: 1969, baskets: 553 } ]
+                            trucks: []
+                      - rank: 4
+                        title: Call North Pole Confections
+                        why: "1 of 20 deliveries on time this week. 13 shipments on the road, 3 already past the committed date."
+                        status: warning
+                        target: suppliers
+                        params: { supplier: SUP-0001 }
+                        impact:
+                          kind: revenue
+                          baskets: 96
+                          revenue: 5489.04
+                          currency: USD
+                          display: "96 baskets, $5,489"
+                          summary: "96 baskets of the plan to Dec 24 can be built only if the trucks of North Pole Confections that are on the road arrive."
+                          how: "The baskets that the shelf and every truck on the road build, less the baskets they build without the trucks of North Pole Confections. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                          explain:
+                            steps: [ "Dark Chocolate Santas: the plan needs 4,247, the shelf holds 380 and the trucks on the road bring 1,898, of which 340 are on 2 trucks of North Pole Confections.", None of these trucks is past its committed date or likely late by the model. ]
+                            baskets:
+                              - { id: PROD008, name: Office Party Sharing Tray, with: 361, without: 307, baskets: 54, price: 54.99, revenue: 2969.46 }
+                              - { id: PROD003, name: Chocolate Deluxe Basket, with: 277, without: 235, baskets: 42, price: 59.99, revenue: 2519.58 }
+                            parts: [ { item: PART008, itemName: Dark Chocolate Santas, needed: 4247, onShelf: 380, onRoad: 1898, units: 340, baskets: 96 } ]
+                            trucks:
+                              - { shipmentId: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e", supplierId: SUP-0001, supplierName: North Pole Confections, committedDeliveryDate: "2026-12-15", item: PART008, itemName: Dark Chocolate Santas, quantity: 290, pastDue: false, lateChancePct: 17 }
+                              - { shipmentId: e775631c-46da-48c7-9e07-be8c7fed17a1, supplierId: SUP-0001, supplierName: North Pole Confections, committedDeliveryDate: "2026-12-16", item: PART008, itemName: Dark Chocolate Santas, quantity: 50, pastDue: false, lateChancePct: 6 }
+                          late: { baskets: 0, revenue: 0 }
+                      - rank: 5
+                        title: Pack Butter Sugar Cookies from LOT-003-006
+                        why: "Good until Jan 11, 2027. 5 older lots (18,894 units) expire before they could reach a store."
+                        status: watching
+                        target: lots
+                        params: { item: PART003 }
+                        impact:
+                          kind: revenue
+                          baskets: 0
+                          revenue: 0
+                          currency: USD
+                          display: No baskets at stake
+                          summary: "No basket depends on this lot: without it the shelf and the trucks on the road still give 12,256 Butter Sugar Cookies, and the plan to Dec 24 needs 2,477."
+                          how: "The baskets that the shelf and every truck on the road build, less the baskets they build without the 2,960 units of this lot. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                          explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                          protects: "Packing it first keeps its 2,960 units from being lost: after Dec 21 the lot is less than 3 weeks from its date and can no longer reach a store in time."
+                    todoOrder: "Safety lines first (expired stock on the shelves, a damp dock): they carry no revenue figure and no sum outranks them. Then the lines by the revenue that depends on them, largest first."
                     revenueByBasket:
                       - { productId: PROD007, name: Winter Wonderland Grand Basket, revenue: 79641, currency: USD }
                       - { productId: PROD003, name: Chocolate Deluxe Basket, revenue: 53091, currency: USD }
@@ -487,6 +621,178 @@ paths:
                 shipments:
                   - { id: a9666c60-74c4-42e7-b14b-50ac26084815, supplierId: SUP-0002, supplierName: Golden Oven Bakery, carrier: DHL, shipDate: "2026-12-01", eta: "2026-12-04", committedDeliveryDate: "2026-12-07", pastDue: true, lateChancePct: null, likelyLate: true, scoredAt: "2026-12-11T06:00:04Z", lines: [ { item: PART005, itemName: Gingerbread House Kit, quantity: 300 } ] }
                   - { id: 12071144-abe7-454d-af11-00c8880ed942, supplierId: SUP-0005, supplierName: Prairie Crunch Snacks, carrier: FedEx, shipDate: "2026-12-11", eta: "2026-12-12", committedDeliveryDate: "2026-12-14", pastDue: false, lateChancePct: 63, likelyLate: true, scoredAt: "2026-12-11T06:00:04Z", lines: [ { item: PART002, itemName: Peppermint Bark (8 oz), quantity: 340 } ] }
+
+  /shipments/{id}/delay:
+    get:
+      tags: [Suppliers]
+      summary: What if this truck is late, the baskets and the revenue it costs
+      description: |
+        For one shipment on the road: the gift baskets of the plan that can no longer
+        be built by the horizon (Christmas Eve in season) and their revenue, when the
+        truck is late by a number of days and when it is not here by the horizon at
+        all. The count is the one behind `impact` of the to-do list of `/today`: the
+        baskets the shelf and every truck on the road build, less the baskets they
+        build without this truck. It only reads: nothing is stored and nothing is
+        written to SCO.
+
+        The board counts what can be built by the horizon, not day by day, so a delay
+        costs nothing while the truck is still here by then, and from the first day
+        past it costs what not arriving costs. `slackDays` is that edge: the number of
+        days the truck can be late and lose nothing. For a truck past its committed
+        date the days are counted from today.
+
+        Without `days` the answer has four options: 1, 2 and 3 days late, and not here
+        by the horizon (`days: null`). With `days=N` it has two: N days late, and not
+        here by the horizon. A shipment without a committed date has only the last
+        one. `shipment.lateChancePct` is the chance of a late arrival from the
+        late-delivery model, to read next to the cost.
+      operationId: getShipmentDelay
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string }, example: 1a2c5e98-262c-4ae9-b0a0-178b0b37234e, description: "`id` of a shipment of `GET /shipments/inbound`" }
+        - { name: days, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 60 }, example: 10, description: "Answer for a delay of this many days instead of 1, 2 and 3" }
+        - { $ref: "#/components/parameters/Today" }
+      responses:
+        "200":
+          description: The cost of each delay, with the baskets, parts and trucks behind it
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ShipmentDelay" }
+              examples:
+                threeDays:
+                  summary: "A truck promised for Dec 15: nine days in hand, so 1 to 3 days cost nothing"
+                  value:
+                    today: "2026-12-11"
+                    horizon: "2026-12-24"
+                    shipment:
+                      id: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e"
+                      supplierId: SUP-0001
+                      supplierName: North Pole Confections
+                      committedDeliveryDate: "2026-12-15"
+                      pastDue: false
+                      lateChancePct: 17
+                      likelyLate: false
+                      lines: [ { item: PART008, itemName: Dark Chocolate Santas, quantity: 290 }, { item: PART011, itemName: Honey Roasted Cashews (8 oz), quantity: 160 } ]
+                    slackDays: 9
+                    slack: "Promised for Dec 15: it can be 9 days late and still be here by Dec 24."
+                    options:
+                      - days: 1
+                        arrival: "2026-12-16"
+                        arrivesInTime: true
+                        label: "1 day late"
+                        impact:
+                          kind: revenue
+                          baskets: 0
+                          revenue: 0
+                          currency: USD
+                          display: No baskets lost
+                          summary: "1 day late it arrives on Dec 16, still by Dec 24: no basket of the plan changes."
+                          how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                          explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                      - days: 2
+                        arrival: "2026-12-17"
+                        arrivesInTime: true
+                        label: "2 days late"
+                        impact:
+                          kind: revenue
+                          baskets: 0
+                          revenue: 0
+                          currency: USD
+                          display: No baskets lost
+                          summary: "2 days late it arrives on Dec 17, still by Dec 24: no basket of the plan changes."
+                          how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                          explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                      - days: 3
+                        arrival: "2026-12-18"
+                        arrivesInTime: true
+                        label: "3 days late"
+                        impact:
+                          kind: revenue
+                          baskets: 0
+                          revenue: 0
+                          currency: USD
+                          display: No baskets lost
+                          summary: "3 days late it arrives on Dec 18, still by Dec 24: no basket of the plan changes."
+                          how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                          explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                      - days: null
+                        arrival: null
+                        arrivesInTime: false
+                        label: Not here by Dec 24
+                        impact:
+                          kind: revenue
+                          baskets: 81
+                          revenue: 4629.19
+                          currency: USD
+                          display: "81 baskets, $4,629"
+                          summary: "81 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then."
+                          how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                          explain:
+                            steps: [ "Dark Chocolate Santas: the plan needs 4,247, the shelf holds 380 and the trucks on the road bring 1,898, of which 290 are on this truck." ]
+                            baskets:
+                              - { id: PROD008, name: Office Party Sharing Tray, with: 361, without: 315, baskets: 46, price: 54.99, revenue: 2529.54 }
+                              - { id: PROD003, name: Chocolate Deluxe Basket, with: 277, without: 242, baskets: 35, price: 59.99, revenue: 2099.65 }
+                            parts: [ { item: PART008, itemName: Dark Chocolate Santas, needed: 4247, onShelf: 380, onRoad: 1898, units: 290, baskets: 81 } ]
+                            trucks:
+                              - { shipmentId: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e", supplierId: SUP-0001, supplierName: North Pole Confections, committedDeliveryDate: "2026-12-15", item: PART008, itemName: Dark Chocolate Santas, quantity: 290, pastDue: false, lateChancePct: 17 }
+                days:
+                  summary: "With ?days=10: one day past the days in hand costs what not arriving costs"
+                  value:
+                    today: "2026-12-11"
+                    horizon: "2026-12-24"
+                    shipment:
+                      id: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e"
+                      supplierId: SUP-0001
+                      supplierName: North Pole Confections
+                      committedDeliveryDate: "2026-12-15"
+                      pastDue: false
+                      lateChancePct: 17
+                      likelyLate: false
+                      lines: [ { item: PART008, itemName: Dark Chocolate Santas, quantity: 290 }, { item: PART011, itemName: Honey Roasted Cashews (8 oz), quantity: 160 } ]
+                    slackDays: 9
+                    slack: "Promised for Dec 15: it can be 9 days late and still be here by Dec 24."
+                    options:
+                      - days: 10
+                        arrival: "2026-12-25"
+                        arrivesInTime: false
+                        label: "10 days late"
+                        impact:
+                          kind: revenue
+                          baskets: 81
+                          revenue: 4629.19
+                          currency: USD
+                          display: "81 baskets, $4,629"
+                          summary: "81 baskets of the plan to Dec 24 cannot be built if this truck is 10 days late and arrives on Dec 25."
+                          how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                          explain:
+                            steps: [ "Dark Chocolate Santas: the plan needs 4,247, the shelf holds 380 and the trucks on the road bring 1,898, of which 290 are on this truck." ]
+                            baskets:
+                              - { id: PROD008, name: Office Party Sharing Tray, with: 361, without: 315, baskets: 46, price: 54.99, revenue: 2529.54 }
+                              - { id: PROD003, name: Chocolate Deluxe Basket, with: 277, without: 242, baskets: 35, price: 59.99, revenue: 2099.65 }
+                            parts: [ { item: PART008, itemName: Dark Chocolate Santas, needed: 4247, onShelf: 380, onRoad: 1898, units: 290, baskets: 81 } ]
+                            trucks:
+                              - { shipmentId: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e", supplierId: SUP-0001, supplierName: North Pole Confections, committedDeliveryDate: "2026-12-15", item: PART008, itemName: Dark Chocolate Santas, quantity: 290, pastDue: false, lateChancePct: 17 }
+                      - days: null
+                        arrival: null
+                        arrivesInTime: false
+                        label: Not here by Dec 24
+                        impact:
+                          kind: revenue
+                          baskets: 81
+                          revenue: 4629.19
+                          currency: USD
+                          display: "81 baskets, $4,629"
+                          summary: "81 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then."
+                          how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                          explain:
+                            steps: [ "Dark Chocolate Santas: the plan needs 4,247, the shelf holds 380 and the trucks on the road bring 1,898, of which 290 are on this truck." ]
+                            baskets:
+                              - { id: PROD008, name: Office Party Sharing Tray, with: 361, without: 315, baskets: 46, price: 54.99, revenue: 2529.54 }
+                              - { id: PROD003, name: Chocolate Deluxe Basket, with: 277, without: 242, baskets: 35, price: 59.99, revenue: 2099.65 }
+                            parts: [ { item: PART008, itemName: Dark Chocolate Santas, needed: 4247, onShelf: 380, onRoad: 1898, units: 290, baskets: 81 } ]
+                            trucks:
+                              - { shipmentId: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e", supplierId: SUP-0001, supplierName: North Pole Confections, committedDeliveryDate: "2026-12-15", item: PART008, itemName: Dark Chocolate Santas, quantity: 290, pastDue: false, lateChancePct: 17 }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
 
   /stores:
     get:
@@ -1075,7 +1381,7 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
           example: { error: { code: bad_request, message: "Query parameter 'item' is required." } }
     NotFound:
-      description: The item, supplier, issue or basket does not exist
+      description: The item, supplier, issue, basket or shipment does not exist
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -1184,6 +1490,97 @@ components:
             item: { type: string }
             supplier: { type: string }
             basket: { type: string }
+        impact:
+          allOf: [ { $ref: "#/components/schemas/Impact" } ]
+          description: >-
+            The price of the decision. The server sends it with every line; it is not
+            in `required` only because the examples `live` and `storm` of `/today`
+            show the list as it was before.
+
+    Impact:
+      type: object
+      description: >-
+        What depends on a to-do line, or what a late truck costs: gift baskets of the
+        plan to the horizon and their revenue, counted from the demand plan, the
+        recipes, the shelf and the trucks on the road. `display`, `summary`, `how` and
+        `explain` say it in words and show the rows behind the figure.
+      required: [kind, baskets, revenue, currency, display, summary, how, explain]
+      properties:
+        kind:
+          type: string
+          enum: [revenue, safety, none]
+          description: >-
+            `revenue`: counted, `baskets` and `revenue` are numbers (0 when nothing
+            depends on it). `safety`: a line about what goes into the boxes (expired
+            stock, a damp dock), with no honest basket figure. `none`: the data has no
+            basket with a recipe to count.
+        baskets: { type: integer, nullable: true, description: "Gift baskets of the plan that depend on it. Null when kind is safety or none" }
+        revenue: { type: number, nullable: true, description: "Those baskets at their average price in the store orders. Null when kind is safety or none" }
+        currency: { type: string, example: USD }
+        display: { type: string, description: "The figure in a few words, for the line itself", example: "553 baskets, $31,609" }
+        summary: { type: string, description: One sentence on what the figure means for this line }
+        how: { type: string, description: How the figure is counted }
+        protects: { type: string, description: "For a line without baskets at stake: what doing it protects instead (units kept out of the boxes or from being lost)" }
+        late:
+          type: object
+          description: "For a supplier with baskets at stake: the part of the figure that waits for its trucks past the committed date or likely late by the model"
+          required: [baskets, revenue]
+          properties:
+            baskets: { type: integer }
+            revenue: { type: number }
+        explain:
+          type: object
+          description: The rows behind the figure. Every list is empty when no basket changes
+          required: [steps, baskets, parts, trucks]
+          properties:
+            steps:
+              type: array
+              description: The count in sentences
+              items: { type: string }
+            baskets:
+              type: array
+              description: "The baskets that change, largest revenue first; `id` is the one of `GET /baskets/{id}`"
+              items:
+                type: object
+                required: [id, name, with, without, baskets, price, revenue]
+                properties:
+                  id: { type: string }
+                  name: { type: string }
+                  with: { type: integer, description: How many can be built with the units in question }
+                  without: { type: integer, description: How many without them }
+                  baskets: { type: integer, description: The difference }
+                  price: { type: number, nullable: true, description: "Average price in the store orders, null when no store order has the basket" }
+                  revenue: { type: number, nullable: true }
+            parts:
+              type: array
+              description: The parts whose units alone change the result
+              items:
+                type: object
+                required: [item, itemName, needed, onShelf, onRoad, units, baskets]
+                properties:
+                  item: { type: string }
+                  itemName: { type: string }
+                  needed: { type: integer, description: What the plan to the horizon needs }
+                  onShelf: { type: integer }
+                  onRoad: { type: integer }
+                  units: { type: integer, description: "The units in question: to order, on the trucks, in the lot" }
+                  baskets: { type: integer, description: Baskets that depend on these units of this part alone }
+            trucks:
+              type: array
+              description: "The shipment lines on the road behind the figure, soonest first; `shipmentId` is the `id` of `GET /shipments/inbound`"
+              items:
+                type: object
+                required: [shipmentId, supplierId, supplierName, committedDeliveryDate, item, itemName, quantity, pastDue, lateChancePct]
+                properties:
+                  shipmentId: { type: string }
+                  supplierId: { type: string }
+                  supplierName: { type: string }
+                  committedDeliveryDate: { type: string, format: date, nullable: true }
+                  item: { type: string }
+                  itemName: { type: string }
+                  quantity: { type: integer }
+                  pastDue: { type: boolean }
+                  lateChancePct: { type: integer, nullable: true, description: "As in `GET /shipments/inbound`: null when pastDue or when the model is not trained" }
 
     BasketRevenue:
       type: object
@@ -1205,7 +1602,9 @@ components:
           items: { $ref: "#/components/schemas/Coupon" }
         todos:
           type: array
+          description: In the order of `todoOrder`
           items: { $ref: "#/components/schemas/Todo" }
+        todoOrder: { type: string, description: "The rule the to-do list is ordered by, in one or two sentences. The server always sends it" }
         revenueByBasket:
           type: array
           items: { $ref: "#/components/schemas/BasketRevenue" }
@@ -1492,6 +1891,47 @@ components:
                     item: { type: string }
                     itemName: { type: string }
                     quantity: { type: integer }
+
+    ShipmentDelay:
+      type: object
+      required: [today, horizon, shipment, slackDays, slack, options]
+      properties:
+        today: { type: string, format: date }
+        horizon: { type: string, format: date, description: "The day the plan is counted to, Christmas Eve in season" }
+        shipment:
+          type: object
+          required: [id, supplierId, supplierName, committedDeliveryDate, pastDue, lateChancePct, likelyLate, lines]
+          properties:
+            id: { type: string }
+            supplierId: { type: string }
+            supplierName: { type: string }
+            committedDeliveryDate: { type: string, format: date, nullable: true }
+            pastDue: { type: boolean, description: The committed date has already passed }
+            lateChancePct: { type: integer, nullable: true, description: "Chance of arriving after the committed date from the late-delivery model, 0 to 100. Null when pastDue or when the model is not trained" }
+            likelyLate: { type: boolean, nullable: true, description: "True when pastDue or when the chance is 50 or more, null when the model is not trained" }
+            lines:
+              type: array
+              items:
+                type: object
+                required: [item, itemName, quantity]
+                properties:
+                  item: { type: string }
+                  itemName: { type: string }
+                  quantity: { type: integer }
+        slackDays: { type: integer, nullable: true, description: "How many days late the truck can be and still be here by the horizon: a delay up to it costs nothing, one day more costs what the last option says. Counted from today for a truck past its date. Null without a committed date" }
+        slack: { type: string, description: The same in a sentence }
+        options:
+          type: array
+          description: "One answer per delay asked for, shortest first; the last one is always not here by the horizon"
+          items:
+            type: object
+            required: [days, arrival, arrivesInTime, label, impact]
+            properties:
+              days: { type: integer, nullable: true, description: "Days late; null for not here by the horizon" }
+              arrival: { type: string, format: date, nullable: true, description: The day it would arrive }
+              arrivesInTime: { type: boolean, description: Still here by the horizon }
+              label: { type: string, example: 1 day late }
+              impact: { $ref: "#/components/schemas/Impact" }
 
     StoreList:
       type: object

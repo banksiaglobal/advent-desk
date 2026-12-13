@@ -34,6 +34,11 @@ each with its screen and the section that explains it:
    the past cases from IRIS Vector Search
    ([Similar past cases](#similar-past-cases)).
 
+The to-do list that leads to these screens is ordered by what each line is worth:
+`GET /today` gives every line the gift baskets and the revenue that depend on it,
+and `GET /shipments/{id}/delay` says what a late truck costs:
+[The price of a decision](#the-price-of-a-decision).
+
 ## Contents
 
 - [Five minutes for a reviewer](#five-minutes-for-a-reviewer)
@@ -48,6 +53,7 @@ each with its screen and the section that explains it:
   - [The issues](#the-issues)
   - [Similar past cases](#similar-past-cases)
   - [Baskets at risk](#baskets-at-risk)
+  - [The price of a decision](#the-price-of-a-decision)
   - [The calendar](#the-calendar)
 - [The web interface](#the-web-interface)
   - [Today](#today)
@@ -541,6 +547,71 @@ the SCO Business KPI `BasketsShort` on the cube `AdventDeskBaskets`, so SCO rais
 an issue about each of them and the analysis process writes what to order, see
 [The issues](#the-issues).
 
+### The price of a decision
+
+The to-do list of the Today screen says what to do. `impact` on every line of it
+says what the line is worth: the gift baskets of the plan to Christmas Eve that
+depend on doing it, and their revenue.
+
+```bash
+curl -u sam http://localhost:52773/api/advent-desk/v1/today
+curl -u sam http://localhost:52773/api/advent-desk/v1/shipments/1a2c5e98-262c-4ae9-b0a0-178b0b37234e/delay
+```
+
+Nothing is estimated. The figure is the board of [Baskets at risk](#baskets-at-risk)
+counted twice: the baskets a supply builds, less the baskets it builds without (or
+with) the units the line is about, each basket at its average price in the store
+orders (`SC_Data.SalesOrderLine`). One method counts every line
+([`AdventDesk.Core.Impact`](src/AdventDesk/Core/Impact.cls)):
+
+- **Order more of a part**: the shelf, the road and the ordered units against the
+  shelf and the road.
+- **Call a supplier**: the shelf and the road against the same without the trucks
+  of that supplier. `late` is the part of the figure that waits for its trucks past
+  the committed date or likely late by the model.
+- **Pack a lot first**: the shelf and the road against the same without the lot.
+  When no basket waits for it, `protects` says what packing it first saves.
+- **Pull expired lots, clear the dock**: no figure. Expired lots are already left
+  out of every count, and the desk knows the soft goods in the warehouse, not which
+  of them stand on the dock. These are safety lines (`kind: safety`,
+  `baskets: null`), and `protects` says what they keep out of the boxes.
+
+The list is ordered by it, and `todoOrder` gives the rule: safety lines first,
+because no sum outranks what goes into the boxes, then the lines by their revenue,
+largest first. On the contest dataset (December 11):
+
+| | To-do | `impact.display` | Behind the figure |
+|---|---|---|---|
+| 1 | Pull 8 expired lots off the shelves | Safety first | 5,091 expired units in 8 lots |
+| 2 | Clear the loading dock by Sunday evening | Safety first | there when the forecast has a damp day |
+| 3 | Order 1,969 more Dark Chocolate Santas today | 553 baskets, $31,609 | 313 Office Party Sharing Trays at $54.99 and 240 Chocolate Deluxe Baskets at $59.99 |
+| 4 | Call North Pole Confections | 96 baskets, $5,489 | 340 of the 1,898 Santas on the road are on two of its trucks |
+| 5 | Pack Butter Sugar Cookies from LOT-003-006 | No baskets at stake | without the lot there are 12,256 cookies for a plan that needs 2,477; packing it first saves its 2,960 units |
+
+The order moves with the data. On a stack frozen three days later
+(`ADVENT_DESK_TODAY=2026-12-14`) trucks have arrived and 264 Santas are missing
+instead of 1,969, so the call (147 baskets, $8,369, of which 67 wait for a truck
+past its committed date) stands above the order (74 baskets, $4,214).
+
+Every figure can be taken apart: `summary` is one sentence, `how` is the method,
+and `explain` has the rows, the baskets with and without the units, the parts, and
+the shipment lines on the road with supplier, committed date and chance of being
+late. The `id` of a basket row is the one of `GET /baskets/{id}`, a `shipmentId` the
+one of `GET /shipments/inbound`. The morning brief and the PDF report name the
+figure next to the line.
+
+**What if it is late?** `GET /shipments/{id}/delay` asks the same count about one
+truck on the road: the baskets that can no longer be built, and their revenue, when
+it is 1, 2 or 3 days late (`?days=N` for another delay) and when it is not here by
+Christmas Eve. It only reads. On December 14 the truck of Harvest Hollow Nut Co.
+with 490 Dark Chocolate Santas is promised for December 16, and the model gives it
+a 24% chance of being late. Its `slackDays` is 8: up to eight days late nothing is
+lost, because the board counts what can be built by Christmas Eve, not day by day.
+The ninth day costs 136 baskets and $7,744 (83 Office Party Sharing Trays and 53
+Chocolate Deluxe Baskets). The data says the same about every truck that day: of
+the 52 on the road none loses a basket by being three days late, and four lose
+baskets if they miss Christmas Eve.
+
 ### The calendar
 
 The dataset is a diary of November 20 to December 11, 2026 and one picture of the
@@ -720,7 +791,8 @@ page came from. `POST /writeoff` there writes lots off for real.
 - Base URL: `http://localhost:52773/api/advent-desk/v1`
 - Authentication: HTTP Basic with the application account
 - Implemented: `/meta`, `/today`, `/summary`, `/items`, `/lots/next`, `/lots`, `/writeoff`
-  (GET and POST), `/suppliers`, `/suppliers/{id}`, `/shipments/inbound`, `/stores`,
+  (GET and POST), `/suppliers`, `/suppliers/{id}`, `/shipments/inbound`,
+  `/shipments/{id}/delay`, `/stores`,
   `/humidity` (GET), `/humidity/threshold` (PUT), `/humidity/history`, `/advent`,
   `/issues` (GET and POST), `/issues/{id}/resolve`, `/issues/{id}/similar`, `/baskets`,
   `/baskets/{id}`, `/report.pdf`, `/events`
@@ -1128,11 +1200,15 @@ curl -u sam http://localhost:52773/api/advent-desk/v1/summary
 (`"source": "template"`), so the brief is there on any installation and nothing
 leaves the server:
 
-> 13 days to Christmas Eve, and 3 of the 5 numbers on the desk need a look. Expired,
-> still on shelves: 8 lots (5,091 units to write off); Suppliers on time: 59.6% (only
-> 20.3% in Dec 7–11); Lots expiring in 3 weeks: 51 / 120 (61,189 units can't ship).
-> Start with: pack Butter Sugar Cookies from LOT-003-006; then pull 8 expired lots
-> off the shelves; then call North Pole Confections.
+> 13 days to Christmas Eve, and 6 of the 7 numbers on the desk need a look. Baskets
+> at risk by Dec 24: 6 / 8 (2 short even if every truck arrives); Expired, still on
+> shelves: 8 lots (5,091 units to write off); Dock humidity peak: 92% (Tue,
+> forecast). Start with: pull 8 expired lots off the shelves; then clear the loading
+> dock by Sunday evening; then order 1,969 more Dark Chocolate Santas today (553
+> baskets, $31,609).
+
+"Start with" follows the order of the to-do list, and a line with baskets at stake
+carries its figure, see [The price of a decision](#the-price-of-a-decision).
 
 **With a key of the Anthropic API** a Claude model writes them (`"source": "llm"`).
 Put the key into `.env` next to `docker-compose.yml` and start the stack again:
@@ -1188,10 +1264,11 @@ curl -u sam -o advent-desk.pdf http://localhost:52773/api/advent-desk/v1/report.
 ![The first page of the morning report: brief, coupons, to-do list, suppliers of the week](docs/img/morning-report.png)
 
 On it, in this order: the morning brief, the coupons with where each number comes
-from (SCO Business KPI or SQL), the to-do list, the suppliers of the week against
-the thresholds of the SCO KPI, every basket with what the shelf covers, what is on
-the road and what is missing, the humidity forecast against its threshold, and the
-open issues of SCO Issue Management with their recommendations, the worst first.
+from (SCO Business KPI or SQL), the to-do list with what every line is worth, the
+suppliers of the week against the thresholds of the SCO KPI, every basket with what
+the shelf covers, what is on the road and what is missing, the humidity forecast
+against its threshold, and the open issues of SCO Issue Management with their
+recommendations, the worst first.
 The numbers are the ones the screens show: the report asks the same methods
 ([`AdventDesk.Report.Morning`](src/AdventDesk/Report/Morning.cls), `Model()`).
 
@@ -1300,7 +1377,7 @@ docker compose exec sco tail -n 40 /durable/advent-desk/install.log
 
 Tests. The unit tests cover the date helpers, the next-lot rule, the write-off, the
 late-delivery model, the real-time IntegratedML utility, the own dataset, the cubes and Business KPIs
-(against the SQL numbers of the API), the issues, the similar past cases, the baskets at risk, the morning report, the events of the desk, the look ahead, the played storm week and the daily feed. The
+(against the SQL numbers of the API), the issues, the similar past cases, the baskets at risk, the price of a decision and of a late truck, the morning report, the events of the desk, the look ahead, the played storm week and the daily feed. The
 smoke test calls every implemented endpoint and opens the WebSocket of the events. On December 11 it compares the answers
 with the contest dataset, on a later date it checks their shape. It changes nothing
 unless it is run with `SMOKE_WRITE=1`, which logs and closes an issue, moves the

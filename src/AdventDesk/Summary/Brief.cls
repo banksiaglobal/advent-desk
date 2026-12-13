@@ -80,13 +80,16 @@ ClassMethod Facts(today As %DynamicObject = "") As %DynamicObject
     set facts.todo = []
     set iterator = today.todos.%GetIterator()
     while iterator.%GetNext(, .todo) {
-        do facts.todo.%Push({"title": (todo.title), "why": (todo.why), "status": (todo.status)})
+        set line = {"title": (todo.title), "why": (todo.why), "status": (todo.status)}
+        // What the line is worth, when baskets depend on it: "96 baskets, $5,489"
+        if $isobject(todo.impact) && (todo.impact.baskets > 0) set line.worth = todo.impact.display
+        do facts.todo.%Push(line)
     }
     quit facts
 }
 
 /// The brief without a model: how the day looks, the numbers that need a look
-/// (warnings first), what to do first
+/// (warnings first), what to do first and what it is worth
 ClassMethod Template(facts As %DynamicObject) As %DynamicArray
 {
     set total = facts.numbers.%Size(), count = 0
@@ -116,8 +119,8 @@ ClassMethod Template(facts As %DynamicObject) As %DynamicArray
     if facts.todo.%Size() > 0 {
         set third = "Start with: "
         for i = 0:1:$select(facts.todo.%Size() > 3: 2, 1: facts.todo.%Size() - 1) {
-            set title = facts.todo.%Get(i).title
-            set third = third_$select(i = 0: "", 1: "; then ")_$zconvert($extract(title), "L")_$extract(title, 2, *)
+            set title = facts.todo.%Get(i).title, worth = facts.todo.%Get(i).worth
+            set third = third_$select(i = 0: "", 1: "; then ")_$zconvert($extract(title), "L")_$extract(title, 2, *)_$select(worth = "": "", 1: " ("_worth_")")
         }
         set third = third_"."
     }
