@@ -41,6 +41,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: The IPM package names every package of the sources
+        run: scripts/module-check.sh
+
       - name: Start SCO and install Advent Desk
         run: |
           docker compose up -d

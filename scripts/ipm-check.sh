@@ -21,6 +21,9 @@ NAME="advent-desk-ipm-check"
 KEEP=0
 [ "${1:-}" = "--keep" ] && KEEP=1
 
+# Before anything is started: module.xml names every package of src/
+"$ROOT/scripts/module-check.sh" || { echo "IPM_CHECK=FAILED"; exit 1; }
+
 WORK="$(mktemp -d)"
 cleanup() {
   [ "$KEEP" -eq 1 ] || docker rm -f "$NAME" >/dev/null 2>&1 || true
