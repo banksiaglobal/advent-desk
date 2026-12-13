@@ -2959,7 +2959,7 @@ paths:
         immediate.
 
         **Limits** apply to questions the model answers, for the whole desk: a daily
-        limit (200 unless the server sets `ADVENT_DESK_ASK_DAILY_LIMIT`; a day is a
+        limit (50 unless the server sets `ADVENT_DESK_ASK_DAILY_LIMIT`; a day is a
         day of UTC), a limit per minute (10 unless `ADVENT_DESK_ASK_PER_MINUTE`),
         and two questions at the same time. A question over a limit is `429` with
         `retryAfter` in seconds (also the `Retry-After` header), `limited` saying
@@ -3022,7 +3022,7 @@ paths:
                     model: null
                     links: [ { label: North Pole Confections, target: suppliers, params: { supplier: SUP-0001 } } ]
                     sources: [ { operation: GET /today, params: {} }, { operation: "GET /suppliers/{id}/call-sheet", params: { id: SUP-0001 } } ]
-                    limit: { daily: 200, used: 0, remaining: 200, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
+                    limit: { daily: 50, used: 0, remaining: 50, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
                 templateWhatIf:
                   summary: A late supplier, by the rules
                   value:
@@ -3037,7 +3037,7 @@ paths:
                       - { operation: "GET /suppliers/{id}/call-sheet", params: { id: SUP-0001 } }
                       - { operation: "GET /shipments/{id}/delay", params: { id: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e", days: 2 } }
                       - { operation: "GET /shipments/{id}/delay", params: { id: e775631c-46da-48c7-9e07-be8c7fed17a1, days: 2 } }
-                    limit: { daily: 200, used: 0, remaining: 200, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
+                    limit: { daily: 50, used: 0, remaining: 50, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
                 templateBasket:
                   summary: A basket, by the rules
                   value:
@@ -3051,7 +3051,7 @@ paths:
                       - { label: Chocolate Deluxe Basket, target: baskets, params: { basket: PROD003 } }
                       - { label: Dark Chocolate Santas, target: lots, params: { item: PART008 } }
                     sources: [ { operation: "GET /baskets/{id}", params: { id: PROD003 } } ]
-                    limit: { daily: 200, used: 0, remaining: 200, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
+                    limit: { daily: 50, used: 0, remaining: 50, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
                 templateOther:
                   summary: A question the rules do not know
                   value:
@@ -3063,7 +3063,7 @@ paths:
                     model: null
                     links: []
                     sources: []
-                    limit: { daily: 200, used: 0, remaining: 200, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
+                    limit: { daily: 50, used: 0, remaining: 50, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
         "400":
           description: No question, or one that is too long
           content:
@@ -3122,7 +3122,7 @@ paths:
                       - { question: "What if North Pole Confections is two more days late?", topic: supplier }
                       - { question: "What happens to the Office Party Sharing Tray without more Dark Chocolate Santas?", topic: basket }
                       - { question: "What is the most expensive problem today?", topic: cost }
-                    limit: { daily: 200, used: 0, remaining: 200, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
+                    limit: { daily: 50, used: 0, remaining: 50, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
                 model:
                   summary: On a desk with a key (and a daily limit of 40)
                   value:
