@@ -1539,7 +1539,7 @@ in bounds:
   never part of what the model is sent.
 - **Bounded work.** At most 4 rounds of tool calls, 4,000 tokens a reply, 50 seconds
   for a question.
-- **Bounded cost.** The model answers 200 questions a day and 10 a minute for the
+- **Bounded cost.** The model answers 50 questions a day and 10 a minute for the
   whole desk, unless `ADVENT_DESK_ASK_DAILY_LIMIT` and `ADVENT_DESK_ASK_PER_MINUTE` say
   otherwise, and two at the same time. Over a limit the answer is `429` with
   `retryAfter`. The online demo sets neither variable, so the defaults hold there.
