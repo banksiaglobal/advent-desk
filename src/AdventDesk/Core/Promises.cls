@@ -132,9 +132,12 @@ ClassMethod Check(Output report As %DynamicObject, analyse As %Boolean = 1) As %
                     $$$ThrowOnError(##class(AdventDesk.Data.Promise).Decide(id, status, today, awaiting))
                     if status = "kept" { set report.kept = report.kept + 1 } else { set report.broken = report.broken + 1 }
                     set about = "promise|"_id
+                    set title = ..EventTitle(status, ..SupplierName(supplier), state("promisedH"), state("arrivedH"))
                     if '##class(AdventDesk.Data.Event).Has(about) {
-                        do ##class(AdventDesk.Events.Log).Publish("promise."_status, ..EventTitle(status, ..SupplierName(supplier), state("promisedH"), state("arrivedH")), "suppliers", {"supplier": (supplier)}, about)
+                        do ##class(AdventDesk.Events.Log).Publish("promise."_status, title, "suppliers", {"supplier": (supplier)}, about)
                     }
+                    // A broken promise is an alert too: it reaches Sam when the desk is closed
+                    if status = "broken" do ##class(AdventDesk.Alerts.Rules).PromiseBroken(row, title, state("arrivedH"))
                 }
             } elseif awaiting && (state("arrivedH") '= "") {
                 // The truck of a broken promise is here
