@@ -35,6 +35,7 @@ it with `docker compose up -d` and open http://localhost:52773/ as `sam` (passwo
   - [Dashboard in SCO Workbench](#dashboard-in-sco-workbench)
   - [SQL views for BI tools](#sql-views-for-bi-tools)
   - [Dashboard in Apache Superset](#dashboard-in-apache-superset)
+  - [Dashboard in Tableau](#dashboard-in-tableau)
   - [The late-delivery model](#the-late-delivery-model)
   - [Real-time IntegratedML utility](#real-time-integratedml-utility)
   - [The morning brief](#the-morning-brief)
@@ -861,10 +862,10 @@ Things to know:
 
 ### SQL views for BI tools
 
-For a BI tool outside SCO (Apache Superset, Power BI, anything that speaks JDBC or
-ODBC) the installer makes five views in the schema `AdventDesk_BI`. Their statuses
-come from the methods the cubes and the REST API use, so a number in a BI tool agrees
-with the desk.
+For a BI tool outside SCO (Apache Superset, Tableau, Power BI, anything that speaks
+JDBC or ODBC) the installer makes five views in the schema `AdventDesk_BI`. Their
+statuses come from the methods the cubes and the REST API use, so a number in a BI
+tool agrees with the desk.
 
 | View | A row is | Columns |
 | --- | --- | --- |
@@ -964,6 +965,42 @@ Things to know:
   shippable, orange-red for late and expired, amber for too close to ship. The
   measures have names of their own ("On-time share") because Superset takes a
   measure called "On time" for the status of that name and colours it differently.
+
+### Dashboard in Tableau
+
+[Tableau Desktop](https://www.tableau.com/products/desktop) reads the view
+`AdventDesk_BI.SupplyDeliveries` with the same kind of account, live over JDBC, and
+shows it on the dashboard "Whom to call" of
+[tableau/advent-desk.twb](tableau/advent-desk.twb). Sam picks a supplier, looks at
+its late trucks, and decides whom to call.
+
+![The dashboard "Whom to call" in Tableau](docs/img/tableau-dashboard.png)
+
+| Sheet | What it shows |
+| --- | --- |
+| Suppliers | a bar per supplier: its share of late deliveries, the worst on top |
+| Weeks | deliveries by the week they arrived in, on time and late |
+| Late shipments | the late deliveries one by one, the latest first: committed day, arrived day, days late |
+
+A click on a supplier narrows the two other sheets to it. To open the workbook,
+make the account for BI tools (see above), copy the JDBC driver of IRIS out of the
+SCO container into Tableau's driver folder, and sign in as `advent_bi`:
+[tableau/README.md](tableau/README.md) has the commands for macOS and Windows.
+
+Things to know:
+
+- Tableau Desktop is commercial software with a 14-day trial. It is not part of
+  the compose file and not on the online demo. The workbook was opened in
+  Tableau Desktop 2026.3, live over JDBC as `advent_bi`: the dashboard showed the
+  six suppliers, and a click on one narrowed the two other sheets to it.
+- The workbook is plain XML with no data and no password in it. It connects
+  through Tableau's "Other Databases (JDBC)" with the driver that comes in the SCO
+  image, and every sheet asks IRIS again.
+- [tableau/make_workbook.py](tableau/make_workbook.py) writes the workbook, and a
+  rerun overwrites what was changed by hand in Tableau. The unit tests check that
+  every column the workbook reads is in the view.
+- The colours are those of the Superset dashboard: blue for on time, orange-red
+  for late.
 
 ### The late-delivery model
 
@@ -1192,7 +1229,7 @@ demo.
 | Bonus Title | Proof | Added |
 |---|---|---|
 | Build Your Own Dataset | Humidity history of the warehouse, a damp week for the storm scenario, lots for the next-lot rule and a casebook of past cases: [own-dataset/](own-dataset/README.md). The application reads it: the Humidity screen (`#/humidity`, `GET /humidity/history`) is drawn from the humidity readings, the storm scenario of `GET /humidity` from the damp week, the unit tests check the next-lot rule against the lots, and `GET /issues/{id}/similar` searches the casebook. See [The own dataset](#the-own-dataset) | + |
-| Business Intelligence Visualization |  |  |
+| Business Intelligence Visualization | Tableau workbook [tableau/advent-desk.twb](tableau/advent-desk.twb), connected live to the SCO data over JDBC through the views of `AdventDesk_BI`. On the dashboard "Whom to call" Sam picks a supplier, sees its deliveries week by week and its late shipments one by one, and decides whom to call. See [Dashboard in Tableau](#dashboard-in-tableau) | + |
 | Embedded Python | The morning report is laid out and written as a PDF file in Embedded Python: [`AdventDesk.Report.Morning`](src/AdventDesk/Report/Morning.cls). The late-delivery model is fitted in Embedded Python and turned into PMML there: [`AdventDesk.ML.LateDelivery`](src/AdventDesk/ML/LateDelivery.cls). The morning brief asks a Claude model for its sentences from Embedded Python: [`AdventDesk.Summary.Llm`](src/AdventDesk/Summary/Llm.cls), see [The morning brief](#the-morning-brief). The weather service of the production reads the forecast from Embedded Python: [`AdventDesk.Weather.OpenMeteo`](src/AdventDesk/Weather/OpenMeteo.cls) | + |
 | Docker Container Usage | `docker compose up -d`, see [Quick start](#quick-start) | + |
 | IPM Package Deployment | [module.xml](module.xml): `zpm "load <folder>"` installs the SCO components and the REST API, see [Install with IPM](#install-with-ipm). `scripts/ipm-check.sh` repeats the installation on a plain SCO image | + |
@@ -1317,7 +1354,8 @@ SCO Workbench (cubes, KPIs, dashboards, issues without code) is not part of the
 compose file. `scripts/workbench.sh` starts it next to the stack, see
 [Dashboard in SCO Workbench](#dashboard-in-sco-workbench). The same goes for Apache
 Superset and `scripts/superset.sh`, see
-[Dashboard in Apache Superset](#dashboard-in-apache-superset).
+[Dashboard in Apache Superset](#dashboard-in-apache-superset). Tableau Desktop is
+installed on its own, see [Dashboard in Tableau](#dashboard-in-tableau).
 
 ## License
 
