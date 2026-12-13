@@ -5,6 +5,9 @@
 Class AdventDesk.API.Shipments Extends AdventDesk.API.Base
 {
 
+/// The longest delay GET /shipments/{id}/delay answers for, in days
+Parameter MAXDELAYDAYS = 60;
+
 ClassMethod Inbound() As %Status
 {
     set supplier = $get(%request.Data("supplier", 1)), item = $get(%request.Data("item", 1))
@@ -97,7 +100,9 @@ ClassMethod Inbound() As %Status
 
 ClassMethod Delay(id As %String) As %Status
 {
-    set body = ..DelayBody(id)
+    set days = $get(%request.Data("days", 1))
+    if (days '= "") && ((days '? 1.3N) || (days < 1) || (days > ..#MAXDELAYDAYS)) quit ..BadRequest("'days' is a delay in whole days, from 1 to "_..#MAXDELAYDAYS_".")
+    set body = ..DelayBody(id, days)
     if '$isobject(body) quit ..NotFound("Shipment '"_id_"' is not on the road.")
     quit ..Send(body)
 }
@@ -105,9 +110,11 @@ ClassMethod Delay(id As %String) As %Status
 /// "What if it is late?" for a shipment on the road: the gift baskets that can no
 /// longer be built by the horizon, and their revenue, when the truck is 1, 2 or 3
 /// days late and when it does not arrive by then at all, next to the chance of a
-/// late arrival from the model. "" when no such shipment is on the road.
-ClassMethod DelayBody(id As %String) As %DynamicObject
+/// late arrival from the model. With days the first answers are replaced by the
+/// one for that delay. "" when no such shipment is on the road.
+ClassMethod DelayBody(id As %String, days As %String = "") As %DynamicObject
 {
+    set asked = $select(days = "": $listbuild(1, 2, 3, ""), 1: $listbuild(+days, ""))
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, supplierId, committedTimeOfArrival FROM SC_Data.SupplyShipment WHERE uid = ? AND status = 'Shipped'", id)
     if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message)
     if 'rs.%Next() quit ""
@@ -155,11 +162,12 @@ ClassMethod DelayBody(id As %String) As %DynamicObject
         set slack = $select(board("horizon") < from: 0, 1: board("horizon") - from)
         do body.%Set("slackDays", slack, "number")
         set promised = "Promised for "_##class(AdventDesk.Core.Dates).ShortLabel(committedH)_$select(pastDue: " and not here yet", 1: "")
-        set days = slack_$select(pastDue: " more", 1: "")_" day"_$select(slack = 1: "", 1: "s")
-        set body.slack = promised_$select(slack = 0: ": any delay carries it past "_by_".", pastDue: ": it can take "_days_" and still be here by "_by_".", 1: ": it can be "_days_" late and still be here by "_by_".")
+        set room = slack_$select(pastDue: " more", 1: "")_" day"_$select(slack = 1: "", 1: "s")
+        set body.slack = promised_$select(slack = 0: ": any delay carries it past "_by_".", pastDue: ": it can take "_room_" and still be here by "_by_".", 1: ": it can be "_room_" late and still be here by "_by_".")
     }
     set body.options = []
-    for days = 1, 2, 3, "" {
+    for n = 1:1:$listlength(asked) {
+        set days = $list(asked, n)
         // Without a committed date there is no day to count a delay from
         continue:(days'="")&&(committedH="")
         set option = ##class(AdventDesk.API.Impact).Delay(.board, .context, id, days)
