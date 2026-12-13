@@ -43,8 +43,10 @@ check() {
   if [ "$status" != "$expected" ]; then
     echo "FAIL $path: status $status, expected $expected"; FAILED=1; return
   fi
+  # No pipe into grep -q: it leaves at the first match, and a printf that is still
+  # writing a long body then dies of SIGPIPE, which pipefail turns into a failure
   for text in "$@"; do
-    if ! printf '%s' "$body" | grep -qF -- "$text"; then
+    if ! grep -qF -- "$text" <<<"$body"; then
       echo "FAIL $path: body does not contain $text"; FAILED=1; return
     fi
   done
@@ -63,7 +65,7 @@ send() {
     echo "FAIL $method $path $json: status $status, expected $expected"; FAILED=1; return
   fi
   for text in "$@"; do
-    if ! printf '%s' "$body" | grep -qF -- "$text"; then
+    if ! grep -qF -- "$text" <<<"$body"; then
       echo "FAIL $method $path $json: body does not contain $text"; FAILED=1; return
     fi
   done
@@ -116,17 +118,17 @@ socket() {
   local root="${BASE%/api/advent-desk/v1}" jar signin frames text
   jar="$(mktemp)"
   signin="$(curl -s -u "$AUTH" -c "$jar" -w $'\n%{http_code}' "$root/advent-desk/AdventDesk.Events.Session.cls")"
-  if [ "${signin##*$'\n'}" != "200" ] || ! printf '%s' "$signin" | grep -qF '"socket":"AdventDesk.Events.Socket.cls"'; then
+  if [ "${signin##*$'\n'}" != "200" ] || ! grep -qF '"socket":"AdventDesk.Events.Socket.cls"' <<<"$signin"; then
     echo "FAIL /advent-desk/AdventDesk.Events.Session.cls: status ${signin##*$'\n'}, no sign-in for the socket"; FAILED=1; rm -f "$jar"; return
   fi
   # curl speaks no WebSocket: it asks for one, and what the server sends is read as it comes
   frames="$(curl -s -i --http1.1 --max-time 6 -b "$jar" -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$root/advent-desk/AdventDesk.Events.Socket.cls?after=$after" | tr -c '[:print:]\n' '.')"
   rm -f "$jar"
-  if ! printf '%s' "$frames" | head -1 | grep -q '^HTTP/1.1 101'; then
+  if ! head -1 <<<"$frames" | grep -q '^HTTP/1.1 101'; then
     echo "FAIL WebSocket of the events: $(printf '%s' "$frames" | head -1), expected 101"; FAILED=1; return
   fi
   for text in "$@"; do
-    if ! printf '%s' "$frames" | grep -qF -- "$text"; then
+    if ! grep -qF -- "$text" <<<"$frames"; then
       echo "FAIL WebSocket of the events after $after: no message with $text"; FAILED=1; return
     fi
   done
@@ -267,6 +269,18 @@ check "/today?today=tomorrow" 400 '"code":"bad_request"'
 # Not with a request that changes something
 send "/writeoff?today=$AHEAD" '{"lotIds":["no-such-lot"]}' 400 'it goes with GET only'
 send "/issues?today=$AHEAD" '{"title":"Smoke test: an issue of a day that has not come","source":"manual","severity":"low"}' 400 'it goes with GET only'
+# A GET can play the storm week of the own dataset: ?scenario=storm answers as in
+# the storm, switches nothing and raises no issue
+SCENARIO="$(curl -s -u "$AUTH" "$BASE/humidity" | sed -n 's/.*"scenario":"\([a-z]*\)".*/\1/p')"
+check "/humidity?scenario=storm" 200 '"source":"scenario-file","scenario":"storm"' '"humidityPct":93'
+check "/today?scenario=storm" 200 '"code":"HUM"' 'storm scenario'
+check "/summary?scenario=storm" 200 '"source":"template","reason":"preview"'
+check "/humidity?scenario=blizzard" 400 'The scenario is live or storm'
+send "/issues?scenario=storm" '{"title":"Smoke test: an issue of a week that is only played","source":"manual","severity":"low"}' 400 'it goes with GET only'
+for attempt in 1 2 3 4 5 6; do
+  check "/humidity" 200 "\"scenario\":\"$SCENARIO\"" >/dev/null || true
+done
+[ "$FAILED" = "0" ] && echo "ok   /humidity shows the scenario in use ($SCENARIO) after the played one"
 # And the next requests are about today again, whichever process answers them
 for attempt in 1 2 3 4 5 6; do
   [ "$(curl -s -u "$AUTH" "$BASE/meta" | sed -n 's/.*"today":"\([0-9-]*\)","clock":"\([a-z]*\)".*/\1 \2/p' | grep -c "^$TODAY [lf]")" = "1" ] || { echo "FAIL /meta: not about today after a look ahead"; FAILED=1; }

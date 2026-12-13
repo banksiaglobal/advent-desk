@@ -54,32 +54,52 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 </Routes>
 }
 
-/// A request that looks ahead (?today=YYYY-MM-DD, see AdventDesk.Config) does so
+/// A request that looks ahead (?today=YYYY-MM-DD, see AdventDesk.Config) or plays
+/// a humidity scenario (?scenario=storm, see AdventDesk.Weather.Forecast) does so
 /// from here to its answer and no longer: a process serves many requests.
 ClassMethod Page(skipheader As %Boolean = 1) As %Status
 {
-    do ##class(AdventDesk.Config).EndPreview()
+    do ..EndWhatIf()
     set sc = ##super(skipheader)
-    do ##class(AdventDesk.Config).EndPreview()
+    do ..EndWhatIf()
     quit sc
 }
 
+ClassMethod EndWhatIf() [ Private ]
+{
+    do ##class(AdventDesk.Config).EndPreview()
+    do ##class(AdventDesk.Weather.Forecast).EndPlay()
+}
+
 /// ?today=YYYY-MM-DD on a GET: the answer is the one of that day, with the data as
-/// it is now. Only reading: nothing is written off, logged or closed on a day that
-/// has not come.
+/// it is now. ?scenario=storm on a GET: the answer is the one of the storm week of
+/// the own dataset, whatever the weather is. Only reading: nothing is written off,
+/// logged or closed on a day that has not come or in a week that is only played.
 ClassMethod OnPreDispatch(pUrl As %String, pMethod As %String, ByRef pContinue As %Boolean) As %Status
 {
-    set date = $get(%request.Data("today", 1))
-    if date = "" quit $$$OK
+    set date = $get(%request.Data("today", 1)), scenario = $get(%request.Data("scenario", 1))
+    if (date = "") && (scenario = "") quit $$$OK
     if '$listfind($listbuild("GET", "HEAD", "OPTIONS"), $zconvert(pMethod, "U")) {
         set pContinue = 0
-        quit ##class(AdventDesk.API.Base).BadRequest("'today' looks at a later day and changes nothing: it goes with GET only.")
+        if date '= "" quit ##class(AdventDesk.API.Base).BadRequest("'today' looks at a later day and changes nothing: it goes with GET only.")
+        quit ##class(AdventDesk.API.Base).BadRequest("'scenario' plays a week and changes nothing: it goes with GET only.")
     }
-    set sc = ##class(AdventDesk.Config).StartPreview(date)
-    if $$$ISERR(sc) {
-        set pContinue = 0
-        set text = $system.Status.GetOneErrorText(sc)
-        quit ##class(AdventDesk.API.Base).BadRequest("'today': "_$select(text [ ": ": $piece(text, ": ", 2, *), 1: text))
+    if date '= "" {
+        set sc = ##class(AdventDesk.Config).StartPreview(date)
+        if $$$ISERR(sc) {
+            set pContinue = 0
+            set text = $system.Status.GetOneErrorText(sc)
+            quit ##class(AdventDesk.API.Base).BadRequest("'today': "_$select(text [ ": ": $piece(text, ": ", 2, *), 1: text))
+        }
+    }
+    if scenario '= "" {
+        set sc = ##class(AdventDesk.Weather.Forecast).Play(scenario)
+        if $$$ISERR(sc) {
+            set pContinue = 0
+            do ##class(AdventDesk.Config).EndPreview()
+            set text = $system.Status.GetOneErrorText(sc)
+            quit ##class(AdventDesk.API.Base).BadRequest("'scenario': "_$select(text [ ": ": $piece(text, ": ", 2, *), 1: text))
+        }
     }
     quit $$$OK
 }
