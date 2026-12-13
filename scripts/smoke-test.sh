@@ -295,6 +295,34 @@ if [ -n "${MAILPIT_URL:-}" ]; then
     fi
   fi
 fi
+# A question in plain words. Without an API key the rules answer, and their answers
+# are checked. With a key the language model would: a question to it costs money and
+# its words differ from run to run, so only what never reaches it is checked then.
+check "/ask/examples" 200 '"mode":"' '"maxLength":500' '"examples":[{"question":"Who should I call first?","topic":"call"}' '"topic":"cost"}]' '"limit":{"daily":' '"remaining":' '"resetsAt":"20' '"perMinute":'
+send "/ask" '{}' 400 "'question' is required and is a string."
+send "/ask" '{"question":7}' 400 "'question' is required and is a string."
+send "/ask" '{"question":"   "}' 400 "'question' is empty."
+send "/ask" '["Who should I call first?"]' 400 'The body is a JSON object with the question'
+send "/ask" "{\"question\":\"$(printf 'x%.0s' $(seq 1 501))\"}" 400 "'question' is 501 characters long. The longest question is 500."
+send "/ask?today=$TODAY" '{"question":"Who should I call first?"}' 400 "'today' looks at a later day and changes nothing"
+ASK_BY="$(curl -s -u "$AUTH" "$BASE/ask/examples" | sed -n 's/^{"mode":"\([a-z]*\)".*/\1/p')"
+if [ "$ASK_BY" = "template" ]; then
+  send "/ask" '{"question":"Who should I call first?"}' 200 '"question":"Who should I call first?","answer":"' '"mode":"template","reason":"no_key","topic":"call","model":null,"links":[' '"sources":[{"operation":"GET /today","params":{}}' '"limit":{"daily":'
+  send "/ask" '{"question":"What if North Pole is two more days late?"}' 200 '"answer":"North Pole Confections has ' '"topic":"supplier"' '"links":[{"label":"North Pole Confections","target":"suppliers","params":{"supplier":"SUP-0001"}}' '"sources":[{"operation":"GET /suppliers/{id}/call-sheet","params":{"id":"SUP-0001"}}'
+  send "/ask" '{"question":"Why is PROD003 at risk?"}' 200 '"answer":"Chocolate Deluxe Basket: the stores ordered ' '"topic":"basket"' '"links":[{"label":"Chocolate Deluxe Basket","target":"baskets","params":{"basket":"PROD003"}}' '"sources":[{"operation":"GET /baskets/{id}","params":{"id":"PROD003"}}]'
+  send "/ask" '{"question":"Do we have enough truffles?"}' 200 '"answer":"Milk Chocolate Truffles (12 ct): ' '"topic":"part"' '"target":"lots","params":{"item":"PART007"}}' '{"operation":"GET /lots","params":{"item":"PART007"}}'
+  send "/ask" '{"question":"What is the most expensive problem today?"}' 200 '"topic":"cost"' '"sources":[{"operation":"GET /today","params":{}}]'
+  send "/ask" '{"question":"Any new alerts?"}' 200 '"topic":"alerts"' '"sources":[{"operation":"GET /alerts","params":{}}]'
+  send "/ask" '{"question":"What is the capital of France?"}' 200 '"answer":"Without the language model the desk answers a few kinds of questions' 'Try: \"Who should I call first?\"' '"mode":"template","reason":"no_key","topic":"other","model":null,"links":[],"sources":[]'
+  # Every example the desk offers is a question the rules know
+  while IFS= read -r EXAMPLE; do
+    [ -n "$EXAMPLE" ] || continue
+    TOPIC="$(sed -n 's/.*"topic":"\([a-z]*\)".*/\1/p' <<<"$EXAMPLE")"
+    send "/ask" "${EXAMPLE%%,\"topic\"*}}" 200 "\"mode\":\"template\",\"reason\":\"no_key\",\"topic\":\"$TOPIC\"" '"sources":[{"operation":"GET /'
+  done <<<"$(curl -s -u "$AUTH" "$BASE/ask/examples" | grep -o '{"question":"[^"]*","topic":"[a-z]*"}')"
+else
+  echo "skip the answers of /ask: the model would answer them (mode ${ASK_BY:-unknown})"
+fi
 # The numbers of the Today screen are SCO Business KPIs, and SCO answers for them itself
 check "/today" 200 '"source":"sco-kpi"' '"kpi":"SupplierOnTimeDelivery"' '"kpi":"InventoryExpiringSoon"' '"kpi":"InventoryExpired"' '"kpi":"SalesOrdersLate"'
 check "/api/SC/scbi/v1/kpi/definitions/SupplierOnTimeDelivery" 200 '"cube":"AdventDeskDeliveries"' '"valueType":"percentage"'
@@ -476,6 +504,11 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
       else
         check "/summary" 200 'Start with: pull 8 expired lots off the shelves; then clear the loading dock ' '; then order 1,969 more Dark Chocolate Santas today (553 baskets, $31,609).'
       fi
+    fi
+    # The answers of the rules to a question, on the figures of the snapshot
+    if [ "$ASK_BY" = "template" ]; then
+      send "/ask" '{"question":"What is the most expensive problem today?"}' 200 '"answer":"The most expensive line on today'"'"'s list: order 1,969 more Dark Chocolate Santas today (553 baskets, $31,609). ' ' Next: call North Pole Confections (96 baskets, $5,489).' '"links":[{"label":"Order 1,969 more Dark Chocolate Santas today","target":"baskets","params":{"basket":"PROD008"}}'
+      send "/ask" '{"question":"Why is PROD003 at risk?"}' 200 'Chocolate Deluxe Basket: the stores ordered 517 by Dec 24. The shelf builds 46 today and 277 with the trucks on the road, so 240 are short.' '{"label":"Dark Chocolate Santas","target":"lots","params":{"item":"PART008"}}'
     fi
   else
     echo "skip /writeoff numbers: $WRITTEN_OFF lot(s) were written off on this stack"

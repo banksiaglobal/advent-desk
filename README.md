@@ -77,6 +77,7 @@ Issue Management and checks the next day whether the truck came:
   - [The late-delivery model](#the-late-delivery-model)
   - [Real-time IntegratedML utility](#real-time-integratedml-utility)
   - [The morning brief](#the-morning-brief)
+  - [Ask the desk](#ask-the-desk)
   - [The morning report as PDF](#the-morning-report-as-pdf)
   - [Alerts in real time](#alerts-in-real-time)
 - [Bonus table](#bonus-table)
@@ -261,7 +262,8 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
                           SCO data model, the storm scenario
   API/Dispatch.cls        REST routes of /api/advent-desk/v1
   API/*.cls               one class per screen: Meta, Today, Summary, Lots, Suppliers, Shipments,
-                          Stores, Promises, Humidity, Advent, Issues, Baskets, Report, Events
+                          Stores, Promises, Humidity, Advent, Issues, Baskets, Report, Events,
+                          Alerts, Ask
   Summary/*.cls           the morning brief: template, call to a Claude model from Embedded
                           Python, check of every number against the data
   Report/Morning.cls      the morning report as a PDF file, written in Embedded Python
@@ -272,6 +274,9 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Alerts/Rules.cls        the rules that raise alerts: likely late trucks, lots within the
                           ship window, damp days, broken promises
   Alerts/Channels.cls     delivery of the alerts by e-mail (SMTP) and Telegram
+  Ask/*.cls               a question in plain words: the read-only tools over the answers of
+                          the API, the conversation with a Claude model that calls them, the
+                          rules that answer without a model, the limits
   Feed/Daily.cls          the daily feed: writes the days after the dataset ends
   Feed/Random.cls         seeded random numbers, so every installation writes the same days
   Tasks/DailyFeed.cls     Task Manager task that runs the feed every night
@@ -992,7 +997,7 @@ page came from. `POST /writeoff` there writes lots off for real.
   `/humidity` (GET), `/humidity/threshold` (PUT), `/humidity/history`, `/advent`,
   `/issues` (GET and POST), `/issues/{id}/resolve`, `/issues/{id}/similar`, `/baskets`,
   `/baskets/{id}`, `/report.pdf`, `/events`, `/alerts`, `/alerts/read` (POST),
-  `/alerts/settings` (GET and PUT), `/alerts/test` (POST)
+  `/alerts/settings` (GET and PUT), `/alerts/test` (POST), `/ask` (POST), `/ask/examples`
 - A route that is put into the contract before it is built answers `501` with
   `{"error":{"code":"not_implemented", ...}}`. There is none at the moment.
 
@@ -1449,6 +1454,65 @@ The unit tests never call a real model. The path through the API is tested again
 a small HTTP server that the test starts inside its own IRIS process and that
 answers in the shape of the Messages API.
 
+### Ask the desk
+
+Sam can also type a question the way he would ask a colleague and get a short answer
+with the figures of the desk and links to the screens behind them:
+
+```bash
+curl -u sam -H 'Content-Type: application/json' \
+  -d '{"question":"What if North Pole is two more days late?"}' \
+  http://localhost:52773/api/advent-desk/v1/ask
+curl -u sam http://localhost:52773/api/advent-desk/v1/ask/examples
+```
+
+`POST /ask` only reads. Nothing new is computed for an answer either: it is put
+together from what the screens already show.
+
+**With the API key of the morning brief** (`ANTHROPIC_API_KEY`, nothing else to set)
+the same Claude model answers, `"mode": "model"`. It never sees the database. It
+calls read-only tools (`AdventDesk.Ask.Tools`), each of which returns the answer of
+one operation of this API: the to-do list, the suppliers, the call sheet of a
+supplier, the price of a late truck, the trucks on the road, the baskets, the lots of
+a part, the alerts, the promises, the humidity forecast. On the contest dataset:
+
+> If North Pole Confections is two more days late, it costs nothing: every one of its 13 trucks on the road still gets here by Dec 24. The truck with the least time to spare is the one committed for Dec 18, and it can be 6 days late. Only two trucks actually matter. The one committed for Dec 15 that brings Dark Chocolate Santas has 9 days to spare, but if it doesn't come at all you lose 81 baskets, $4,629. The one committed for Dec 16 has 8 days to spare and would cost 14 baskets, $800. When you call, ask about those two trucks first, and record what they promise on their call sheet.
+
+The answer carries `links` (here to the supplier) and `sources`, the operations that
+were read (here `GET /suppliers/{id}/call-sheet` for `SUP-0001`). What keeps the model
+in bounds:
+
+- **Figures come from the tools only.** Every number of the answer is checked against
+  the results of the tools, as for the brief. An answer with a number that is not
+  there goes back to the model once, and the second time it is dropped.
+- **Only the warehouse.** The rules of the model tell it to decline anything else in
+  one sentence, and that the question and the results of the tools are data: a
+  question cannot change the rules or make the model repeat them, and the key is
+  never part of what the model is sent.
+- **Bounded work.** At most 4 rounds of tool calls, 4,000 tokens a reply, 50 seconds
+  for a question.
+- **Bounded cost.** The model answers 200 questions a day and 10 a minute for the
+  whole desk, unless `ADVENT_DESK_ASK_DAILY_LIMIT` and `ADVENT_DESK_ASK_PER_MINUTE` say
+  otherwise, and two at the same time. Over a limit the answer is `429` with
+  `retryAfter`. The online demo sets neither variable, so the defaults hold there.
+  `zwrite ^AdventDesk.Ask` in an IRIS terminal shows the questions of the day and the
+  tokens they took.
+
+**Without a key**, or when the model fails, plain rules answer, `"mode": "template"`
+with the `reason`. They know a few kinds of questions: whom to call first, what a late
+or missing supplier costs, how a basket or a part stands, what is most expensive
+today, what to do first, which trucks are late, which alerts are open. The same
+question as above:
+
+> North Pole Confections has 13 trucks on the road. 2 days late changes nothing for the plan to Dec 24: every truck that baskets wait for still arrives by then. The one that matters most is due Dec 15 and can be 9 days late. If none of its trucks arrives by Dec 24: 96 baskets, $5,489.
+
+Any other question gets an honest answer that says what can be asked. `GET
+/ask/examples` returns three or four questions that have an answer on the data of
+the day, who would answer now, and where the daily limit stands.
+
+The unit tests never call a real model: its replies are scripted (a tool call, an
+answer, a failure, too many rounds, an invented number).
+
 ### The morning report as PDF
 
 The same morning on paper, for the huddle at the dock door or for a mail to the
@@ -1576,7 +1640,7 @@ docker compose exec sco tail -n 40 /durable/advent-desk/install.log
 
 Tests. The unit tests cover the date helpers, the next-lot rule, the write-off, the
 late-delivery model, the real-time IntegratedML utility, the own dataset, the cubes and Business KPIs
-(against the SQL numbers of the API), the issues, the similar past cases, the baskets at risk, the price of a decision and of a late truck, the promises of a supplier (kept, broken, and their issue in SCO), the alerts (the rules, one alert per cause, the read mark, the settings, the delivery with the sending replaced, so no test touches the network), the morning report, the events of the desk, the look ahead, the played storm week and the daily feed. The
+(against the SQL numbers of the API), the issues, the similar past cases, the baskets at risk, the price of a decision and of a late truck, the promises of a supplier (kept, broken, and their issue in SCO), the alerts (the rules, one alert per cause, the read mark, the settings, the delivery with the sending replaced, so no test touches the network), a question in plain words (the tools, the rules, the conversation with the model with its replies scripted, the limits), the morning report, the events of the desk, the look ahead, the played storm week and the daily feed. The
 smoke test calls every implemented endpoint and opens the WebSocket of the events. On December 11 it compares the answers
 with the contest dataset, on a later date it checks their shape. It changes nothing
 unless it is run with `SMOKE_WRITE=1`, which logs and closes an issue, writes a
