@@ -208,6 +208,66 @@ Method TestStormOnTheDesk()
     }
 }
 
+/// The storm week played for one request (?scenario=storm): the desk answers as in
+/// the storm, and neither the setting, the cube, the brief nor the SCO issues change
+Method TestStormPlayed()
+{
+    if ##class(AdventDesk.Weather.Forecast).StormFile() = "" {
+        do $$$AssertSkipped("this instance was installed without the own-dataset folder")
+        quit
+    }
+    set todayH = ##class(AdventDesk.Config).TodayH()
+    set setting = ##class(AdventDesk.Config).Get("humidityScenario"), key = ##class(AdventDesk.Config).Get("humidityCubeKey")
+    set inUse = ##class(AdventDesk.Weather.Forecast).Scenario(), threshold = ##class(AdventDesk.Config).HumidityThreshold()
+    set kept = $data(^AdventDesk.Summary)
+    do ..StormIssues(.before)
+
+    do $$$AssertEquals(##class(AdventDesk.Weather.Forecast).Playing(), 0, "no scenario is played to begin with")
+    do $$$AssertStatusNotOK(##class(AdventDesk.Weather.Forecast).Play("blizzard"), "a scenario the desk does not have")
+    do $$$AssertEquals(##class(AdventDesk.Weather.Forecast).Playing()_" "_##class(AdventDesk.Weather.Forecast).Scenario(), "0 "_inUse, "is not played")
+    try {
+        do $$$AssertStatusOK(##class(AdventDesk.Weather.Forecast).Play("storm"), "the storm is played")
+        do $$$AssertEquals(##class(AdventDesk.Weather.Forecast).Playing()_" "_##class(AdventDesk.Weather.Forecast).Scenario(), "1 storm", "the desk shows it")
+        do $$$AssertEquals(##class(AdventDesk.Config).Get("humidityScenario"), setting, "and the setting stays as it was")
+
+        set body = ##class(AdventDesk.API.Humidity).ForecastBody()
+        do $$$AssertEquals(body.source_" "_body.scenario, "scenario-file storm", "GET /humidity answers with the week of the file")
+        do $$$AssertEquals(body.forecast.%Size(), 7, "seven days, as the installer stored them")
+        do $$$AssertEquals(body.forecast.%Get(0).date_" "_body.forecast.%Get(6).humidityPct, $zdate(todayH, 3)_" 93", "from the application date to the dampest day")
+        if threshold = 80 do $$$AssertEquals(body.daysAbove, 4, "four damp days at 80")
+
+        set today = ##class(AdventDesk.API.Today).Body()
+        set coupon = "", todo = ""
+        set iterator = today.coupons.%GetIterator()
+        while iterator.%GetNext(.index, .entry) { if entry.code = "HUM" set coupon = entry }
+        set iterator = today.todos.%GetIterator()
+        while iterator.%GetNext(.index, .entry) { if entry.target = "humidity" set todo = entry }
+        do $$$AssertEquals(coupon.display_" "_coupon.note, "93% "_$zdate(todayH + 6, 11)_", storm scenario", "the coupon of Today is the peak of the storm")
+        if inUse '= "storm" do $$$AssertEquals(coupon.source, "sql", "not the KPI: its cube is of the scenario in use")
+        if threshold < 93 {
+            do $$$AssertTrue($isobject(todo), "and Today has the to-do of the dock")
+            if $isobject(todo) do $$$AssertTrue(todo.why [ "Storm scenario: humidity ", "which says it is the scenario")
+        }
+        set brief = ##class(AdventDesk.Summary.Brief).Body()
+        do $$$AssertEquals(brief.source_"|"_brief.reason, "template|preview", "the brief is the template")
+    } catch ex {
+        do $$$AssertStatusOK(ex.AsStatus(), "no error on the way")
+    }
+    do ##class(AdventDesk.Weather.Forecast).EndPlay()
+
+    do $$$AssertEquals(##class(AdventDesk.Weather.Forecast).Playing()_" "_##class(AdventDesk.Weather.Forecast).Scenario(), "0 "_inUse, "afterwards the desk shows its own scenario again")
+    do $$$AssertEquals(##class(AdventDesk.Config).Get("humidityScenario")_"|"_##class(AdventDesk.Config).Get("humidityCubeKey"), setting_"|"_key, "the setting and the cube were left alone")
+    do $$$AssertEquals($data(^AdventDesk.Summary), kept, "no brief was kept")
+    do ..StormIssues(.after)
+    set raised = 0, uid = ""
+    for {
+        set uid = $order(after(uid))
+        quit:uid=""
+        if '$data(before(uid)) set raised = raised + 1
+    }
+    do $$$AssertEquals(raised, 0, "and SCO raised no issue about a day of the storm")
+}
+
 /// The SCO issues about a day of the storm scenario: issue(uid) = 1
 Method StormIssues(Output issue)
 {
