@@ -21,8 +21,8 @@ ClassMethod Body() As %DynamicObject
 {
     set facts = ..Facts()
     set template = ..Template(facts)
-    // A look at a later day asks no model and keeps nothing
-    if ##class(AdventDesk.Config).Preview() quit ..Answer(facts, "template", template, "preview")
+    // A look at a later day or at a played scenario asks no model and keeps nothing
+    if ##class(AdventDesk.Config).Preview() || ##class(AdventDesk.Weather.Forecast).Playing() quit ..Answer(facts, "template", template, "preview")
     if '##class(AdventDesk.Summary.Llm).Configured() quit ..Answer(facts, "template", template, "no_key")
 
     set factsJson = facts.%ToJSON()

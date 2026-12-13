@@ -267,6 +267,18 @@ check "/today?today=tomorrow" 400 '"code":"bad_request"'
 # Not with a request that changes something
 send "/writeoff?today=$AHEAD" '{"lotIds":["no-such-lot"]}' 400 'it goes with GET only'
 send "/issues?today=$AHEAD" '{"title":"Smoke test: an issue of a day that has not come","source":"manual","severity":"low"}' 400 'it goes with GET only'
+# A GET can play the storm week of the own dataset: ?scenario=storm answers as in
+# the storm, switches nothing and raises no issue
+SCENARIO="$(curl -s -u "$AUTH" "$BASE/humidity" | sed -n 's/.*"scenario":"\([a-z]*\)".*/\1/p')"
+check "/humidity?scenario=storm" 200 '"source":"scenario-file","scenario":"storm"' '"humidityPct":93'
+check "/today?scenario=storm" 200 '"code":"HUM"' 'storm scenario'
+check "/summary?scenario=storm" 200 '"source":"template","reason":"preview"'
+check "/humidity?scenario=blizzard" 400 'The scenario is live or storm'
+send "/issues?scenario=storm" '{"title":"Smoke test: an issue of a week that is only played","source":"manual","severity":"low"}' 400 'it goes with GET only'
+for attempt in 1 2 3 4 5 6; do
+  check "/humidity" 200 "\"scenario\":\"$SCENARIO\"" >/dev/null || true
+done
+[ "$FAILED" = "0" ] && echo "ok   /humidity shows the scenario in use ($SCENARIO) after the played one"
 # And the next requests are about today again, whichever process answers them
 for attempt in 1 2 3 4 5 6; do
   [ "$(curl -s -u "$AUTH" "$BASE/meta" | sed -n 's/.*"today":"\([0-9-]*\)","clock":"\([a-z]*\)".*/\1 \2/p' | grep -c "^$TODAY [lf]")" = "1" ] || { echo "FAIL /meta: not about today after a look ahead"; FAILED=1; }
