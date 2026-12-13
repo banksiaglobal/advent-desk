@@ -5,8 +5,9 @@
 # the answers is checked. Run it on the host after `docker compose up -d`:
 #   scripts/smoke-test.sh
 # EXPECT_TODAY=YYYY-MM-DD also checks that the application date is the given one.
-# SMOKE_WRITE=1 also logs and closes two issues, moves the humidity threshold and back,
-# and writes one expired lot off for real, and looks for the events of all that. It changes the data for good, so it is
+# SMOKE_WRITE=1 also logs and closes two issues, writes a promise of a supplier down,
+# moves the humidity threshold and back, and writes one expired lot off for real, and
+# looks for the events of all that. It changes the data for good, so it is
 # meant for a stack that is thrown away afterwards (GitHub Actions).
 # Credentials come from ADVENT_DESK_USER / ADVENT_DESK_PASSWORD, or from .env,
 # or, for what .env does not set, from the local demo defaults in .env.example.
@@ -171,6 +172,42 @@ else
   echo "skip /shipments/{id}/delay: no shipment is on the road"
 fi
 check "/shipments/no-such-shipment/delay" 404 'is not on the road'
+# Following a call through: the call sheet of a supplier and what it promised on the phone
+check "/suppliers/SUP-0001/call-sheet" 200 "{\"today\":\"$TODAY\",\"horizon\":\"" '"supplier":{"id":"SUP-0001","name":"North Pole Confections"' '"headline":"' '"impact":{"kind":"' '"trucks":[' '"openPromises":[' '"history":{"kept":'
+TRUCK="$(curl -s -u "$AUTH" "$BASE/suppliers/SUP-0001/call-sheet" | sed -n 's/.*"trucks":\[{"id":"\([^"]*\)".*/\1/p')"
+if [ -n "$TRUCK" ]; then
+  check "/suppliers/SUP-0001/call-sheet" 200 "\"trucks\":[{\"id\":\"$TRUCK\",\"supplierId\":\"SUP-0001\"" '"daysOverdue":' '"purchaseOrders":[' '"slackDays":' '"notHere":{"days":null,"arrival":null,"arrivesInTime":false,"label":"Not here by ' '"promise":'
+  # What the first truck costs on the sheet is what its own answer says
+  COST="$(curl -s -u "$AUTH" "$BASE/shipments/$TRUCK/delay" | sed -n 's/.*"label":"Not here by [^"]*","impact":{"kind":"[a-z]*","baskets":\([0-9]*\),.*/\1/p')"
+  ON_SHEET="$(curl -s -u "$AUTH" "$BASE/suppliers/SUP-0001/call-sheet" | grep -o '"notHere":{"days":null,"arrival":null,"arrivesInTime":false,"label":"Not here by [^"]*","impact":{"kind":"[a-z]*","baskets":[0-9]*' | head -1 | sed 's/.*://')"
+  if [ -n "$COST" ] && [ "$COST" = "$ON_SHEET" ]; then
+    echo "ok   /suppliers/SUP-0001/call-sheet: the first truck costs $COST baskets, as /shipments/$TRUCK/delay says"
+  else
+    echo "FAIL /suppliers/SUP-0001/call-sheet: the first truck costs '$ON_SHEET' baskets, /shipments/$TRUCK/delay says '$COST'"; FAILED=1
+  fi
+else
+  echo "skip the trucks of the call sheet: North Pole Confections has none on the road"
+fi
+check "/suppliers/SUP-9999/call-sheet" 404 "Supplier 'SUP-9999' does not exist."
+check "/suppliers/SUP-0001/promises" 200 "{\"today\":\"$TODAY\",\"supplier\":{\"id\":\"SUP-0001\",\"name\":\"North Pole Confections\"},\"counts\":{\"open\":" '"record":"' '"promises":['
+check "/suppliers/SUP-0001/promises?status=broken" 200 '"counts":{"open":' '"promises":['
+check "/suppliers/SUP-0001/promises?status=lost" 400 'status is open, kept, broken or all.'
+check "/suppliers/SUP-9999/promises" 404 '"code":"not_found"'
+# A promise that cannot be written down is refused with the reason, and nothing is stored
+PROMISES="$(count_of "/suppliers/SUP-0001/promises" '"promisedDate":"')"
+send "/suppliers/SUP-0001/promises" '[1]' 400 'The body must be a JSON object'
+send "/suppliers/SUP-0001/promises" "{\"promisedDate\":\"$TODAY\"}" 400 "'shipmentId' names the truck"
+send "/suppliers/SUP-0001/promises" "{\"shipmentId\":\"no-such-shipment\",\"promisedDate\":\"$TODAY\"}" 404 "Shipment 'no-such-shipment' does not exist."
+send "/suppliers/SUP-9999/promises" "{\"shipmentId\":\"no-such-shipment\",\"promisedDate\":\"$TODAY\"}" 404 "Supplier 'SUP-9999' does not exist."
+if [ -n "$TRUCK" ]; then
+  send "/suppliers/SUP-0001/promises" "{\"shipmentId\":\"$TRUCK\"}" 400 "'promisedDate' is the day the supplier named, as YYYY-MM-DD."
+  send "/suppliers/SUP-0001/promises" "{\"shipmentId\":\"$TRUCK\",\"promisedDate\":\"tomorrow\"}" 400 "'promisedDate' is the day the supplier named"
+  send "/suppliers/SUP-0001/promises" "{\"shipmentId\":\"$TRUCK\",\"promisedDate\":\"2026-11-30\"}" 400 "'promisedDate' is Nov 30, before today"
+  send "/suppliers/SUP-0001/promises" "{\"shipmentId\":\"$TRUCK\",\"promisedDate\":\"2027-06-01\"}" 400 'more than 60 days ahead'
+  send "/suppliers/SUP-0001/promises" "{\"shipmentId\":\"$TRUCK\",\"promisedDate\":\"$TODAY\",\"note\":5}" 400 "'note' is a string or null."
+  send "/suppliers/SUP-0002/promises" "{\"shipmentId\":\"$TRUCK\",\"promisedDate\":\"$TODAY\"}" 400 'is a truck of North Pole Confections, not of '
+fi
+[ "$(count_of "/suppliers/SUP-0001/promises" '"promisedDate":"')" = "$PROMISES" ] || { echo "FAIL /suppliers/SUP-0001/promises: a refused promise was stored"; FAILED=1; }
 # The numbers of the Today screen are SCO Business KPIs, and SCO answers for them itself
 check "/today" 200 '"source":"sco-kpi"' '"kpi":"SupplierOnTimeDelivery"' '"kpi":"InventoryExpiringSoon"' '"kpi":"InventoryExpired"' '"kpi":"SalesOrdersLate"'
 check "/api/SC/scbi/v1/kpi/definitions/SupplierOnTimeDelivery" 200 '"cube":"AdventDeskDeliveries"' '"valueType":"percentage"'
@@ -273,6 +310,8 @@ AHEAD="$(curl -s -u "$AUTH" "$BASE/meta" | sed -n 's/.*"previewUntil":"\([0-9-]*
 check "/meta?today=$AHEAD" 200 "\"today\":\"$AHEAD\",\"clock\":\"preview\"" "\"applicationDate\":\"$TODAY\""
 check "/today?today=$AHEAD" 200 "{\"today\":\"$AHEAD\"" '"coupons":[' '"code":"EXP"' '"impact":{"kind":"' '"todoOrder":"'
 [ -n "$SHIPMENT" ] && check "/shipments/$SHIPMENT/delay?today=$AHEAD" 200 "{\"today\":\"$AHEAD\"" '"options":['
+check "/suppliers/SUP-0001/call-sheet?today=$AHEAD" 200 "{\"today\":\"$AHEAD\"" '"trucks":[' '"history":{"kept":'
+check "/suppliers/SUP-0001/promises?today=$AHEAD" 200 "{\"today\":\"$AHEAD\"" '"counts":{"open":'
 check "/writeoff?today=$AHEAD" 200 "\"today\":\"$AHEAD\"" '"lotCount":'
 check "/summary?today=$AHEAD" 200 "{\"today\":\"$AHEAD\",\"source\":\"template\",\"reason\":\"preview\""
 check "/advent?today=$AHEAD" 200 "\"today\":\"$AHEAD\""
@@ -284,6 +323,7 @@ check "/today?today=tomorrow" 400 '"code":"bad_request"'
 # Not with a request that changes something
 send "/writeoff?today=$AHEAD" '{"lotIds":["no-such-lot"]}' 400 'it goes with GET only'
 send "/issues?today=$AHEAD" '{"title":"Smoke test: an issue of a day that has not come","source":"manual","severity":"low"}' 400 'it goes with GET only'
+send "/suppliers/SUP-0001/promises?today=$AHEAD" "{\"shipmentId\":\"no-such-shipment\",\"promisedDate\":\"$AHEAD\"}" 400 'it goes with GET only'
 # A GET can play the storm week of the own dataset: ?scenario=storm answers as in
 # the storm, switches nothing and raises no issue
 SCENARIO="$(curl -s -u "$AUTH" "$BASE/humidity" | sed -n 's/.*"scenario":"\([a-z]*\)".*/\1/p')"
@@ -370,6 +410,9 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   check "/shipments/1a2c5e98-262c-4ae9-b0a0-178b0b37234e/delay" 200 '"slackDays":9,"slack":"Promised for Dec 15: it can be 9 days late and still be here by Dec 24."' '"options":[{"days":1,"arrival":"2026-12-16","arrivesInTime":true,"label":"1 day late","impact":{"kind":"revenue","baskets":0,"revenue":0,"currency":"USD","display":"No baskets lost"' '"label":"Not here by Dec 24","impact":{"kind":"revenue","baskets":81,"revenue":4629.19,"currency":"USD","display":"81 baskets, $4,629"'
   check "/shipments/1a2c5e98-262c-4ae9-b0a0-178b0b37234e/delay?days=9" 200 '"options":[{"days":9,"arrival":"2026-12-24","arrivesInTime":true,"label":"9 days late","impact":{"kind":"revenue","baskets":0,"revenue":0'
   check "/shipments/1a2c5e98-262c-4ae9-b0a0-178b0b37234e/delay?days=10" 200 '"options":[{"days":10,"arrival":"2026-12-25","arrivesInTime":false,"label":"10 days late","impact":{"kind":"revenue","baskets":81,"revenue":4629.19'
+  # The call sheet of the supplier of that truck: 13 trucks, the dearest first, together
+  # the 96 baskets of the to-do "Call North Pole Confections"; the oldest is 7 days past its date
+  check "/suppliers/SUP-0001/call-sheet" 200 '"headline":"13 trucks on the road, 3 past the committed date. 96 baskets of the plan to Dec 24 can be built only if the trucks of North Pole Confections that are on the road arrive."' '"impact":{"kind":"revenue","baskets":96,"revenue":5489.04,"currency":"USD","display":"96 baskets, $5,489"' '"trucks":[{"id":"1a2c5e98-262c-4ae9-b0a0-178b0b37234e","supplierId":"SUP-0001","supplierName":"North Pole Confections","committedDeliveryDate":"2026-12-15","pastDue":false' '"daysOverdue":0,"carrier":"UPS","shipDate":"2026-12-11","purchaseOrders":["DD0445C2-1F20-4B14-976D-A12B0E377E30"],"slackDays":9,"slack":"Promised for Dec 15: it can be 9 days late and still be here by Dec 24.","notHere":{"days":null,"arrival":null,"arrivesInTime":false,"label":"Not here by Dec 24","impact":{"kind":"revenue","baskets":81,"revenue":4629.19' '"committedDeliveryDate":"2026-12-04","pastDue":true,"lateChancePct":null,"likelyLate":true' '"daysOverdue":7,'
   check "/api/SC/scbi/v1/kpi/values/BasketsShort" 200 '"value":2'
   check "/issues" 200 '"title":"Chocolate Deluxe Basket: 240 of 517 short by Dec 24","source":"basket","sourceLabel":"Basket at risk","severity":"high"' '"impactedObjectType":"Product","impactedObjectId":"PROD003","kpi":"BasketsShort"'
   # One issue per expired lot still on the shelves, and one for the supplier of the week
@@ -416,6 +459,38 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
     fi
   fi
 
+  echo "SMOKE_WRITE=1: writing a promise of a supplier down at $BASE"
+  # Sam calls North Pole Confections about its first truck and is promised it for today.
+  # The promise is written into an issue of SCO: the one SCO raised about the supplier
+  # when it is open, a new one otherwise
+  if [ -z "$TRUCK" ]; then
+    echo "skip POST /suppliers/SUP-0001/promises: no truck on the road"
+  elif [ "$(count_of "/suppliers/SUP-0001/call-sheet" "\"shipmentId\":\"$TRUCK\",\"promisedDate\":\"$TODAY\"")" != "0" ]; then
+    echo "skip POST /suppliers/SUP-0001/promises: this stack has the promise of an earlier run"
+  else
+    OPEN_PROMISES="$(curl -s -u "$AUTH" "$BASE/suppliers/SUP-0001/promises" | sed -n 's/.*"counts":{"open":\([0-9]*\),.*/\1/p')"
+    PROMISE="$(curl -s -u "$AUTH" -X POST -H 'Content-Type: application/json' --data-raw "{\"shipmentId\":\"$TRUCK\",\"promisedDate\":\"$TODAY\",\"note\":\"Smoke test: the driver says this afternoon\"}" "$BASE/suppliers/SUP-0001/promises")"
+    PROMISE_ID="$(sed -n 's/^{"id":\([0-9]*\),"supplierId":"SUP-0001".*/\1/p' <<<"$PROMISE")"
+    PROMISE_ISSUE="$(sed -n 's/.*"issueId":"\([^"]*\)".*/\1/p' <<<"$PROMISE")"
+    if [ -z "$PROMISE_ID" ] || [ -z "$PROMISE_ISSUE" ]; then
+      echo "FAIL POST /suppliers/SUP-0001/promises: no promise with an issue came back: $PROMISE"; FAILED=1
+    else
+      echo "ok   POST /suppliers/SUP-0001/promises: promise $PROMISE_ID, written into issue $PROMISE_ISSUE"
+      check "/suppliers/SUP-0001/promises" 200 "\"counts\":{\"open\":$((OPEN_PROMISES + 1))," "\"promises\":[{\"id\":$PROMISE_ID,\"supplierId\":\"SUP-0001\",\"supplierName\":\"North Pole Confections\",\"shipmentId\":\"$TRUCK\",\"promisedDate\":\"$TODAY\"" '"note":"Smoke test: the driver says this afternoon","status":"open","verdict":"Promised for today. The desk checks it on ' "\"madeOn\":\"$TODAY\"" "\"arrivalDate\":null,\"daysLate\":null,\"checkedOn\":null,\"issueId\":\"$PROMISE_ISSUE\",\"lines\":[{\"item\":\""
+      check "/suppliers/SUP-0001/promises?status=open" 200 "\"id\":$PROMISE_ID,"
+      check "/suppliers/SUP-0001/call-sheet" 200 "\"promise\":{\"id\":$PROMISE_ID," "\"openPromises\":[{\"id\":$PROMISE_ID,"
+      # The issue is one of SCO Issue Management, open and about the supplier
+      check "/issues?status=open" 200 "\"id\":\"$PROMISE_ISSUE\"" '"impactedObjectType":"Supplier","impactedObjectId":"SUP-0001"'
+      check "/api/SC/scdata/v1/issues/$PROMISE_ISSUE" 200 '"status":"open"' '"impactedObjectId":"SUP-0001"'
+      # One open promise per truck
+      send "/suppliers/SUP-0001/promises" "{\"shipmentId\":\"$TRUCK\",\"promisedDate\":\"$TODAY\"}" 400 'This truck has an open promise already, for '
+      # A look ahead, in which no truck arrives: the promise for today would be broken,
+      # and nothing of that is stored
+      check "/suppliers/SUP-0001/promises?today=$AHEAD" 200 "\"id\":$PROMISE_ID," '"status":"broken","verdict":"Broken: promised for ' '"checkedOn":null'
+      check "/suppliers/SUP-0001/promises" 200 "\"counts\":{\"open\":$((OPEN_PROMISES + 1)),"
+    fi
+  fi
+
   echo "SMOKE_WRITE=1: changing the humidity threshold at $BASE"
   # At 100% no day is damp. SCO has the threshold in its KPI definition; then it is put back.
   DAMP="$(count_of "/issues?status=open" '"kpi":"HumidityDampDays"')"
@@ -453,6 +528,12 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
     # which is an event too
     settle "/events?after=$LAST_EVENT&limit=200" '"type":"issue.closed"' "$((CLOSED + 1))" 30
   fi
+fi
+
+# The analysis process of the SCO production has renewed the recommendation of the
+# issue of the promise by now, or does in a moment: one issue every half a minute
+if [ -n "${PROMISE_ISSUE:-}" ]; then
+  settle "/issues?status=open" 'North Pole Confections promised a truck for ' 1 300
 fi
 
 if [ "$FAILED" = "0" ]; then echo "SMOKE_TEST=OK"; else echo "SMOKE_TEST=FAILED"; exit 1; fi
