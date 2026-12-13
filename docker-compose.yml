@@ -64,6 +64,11 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ADVENT_DESK_LLM_MODEL: ${ADVENT_DESK_LLM_MODEL:-}
       ADVENT_DESK_LLM_URL: ${ADVENT_DESK_LLM_URL:-}
+      # A question in plain words (POST /ask) is answered by the same model with
+      # the same key. Questions a day and a minute the model answers, for the
+      # whole desk: 200 and 10 unless set. A daily limit of 0 switches it off.
+      ADVENT_DESK_ASK_DAILY_LIMIT: ${ADVENT_DESK_ASK_DAILY_LIMIT:-}
+      ADVENT_DESK_ASK_PER_MINUTE: ${ADVENT_DESK_ASK_PER_MINUTE:-}
       # Alerts (GET /alerts): what Sam should know before he opens the desk. They are
       # always kept; the two ways out below are off until their variables are set.
       # See README, "Alerts". Where the web interface is, for the links in a message:
