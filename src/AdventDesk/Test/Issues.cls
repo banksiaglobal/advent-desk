@@ -96,9 +96,17 @@ Method TestAdviceForASupplier()
         } else {
             do $$$AssertTrue(advice("title") [ " deliveries on time so far", "no delivery in the week: the title of "_supplier.id)
         }
-        do $$$AssertEquals($extract(advice("recommendation"), 1, $length(supplier.name) + 5), "Call "_supplier.name, "who to call")
+        // A supplier that promised a truck on the phone is asked about the promise first
+        do ##class(AdventDesk.Core.Promises).Standing(supplier.id, ##class(AdventDesk.Config).TodayH(), .standing)
+        if standing("waiting") > 0 {
+            do $$$AssertEquals($extract(advice("recommendation"), 1, $length(supplier.name) + 12), "Call "_supplier.name_" again:", "who to call again about a broken promise")
+        } elseif standing("open") > 0 {
+            do $$$AssertEquals($extract(advice("recommendation"), 1, $length(supplier.name) + 10), supplier.name_" promised ", "whose promise to check")
+        } else {
+            do $$$AssertEquals($extract(advice("recommendation"), 1, $length(supplier.name) + 5), "Call "_supplier.name, "who to call")
+            if supplier.inbound > 0 do $$$AssertTrue(advice("recommendation") [ (" its "_supplier.inbound_" shipment"), "about what is on the road")
+        }
         do $$$AssertTrue($length(advice("recommendation")) <= 128, "in the 128 characters SCO keeps")
-        if supplier.inbound > 0 do $$$AssertTrue(advice("recommendation") [ (" its "_supplier.inbound_" shipment"), "about what is on the road")
         do $$$AssertTrue(advice("impact") [ (supplier.openOrders_" purchase orders are open"), "and what hangs on it")
         // The cube and the list judge the week of a supplier alike
         set naughty = ##class(AdventDesk.API.Suppliers).Naughty(supplier.weekDeliveries, supplier.weekOnTimePct)

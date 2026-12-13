@@ -211,6 +211,13 @@ ClassMethod Supplier(supplierId As %String, Output advice) As %Boolean
     } else {
         set first = "Call "_name_" before the next order goes out."
     }
+    // What the supplier promised on the phone comes first (AdventDesk.Core.Promises)
+    do ##class(AdventDesk.Core.Promises).Standing(supplierId, todayH, .standing)
+    if standing("waiting") > 0 {
+        set first = "Call "_name_" again: "_$select(standing("waiting") = 1: "the truck promised for "_##class(AdventDesk.Core.Dates).ShortLabel(standing("waitingDay"))_" is", 1: standing("waiting")_" trucks promised by "_##class(AdventDesk.Core.Dates).ShortLabel(standing("waitingDay"))_" are")_" not here."
+    } elseif standing("open") > 0 {
+        set first = name_" promised "_$select(standing("open") = 1: "a truck for ", 1: standing("open")_" trucks, the first for ")_##class(AdventDesk.Core.Dates).ShortLabel(standing("nextDay"))_". Check on "_##class(AdventDesk.Core.Dates).ShortLabel(standing("nextDay") + 1)_"."
+    }
     set advice("recommendation") = ..Fit(first, $select(best = "": "", 1: "Order urgent parts from "_..Name("SC_Data.Supplier", best)_"."))
 
     set cause = name_" delivered "_weekOnTime_" of "_weekDeliveries_" shipments on time in the week of "_weekLabel
@@ -223,6 +230,7 @@ ClassMethod Supplier(supplierId As %String, Output advice) As %Boolean
     if $get(stats("scored")) set impact = impact_", "_(+$get(stats(supplierId, "likelyLate")))_" likely to be late by the late-delivery model"
     set impact = impact_". "_(+$get(stats(supplierId, "openOrders")))_" purchase orders are open."
     if best '= "" set impact = impact_" "_..Name("SC_Data.Supplier", best)_" did best that week: "_##class(AdventDesk.Core.Dates).Pct(+$get(stats(best, "weekOnTime")), stats(best, "weekDeliveries"))_"% on time."
+    if (standing("open") + standing("kept") + standing("broken")) > 0 set impact = impact_" Promises on the phone: "_##class(AdventDesk.Core.Promises).Record(.standing)
     set advice("impact") = ..Cut(impact)
     quit 1
 }

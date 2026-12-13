@@ -37,7 +37,10 @@ each with its screen and the section that explains it:
 The to-do list that leads to these screens is ordered by what each line is worth:
 `GET /today` gives every line the gift baskets and the revenue that depend on it,
 and `GET /shipments/{id}/delay` says what a late truck costs:
-[The price of a decision](#the-price-of-a-decision).
+[The price of a decision](#the-price-of-a-decision). A call to a supplier does not
+end with the call: the desk holds the sheet for it, writes the promise into SCO
+Issue Management and checks the next day whether the truck came:
+[Following a call through](#following-a-call-through).
 
 ## Contents
 
@@ -54,6 +57,7 @@ and `GET /shipments/{id}/delay` says what a late truck costs:
   - [Similar past cases](#similar-past-cases)
   - [Baskets at risk](#baskets-at-risk)
   - [The price of a decision](#the-price-of-a-decision)
+  - [Following a call through](#following-a-call-through)
   - [The calendar](#the-calendar)
 - [The web interface](#the-web-interface)
   - [Today](#today)
@@ -237,9 +241,12 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Core/Dates.cls          date helpers shared by every calculation
   Core/Lots.cls           lot statuses, the next-lot rule (contest task 2), write-off
   Core/Baskets.cls        baskets at risk: demand plan, recipes, usable stock, trucks on the road
+  Core/Promises.cls       what a supplier promised on the phone: kept or broken, checked with the daily feed
   Data/WriteOff.cls       the write-off log
+  Data/Promise.cls        the promises of the suppliers about their trucks, and how each ended
   Data/PastCase.cls       past cases with a vector each, searched by IRIS Vector Search
-  Data/Event.cls          the log of events: issues opened and closed, write-offs, late deliveries
+  Data/Event.cls          the log of events: issues opened and closed, write-offs, late deliveries,
+                          promises kept and broken
   Events/*.cls            what the desk notices by looking at SCO, the sign-in page and
                           the WebSocket that pushes the events to the screens
   Analytics/*.cls         five cubes on the application date and the SCO Business KPIs
@@ -252,7 +259,7 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
                           SCO data model, the storm scenario
   API/Dispatch.cls        REST routes of /api/advent-desk/v1
   API/*.cls               one class per screen: Meta, Today, Summary, Lots, Suppliers, Shipments,
-                          Stores, Humidity, Advent, Issues, Baskets, Report, Events
+                          Stores, Promises, Humidity, Advent, Issues, Baskets, Report, Events
   Summary/*.cls           the morning brief: template, call to a Claude model from Embedded
                           Python, check of every number against the data
   Report/Morning.cls      the morning report as a PDF file, written in Embedded Python
@@ -612,6 +619,62 @@ Chocolate Deluxe Baskets). The data says the same about every truck that day: of
 the 52 on the road none loses a basket by being three days late, and four lose
 baskets if they miss Christmas Eve.
 
+### Following a call through
+
+The to-do list says "Call North Pole Confections". The desk also holds the sheet for
+that call, writes down what the supplier promised, and looks the next day whether
+the truck came.
+
+```bash
+curl -u sam http://localhost:52773/api/advent-desk/v1/suppliers/SUP-0001/call-sheet
+curl -u sam -X POST -H 'Content-Type: application/json' \
+  -d '{"shipmentId":"1a2c5e98-262c-4ae9-b0a0-178b0b37234e","promisedDate":"2026-12-16","note":"At our dock on the 16th."}' \
+  http://localhost:52773/api/advent-desk/v1/suppliers/SUP-0001/promises
+curl -u sam http://localhost:52773/api/advent-desk/v1/suppliers/SUP-0001/promises
+```
+
+**The call sheet** (`GET /suppliers/{id}/call-sheet`) lists every truck of the
+supplier that is on the road: the day it was promised for, the days it is past that
+day, the chance of a late arrival from the late-delivery model, its lines and
+purchase orders, and what it costs when it is not here by Christmas Eve. The cost is
+the count of [The price of a decision](#the-price-of-a-decision), not a second one:
+a truck shows the last option of its `GET /shipments/{id}/delay`, the supplier the
+`impact` of its line on the to-do list. On December 11 North Pole Confections has 13
+trucks on the road, three past their date, and together they hold 96 baskets
+($5,489). One of them, with 290 Dark Chocolate Santas, holds 81 of the 96.
+
+**The promise** (`POST /suppliers/{id}/promises`) is stored
+([`AdventDesk.Data.Promise`](src/AdventDesk/Data/Promise.cls)) and written into SCO
+Issue Management, the way the desk writes every issue: into the open issue about the
+truck or the supplier when there is one, into a new issue about the supplier
+otherwise. The analysis process of the SCO production then renews the
+recommendation of that issue: "North Pole Confections promised a truck for Dec 16.
+Check on Dec 17." One open promise per truck; a promise for a day that has passed,
+for a truck of another supplier or for one that has arrived is refused with the
+reason.
+
+**The check** runs with the daily feed, after the trucks of the new day are received
+([`AdventDesk.Core.Promises`](src/AdventDesk/Core/Promises.cls)), with no scheduler
+of its own. A promise is kept when the truck arrived on or before the promised day,
+and broken when the day has passed without the truck, or the truck arrived later.
+The screens hear of it as an event, `promise.kept` or `promise.broken`
+([Alerts in real time](#alerts-in-real-time)), and the result stays in the record of
+the supplier (`GET /suppliers/{id}/promises`). With the dataset moved day by day
+from December 11: the truck held at customs and promised for the 12th arrived on the
+12th, kept. The truck with the Santas, promised for the 16th, was not there on the
+17th: "North Pole Confections broke its promise: the truck promised for Dec 16 is
+not here", and the issue now says "Call North Pole Confections again". It arrived on
+the 18th, two days after the promise. The record of the supplier reads "Kept 2 of 3
+promises so far."
+
+An issue that the desk opened for promises is closed by the desk when each of them
+is decided and each truck is here, with how it ended as the resolution note. An
+issue that was open before is left to whoever opened it. SCO closes the issue of a
+KPI by itself when the KPI recovers; a promise that is still open then gets an issue
+again at the next check. `?today=` on the two GETs shows a later day and stores
+nothing: no truck arrives in a look ahead, so a promise whose day has passed by
+then shows as broken.
+
 ### The calendar
 
 The dataset is a diary of November 20 to December 11, 2026 and one picture of the
@@ -791,7 +854,8 @@ page came from. `POST /writeoff` there writes lots off for real.
 - Base URL: `http://localhost:52773/api/advent-desk/v1`
 - Authentication: HTTP Basic with the application account
 - Implemented: `/meta`, `/today`, `/summary`, `/items`, `/lots/next`, `/lots`, `/writeoff`
-  (GET and POST), `/suppliers`, `/suppliers/{id}`, `/shipments/inbound`,
+  (GET and POST), `/suppliers`, `/suppliers/{id}`, `/suppliers/{id}/call-sheet`,
+  `/suppliers/{id}/promises` (GET and POST), `/shipments/inbound`,
   `/shipments/{id}/delay`, `/stores`,
   `/humidity` (GET), `/humidity/threshold` (PUT), `/humidity/history`, `/advent`,
   `/issues` (GET and POST), `/issues/{id}/resolve`, `/issues/{id}/similar`, `/baskets`,
@@ -1282,8 +1346,9 @@ on every request, in about a fifth of a second.
 ### Alerts in real time
 
 A screen that is open hears what happens on the desk without being reloaded: an
-issue was opened or closed, lots were written off, deliveries arrived late. The
-events come over a WebSocket, a moment after they happen:
+issue was opened or closed, lots were written off, deliveries arrived late, a
+supplier kept or broke a promise ([Following a call through](#following-a-call-through)).
+The events come over a WebSocket, a moment after they happen:
 
 ```json
 {"id":43,"at":"2026-12-11T08:15:04Z","type":"issue.closed",
@@ -1377,11 +1442,11 @@ docker compose exec sco tail -n 40 /durable/advent-desk/install.log
 
 Tests. The unit tests cover the date helpers, the next-lot rule, the write-off, the
 late-delivery model, the real-time IntegratedML utility, the own dataset, the cubes and Business KPIs
-(against the SQL numbers of the API), the issues, the similar past cases, the baskets at risk, the price of a decision and of a late truck, the morning report, the events of the desk, the look ahead, the played storm week and the daily feed. The
+(against the SQL numbers of the API), the issues, the similar past cases, the baskets at risk, the price of a decision and of a late truck, the promises of a supplier (kept, broken, and their issue in SCO), the morning report, the events of the desk, the look ahead, the played storm week and the daily feed. The
 smoke test calls every implemented endpoint and opens the WebSocket of the events. On December 11 it compares the answers
 with the contest dataset, on a later date it checks their shape. It changes nothing
-unless it is run with `SMOKE_WRITE=1`, which logs and closes an issue, moves the
-humidity threshold and back, writes one expired lot off for real and looks for the
+unless it is run with `SMOKE_WRITE=1`, which logs and closes an issue, writes a
+promise of a supplier down, moves the humidity threshold and back, writes one expired lot off for real and looks for the
 event of each (GitHub Actions does that on its throwaway stack):
 
 ```bash
