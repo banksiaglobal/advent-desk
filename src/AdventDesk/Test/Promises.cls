@@ -170,6 +170,7 @@ Method TestPromiseAndIssue()
         do $$$AssertStatusOK(ex.AsStatus(), "no error on the way")
     }
     for each = first, second {
+        if each do ##class(AdventDesk.Alerts.Rules).Forget("promise|"_each)
         if each do $$$AssertStatusOK(##class(AdventDesk.Data.Promise).Forget(each), "the test promise "_each_" is taken out")
     }
     for n = 1:1:$length(issue, ",") {
@@ -276,6 +277,19 @@ Method TestKeptAndBroken()
         }
         set promise = ##class(AdventDesk.API.Promises).ListBody(supplier).promises.%Get(0)
         do $$$AssertEquals(promise.status_"|"_promise.%GetTypeOf("arrivalDate")_"|"_promise.daysLate_"|"_promise.verdict, "broken|null|1|Broken: promised for "_##class(AdventDesk.Core.Dates).ShortLabel(todayH - 1)_" and not here on "_##class(AdventDesk.Core.Dates).ShortLabel(todayH)_".", "the answer: broken, no arrival, a day late so far")
+        // A broken promise is an alert too
+        do ##class(AdventDesk.Data.Alert).Row(##class(AdventDesk.Data.Alert).IdOf("promise|"_awaited), .alertRow)
+        set alert = ##class(AdventDesk.API.Alerts).AlertObject(alertRow)
+        do $$$AssertEquals(alert.kind_"|"_alert.severity_"|"_alert.target_"|"_alert.params.supplier_"|"_alert.params.shipment, "promise.broken|high|suppliers|"_supplier_"|"_onRoad, "the broken promise is an alert of high severity for the Suppliers screen")
+        do $$$AssertEquals(alert.title, name_" broke its promise: the truck promised for "_##class(AdventDesk.Core.Dates).ShortLabel(todayH - 1)_" is not here", "with the title of its event")
+        do $$$AssertTrue((alert.text [ ("Promised on the phone on "_##class(AdventDesk.Core.Dates).ShortLabel(todayH)_" for "_##class(AdventDesk.Core.Dates).ShortLabel(todayH - 1))) && ($piece(alert.text, ". ", *) = ("Call "_name_" again.")), "its text says when it was promised and to call again: "_alert.text)
+        set delay = ##class(AdventDesk.API.Shipments).DelayBody(onRoad)
+        do $$$AssertEquals($select($isobject(alert.impact): alert.impact.%ToJSON(), 1: ""), delay.options.%Get(delay.options.%Size() - 1).impact.%ToJSON(), "its price is that of the truck not being here by the horizon")
+        do ##class(AdventDesk.Data.Alert).Row(##class(AdventDesk.Data.Alert).IdOf("promise|"_broken), .alertRow)
+        do $$$AssertEquals($list(alertRow, 5)_"|"_$list(alertRow, 10)_"|"_($list(alertRow, 7) [ "The truck arrived on "), "medium||1", "the promise broken by a truck that arrived a day late is an alert of medium severity, without a price")
+        do $$$AssertEquals(##class(AdventDesk.Data.Alert).IdOf("promise|"_kept), 0, "a kept promise is no alert")
+        do $$$AssertStatusOK(##class(AdventDesk.Core.Promises).Check(.report, 0), "one more check")
+        do $$$AssertEquals(##class(AdventDesk.Data.Event).Has("alert|"_alert.id)_"|"_report.broken, "1|0", "raises nothing again")
         do $$$AssertEquals(##class(AdventDesk.Data.Promise).OpenFor(onRoad), 0, "the truck has no open promise, a new one can be written")
         set sheet = ##class(AdventDesk.API.Promises).CallSheetBody(supplier)
         set iterator = sheet.trucks.%GetIterator()
@@ -287,6 +301,7 @@ Method TestKeptAndBroken()
         do $$$AssertStatusOK(ex.AsStatus(), "no error on the way")
     }
     for each = kept, broken, awaited {
+        if each do ##class(AdventDesk.Alerts.Rules).Forget("promise|"_each)
         if each do $$$AssertStatusOK(##class(AdventDesk.Data.Promise).Forget(each), "the test promise "_each_" is taken out")
     }
     for n = 1:1:$listlength(abouts) { do ##class(AdventDesk.Data.Event).Forget($list(abouts, n)) }
