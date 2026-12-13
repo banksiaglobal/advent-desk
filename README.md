@@ -71,6 +71,7 @@ Issue Management and checks the next day whether the truck came:
   - [Looking ahead](#looking-ahead)
   - [The contest checklist](#the-contest-checklist)
   - [Cubes and Business KPIs](#cubes-and-business-kpis)
+  - [How a number was computed](#how-a-number-was-computed)
   - [Dashboard in SCO Workbench](#dashboard-in-sco-workbench)
   - [SQL views for BI tools](#sql-views-for-bi-tools)
   - [Dashboard in Apache Superset](#dashboard-in-apache-superset)
@@ -1139,6 +1140,54 @@ real clock and Advent Desk lives on its application date:
 If SCO cannot answer for a KPI (a cube is being rebuilt, the KPI was deleted), the
 coupon is computed by SQL and marked `source: sql` instead of `sco-kpi`. The unit
 tests check that both ways give the same numbers.
+
+### How a number was computed
+
+A number on a desk is worth as much as the answer to "where is that from?". Every
+coupon of `GET /today` carries the answer in `how`: the formula in words, the numbers
+behind the figure, where they come from (`source`: the SCO Business KPI by name and
+its cube, or the calculation of the desk and the tables it reads), the day it is for
+(`asOf`) and the days it covers (`period`, none for a figure about this moment).
+
+| Coupon | `kind` | The numbers | On Dec 11 |
+| --- | --- | --- | --- |
+| `BSK` baskets at risk | `share` | baskets the shelf alone does not cover, out of all baskets; the terms split them into short and waiting for trucks | 6 of 8: 2 short, 4 waiting |
+| `SUP` suppliers on time | `share` | supply shipments that arrived by the committed day, out of all delivered | 994 of 1,667, 59.6% |
+| `LOT` lots expiring | `share` | lots that expire within the ship window, out of all lots of the warehouse | 51 of 120, 42.5% |
+| `EXP` expired lots | `sum` | expired lots with stock, part by part | 8: 2 of Caramel Popcorn Tin, 1 of six other parts |
+| `HUM` humidity peak | `highest` | the average humidity of every day of the forecast | the highest of 7 days |
+| `STR` late store deliveries | `share` | store shipments that arrived late, out of all delivered | 1,054 of 3,934, 26.8% |
+| `ISS` open issues | `sum` | open issues of SCO by what raised them | 13: 8 expiry, 2 baskets, 2 humidity, 1 supplier KPI |
+
+```bash
+curl -u sam http://localhost:52773/api/advent-desk/v1/today
+```
+
+```json
+{"code": "SUP", "value": 59.6, "display": "59.6%", "source": "sco-kpi", "kpi": "SupplierOnTimeDelivery",
+ "how": {"kind": "share",
+         "formula": "Delivered supply shipments that arrived on the committed day or earlier, as a share of all delivered supply shipments.",
+         "numerator": {"label": "arrived on the committed day or earlier", "value": 994},
+         "denominator": {"label": "delivered supply shipments", "value": 1667},
+         "pct": 59.6, "terms": [],
+         "source": "SCO Business KPI SupplierOnTimeDelivery (cube AdventDeskDeliveries)",
+         "asOf": "2026-12-11", "period": {"from": "2026-11-20", "to": "2026-12-11"}}}
+```
+
+The numbers of a block give the figure of its coupon exactly, and the server checks
+that before it sends the block: a share is its numerator over its denominator, the
+terms of a sum add up to the figure, the highest term is the figure. Where the
+figure is a KPI of SCO and the parts are counted by the desk (the expired lots by
+part, the days of the forecast), the two are different sources that have to agree,
+and `source` names both. If they ever disagree, while a cube is being rebuilt for
+example, the coupon comes without `how` rather than with numbers that do not add
+up. `AdventDesk.Test.How` does the arithmetic again for every coupon, today and a
+week ahead. The blocks follow `?today=` and `?scenario=storm`: a week ahead the lots
+are counted by SQL, and `source` says so.
+
+The to-do lines have had their own explanation since the price of a decision was
+added (`impact.how` and `impact.explain`), and the checklist of the contest names
+its sources in `evidence`. Revenue by basket is one sum per basket and has no block.
 
 ### Dashboard in SCO Workbench
 

@@ -45,7 +45,14 @@ export interface paths {
          *
          *     The examples `live` and `storm` show the list as it was before it had a price
          *     (no `impact`, the earlier order): the tests of the web interface read the first
-         *     one. `ranked` is the answer of the server as it is now.
+         *     one. `ranked` is the answer of the server with the price of every line.
+         *
+         *     Every coupon also says how its figure was computed, in `how`: the formula in
+         *     words, the numbers behind the figure and where they come from. The numbers
+         *     give the figure exactly: a coupon whose two sources disagree for a moment
+         *     comes without `how`, so render it only when it is there. The example
+         *     `howComputed` is the answer of the server as it is now, with `how` on every
+         *     coupon.
          */
         get: operations["getToday"];
         put?: never;
@@ -1078,6 +1085,48 @@ export interface components {
             source: components["schemas"]["Source"];
             /** @description Name of the SCO Business KPI behind the number */
             kpi?: string;
+            /** @description How the figure was computed. The server sends it with every coupon whose figure it can break down so that the numbers add up to the figure, which is all seven on the contest data; it is not in `required` because a coupon comes without it when its sources disagree, and because the examples `live`, `storm` and `ranked` of `/today` were taken before it. */
+            how?: components["schemas"]["CouponHow"];
+        };
+        /** @description How the figure of a coupon was computed. `kind` says how to read the numbers: `share`, `numerator` out of `denominator` (`pct` is that share; a coupon in percent shows `pct`, a coupon that shows "value / total" shows the two counts, and `terms`, when there are any, split the numerator); `sum`, the `terms` add up to the figure; `highest`, the figure is the largest of the `terms`. The server checks this before it sends the block. */
+        CouponHow: {
+            /** @enum {string} */
+            kind: "share" | "sum" | "highest";
+            /** @description The formula in words, a sentence or two */
+            formula: string;
+            /** @description What was counted, for `kind: share`. Null otherwise */
+            numerator: components["schemas"]["CouponHowAmount"] | null;
+            /** @description Out of what, for `kind: share`. Null otherwise */
+            denominator: components["schemas"]["CouponHowAmount"] | null;
+            /** @description numerator / denominator in percent, one decimal. Null when kind is not share */
+            pct: number | null;
+            /** @description The parts of the figure: the two kinds of baskets at risk, the expired lots by part, the humidity of every day of the forecast, the open issues by what raised them. Empty when the figure has no parts worth showing. */
+            terms: components["schemas"]["CouponHowAmount"][];
+            /**
+             * @description Where the numbers come from: the SCO Business KPI by name and its cube, or the calculation of the desk and the tables of SC_Data it reads. When the figure is a KPI and the parts are counted by the desk, it names both.
+             * @example SCO Business KPI SupplierOnTimeDelivery (cube AdventDeskDeliveries)
+             */
+            source: string;
+            /**
+             * Format: date
+             * @description The day the figure is for: today, or the day of `?today=`
+             */
+            asOf: string;
+            /** @description The days the figure covers: the first and the last delivery counted, the days of the forecast, today to the horizon of the baskets, today to the end of the ship window. Null for a figure about this moment (expired lots, open issues). */
+            period: {
+                /** Format: date */
+                from: string;
+                /** Format: date */
+                to: string;
+            } | null;
+        };
+        CouponHowAmount: {
+            /**
+             * @description What the number counts
+             * @example delivered supply shipments
+             */
+            label: string;
+            value: number;
         };
         Todo: {
             rank: number;

@@ -348,6 +348,27 @@ while IFS= read -r ANCHOR; do
     echo "FAIL /contest readme $ANCHOR is not a heading of the README"; FAILED=1
   fi
 done <<<"$(curl -s -u "$AUTH" "$BASE/contest" | grep -o '"readme":"#[^"]*"' | sed 's/"readme":"\(.*\)"/\1/' | sort -u)"
+# Every coupon of /today says how its figure was computed: the formula in words,
+# the numbers behind the figure and where they come from. That the numbers give
+# the figure is checked coupon by coupon in the unit tests (AdventDesk.Test.How)
+# and by the server before it sends a block; here, that the desk user gets one
+# with every coupon.
+how_on_every_coupon() {
+  local query="$1" body coupons hows
+  body="$(curl -s -u "$AUTH" "$BASE/today$query")"
+  coupons="$(grep -o '"code":"[A-Z]*","label"' <<<"$body" | wc -l | tr -d ' ')"
+  hows="$(grep -o '"how":{"kind":"[a-z]*","formula":"' <<<"$body" | wc -l | tr -d ' ')"
+  if [ "$coupons" -ge 6 ] && [ "$coupons" = "$hows" ]; then
+    echo "ok   /today$query: how on each of the $coupons coupons"
+  else
+    echo "FAIL /today$query: $coupons coupons, $hows with how"; FAILED=1
+  fi
+}
+how_on_every_coupon ""
+check "/today" 200 '"how":{"kind":"share","formula":"Delivered supply shipments that arrived on the committed day or earlier, as a share of all delivered supply shipments.","numerator":{"label":"arrived on the committed day or earlier","value":' '"source":"SCO Business KPI SupplierOnTimeDelivery (cube AdventDeskDeliveries)","asOf":"'"$TODAY"'","period":{"from":"20'
+check "/today" 200 '"terms":[{"label":"short even if every truck arrives","value":' '"source":"Core/Baskets (bills of materials, sales orders, lots and supply shipments of SC_Data)","asOf":"'"$TODAY"'","period":{"from":"'"$TODAY"'","to":"'
+check "/today" 200 '"how":{"kind":"sum","formula":"Issues in SCO Issue Management that are not closed, by what raised them.","numerator":null,"denominator":null,"pct":null,"terms":[' '"source":"SQL over SC_Data.Issue (API/Issues)","asOf":"'"$TODAY"'","period":null}'
+check "/today" 200 '"how":{"kind":"highest","formula":"The highest daily average humidity among the days of the forecast for the warehouse, percent."' '(cube AdventDeskHumidity); the days are the forecast of Open-Meteo, read 20'
 # The numbers of the Today screen are SCO Business KPIs, and SCO answers for them itself
 check "/today" 200 '"source":"sco-kpi"' '"kpi":"SupplierOnTimeDelivery"' '"kpi":"InventoryExpiringSoon"' '"kpi":"InventoryExpired"' '"kpi":"SalesOrdersLate"'
 check "/api/SC/scbi/v1/kpi/definitions/SupplierOnTimeDelivery" 200 '"cube":"AdventDeskDeliveries"' '"valueType":"percentage"'
@@ -449,6 +470,10 @@ check "/meta" 200 "\"applicationDate\":\"$TODAY\"" '"previewUntil":"20'
 AHEAD="$(curl -s -u "$AUTH" "$BASE/meta" | sed -n 's/.*"previewUntil":"\([0-9-]*\)".*/\1/p')"
 check "/meta?today=$AHEAD" 200 "\"today\":\"$AHEAD\",\"clock\":\"preview\"" "\"applicationDate\":\"$TODAY\""
 check "/today?today=$AHEAD" 200 "{\"today\":\"$AHEAD\"" '"coupons":[' '"code":"EXP"' '"impact":{"kind":"' '"todoOrder":"'
+# The coupons of a later day say how they were computed too, as of that day: the
+# lots are counted by SQL there, and the block says so
+how_on_every_coupon "?today=$AHEAD"
+check "/today?today=$AHEAD" 200 '"source":"Core/Lots (SQL over SC_Data.ProductInventory)","asOf":"'"$AHEAD"'","period":{"from":"'"$AHEAD"'","to":"' '"source":"Core/Lots (SQL over SC_Data.ProductInventory)","asOf":"'"$AHEAD"'","period":null}'
 [ -n "$SHIPMENT" ] && check "/shipments/$SHIPMENT/delay?today=$AHEAD" 200 "{\"today\":\"$AHEAD\"" '"options":['
 check "/suppliers/SUP-0001/call-sheet?today=$AHEAD" 200 "{\"today\":\"$AHEAD\"" '"trucks":[' '"history":{"kept":'
 check "/suppliers/SUP-0001/promises?today=$AHEAD" 200 "{\"today\":\"$AHEAD\"" '"counts":{"open":'
@@ -470,6 +495,9 @@ SCENARIO="$(curl -s -u "$AUTH" "$BASE/humidity" | sed -n 's/.*"scenario":"\([a-z
 check "/humidity?scenario=storm" 200 '"source":"scenario-file","scenario":"storm"' '"humidityPct":93'
 # The damp dock of the played week is a safety line of the to-do list
 check "/today?scenario=storm" 200 '"code":"HUM"' 'storm scenario' '"target":"humidity","params":{},"impact":{"kind":"safety"'
+# ... and its peak says which days it is the highest of
+how_on_every_coupon "?scenario=storm"
+check "/today?scenario=storm" 200 '"source":"The days of the storm scenario file of the desk, read 20' '"value":93}'
 check "/summary?scenario=storm" 200 '"source":"template","reason":"preview"'
 check "/humidity?scenario=blizzard" 400 'The scenario is live or storm'
 send "/issues?scenario=storm" '{"title":"Smoke test: an issue of a week that is only played","source":"manual","severity":"low"}' 400 'it goes with GET only'
@@ -512,6 +540,11 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   check "/meta" 200 '"today":"2026-12-11"' '"lastDay":"2026-12-11"' '"daysGenerated":0'
   check "/lots/next?item=PART003" 200 '"lotCode":"LOT-003-006"' '"expirationDate":"2027-01-11"' '"tooCloseToShip":5'
   check "/today" 200 '"display":"59.6%"' '"display":"51 / 120"' '"display":"1,054"' '"note":"26.8% of 3,934 delivered"'
+  # How those were computed: the counts behind each figure
+  check "/today" 200 '"numerator":{"label":"arrived on the committed day or earlier","value":994},"denominator":{"label":"delivered supply shipments","value":1667},"pct":59.6,"terms":[]' '"period":{"from":"2026-11-20","to":"2026-12-11"}'
+  check "/today" 200 '"numerator":{"label":"lots that expire within 21 days","value":51},"denominator":{"label":"lots of the warehouse, whatever their state","value":120},"pct":42.5' '"period":{"from":"2026-12-11","to":"2027-01-01"}'
+  check "/today" 200 '"numerator":{"label":"arrived after the committed time","value":1054},"denominator":{"label":"delivered store shipments","value":3934},"pct":26.8' '"period":{"from":"2026-11-20","to":"2026-12-09"}'
+  check "/today" 200 '"numerator":{"label":"baskets the shelf alone does not cover","value":6},"denominator":{"label":"baskets","value":8},"pct":75,"terms":[{"label":"short even if every truck arrives","value":2},{"label":"waiting for trucks on the road","value":4}]' '"period":{"from":"2026-12-11","to":"2026-12-24"}'
   check "/api/SC/scbi/v1/kpi/values/SalesOrdersLate" 200 '"rawValue":1054,"baseValue":3934'
   # The model against the last week of the dataset. A stack on the snapshot date has
   # kept no chances for deliveries, so the days are replayed.
@@ -554,7 +587,7 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   # Baskets: 2 short, 4 wait for trucks, 2 covered; the Santas are shared by the two short ones
   check "/baskets" 200 '"horizon":"2026-12-24","summary":{"total":8,"short":2,"dependOnTrucks":4,"covered":2}' '{"id":"PROD003","name":"Chocolate Deluxe Basket","demand":517,"canBuild":46,"withTrucks":277,"short":240,"status":"short","limitingItem":"PART008","limitingItemName":"Dark Chocolate Santas","limitingItemShared":true}' '{"id":"PROD005","name":"Nutcracker Nut Sampler","demand":143,"canBuild":143,"withTrucks":143,"short":0,"status":"covered","limitingItem":null,"limitingItemName":null,"limitingItemShared":false}'
   check "/baskets/PROD003" 200 '"verdict":"Even if all 8 trucks with Dark Chocolate Santas arrive on time, the warehouse is 1,969 units short across every basket that uses them. Order more today."' '{"item":"PART008","itemName":"Dark Chocolate Santas","quantityPerBasket":3,"needed":4247,"onShelf":380,"onRoad":1898,"status":"short"}' '"supplierName":"Harvest Hollow Nut Co.","committedDeliveryDate":"2026-12-06","quantity":110,"pastDue":true,"lateChancePct":null'
-  check "/today" 200 '{"code":"BSK","label":"Baskets at risk by Dec 24","value":6,"unit":"count","display":"6 / 8","note":"2 short even if every truck arrives","status":"warning","target":"baskets","source":"sql","total":8}' '"title":"Order 1,969 more Dark Chocolate Santas today","why":"Office Party Sharing Tray and Chocolate Deluxe need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278."'
+  check "/today" 200 '{"code":"BSK","label":"Baskets at risk by Dec 24","value":6,"unit":"count","display":"6 / 8","note":"2 short even if every truck arrives","status":"warning","target":"baskets","source":"sql","total":8,"how":{"kind":"share",' '"title":"Order 1,969 more Dark Chocolate Santas today","why":"Office Party Sharing Tray and Chocolate Deluxe need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278."'
   # What the lines are worth on the contest dataset: the order of Santas, the call
   # to the supplier with two of the trucks that carry them, a lot no basket waits for
   check "/today" 200 '"params":{"basket":"PROD008"},"impact":{"kind":"revenue","baskets":553,"revenue":31609.47,"currency":"USD","display":"553 baskets, $31,609"' '{"id":"PROD008","name":"Office Party Sharing Tray","with":674,"without":361,"baskets":313,"price":54.99,"revenue":17211.87}' '{"item":"PART008","itemName":"Dark Chocolate Santas","needed":4247,"onShelf":380,"onRoad":1898,"units":1969,"baskets":553}'
