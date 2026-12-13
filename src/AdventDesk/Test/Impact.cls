@@ -433,7 +433,7 @@ Method TestDelayOnTheRoad()
         quit:n=""
         set trucks($list(line, 1)) = $list(line, 2)
     }
-    set (count, wrong, costly) = 0, shipment = ""
+    set (count, wrong, costly, asked) = 0, shipment = ""
     for {
         set shipment = $order(trucks(shipment), 1, supplier)
         quit:shipment=""
@@ -455,7 +455,23 @@ Method TestDelayOnTheRoad()
         // Never more than all the trucks of its supplier together
         do ##class(AdventDesk.Core.Impact).Supplier(.board, .lines, supplier, .price, .worth)
         if last.impact.baskets > worth("baskets") set wrong = wrong + 1, why(shipment) = "worth more than every truck of its supplier"
-        if last.impact.baskets > 0 set costly = costly + 1
+        if last.impact.baskets > 0 {
+            set costly = costly + 1
+            // Any number of days can be asked for: up to the days in hand nothing is
+            // lost, one day more costs what "not here by the horizon" costs
+            set slack = body.slackDays
+            if (body.%GetTypeOf("slackDays") = "number") && (slack + 1 <= ##class(AdventDesk.API.Shipments).#MAXDELAYDAYS) {
+                set past = ##class(AdventDesk.API.Shipments).DelayBody(shipment, slack + 1)
+                set first = past.options.%Get(0)
+                if (past.options.%Size() '= 2) || (first.days '= (slack + 1)) || first.arrivesInTime set wrong = wrong + 1, why(shipment) = "a day past its slack is not answered as asked"
+                if (first.impact.baskets '= last.impact.baskets) || (first.impact.revenue '= last.impact.revenue) set wrong = wrong + 1, why(shipment) = "a day past its slack costs "_first.impact.display_", not here at all "_last.impact.display
+                if slack > 0 {
+                    set within = ##class(AdventDesk.API.Shipments).DelayBody(shipment, slack).options.%Get(0)
+                    if 'within.arrivesInTime || (within.impact.baskets '= 0) set wrong = wrong + 1, why(shipment) = "the last day in hand already costs "_within.impact.display
+                }
+                set asked = asked + 1
+            }
+        }
     }
     set shipment = ""
     for {
@@ -465,6 +481,7 @@ Method TestDelayOnTheRoad()
     }
     do $$$AssertTrue(count > 0, count_" trucks on the road, "_costly_" of them cost baskets when they do not arrive")
     do $$$AssertEquals(wrong, 0, "every truck has its answers, and they hold together")
+    do $$$AssertTrue((costly = 0) || (asked > 0), asked_" of them asked for a day past their slack: it costs what not arriving costs")
 }
 
 }
