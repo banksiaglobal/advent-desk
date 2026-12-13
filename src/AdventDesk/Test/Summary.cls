@@ -66,6 +66,17 @@ Method TestTemplate()
     // The template passes the check a model has to pass
     set facts = ##class(AdventDesk.Summary.Brief).Facts(..Today())
     do $$$AssertEquals(##class(AdventDesk.Summary.Numbers).Missing(##class(AdventDesk.Summary.Brief).Text(sentences), facts.%ToJSON()), "", "every number of the template is in the facts")
+
+    // A line that baskets depend on says what it is worth
+    set today = ..Today()
+    set today.todos.%Get(2).impact = {"kind": "revenue", "baskets": 96, "revenue": 5489.04, "display": "96 baskets, $5,489"}
+    set today.todos.%Get(0).impact = {"kind": "revenue", "baskets": 0, "revenue": 0, "display": "No baskets at stake"}
+    set today.todos.%Get(1).impact = {"kind": "safety", "baskets": null, "revenue": null, "display": "Safety first"}
+    set facts = ##class(AdventDesk.Summary.Brief).Facts(today)
+    do $$$AssertEquals(facts.todo.%Get(2).worth_"|"_facts.todo.%Get(0).%GetTypeOf("worth")_"|"_facts.todo.%Get(1).%GetTypeOf("worth"), "96 baskets, $5,489|unassigned|unassigned", "the facts carry the value of a line that has one")
+    set sentences = ##class(AdventDesk.Summary.Brief).Template(facts)
+    do $$$AssertEquals(sentences.%Get(2), "Start with: pack Butter Sugar Cookies from LOT-003-006; then pull 8 expired lots off the shelves; then call North Pole Confections (96 baskets, $5,489).", "and the template names it")
+    do $$$AssertEquals(##class(AdventDesk.Summary.Numbers).Missing(##class(AdventDesk.Summary.Brief).Text(sentences), facts.%ToJSON()), "", "with numbers that are in the facts")
 }
 
 Method TestTemplateOnAQuietDay()

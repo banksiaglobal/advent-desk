@@ -9,7 +9,7 @@ Method TestRender()
     set model = {"meta": {"today": "2026-12-11", "dateLabel": "Friday, December 11, 2026", "daysToChristmasEve": 13, "warehouse": "Test (warehouse)", "generatedAt": "2026-12-11 07:00 UTC"}}
     set model.brief = {"sentences": ["One sentence.", "Another – with a dash."], "by": "Put together"}
     set model.coupons = [{"code": "EXP", "label": "Expired, still on shelves", "display": "8 lots", "note": "5,091 units to write off", "status": "warning", "sourceLabel": "SCO KPI"}]
-    set model.todos = [{"rank": 1, "title": "Pull 8 expired lots off the shelves", "why": "5,091 units.", "status": "warning"}]
+    set model.todos = [{"rank": 1, "title": "Pull 8 expired lots off the shelves", "why": "5,091 units.", "status": "warning"}, {"rank": 2, "title": "Call North Pole Confections", "why": "1 of 20 deliveries on time.", "status": "warning", "impact": {"kind": "revenue", "baskets": 96, "revenue": 5489.04, "display": "96 baskets, $5,489"}}]
     set model.suppliers = {"weekLabel": "Dec 7–11", "kpi": "SupplierOnTimeDelivery", "watchingThreshold": 75, "warningThreshold": 50, "rows": [{"name": "North Pole Confections", "weekOnTimePct": 5, "weekOnTime": 1, "weekDeliveries": 20, "status": "warning"}, {"name": "Nobody Delivered", "weekOnTimePct": 0, "weekOnTime": 0, "weekDeliveries": 0, "status": "ok"}]}
     set model.baskets = {"horizonLabel": "Dec 24", "summary": {"short": 1, "dependOnTrucks": 0, "covered": 0}, "rows": [{"name": "Chocolate Deluxe Basket", "demand": 517, "canBuild": 46, "withTrucks": 277, "short": 240, "status": "short"}]}
     set model.humidity = {"threshold": 80, "scenario": "live", "attribution": "Weather data by Open-Meteo.com, CC BY 4.0", "days": [{"label": "Fri 11", "humidityPct": 85, "above": true}, {"label": "Sat 12", "humidityPct": 69, "above": false}]}
@@ -17,7 +17,7 @@ Method TestRender()
 
     set pdf = ##class(AdventDesk.Report.Morning).Render(model.%ToJSON())
     do ..Sound(pdf, 2, "a small report")
-    for text = "(Advent Desk)", "(8 lots)", "(Pull 8 expired lots off the shelves)", "(North Pole Confections)", "(no deliveries)", "(240 of 517 short)", "(Weather data by Open-Meteo.com, CC BY 4.0)", "(Page 2 of 2)" {
+    for text = "(Advent Desk)", "(8 lots)", "(Pull 8 expired lots off the shelves)", "(96 baskets, $5,489)", "(2 things, safety first, then by the revenue at stake)", "(North Pole Confections)", "(no deliveries)", "(240 of 517 short)", "(Weather data by Open-Meteo.com, CC BY 4.0)", "(Page 2 of 2)" {
         do $$$AssertTrue(pdf [ text, "it says "_text)
     }
     do $$$AssertTrue(pdf [ "(Test \(warehouse\))", "brackets in a text are escaped")

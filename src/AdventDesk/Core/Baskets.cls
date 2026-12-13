@@ -115,25 +115,22 @@ ClassMethod Board(Output board, todayH As %Integer = "")
         set board("part", item, "status") = ..Status(needed, board("part", item, "onShelf"), board("part", item, "onShelf") + board("part", item, "onRoad"))
     }
 
-    // Every basket gets its share of every part
+    // Every basket gets its share of every part: of the shelf alone, then of the shelf and the road
+    set item = ""
+    for {
+        set item = $order(board("part", item))
+        quit:item=""
+        set shelf(item) = board("part", item, "onShelf"), both(item) = shelf(item) + board("part", item, "onRoad")
+    }
+    do ..Buildable(.board, .shelf, .fromShelf)
+    do ..Buildable(.board, .both, .fromBoth)
     set id = ""
     for {
         set id = $order(board("basket", id))
         quit:id=""
         set demand = board("basket", id, "demand")
-        set (canBuild, withTrucks) = demand, (shelfPart, truckPart) = ""
-        set item = ""
-        for {
-            set item = $order(board("basket", id, "part", item), 1, quantity)
-            quit:item=""
-            set needed = board("part", item, "needed")
-            continue:needed=0
-            set share = board("part", item, "basket", id) / needed
-            set fromShelf = (board("part", item, "onShelf") * share) \ quantity
-            set fromBoth = ((board("part", item, "onShelf") + board("part", item, "onRoad")) * share) \ quantity
-            if fromShelf < canBuild set canBuild = fromShelf, shelfPart = item
-            if fromBoth < withTrucks set withTrucks = fromBoth, truckPart = item
-        }
+        set canBuild = fromShelf(id), shelfPart = fromShelf(id, "limiting")
+        set withTrucks = fromBoth(id), truckPart = fromBoth(id, "limiting")
         set status = ..Status(demand, canBuild, withTrucks)
         set board("basket", id, "canBuild") = canBuild, board("basket", id, "withTrucks") = withTrucks
         set board("basket", id, "short") = demand - withTrucks
@@ -172,6 +169,37 @@ ClassMethod Board(Output board, todayH As %Integer = "")
     }
 }
 
+/// What a supply builds: built(id) baskets of every basket of the board when there
+/// are supply(item) units of every part (a part that is not named counts as none),
+/// never more than the demand, and built(id, "limiting"), the part that holds the
+/// basket back, "" when its demand is met. A part that several baskets use is
+/// divided between them in proportion to what each needs. The board counts the
+/// shelf and the road with it, and AdventDesk.Core.Impact everything it asks
+/// "what if" about, so the two can never disagree.
+ClassMethod Buildable(ByRef board, ByRef supply, Output built)
+{
+    kill built
+    set id = ""
+    for {
+        set id = $order(board("basket", id))
+        quit:id=""
+        set count = board("basket", id, "demand"), limiting = ""
+        set item = ""
+        for {
+            set item = $order(board("basket", id, "part", item), 1, quantity)
+            quit:item=""
+            set needed = board("part", item, "needed")
+            continue:needed=0
+            set units = +$get(supply(item))
+            if units < 0 set units = 0
+            // Multiplied before it is divided: a supply that is exactly what is needed gives exactly the demand
+            set share = ((units * board("part", item, "basket", id)) / needed) \ quantity
+            if share < count set count = share, limiting = item
+        }
+        set built(id) = count, built(id, "limiting") = limiting
+    }
+}
+
 /// covered when the shelf is enough, trucks when the shelf and the road together are, short otherwise
 ClassMethod Status(needed As %Numeric, onShelf As %Numeric, withRoad As %Numeric) As %String
 {
@@ -187,6 +215,38 @@ ClassMethod OnTheRoad(Output road)
     if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message)
     while rs.%Next() {
         if rs.%Get("productId") '= "" set road(rs.%Get("productId")) = $get(road(rs.%Get("productId"))) + rs.%Get("quantityShipped")
+    }
+}
+
+/// Every line of the supply shipments on the road, soonest first:
+/// lines(n) = $listbuild(shipment id, supplier id, committed day number, part, units)
+ClassMethod RoadLines(Output lines)
+{
+    kill lines
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT s.uid, s.supplierId, s.committedTimeOfArrival, l.productId, l.quantityShipped FROM SC_Data.SupplyShipmentLine l JOIN SC_Data.SupplyShipment s ON s.uid = l.supplyShipmentId WHERE s.status = 'Shipped'")
+    if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message)
+    while rs.%Next() {
+        set id = rs.%Get("uid"), item = rs.%Get("productId"), committedH = ##class(AdventDesk.Core.Dates).ToH(rs.%Get("committedTimeOfArrival"))
+        continue:(id="")||(item="")
+        // A shipment may carry the part on more than one line
+        set units = rs.%Get("quantityShipped") + $listget($get(sorted(+committedH, id, item)), 5)
+        set sorted(+committedH, id, item) = $listbuild(id, rs.%Get("supplierId"), committedH, item, units)
+    }
+    set (day, n) = ""
+    for {
+        set day = $order(sorted(day))
+        quit:day=""
+        set id = ""
+        for {
+            set id = $order(sorted(day, id))
+            quit:id=""
+            set item = ""
+            for {
+                set item = $order(sorted(day, id, item), 1, line)
+                quit:item=""
+                set lines($increment(n)) = line
+            }
+        }
     }
 }
 

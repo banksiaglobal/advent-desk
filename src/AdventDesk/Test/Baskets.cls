@@ -203,7 +203,7 @@ Method TestToday()
     if (##class(AdventDesk.Config).Today() '= ##class(AdventDesk.Config).#SNAPSHOTDATE) quit
     do $$$AssertEquals(coupon.label_": "_coupon.display_", "_coupon.note, "Baskets at risk by Dec 24: 6 / 8, 2 short even if every truck arrives", "December 11: the coupon")
     do $$$AssertEquals(todo.title_" "_todo.why, "Order 1,969 more Dark Chocolate Santas today Office Party Sharing Tray and Chocolate Deluxe need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278.", "and the to-do")
-    do $$$AssertEquals(todo.rank, 2, "second on the list")
+    do $$$AssertEquals(todo.impact.display, "553 baskets, $31,609", "with what it is worth: its place on the list follows from that")
 }
 
 /// The cube says of every product what the board says, and the KPI counts the short ones

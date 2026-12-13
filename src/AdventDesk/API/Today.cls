@@ -1,4 +1,7 @@
 /// GET /today: the coupons, the to-do list and revenue by basket.
+/// Every line of the to-do list carries its `impact`, the gift baskets and the
+/// revenue that depend on it (AdventDesk.API.Impact), and the list is in the
+/// order of that value: see AdventDesk.API.Impact.Sort().
 /// The coupon for baskets at risk (BSK) is there when the data has baskets, its
 /// to-do when a part is short even with every truck on the road. The coupon for
 /// dock humidity (HUM) is there when there is a forecast, its to-do when the
@@ -37,12 +40,13 @@ ClassMethod Body() As %DynamicObject
     do body.coupons.%Push(..StoreCoupon(stores))
     do body.coupons.%Push(..IssueCoupon())
 
-    set body.todos = []
-    for todo = ..PackTodo(.inventory), ..BasketTodo(.baskets), ..WriteoffTodo(writeoff), ..SupplierTodo(suppliers), ..HumidityTodo(humidity) {
-        continue:'$isobject(todo)
-        do todo.%Set("rank", body.todos.%Size() + 1, "number")
-        do body.todos.%Push(todo)
+    do ##class(AdventDesk.API.Impact).Context(.baskets, .context)
+    set todos = []
+    for todo = ..PackTodo(.inventory, .baskets, .context), ..BasketTodo(.baskets, .context), ..WriteoffTodo(writeoff), ..SupplierTodo(suppliers, .baskets, .context), ..HumidityTodo(humidity) {
+        if $isobject(todo) do todos.%Push(todo)
     }
+    set body.todos = ##class(AdventDesk.API.Impact).Sort(todos)
+    set body.todoOrder = ##class(AdventDesk.API.Impact).#ORDER
 
     set body.revenueByBasket = ..Revenue()
     quit body
@@ -167,7 +171,7 @@ ClassMethod HumidityTodo(humidity As %DynamicObject) As %DynamicObject
         if '$isobject(most) || (item.quantity > most.quantity) set most = item
     }
     if $isobject(most) set why = why_" "_..Count(units)_" units of soft goods go stale first, "_..PlainName(most.itemName)_" most of all."
-    quit {"rank": 0, "title": (title), "why": (why), "status": "warning", "target": "humidity", "params": {}}
+    quit {"rank": 0, "title": (title), "why": (why), "status": "warning", "target": "humidity", "params": {}, "impact": (##class(AdventDesk.API.Impact).Dock(humidity))}
 }
 
 /// Baskets the shelf alone does not cover by the horizon, out of all baskets
@@ -185,7 +189,7 @@ ClassMethod BasketCoupon(ByRef baskets) As %DynamicObject
 
 /// "Order N more X today" for the part that is the most units short even with
 /// every truck on the road
-ClassMethod BasketTodo(ByRef baskets) As %DynamicObject
+ClassMethod BasketTodo(ByRef baskets, ByRef context) As %DynamicObject
 {
     set worst = "", missing = 0
     set item = ""
@@ -211,7 +215,7 @@ ClassMethod BasketTodo(ByRef baskets) As %DynamicObject
     if $listlength(names) > 1 set who = $listtostring($list(names, 1, * - 1), ", ")_" and "_$listget(names, *)
     set why = who_" need"_$select($listlength(names) = 1: "s", 1: "")_" "_..Count(baskets("part", worst, "needed"))_" by "_##class(AdventDesk.Core.Dates).ShortLabel(baskets("horizon"))_". "
     set why = why_"Shelf plus every truck on the road gives "_..Count(baskets("part", worst, "onShelf") + baskets("part", worst, "onRoad"))_"."
-    quit {"rank": 0, "title": ("Order "_..Count(missing)_" more "_..PlainName(baskets("part", worst, "name"))_" today"), "why": (why), "status": "warning", "target": "baskets", "params": {"basket": (first)}}
+    quit {"rank": 0, "title": ("Order "_..Count(missing)_" more "_..PlainName(baskets("part", worst, "name"))_" today"), "why": (why), "status": "warning", "target": "baskets", "params": {"basket": (first)}, "impact": (##class(AdventDesk.API.Impact).Order(.baskets, .context, worst, missing))}
 }
 
 /// "Chocolate Deluxe Basket" becomes "Chocolate Deluxe"
@@ -230,13 +234,13 @@ ClassMethod IssueCoupon() As %DynamicObject
 }
 
 /// "Pack X from LOT-..." for the part with the most units that can no longer ship
-ClassMethod PackTodo(ByRef inventory) As %DynamicObject
+ClassMethod PackTodo(ByRef inventory, ByRef baskets, ByRef context) As %DynamicObject
 {
     if '$data(inventory("pack", "item")) quit ""
     set next = inventory("pack", "next"), lots = inventory("pack", "lots")
     set why = "Good until "_##class(AdventDesk.Core.Dates).LongLabel(##class(AdventDesk.Core.Dates).ToH(next.expirationDate))_". "
     set why = why_lots_" older lot"_$select(lots = 1: "", 1: "s")_" ("_..Count(inventory("pack", "units"))_" units) expire before they could reach a store."
-    quit {"rank": 0, "title": ("Pack "_..PlainName(inventory("pack", "name"))_" from "_next.lotCode), "why": (why), "status": "watching", "target": "lots", "params": {"item": (inventory("pack", "item"))}}
+    quit {"rank": 0, "title": ("Pack "_..PlainName(inventory("pack", "name"))_" from "_next.lotCode), "why": (why), "status": "watching", "target": "lots", "params": {"item": (inventory("pack", "item"))}, "impact": (##class(AdventDesk.API.Impact).Lot(.baskets, .context, inventory("pack", "item"), inventory("pack", "name"), next))}
 }
 
 ClassMethod WriteoffTodo(writeoff As %DynamicObject) As %DynamicObject
@@ -245,11 +249,11 @@ ClassMethod WriteoffTodo(writeoff As %DynamicObject) As %DynamicObject
     if count = 0 quit ""
     set oldest = writeoff.lots.%Get(0)
     set why = ..Count(writeoff.totalQuantity)_" units, oldest is "_..PlainName(oldest.itemName)_" from "_##class(AdventDesk.Core.Dates).ShortLabel(##class(AdventDesk.Core.Dates).ToH(oldest.expirationDate))_"."
-    quit {"rank": 0, "title": ("Pull "_count_" expired lot"_$select(count = 1: "", 1: "s")_" off the shelves"), "why": (why), "status": "warning", "target": "writeoff", "params": {}}
+    quit {"rank": 0, "title": ("Pull "_count_" expired lot"_$select(count = 1: "", 1: "s")_" off the shelves"), "why": (why), "status": "warning", "target": "writeoff", "params": {}, "impact": (##class(AdventDesk.API.Impact).Expired(writeoff))}
 }
 
 /// "Call X" for the supplier with the worst week
-ClassMethod SupplierTodo(suppliers As %DynamicObject) As %DynamicObject
+ClassMethod SupplierTodo(suppliers As %DynamicObject, ByRef baskets, ByRef context) As %DynamicObject
 {
     set worst = ""
     set iterator = suppliers.suppliers.%GetIterator()
@@ -263,7 +267,7 @@ ClassMethod SupplierTodo(suppliers As %DynamicObject) As %DynamicObject
     set why = why_worst.inbound_" shipment"_$select(worst.inbound = 1: "", 1: "s")_" on the road, "_worst.overdue_" already past the committed date"
     if (worst.%GetTypeOf("likelyLate") = "number") && (worst.likelyLate > worst.overdue) set why = why_", "_(worst.likelyLate - worst.overdue)_" more likely late"
     set why = why_"."
-    quit {"rank": 0, "title": ("Call "_worst.name), "why": (why), "status": (worst.status), "target": "suppliers", "params": {"supplier": (worst.id)}}
+    quit {"rank": 0, "title": ("Call "_worst.name), "why": (why), "status": (worst.status), "target": "suppliers", "params": {"supplier": (worst.id)}, "impact": (##class(AdventDesk.API.Impact).Supplier(.baskets, .context, worst.id, worst.name))}
 }
 
 /// Revenue of the sales order lines by basket, largest first
