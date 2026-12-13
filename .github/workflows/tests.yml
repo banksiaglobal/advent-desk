@@ -24,9 +24,20 @@ jobs:
         # The contest dataset as it came, and three days later (a Monday), when the
         # daily feed has written three days after it.
         today: ["2026-12-11", "2026-12-14"]
+        # The later day also has the Mailpit mailbox of the profile mail, so that the
+        # alerts go out over SMTP and the smoke test finds them there. The day of the
+        # dataset has no delivery channel, as the online demo.
+        include:
+          - today: "2026-12-14"
+            mail: mailpit
     name: backend (${{ matrix.today }})
     env:
       ADVENT_DESK_TODAY: ${{ matrix.today }}
+      COMPOSE_PROFILES: ${{ matrix.mail && 'mail' || '' }}
+      ADVENT_DESK_SMTP_HOST: ${{ matrix.mail }}
+      ADVENT_DESK_SMTP_PORT: ${{ matrix.mail && '1025' || '' }}
+      ADVENT_DESK_ALERT_TO: ${{ matrix.mail && 'sam@crunchco.example' || '' }}
+      MAILPIT_URL: ${{ matrix.mail && 'http://localhost:8025' || '' }}
     steps:
       - uses: actions/checkout@v4
 
