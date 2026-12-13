@@ -132,6 +132,7 @@ ClassMethod Today() As %DynamicObject
         if todo.params.supplier '= "" do ..Entity(..NameOf(..SupplierNames(), todo.params.supplier), todo.target, todo.params)
         if todo.params.basket '= "" do ..Entity(..NameOf(..BasketNames(), todo.params.basket), todo.target, todo.params)
         if todo.params.item '= "" do ..Entity(..NameOf(..ItemNames(), todo.params.item), todo.target, todo.params)
+        do ..Screen(todo.target)
     }
     quit ..Lean(body)
 }
@@ -273,6 +274,10 @@ ClassMethod Alerts(unread As %Boolean = 0) As %DynamicObject
         do alert.%Remove("delivery")
         do alert.%Remove("readAt")
         do alert.%Remove("at")
+        // The supplier or the part of an alert leads where the alert does: to the truck, to the lots
+        if $isobject(alert.params) && (alert.params.supplier '= "") do ..Entity(..NameOf(..SupplierNames(), alert.params.supplier), alert.target, alert.params)
+        if $isobject(alert.params) && (alert.params.item '= "") do ..Entity(..NameOf(..ItemNames(), alert.params.item), alert.target, alert.params)
+        do ..Screen(alert.target)
     }
     quit ..Lean(body)
 }
@@ -280,6 +285,7 @@ ClassMethod Alerts(unread As %Boolean = 0) As %DynamicObject
 ClassMethod Humidity() As %DynamicObject
 {
     do ..Source("GET /humidity")
+    do ..Screen("humidity")
     quit ##class(AdventDesk.API.Humidity).ForecastBody()
 }
 
@@ -303,6 +309,14 @@ ClassMethod Entity(label As %String, target As %String, params As %DynamicObject
     if $data(%AdventDeskAsk("entityKey", key)) quit
     set %AdventDeskAsk("entityKey", key) = ""
     set %AdventDeskAsk("entity", $increment(%AdventDeskAsk("entity"))) = $listbuild(label, target, params.%ToJSON())
+}
+
+/// The screens that have no supplier, basket or part to go by lead from their own
+/// word: an answer that speaks of humidity opens the humidity screen
+ClassMethod Screen(target As %String)
+{
+    if target = "humidity" do ..Entity("Humidity", "humidity")
+    if target = "writeoff" do ..Entity("Expired lots", "writeoff")
 }
 
 /// The sources noted so far, as the answer of POST /ask shows them
