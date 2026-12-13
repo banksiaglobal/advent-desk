@@ -231,6 +231,10 @@ SCO image, installs IPM, builds the package from this folder, installs that pack
 a second plain SCO that has nothing else of this repository, and runs the unit tests
 there. It prints `IPM_CHECK=OK`.
 
+`module.xml` names the packages of `src/AdventDesk` one by one, so a new package has to
+be added to it; `scripts/module-check.sh` compares the two lists, and GitHub Actions
+runs it on every push.
+
 ## How it is put together
 
 ```
@@ -295,6 +299,7 @@ scripts/workbench.sh      starts SCO Workbench and loads the dashboard into it
 scripts/superset.sh       starts Apache Superset with a dashboard over the SQL views
 scripts/build-own-dataset.py  builds the files of the own dataset
 scripts/ipm-check.sh      installs the IPM package on a plain SCO image and runs the tests there
+scripts/module-check.sh   checks that module.xml names every package of src/
 own-dataset/              our own data: humidity history of the warehouse, a damp week for the
                           storm scenario, lots for the next-lot rule, the casebook of past cases
 workbench/dashboard.json  the Advent Desk dashboard for SCO Workbench
