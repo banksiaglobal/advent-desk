@@ -974,7 +974,7 @@ shows it on the dashboard "Whom to call" of
 [tableau/advent-desk.twb](tableau/advent-desk.twb). Sam picks a supplier, looks at
 its late trucks, and decides whom to call.
 
-<!-- ![The dashboard "Whom to call" in Tableau](docs/img/tableau-dashboard.png) -->
+![The dashboard "Whom to call" in Tableau](docs/img/tableau-dashboard.png)
 
 | Sheet | What it shows |
 | --- | --- |
