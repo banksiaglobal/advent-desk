@@ -75,6 +75,7 @@ Issue Management and checks the next day whether the truck came:
   - [Dashboard in Apache Superset](#dashboard-in-apache-superset)
   - [Dashboard in Tableau](#dashboard-in-tableau)
   - [The late-delivery model](#the-late-delivery-model)
+  - [The model against what happened](#the-model-against-what-happened)
   - [Real-time IntegratedML utility](#real-time-integratedml-utility)
   - [The morning brief](#the-morning-brief)
   - [Ask the desk](#ask-the-desk)
@@ -263,12 +264,14 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   API/Dispatch.cls        REST routes of /api/advent-desk/v1
   API/*.cls               one class per screen: Meta, Today, Summary, Lots, Suppliers, Shipments,
                           Stores, Promises, Humidity, Advent, Issues, Baskets, Report, Events,
-                          Alerts, Ask
+                          Alerts, Ask, Model
   Summary/*.cls           the morning brief: template, call to a Claude model from Embedded
                           Python, check of every number against the data
   Report/Morning.cls      the morning report as a PDF file, written in Embedded Python
   ML/LateDelivery.cls     late-delivery model: features in SQL, fit in Embedded Python,
                           published to IntegratedML as PMML
+  ML/Accuracy.cls         what the model said against what happened, on deliveries it
+                          had not seen
   RealTimeML/*.cls        real-time IntegratedML utility: scoring operation, watcher
                           service, functions for rules and transformations, result table
   Alerts/Rules.cls        the rules that raise alerts: likely late trucks, lots within the
@@ -997,7 +1000,8 @@ page came from. `POST /writeoff` there writes lots off for real.
   `/humidity` (GET), `/humidity/threshold` (PUT), `/humidity/history`, `/advent`,
   `/issues` (GET and POST), `/issues/{id}/resolve`, `/issues/{id}/similar`, `/baskets`,
   `/baskets/{id}`, `/report.pdf`, `/events`, `/alerts`, `/alerts/read` (POST),
-  `/alerts/settings` (GET and PUT), `/alerts/test` (POST), `/ask` (POST), `/ask/examples`
+  `/alerts/settings` (GET and PUT), `/alerts/test` (POST), `/ask` (POST), `/ask/examples`,
+  `/model/late-delivery/accuracy`
 - A route that is put into the contract before it is built answers `501` with
   `{"error":{"code":"not_implemented", ...}}`. There is none at the moment.
 
@@ -1337,6 +1341,50 @@ To retrain and rescore by hand, in an IRIS terminal:
 ```
 do ##class(AdventDesk.ML.LateDelivery).Refresh(1)
 ```
+
+### The model against what happened
+
+"Last week the model called 72 deliveries likely late, and 63 of them were late."
+`GET /model/late-delivery/accuracy?weeks=N` sets the chance the model gave a supply
+shipment before it arrived against how it arrived, for the deliveries of the last
+N weeks (one week without `weeks`, at most 12).
+
+```bash
+curl -u sam http://localhost:52773/api/advent-desk/v1/model/late-delivery/accuracy
+```
+
+The model in use is fitted on every delivered shipment, so asking it about those
+shipments would flatter it: it has seen how they ended. The answer never does that,
+and `basis` says in words and in rows what it compared instead:
+
+- `live`: the chances the desk kept in `AdventDesk_RealTimeML.Score` while the trucks
+  were on the road. A chance is only given to a shipment that has not arrived, by a
+  model fitted before it arrived, and the row stays after the arrival. Used when
+  there are at least 30 such deliveries in the period.
+- `replay`: a stack installed today has no chances of its own for past deliveries,
+  the installer trains once when the whole history is loaded. Then each day of the
+  period is replayed the way the nightly task works: the same fit, on the deliveries
+  that arrived before that day and nothing else, is asked about the deliveries of
+  that day. A day with fewer than 50 earlier deliveries is left out and counted in
+  `basis.leftOut`.
+
+The two agree. On a stack installed on December 11 and run through the nights of
+December 12, 13 and 14, the chance kept for each of the 104 deliveries of those days
+and the replayed one are the same to six decimals.
+
+With fewer than 30 deliveries to compare the answer is `enough: false` with the
+reason in words, and no percentage at all.
+
+What comes back: `called` (how many deliveries the model called likely late, at a
+chance of 50% or more, and how many of them were late), `notCalled` (the rest, and
+how many of them were late all the same), `overall` (the share of late deliveries,
+what a guess without a model gets), `bands` (the same by the chance the model gave:
+0 to 24%, 25 to 49%, 50 to 74%, 75 to 100%, with the average chance next to the share
+that was late) and `summary`, a sentence for the screen. On the contest dataset, the
+week up to December 11, replayed: 159 of 324 deliveries called, 150 of them late
+(94.3%); of the 165 not called, 62 late (37.6%); 65.4% late overall. Nothing in the
+answer is a score of our own making: every figure is a count of deliveries or a
+share of two counts.
 
 ### Real-time IntegratedML utility
 

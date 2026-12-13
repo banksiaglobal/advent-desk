@@ -879,6 +879,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/model/late-delivery/accuracy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the late-delivery model said against what happened
+         * @description For the supply deliveries that arrived in the last `weeks` weeks (the period
+         *     ends today): how many the model called "likely late" before they arrived and
+         *     how many of those were late, how many it did not call and how many of those
+         *     were late all the same, the share of late deliveries overall to compare with,
+         *     and the same by band of the chance the model gave.
+         *
+         *     **What is compared, honestly.** The model in use is fitted on every delivered
+         *     shipment, so asking it about those shipments would flatter it: it has seen
+         *     how they ended. The answer never does that. `basis.kind` names the sample it
+         *     used and `basis.text` says it in words for the screen:
+         *
+         *     - `live`: the chances the desk kept while the trucks were on the road. A
+         *       chance is only given to a shipment that has not arrived, by a model fitted
+         *       before it arrived, and it stays after the arrival. This is used when the
+         *       desk has such chances for at least `basis.minRows` deliveries of the
+         *       period, which takes a desk that has been running for some days.
+         *     - `replay`: a desk installed today has no chances of its own for past
+         *       deliveries (the installer trains once, when the whole history is loaded).
+         *       Then every day of the period is replayed the way the nightly task works:
+         *       the same fit, only on the deliveries that arrived before that day, is asked
+         *       about the deliveries of that day. A day with fewer than 50 earlier
+         *       deliveries is not replayed.
+         *     - `none`: nothing arrived in the period.
+         *
+         *     `basis.rows` deliveries are compared and every figure of the answer is about
+         *     them; `basis.leftOut` deliveries of the period are not in the figures.
+         *
+         *     **Not enough.** With fewer than `basis.minRows` compared deliveries `enough`
+         *     is `false`, `reason` says why in words, and `overall`, `called`, `notCalled`
+         *     are `null` and `bands` is empty: no percentage is given on a handful of
+         *     trucks.
+         *
+         *     A delivery is "called" when its chance, rounded to a whole percent as the
+         *     desk shows it, is `likelyLatePct` or more: the same mark that makes a truck
+         *     "likely late" on the screens. Late means arrived after the committed date.
+         *
+         *     The period always ends on the day of the desk: `?today=` changes nothing
+         *     here, a later day has no deliveries yet. `400` when `weeks` is not a whole
+         *     number from 1 to 12.
+         */
+        get: operations["getLateDeliveryAccuracy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2017,6 +2075,96 @@ export interface components {
             /** @description Seconds until a question can be answered again */
             retryAfter: number;
             limit: components["schemas"]["AskLimit"];
+        };
+        ModelAccuracy: {
+            /** Format: date */
+            today: string;
+            /** @description The period asked for, weeks */
+            weeks: number;
+            period: {
+                /** Format: date */
+                from: string;
+                /**
+                 * Format: date
+                 * @description Today
+                 */
+                to: string;
+            };
+            /** @description Supply deliveries that arrived in the period, compared or not */
+            delivered: number;
+            /** @description A delivery is called likely late at this chance or more, percent */
+            likelyLatePct: number;
+            /** @description false when too few deliveries can be compared honestly: then there are no figures */
+            enough: boolean;
+            /** @description Why there are no figures, in words. null when enough is true */
+            reason: string | null;
+            basis: components["schemas"]["ModelAccuracyBasis"];
+            /** @description Every compared delivery: the share of late ones is what a guess without a model gets. null when enough is false */
+            overall: components["schemas"]["ModelAccuracyShare"] | null;
+            /** @description The deliveries the model called likely late, and how many of them were late. null when enough is false */
+            called: components["schemas"]["ModelAccuracyShare"] | null;
+            /** @description The deliveries it did not call, and how many of them were late all the same. null when enough is false */
+            notCalled: components["schemas"]["ModelAccuracyShare"] | null;
+            /** @description The compared deliveries by the chance the model gave, four bands from the lowest. Empty when enough is false */
+            bands: components["schemas"]["ModelAccuracyBand"][];
+            /** @description The figures as a sentence or two in English, or why there are none */
+            summary: string;
+            /** @description The model in use today, for reference. In a replay it is not the one compared. null when no model is trained */
+            model: {
+                name: string;
+                /** Format: date-time */
+                trainedAt: string;
+                /** @description Delivered shipments it was fitted on */
+                trainedOn: number;
+                /** @description The trained version in IntegratedML */
+                trainedModel: string | null;
+            } | null;
+        };
+        ModelAccuracyBasis: {
+            /**
+             * @description live: chances the desk kept while the trucks were on the road. replay: each day judged by a fit on the deliveries before it. none: nothing arrived
+             * @enum {string}
+             */
+            kind: "live" | "replay" | "none";
+            /** @description What the figures were computed on, in words for the screen */
+            text: string;
+            /** @description Deliveries compared: every figure is about these */
+            rows: number;
+            /** @description Deliveries of the period that are not compared */
+            leftOut: number;
+            /** @description Fewer compared deliveries than this give no figures */
+            minRows: number;
+            /**
+             * Format: date
+             * @description Arrival day of the first compared delivery
+             */
+            from: string | null;
+            /**
+             * Format: date
+             * @description Arrival day of the last compared delivery
+             */
+            to: string | null;
+        };
+        ModelAccuracyShare: {
+            shipments: number;
+            /** @description How many of them arrived after the committed date */
+            late: number;
+            /** @description late of shipments, percent with one decimal. null without shipments */
+            latePct: number | null;
+        };
+        ModelAccuracyBand: {
+            /** @description The band of the chance, from */
+            fromPct: number;
+            /** @description to, inclusive */
+            toPct: number;
+            /** @description Compared deliveries whose chance was in the band */
+            shipments: number;
+            /** @description Predicted: the average chance the model gave them. null for an empty band */
+            chancePct: number | null;
+            /** @description Happened: how many of them were late */
+            late: number;
+            /** @description Happened: late of shipments, percent. null for an empty band */
+            latePct: number | null;
         };
         SimilarCase: {
             /** @description The month it happened, YYYY-MM */
@@ -4882,6 +5030,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AskExamples"];
+                };
+            };
+        };
+    };
+    getLateDeliveryAccuracy: {
+        parameters: {
+            query?: {
+                /**
+                 * @description How many weeks back the period goes, today included
+                 * @example 1
+                 */
+                weeks?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The comparison, the sample it was made on and a sentence for the screen */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelAccuracy"];
+                };
+            };
+            /** @description weeks is not a whole number from 1 to 12 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "bad_request",
+                     *         "message": "weeks is a whole number from 1 to 12."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };

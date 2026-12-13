@@ -288,7 +288,8 @@ ClassMethod Number(value As %Numeric) As %String
 
 /// Feature row for the model: numeric columns first, then one column per supplier
 /// and per carrier. A missing number is sent as null and replaced by the column mean.
-ClassMethod Features(layout As %DynamicObject, row As %SQL.StatementResult) As %DynamicArray
+/// row is a row of the view, or anything else that answers %Get(column).
+ClassMethod Features(layout As %DynamicObject, row As %RegisteredObject) As %DynamicArray
 {
     set features = []
     set iterator = layout.numeric.%GetIterator()
@@ -337,7 +338,8 @@ ClassMethod Chance(model As %DynamicObject, features As %DynamicArray) As %Numer
 /// Logistic regression with L2 regularisation, fitted by Newton's method.
 /// x: JSON array of rows, y: JSON array of 0 and 1, test: JSON array of booleans
 /// marking the rows that are held out for the quality check. Returns JSON with
-/// mean, std, weights and bias fitted on every row, and the holdout quality.
+/// mean, std, weights and bias fitted on every row, the holdout quality, and in
+/// "held" the chance each held-out row got from the fit that has not seen it.
 ClassMethod Fit(x As %String, y As %String, test As %String) As %String [ Language = python ]
 {
     import json
@@ -421,6 +423,7 @@ ClassMethod Fit(x As %String, y As %String, test As %String) As %String [ Langua
         "weights": [float(v) for v in w[1:]],
         "bias": float(w[0]),
         "holdout": holdout,
+        "held": [float(v) for v in p],
     })
 }
 
