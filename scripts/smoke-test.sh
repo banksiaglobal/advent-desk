@@ -6,9 +6,14 @@
 #   scripts/smoke-test.sh
 # EXPECT_TODAY=YYYY-MM-DD also checks that the application date is the given one.
 # SMOKE_WRITE=1 also logs and closes two issues, writes a promise of a supplier down,
-# moves the humidity threshold and back, and writes one expired lot off for real, and
+# moves the humidity threshold and back, writes one expired lot off for real, lowers
+# the threshold of the late-chance alerts and back and marks every alert as read, and
 # looks for the events of all that. It changes the data for good, so it is
 # meant for a stack that is thrown away afterwards (GitHub Actions).
+# MAILPIT_URL=http://localhost:8025 also sends a test e-mail and looks for it, and for
+# the e-mail of the alerts, in the Mailpit mailbox of `docker compose --profile mail`
+# (the stack needs ADVENT_DESK_SMTP_HOST=mailpit, ADVENT_DESK_SMTP_PORT=1025 and a
+# recipient in ADVENT_DESK_ALERT_TO).
 # Credentials come from ADVENT_DESK_USER / ADVENT_DESK_PASSWORD, or from .env,
 # or, for what .env does not set, from the local demo defaults in .env.example.
 set -uo pipefail
@@ -208,6 +213,88 @@ if [ -n "$TRUCK" ]; then
   send "/suppliers/SUP-0002/promises" "{\"shipmentId\":\"$TRUCK\",\"promisedDate\":\"$TODAY\"}" 400 'is a truck of North Pole Confections, not of '
 fi
 [ "$(count_of "/suppliers/SUP-0001/promises" '"promisedDate":"')" = "$PROMISES" ] || { echo "FAIL /suppliers/SUP-0001/promises: a refused promise was stored"; FAILED=1; }
+# Alerts: what the rules raised, the unread first. How many there are depends on the
+# day and on the weather, so the shape is checked; on the day of the contest dataset
+# the model calls trucks likely late, and each of them is an alert.
+check "/alerts" 200 "\"today\":\"$TODAY\"" '"unread":' '"total":' '"alerts":['
+ALERTS="$(curl -s -u "$AUTH" "$BASE/alerts?limit=1" | sed -n 's/.*"total":\([0-9]*\).*/\1/p')"
+if [ "${ALERTS:-0}" != "0" ]; then
+  check "/alerts?limit=1" 200 '"alerts":[{"id":' '"at":"20' '"raisedOn":"20' '"kind":"' '"severity":"' '"title":"' '"text":"' '"target":"' '"params":{' '"read":' '"delivery":{"email":"'
+  [ "$(count_of "/alerts?limit=1" '"raisedOn":"')" = "1" ] || { echo "FAIL /alerts?limit=1: more than one alert"; FAILED=1; }
+fi
+if [ "$TODAY" = "$SNAPSHOT" ]; then
+  check "/alerts" 200 '"kind":"shipment.likelyLate","severity":"' '"target":"suppliers","params":{"supplier":"SUP-' ' is likely late, ' '% chance' 'the desk warns from '
+  # Every truck the delay endpoint calls likely late has its alert, unless somebody moved the threshold
+  if [ "$(count_of "/alerts/settings" '"lateChancePct":50,')" = "1" ]; then
+    LIKELY="$(count_of "/shipments/inbound" '"pastDue":false,"lateChancePct":')"
+    LATE="$(curl -s -u "$AUTH" "$BASE/shipments/inbound" | grep -oE '"pastDue":false,"lateChancePct":[0-9]+,"likelyLate":true' | wc -l | tr -d ' ')"
+    RAISED="$(count_of "/alerts?limit=500" '"kind":"shipment.likelyLate"')"
+    if [ "$LIKELY" != "0" ] && [ "$RAISED" -ge "$LATE" ] && [ "$LATE" != "0" ]; then
+      echo "ok   /alerts: $RAISED alerts about likely late trucks, $LATE trucks are likely late now"
+    else
+      echo "FAIL /alerts: $RAISED alerts about likely late trucks, $LATE of $LIKELY scored trucks are likely late"; FAILED=1
+    fi
+  fi
+fi
+check "/alerts?unread=true&limit=5" 200 '"unread":' '"alerts":['
+[ "$(count_of "/alerts?unread=true&limit=500" '"read":true')" = "0" ] || { echo "FAIL /alerts?unread=true: a read alert in the list"; FAILED=1; }
+check "/alerts?since=2099-01-01" 200 '"alerts":[]'
+check "/alerts?since=2026-12-01T00:00:00Z&limit=3" 200 '"alerts":['
+check "/alerts?unread=maybe" 400 "'unread' is true or false."
+check "/alerts?since=yesterday" 400 "'since' is a moment in UTC"
+check "/alerts?limit=0" 400 "'limit' is a whole number from 1 to 500."
+# The settings: the thresholds of the rules, and for each channel whether it is
+# configured and on. No address, no token: a mask at most.
+check "/alerts/settings" 200 '"thresholds":{"lateChancePct":' '"humidityPct":' '"shipWindowDays":' '"channels":{"email":{"configured":' '"telegram":{"configured":' '"state":"' '"lastError":'
+# What cannot be taken is refused with the reason, and nothing changes
+SETTINGS="$(curl -s -u "$AUTH" "$BASE/alerts/settings")"
+METHOD=PUT send "/alerts/settings" '{}' 400 'Nothing to change'
+METHOD=PUT send "/alerts/settings" '[50]' 400 'The body is a JSON object'
+METHOD=PUT send "/alerts/settings" '{"thresholds":{"lateChancePct":0}}' 400 'lateChancePct is a whole number from 1 to 100.'
+METHOD=PUT send "/alerts/settings" '{"thresholds":{"humidityPct":20}}' 400 'humidityPct is a whole number from 40 to 100.'
+METHOD=PUT send "/alerts/settings" '{"thresholds":{"shipWindowDays":14}}' 400 'shipWindowDays is the rule of the lots'
+METHOD=PUT send "/alerts/settings" '{"channels":{"sms":{"enabled":true}}}' 400 "No channel 'sms'"
+METHOD=PUT send "/alerts/settings" '{"thresholds":{"lateChancePct":60},"channels":{"email":{"enabled":"yes"}}}' 400 'A channel is switched with'
+METHOD=PUT send "/alerts/settings?today=$TODAY" '{"thresholds":{"lateChancePct":60}}' 400 "'today' looks at a later day and changes nothing"
+[ "$(curl -s -u "$AUTH" "$BASE/alerts/settings")" = "$SETTINGS" ] || { echo "FAIL /alerts/settings: a refused change was stored"; FAILED=1; }
+send "/alerts/read" '{}' 400 'The body is a JSON object'
+send "/alerts/read" '{"ids":[]}' 400 'The body is a JSON object'
+send "/alerts/read" '{"ids":["1"]}' 400 "'ids' holds the ids of alerts"
+send "/alerts/read" '{"ids":[999999999]}' 404 'Alert 999999999 does not exist.'
+send "/alerts/test" '{"channel":"sms"}' 400 'The body is {'
+# A channel without its variables says so, cannot be switched on and sends no test
+for CHANNEL in email telegram; do
+  if grep -qF "\"$CHANNEL\":{\"configured\":false,\"enabled\":false,\"state\":\"not configured\",\"to\":null" <<<"$SETTINGS"; then
+    send "/alerts/test" "{\"channel\":\"$CHANNEL\"}" 400 ' is not configured: set ADVENT_DESK_'
+    METHOD=PUT send "/alerts/settings" "{\"channels\":{\"$CHANNEL\":{\"enabled\":true}}}" 400 ' is not configured: set ADVENT_DESK_'
+  else
+    echo "ok   /alerts/settings: $CHANNEL is configured"
+  fi
+done
+# With a Mailpit mailbox next to the stack: a test e-mail goes out over SMTP and is
+# there, and so is the e-mail of the alerts when the rules raised any
+if [ -n "${MAILPIT_URL:-}" ]; then
+  check "/alerts/settings" 200 '"channels":{"email":{"configured":true,"enabled":true,"state":"on","to":"' '***@'
+  send "/alerts/test" '{"channel":"email"}' 200 '"channel":"email","sent":true,"error":null' '"lastSentAt":"20'
+  mailbox() { curl -s -G "$MAILPIT_URL/api/v1/search" --data-urlencode "query=subject:\"$1\"" | sed -n 's/.*"messages_count":\([0-9]*\).*/\1/p'; }
+  for attempt in $(seq 1 10); do
+    [ "$(mailbox 'Advent Desk: test message')" != "0" ] && [ -n "$(mailbox 'Advent Desk: test message')" ] && break
+    sleep 1
+  done
+  if [ "$(mailbox 'Advent Desk: test message')" != "0" ] && [ -n "$(mailbox 'Advent Desk: test message')" ]; then
+    echo "ok   $MAILPIT_URL: the test e-mail is in the mailbox"
+  else
+    echo "FAIL $MAILPIT_URL: no test e-mail in the mailbox"; FAILED=1
+  fi
+  if [ "$(count_of "/alerts?limit=500" '"delivery":{"email":"sent"')" != "0" ]; then
+    FOUND="$(mailbox 'Advent Desk')"
+    if [ "${FOUND:-0}" -ge 2 ]; then
+      echo "ok   $MAILPIT_URL: the e-mail of the alerts is in the mailbox ($FOUND messages of the desk)"
+    else
+      echo "FAIL $MAILPIT_URL: alerts say they were sent by e-mail, the mailbox has ${FOUND:-no} messages of the desk"; FAILED=1
+    fi
+  fi
+fi
 # The numbers of the Today screen are SCO Business KPIs, and SCO answers for them itself
 check "/today" 200 '"source":"sco-kpi"' '"kpi":"SupplierOnTimeDelivery"' '"kpi":"InventoryExpiringSoon"' '"kpi":"InventoryExpired"' '"kpi":"SalesOrdersLate"'
 check "/api/SC/scbi/v1/kpi/definitions/SupplierOnTimeDelivery" 200 '"cube":"AdventDeskDeliveries"' '"valueType":"percentage"'
@@ -529,6 +616,53 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
     # which is an event too
     settle "/events?after=$LAST_EVENT&limit=200" '"type":"issue.closed"' "$((CLOSED + 1))" 30
   fi
+
+  echo "SMOKE_WRITE=1: reading the alerts and moving their threshold at $BASE"
+  # The first unread alert is marked as read, once, and leaves the unread list
+  UNREAD="$(curl -s -u "$AUTH" "$BASE/alerts?limit=1" | sed -n 's/.*"unread":\([0-9]*\).*/\1/p')"
+  FIRST="$(curl -s -u "$AUTH" "$BASE/alerts?unread=true&limit=1" | sed -n 's/.*"alerts":\[{"id":\([0-9]*\),.*/\1/p')"
+  if [ -z "$FIRST" ]; then
+    echo "skip POST /alerts/read: no unread alert"
+  else
+    send "/alerts/read" "{\"ids\":[$FIRST]}" 200 '"marked":1' "\"unread\":$((UNREAD - 1))"
+    send "/alerts/read" "{\"ids\":[$FIRST]}" 200 '"marked":0' "\"unread\":$((UNREAD - 1))"
+    [ "$(count_of "/alerts?unread=true&limit=500" "{\"id\":$FIRST,")" = "0" ] || { echo "FAIL /alerts?unread=true: alert $FIRST is read and still listed"; FAILED=1; }
+    check "/alerts?limit=500" 200 "{\"id\":$FIRST,"
+  fi
+  # A lower threshold of the late chance is applied at once: the rules look again,
+  # the trucks between the two lines become alerts, and each alert is an event.
+  # A truck alerts once, so the way back raises nothing.
+  WAS="$(curl -s -u "$AUTH" "$BASE/alerts/settings" | sed -n 's/.*"lateChancePct":\([0-9]*\).*/\1/p')"
+  TOTAL="$(curl -s -u "$AUTH" "$BASE/alerts?limit=1" | sed -n 's/.*"total":\([0-9]*\).*/\1/p')"
+  if [ -z "$WAS" ] || [ "$WAS" -le 15 ]; then
+    echo "skip PUT /alerts/settings: the threshold of the late chance is ${WAS:-unknown}"
+  else
+    LOWER=$((WAS - 10))
+    ABOVE="$(curl -s -u "$AUTH" "$BASE/shipments/inbound" | grep -oE '"pastDue":false,"lateChancePct":[0-9]+' | sed 's/.*://' | awk -v low="$LOWER" '$1 >= low' | wc -l | tr -d ' ')"
+    ANSWER="$(curl -s -u "$AUTH" -X PUT -H 'Content-Type: application/json' --data-raw "{\"thresholds\":{\"lateChancePct\":$LOWER}}" "$BASE/alerts/settings")"
+    RAISED="$(sed -n 's/.*"raised":\([0-9]*\).*/\1/p' <<<"$ANSWER")"
+    ABOUT="$(count_of "/alerts?limit=500" '"kind":"shipment.likelyLate"')"
+    if grep -qF "\"thresholds\":{\"lateChancePct\":$LOWER," <<<"$ANSWER" && [ -n "$RAISED" ] && [ "$ABOUT" -ge "$ABOVE" ]; then
+      echo "ok   PUT /alerts/settings lateChancePct $LOWER: $RAISED alerts raised, $ABOUT about trucks, $ABOVE trucks at $LOWER% or more"
+    else
+      echo "FAIL PUT /alerts/settings lateChancePct $LOWER: ${RAISED:-no} alerts raised, $ABOUT about trucks, $ABOVE trucks at $LOWER% or more: $(cut -c1-200 <<<"$ANSWER")"; FAILED=1
+    fi
+    check "/alerts?limit=1" 200 "\"total\":$((TOTAL + ${RAISED:-0}))"
+    if [ "${RAISED:-0}" != "0" ]; then
+      check "/events?after=$LAST_EVENT&limit=200" 200 '"type":"alert.raised","title":"' ' is likely late, ' '"alert":'
+      socket "$LAST_EVENT" '"type":"alert.raised"'
+    fi
+    METHOD=PUT send "/alerts/settings" "{\"thresholds\":{\"lateChancePct\":$WAS}}" 200 "\"thresholds\":{\"lateChancePct\":$WAS," '"raised":0'
+    check "/alerts?limit=1" 200 "\"total\":$((TOTAL + ${RAISED:-0}))"
+  fi
+  # A configured channel is switched off and on from the desk
+  if [ -n "${MAILPIT_URL:-}" ]; then
+    METHOD=PUT send "/alerts/settings" '{"channels":{"email":{"enabled":false}}}' 200 '"email":{"configured":true,"enabled":false,"state":"off"' '"raised":0'
+    METHOD=PUT send "/alerts/settings" '{"channels":{"email":{"enabled":true}}}' 200 '"email":{"configured":true,"enabled":true,"state":"on"'
+  fi
+  # And everything is read
+  send "/alerts/read" '{"all":true}' 200 '"marked":' '"unread":0'
+  check "/alerts?unread=true" 200 '"unread":0' '"alerts":[]'
 fi
 
 # The analysis process of the SCO production renews the recommendation of the issue

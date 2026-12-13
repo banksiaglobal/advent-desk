@@ -55,15 +55,18 @@ ClassMethod Summary(day As %Integer) As %DynamicObject
 
 /// What the nightly task and the installer call: catch up with the calendar, then
 /// retrain the late-delivery model on the new deliveries and score the new shipments,
-/// and look at what the suppliers promised on the phone: the trucks of the new day
-/// have arrived or not (AdventDesk.Core.Promises).
+/// look at what the suppliers promised on the phone: the trucks of the new day
+/// have arrived or not (AdventDesk.Core.Promises), and raise the alerts of the new
+/// day (AdventDesk.Alerts.Rules).
 /// The SCO cubes follow by themselves, SCO synchronises them every minute.
 ClassMethod Run() As %Status
 {
     set sc = ..CatchUp(.generated)
     if $$$ISERR(sc) quit sc
     if generated > 0 set sc = ##class(AdventDesk.ML.LateDelivery).Refresh(1)
-    quit $system.Status.AppendStatus(sc, ##class(AdventDesk.Core.Promises).Check())
+    set sc = $system.Status.AppendStatus(sc, ##class(AdventDesk.Core.Promises).Check())
+    // What the new day is worth an alert for, and out over the channels that are on
+    quit $system.Status.AppendStatus(sc, ##class(AdventDesk.Alerts.Rules).Run())
 }
 
 /// Generates every day from the last generated one up to the application date.

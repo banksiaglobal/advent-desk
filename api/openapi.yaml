@@ -115,6 +115,7 @@ tags:
   - name: Baskets
   - name: Reports
   - name: Events
+  - name: Alerts
 
 paths:
   /meta:
@@ -2394,7 +2395,8 @@ paths:
       summary: What happened on the desk since an event
       description: |
         The events of the desk, oldest first: an issue was opened or closed, lots were
-        written off, a delivery turned out late, a supplier kept or broke a promise.
+        written off, a delivery turned out late, a supplier kept or broke a promise,
+        the desk raised an alert.
         A screen shows them as they come and loads its data again.
 
         Without `after` the answer has no events, only `lastId`: where to start from.
@@ -2443,6 +2445,478 @@ paths:
                   - { id: 42, at: "2026-12-11T08:15:02Z", type: lots.writtenOff, title: "1 expired lot written off: 230 units of Chocolate Covered Pretzels (8 oz)", target: writeoff, params: {} }
                   - { id: 43, at: "2026-12-11T08:15:04Z", type: issue.closed, title: "Closed: Chocolate Covered Pretzels (8 oz): lot expired Nov 21, 230 units still on the shelf", target: issues, params: { issue: DEC1A69D-F27B-11F1-9342-42236D89D395 } }
         "400": { $ref: "#/components/responses/BadRequest" }
+
+  /alerts:
+    get:
+      tags: [Alerts]
+      summary: What the desk warns about
+      description: |
+        The alerts of the desk: what Sam should know before it costs something, also
+        when the desk was closed. The rules look at what the desk knows already,
+        after the daily feed, when a weather forecast is stored and when a threshold
+        is changed:
+
+        - `shipment.likelyLate`: the late-delivery model gives a truck on the road a
+          chance of arriving late at or above `thresholds.lateChancePct`. A truck
+          that is past its committed day is not a warning any more and has none.
+        - `lot.tooClose`: a lot came within the ship window: fewer than
+          `thresholds.shipWindowDays` days from its date, so it cannot reach a store.
+        - `humidity.high`: the forecast has days above `thresholds.humidityPct`.
+          Days in a row are one alert.
+        - `promise.broken`: a supplier broke what it promised on the phone (the
+          event `promise.broken` of `POST /suppliers/{id}/promises`).
+
+        One cause is one alert: a truck, a lot, a damp spell and a promise alert
+        once, however often the rules look. Nothing is raised for a day that is only
+        looked at (`?today=`) and for the storm scenario.
+
+        The unread alerts come first, the most severe on top, within a severity the
+        one with the most revenue behind it; the read ones follow, newest first.
+        `unread` and `total` count every alert of the desk, whatever the filters:
+        `unread` is the number for the bell. There are no accounts behind the desk,
+        so "read" is one mark for everybody who opens it.
+
+        For a "while you were away" list ask with `since`: the moment of the last
+        visit. Every new alert is also an event `alert.raised` (`GET /events` and
+        the WebSocket), with the id of the alert in `params.alert`.
+
+        The answer is `400` with the reason when `unread` is not `true` or `false`
+        (`"'unread' is true or false."`), `since` is neither a moment nor a day
+        (`"'since' is a moment in UTC, as 2026-12-13T15:00:00Z, or a day, as
+        2026-12-13."`) or `limit` is out of range (`"'limit' is a whole number from
+        1 to 500."`).
+      operationId: listAlerts
+      parameters:
+        - { name: unread, in: query, required: false, schema: { type: boolean }, description: "`true`: only the unread alerts. `false`: only the read ones. Without it: both, the unread first" }
+        - { name: since, in: query, required: false, schema: { type: string }, description: "Only the alerts raised at or after this moment: UTC as `2026-12-13T15:00:00Z`, or a day as `2026-12-13` for its first second" }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+      responses:
+        "200":
+          description: The alerts, the unread and most severe first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlertList" }
+              examples:
+                desk:
+                  summary: "`?limit=6` on Dec 12: five unread alerts of every kind, then the newest read one"
+                  value:
+                    today: "2026-12-12"
+                    unread: 5
+                    total: 26
+                    alerts:
+                      - id: 95
+                        at: "2026-12-13T18:10:59Z"
+                        raisedOn: "2026-12-12"
+                        kind: promise.broken
+                        severity: high
+                        title: "North Pole Confections broke its promise: the truck promised for Dec 11 is not here"
+                        text: "Promised on the phone on Dec 11 for Dec 11; the committed date was Dec 15. 80 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then. Call North Pole Confections again."
+                        target: suppliers
+                        params: { supplier: SUP-0001, shipment: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e" }
+                        impact:
+                          kind: revenue
+                          baskets: 80
+                          revenue: 4569.2
+                          currency: USD
+                          display: "80 baskets, $4,569"
+                          summary: "80 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then."
+                          how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                          explain:
+                            steps: [ "Dark Chocolate Santas: the plan needs 3,900, the shelf holds 1,472 and the trucks on the road bring 1,610, of which 290 are on this truck." ]
+                            baskets:
+                              - { id: PROD008, name: Office Party Sharing Tray, with: 497, without: 451, baskets: 46, price: 54.99, revenue: 2529.54 }
+                              - { id: PROD003, name: Chocolate Deluxe Basket, with: 363, without: 329, baskets: 34, price: 59.99, revenue: 2039.66 }
+                            parts: [ { item: PART008, itemName: Dark Chocolate Santas, needed: 3900, onShelf: 1472, onRoad: 1610, units: 290, baskets: 80 } ]
+                            trucks:
+                              - { shipmentId: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e", supplierId: SUP-0001, supplierName: North Pole Confections, committedDeliveryDate: "2026-12-15", item: PART008, itemName: Dark Chocolate Santas, quantity: 290, pastDue: false, lateChancePct: 18 }
+                        read: false
+                        readAt: null
+                        delivery: { email: sent, telegram: "off" }
+                      - id: 97
+                        at: "2026-12-13T18:10:59Z"
+                        raisedOn: "2026-12-12"
+                        kind: shipment.likelyLate
+                        severity: high
+                        title: "North Pole Confections: the truck due Dec 12 is likely late, 75% chance"
+                        text: "The late-delivery model gives the truck committed for Dec 12 a 75% chance of arriving late; the desk warns from 50%. It brings 50 Milk Chocolate Truffles, 240 Dark Chocolate Santas and 340 Roasted Cinnamon Almonds. 66 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then."
+                        target: suppliers
+                        params: { supplier: SUP-0001, shipment: feed-20261212-ss-026 }
+                        impact:
+                          kind: revenue
+                          baskets: 66
+                          revenue: 3769.34
+                          currency: USD
+                          display: "66 baskets, $3,769"
+                          summary: "66 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then."
+                          how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                          explain:
+                            steps: [ "Dark Chocolate Santas: the plan needs 3,900, the shelf holds 1,472 and the trucks on the road bring 1,610, of which 240 are on this truck." ]
+                            baskets:
+                              - { id: PROD008, name: Office Party Sharing Tray, with: 497, without: 459, baskets: 38, price: 54.99, revenue: 2089.62 }
+                              - { id: PROD003, name: Chocolate Deluxe Basket, with: 363, without: 335, baskets: 28, price: 59.99, revenue: 1679.72 }
+                            parts: [ { item: PART008, itemName: Dark Chocolate Santas, needed: 3900, onShelf: 1472, onRoad: 1610, units: 240, baskets: 66 } ]
+                            trucks:
+                              - { shipmentId: feed-20261212-ss-026, supplierId: SUP-0001, supplierName: North Pole Confections, committedDeliveryDate: "2026-12-12", item: PART008, itemName: Dark Chocolate Santas, quantity: 240, pastDue: false, lateChancePct: 75 }
+                        read: false
+                        readAt: null
+                        delivery: { email: sent, telegram: "off" }
+                      - id: 5
+                        at: "2026-12-13T18:07:51Z"
+                        raisedOn: "2026-12-11"
+                        kind: shipment.likelyLate
+                        severity: high
+                        title: "Prairie Crunch Snacks: the truck due Dec 12 is likely late, 93% chance"
+                        text: "The late-delivery model gives the truck committed for Dec 12 a 93% chance of arriving late; the desk warns from 50%. It brings 60 Dark Chocolate Santas and 490 Honey Roasted Cashews. 17 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then."
+                        target: suppliers
+                        params: { supplier: SUP-0005, shipment: "7fb4a071-7102-4b65-8403-5f6a0772981a" }
+                        impact:
+                          kind: revenue
+                          baskets: 17
+                          revenue: 969.83
+                          currency: USD
+                          display: "17 baskets, $970"
+                          summary: "17 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then."
+                          how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                          explain:
+                            steps: [ "Dark Chocolate Santas: the plan needs 4,247, the shelf holds 380 and the trucks on the road bring 1,898, of which 60 are on this truck." ]
+                            baskets:
+                              - { id: PROD008, name: Office Party Sharing Tray, with: 361, without: 351, baskets: 10, price: 54.99, revenue: 549.9 }
+                              - { id: PROD003, name: Chocolate Deluxe Basket, with: 277, without: 270, baskets: 7, price: 59.99, revenue: 419.93 }
+                            parts: [ { item: PART008, itemName: Dark Chocolate Santas, needed: 4247, onShelf: 380, onRoad: 1898, units: 60, baskets: 17 } ]
+                            trucks:
+                              - { shipmentId: "7fb4a071-7102-4b65-8403-5f6a0772981a", supplierId: SUP-0005, supplierName: Prairie Crunch Snacks, committedDeliveryDate: "2026-12-12", item: PART008, itemName: Dark Chocolate Santas, quantity: 60, pastDue: false, lateChancePct: 93 }
+                        read: false
+                        readAt: null
+                        delivery: { email: sent, telegram: "off" }
+                      - id: 1
+                        at: "2026-12-13T18:04:49Z"
+                        raisedOn: "2026-12-11"
+                        kind: humidity.high
+                        severity: medium
+                        title: "Damp air ahead: humidity 89% Monday and 89% Tuesday, above the 80% threshold"
+                        text: "The forecast for CrunchCo Distribution Center has 2 days in a row above 80%, 89% at the peak. 34,276 units of soft goods go stale first, Butter Sugar Cookies most of all. Clear the loading dock by Sunday evening."
+                        target: humidity
+                        params: {}
+                        impact:
+                          kind: safety
+                          currency: USD
+                          display: Safety first
+                          summary: "No honest basket figure: the desk knows the 34,276 units of soft goods in the warehouse, not which of them stand on the dock."
+                          baskets: null
+                          revenue: null
+                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure."
+                          explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                          protects: Clearing the dock keeps soft goods out of the damp air on the 2 damp days of the forecast.
+                        read: false
+                        readAt: null
+                        delivery: { email: sent, telegram: "off" }
+                      - id: 112
+                        at: "2026-12-13T18:10:59Z"
+                        raisedOn: "2026-12-12"
+                        kind: lot.tooClose
+                        severity: low
+                        title: "LOT-011-005 can no longer ship: 410 Honey Roasted Cashews, good until Jan 1"
+                        text: "Since Dec 12 the lot is fewer than 21 days from its date, Jan 1, and cannot reach a store in time. No basket of the plan to Dec 24 is lost with LOT-011-005: its 410 units would add none. Pack Honey Roasted Cashews from LOT-011-006."
+                        target: lots
+                        params: { item: PART011 }
+                        impact:
+                          kind: revenue
+                          baskets: 0
+                          revenue: 0
+                          currency: USD
+                          display: No baskets lost
+                          summary: "No basket of the plan to Dec 24 is lost with LOT-011-005: its 410 units would add none."
+                          how: "The baskets that the shelf, every truck on the road and the units of this lot would build, less the baskets the shelf and the trucks build without them. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                          explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                        read: false
+                        readAt: null
+                        delivery: { email: sent, telegram: "off" }
+                      - id: 111
+                        at: "2026-12-13T18:10:59Z"
+                        raisedOn: "2026-12-12"
+                        kind: lot.tooClose
+                        severity: low
+                        title: "LOT-007-004 can no longer ship: 2,900 Milk Chocolate Truffles, good until Jan 1"
+                        text: "Since Dec 12 the lot is fewer than 21 days from its date, Jan 1, and cannot reach a store in time. No basket of the plan to Dec 24 is lost with LOT-007-004: its 2,900 units would add none. Pack Milk Chocolate Truffles from LOT-007-005."
+                        target: lots
+                        params: { item: PART007 }
+                        impact:
+                          kind: revenue
+                          baskets: 0
+                          revenue: 0
+                          currency: USD
+                          display: No baskets lost
+                          summary: "No basket of the plan to Dec 24 is lost with LOT-007-004: its 2,900 units would add none."
+                          how: "The baskets that the shelf, every truck on the road and the units of this lot would build, less the baskets the shelf and the trucks build without them. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                          explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                        read: true
+                        readAt: "2026-12-13T18:14:52Z"
+                        delivery: { email: sent, telegram: "off" }
+                none:
+                  summary: A desk without alerts
+                  value: { today: "2026-12-11", unread: 0, total: 0, alerts: [] }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /alerts/read:
+    post:
+      tags: [Alerts]
+      summary: Mark alerts as read
+      description: |
+        Marks the named alerts, or every unread one, as read. The mark is one for
+        the whole desk. An alert that is read already stays as it is and is not
+        counted in `marked`. Nothing brings an alert back to unread.
+
+        The answer is `400` with the reason when the body is not
+        `{"ids": [...]}` with at least one id or `{"all": true}`, or an id is not a
+        whole number from 1; `404` when an alert it names does not exist, as
+        `"Alert 999 does not exist."`. Nothing is marked then.
+      operationId: readAlerts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ids: { type: array, minItems: 1, items: { type: integer, minimum: 1 }, description: The ids of the alerts to mark }
+                all: { type: boolean, description: "`true`: every unread alert. It wins over `ids`" }
+            examples:
+              some:
+                summary: These alerts
+                value: { ids: [ 2, 3, 4, 6, 7, 8, 96, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109 ] }
+              all:
+                summary: Every unread alert
+                value: { all: true }
+      responses:
+        "200":
+          description: How many alerts were marked, and what is left
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [marked, unread, total]
+                properties:
+                  marked: { type: integer, description: Alerts that were unread and are read now }
+                  unread: { type: integer, description: "Unread alerts left on the desk: the number for the bell" }
+                  total: { type: integer, description: Alerts of the desk }
+              examples:
+                some:
+                  summary: Nineteen alerts about trucks nobody waits for are read
+                  value: { marked: 19, unread: 5, total: 26 }
+                again:
+                  summary: "Read already: nothing changes"
+                  value: { marked: 0, unread: 24, total: 26 }
+        "400":
+          description: The body names neither ids nor all
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: bad_request, message: "The body is a JSON object: {\"ids\": [3, 5]} for these alerts or {\"all\": true} for every unread one." } }
+        "404":
+          description: An alert it names does not exist
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: not_found, message: "Alert 999999999 does not exist." } }
+
+  /alerts/settings:
+    get:
+      tags: [Alerts]
+      summary: The thresholds of the alerts and the state of the delivery channels
+      description: |
+        The thresholds the rules use, and for each delivery channel whether it is
+        configured and switched on.
+
+        An alert can also be sent as an e-mail (SMTP) and as a Telegram message. A
+        channel is configured by environment variables of the server, never from
+        the desk; both are off until their variables are set, and they are not set
+        on the public demo. `state` says it in one word: `not configured` (the
+        variables are missing; `hint` names them), `off` (configured and switched off
+        from the desk) or `on`.
+
+        The answer never holds an address, a chat id, a token or a password: `to` is
+        a mask, as `s***@crunchco.example` or `chat ***210`. `lastError` is the
+        reason the last message could not be sent, without secrets; it is null again
+        after the next message that went out.
+      operationId: getAlertSettings
+      responses:
+        "200":
+          description: Thresholds and channels
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlertSettings" }
+              examples:
+                emailOn:
+                  summary: "E-mail is configured and on, Telegram has no token"
+                  value:
+                    thresholds: { lateChancePct: 50, humidityPct: 80, shipWindowDays: 21 }
+                    channels:
+                      email: { configured: true, enabled: true, state: "on", to: "s***@crunchco.example", lastSentAt: "2026-12-13T18:10:59Z", lastError: null, lastErrorAt: null, hint: null }
+                      telegram: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again." }
+                nothingConfigured:
+                  summary: "No channel is configured: the public demo, and a stack without the variables"
+                  value:
+                    thresholds: { lateChancePct: 50, humidityPct: 80, shipWindowDays: 21 }
+                    channels:
+                      email: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "E-mail is not configured: set ADVENT_DESK_SMTP_HOST and ADVENT_DESK_ALERT_TO in .env and start the stack again." }
+                      telegram: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again." }
+    put:
+      tags: [Alerts]
+      summary: Change a threshold of the alerts, switch a channel off or on
+      description: |
+        Changes what the body names and leaves the rest. `thresholds.lateChancePct`
+        (1 to 100) is the chance from which a truck is called likely late by the
+        alerts; `thresholds.humidityPct` (40 to 100) is the humidity threshold of the
+        desk, the same one as `PUT /humidity/threshold`: the warning threshold of the
+        SCO Business KPI `WarehouseHumidityHigh`. `shipWindowDays` is shown and not
+        changed here. `channels.email.enabled` and `channels.telegram.enabled` switch
+        a configured channel off and on.
+
+        After a changed threshold the rules look again at once, and `raised` says how
+        many alerts that brought; they are sent over the channels that are on. A
+        lower threshold does not raise an alert twice, and a higher one takes no
+        alert back.
+
+        The answer is `400` with the reason, and nothing is changed, when the body
+        is not a JSON object, names nothing (`"Nothing to change: name a threshold
+        or a channel."`), names an unknown setting, threshold or channel, a value is
+        out of range (`"lateChancePct is a whole number from 1 to 100."`,
+        `"humidityPct is a whole number from 40 to 100."`), `enabled` is not a
+        boolean, or a channel that is not configured is switched on (the `hint` of
+        the channel).
+      operationId: setAlertSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                thresholds:
+                  type: object
+                  properties:
+                    lateChancePct: { type: integer, minimum: 1, maximum: 100 }
+                    humidityPct: { type: integer, minimum: 40, maximum: 100 }
+                channels:
+                  type: object
+                  properties:
+                    email:
+                      type: object
+                      required: [enabled]
+                      properties:
+                        enabled: { type: boolean }
+                    telegram:
+                      type: object
+                      required: [enabled]
+                      properties:
+                        enabled: { type: boolean }
+            examples:
+              lower:
+                summary: Warn about trucks from a 40% chance
+                value: { thresholds: { lateChancePct: 40 } }
+              off:
+                summary: "Back to 50%, and no e-mail for now"
+                value: { thresholds: { lateChancePct: 50 }, channels: { email: { enabled: false } } }
+      responses:
+        "200":
+          description: The settings as they are now, and how many alerts the change raised
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/AlertSettings" }
+                  - type: object
+                    required: [raised]
+                    properties:
+                      raised: { type: integer, description: "Alerts the rules raised with the changed threshold, 0 when no threshold changed" }
+              examples:
+                lower:
+                  summary: "Six trucks between 40% and 50% became alerts"
+                  value:
+                    thresholds: { lateChancePct: 40, humidityPct: 80, shipWindowDays: 21 }
+                    channels:
+                      email: { configured: true, enabled: true, state: "on", to: "s***@crunchco.example", lastSentAt: "2026-12-13T18:15:12Z", lastError: null, lastErrorAt: null, hint: null }
+                      telegram: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again." }
+                    raised: 6
+                off:
+                  summary: "A higher threshold raises nothing; the e-mail channel is off"
+                  value:
+                    thresholds: { lateChancePct: 50, humidityPct: 80, shipWindowDays: 21 }
+                    channels:
+                      email: { configured: true, enabled: false, state: "off", to: "s***@crunchco.example", lastSentAt: "2026-12-13T18:15:12Z", lastError: null, lastErrorAt: null, hint: null }
+                      telegram: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again." }
+                    raised: 0
+        "400":
+          description: Nothing was changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                range:
+                  summary: A threshold out of range
+                  value: { error: { code: bad_request, message: lateChancePct is a whole number from 1 to 100. } }
+                notConfigured:
+                  summary: A channel without its variables cannot be switched on
+                  value: { error: { code: bad_request, message: "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again." } }
+
+  /alerts/test:
+    post:
+      tags: [Alerts]
+      summary: Send a test message over a delivery channel
+      description: |
+        Sends one short test message over a configured channel, also when the
+        channel is switched off, and says whether it went out. For checking the
+        variables of a channel after they were set. A message that could not be sent
+        is `200` with `sent: false` and the reason in `error`, without secrets; the
+        reason is also the `lastError` of the channel.
+
+        The answer is `400` when the body does not name `email` or `telegram`, or the
+        channel is not configured (the `hint` of the channel).
+      operationId: testAlertChannel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [channel]
+              properties:
+                channel: { type: string, enum: [email, telegram] }
+            example: { channel: email }
+      responses:
+        "200":
+          description: Whether the message went out, and the channel after it
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [channel, sent, error, state]
+                properties:
+                  channel: { type: string, enum: [email, telegram] }
+                  sent: { type: boolean }
+                  error: { type: string, nullable: true, description: "Why it was not sent, without secrets. Null when sent" }
+                  state: { $ref: "#/components/schemas/AlertChannel" }
+              examples:
+                sent:
+                  summary: The mail server took the message
+                  value:
+                    channel: email
+                    sent: true
+                    error: null
+                    state: { configured: true, enabled: true, state: "on", to: "s***@crunchco.example", lastSentAt: "2026-12-13T18:10:51Z", lastError: null, lastErrorAt: null, hint: null }
+                failed:
+                  summary: The mail server could not be reached
+                  value:
+                    channel: email
+                    sent: false
+                    error: "gaierror: [Errno -2] Name or service not known"
+                    state: { configured: true, enabled: true, state: "on", to: "s***@crunchco.example", lastSentAt: "2026-12-13T18:09:42Z", lastError: "gaierror: [Errno -2] Name or service not known", lastErrorAt: "2026-12-13T18:10:48Z", hint: null }
+        "400":
+          description: No such channel, or it is not configured
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: bad_request, message: "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again." } }
 
 components:
   parameters:
@@ -3396,7 +3870,15 @@ components:
             "2026-12-13T15:28:03Z", type: promise.broken, title: "North Pole
             Confections broke its promise: the truck promised for Dec 16 is not
             here", target: suppliers, params: { supplier: SUP-0001 } }`.
-          enum: [issue.opened, issue.closed, lots.writtenOff, delivery.late, promise.kept, promise.broken]
+            `alert.raised`: the desk raised an alert (`GET /alerts`), one event per
+            alert, with the title, target and params of the alert and its id in
+            `params.alert`, as `{ id: 115, at: "2026-12-13T18:10:59Z", type:
+            alert.raised, title: "North Pole Confections: the truck due Dec 12 is
+            likely late, 75% chance", target: suppliers, params: { supplier:
+            SUP-0001, shipment: feed-20261212-ss-026, alert: 97 } }`. A broken promise
+            is an alert too, so its `promise.broken` is followed by an `alert.raised`
+            with the same title.
+          enum: [issue.opened, issue.closed, lots.writtenOff, delivery.late, promise.kept, promise.broken, alert.raised]
         title: { type: string, description: One line for the person at the desk }
         target: { $ref: "#/components/schemas/Screen" }
         params:
@@ -3407,6 +3889,108 @@ components:
             supplier: { type: string }
             basket: { type: string }
             issue: { type: string }
+            shipment: { type: string, description: "With `alert.raised` about a truck: the shipment, as in `GET /shipments/{id}/delay`" }
+            alert: { type: integer, description: "With `alert.raised`: the id of the alert in `GET /alerts`" }
+
+    AlertList:
+      type: object
+      required: [today, unread, total, alerts]
+      properties:
+        today: { type: string, format: date, description: The application date }
+        unread: { type: integer, description: "Unread alerts of the desk, whatever the filters: the number for the bell" }
+        total: { type: integer, description: "Alerts of the desk, whatever the filters" }
+        alerts:
+          type: array
+          items: { $ref: "#/components/schemas/Alert" }
+
+    Alert:
+      type: object
+      required: [id, at, raisedOn, kind, severity, title, text, target, params, impact, read, readAt, delivery]
+      properties:
+        id: { type: integer, description: Grows with every alert }
+        at: { type: string, format: date-time, description: "When it was raised: server time, UTC" }
+        raisedOn: { type: string, format: date, description: "The application date it was raised on: the day of the demo, where `at` is the clock of the server" }
+        kind:
+          type: string
+          description: >-
+            Which rule raised it, see `GET /alerts`. More kinds may follow: show an
+            unknown one by its `title` and `text`.
+          enum: [shipment.likelyLate, lot.tooClose, humidity.high, promise.broken]
+        severity:
+          type: string
+          description: |
+            `high`: a likely late truck that gift baskets of the plan wait for, a
+            promise broken by a truck that is still not here, damp air today or
+            tomorrow.
+            `medium`: a lot whose units would have built baskets, a promise broken
+            by a truck that arrived late, damp air later in the forecast.
+            `low`: a likely late truck or a lot that costs no basket.
+          enum: [high, medium, low]
+        title: { type: string, description: "One line: what happened. Also the title of the event `alert.raised` and the subject of the e-mail" }
+        text: { type: string, description: "Two or three sentences: the facts behind it, the price, what to do" }
+        target: { $ref: "#/components/schemas/Screen" }
+        params:
+          type: object
+          description: What to preselect on the target screen, as for an event
+          properties:
+            item: { type: string, description: "`lot.tooClose`: the part the lot holds" }
+            supplier: { type: string, description: "`shipment.likelyLate` and `promise.broken`: the supplier of the truck" }
+            shipment: { type: string, description: "`shipment.likelyLate` and `promise.broken`: the truck, as in `GET /shipments/{id}/delay`" }
+        impact:
+          nullable: true
+          allOf: [ { $ref: "#/components/schemas/Impact" } ]
+          description: >-
+            The price, counted as everywhere on the desk. A truck: what it costs when
+            it is not here by the horizon (the last option of `GET
+            /shipments/{id}/delay`). A lot: the baskets its units would add. Damp
+            air: a safety line, without a figure. Null when there is no honest
+            figure: a promise broken by a truck that has arrived, a lot of a part no
+            basket of the plan uses.
+        read: { type: boolean }
+        readAt: { type: string, format: date-time, nullable: true, description: "When it was marked as read, UTC. Null while unread" }
+        delivery:
+          type: object
+          description: >-
+            What became of the alert on each delivery channel. `pending`: the
+            channels have not had their turn yet (a moment after it was raised).
+            `sent`: it went out. `failed`: the message could not be sent, see
+            `lastError` in `GET /alerts/settings`; it is not sent again. `off`: the
+            channel was off or not configured when the alert was raised.
+          required: [email, telegram]
+          properties:
+            email: { type: string, enum: [pending, sent, failed, "off"] }
+            telegram: { type: string, enum: [pending, sent, failed, "off"] }
+
+    AlertSettings:
+      type: object
+      required: [thresholds, channels]
+      properties:
+        thresholds:
+          type: object
+          required: [lateChancePct, humidityPct, shipWindowDays]
+          properties:
+            lateChancePct: { type: integer, minimum: 1, maximum: 100, description: "A truck on the road alerts when the late-delivery model gives it this chance or more. 50 unless changed: the line of `likelyLate` in `GET /shipments/inbound`" }
+            humidityPct: { type: integer, minimum: 40, maximum: 100, description: "Forecast days above it alert. The humidity threshold of the desk, as in `GET /humidity`" }
+            shipWindowDays: { type: integer, description: "A lot alerts when it is fewer than this many days from its date. The rule of the Lots screen; not changed here" }
+        channels:
+          type: object
+          required: [email, telegram]
+          properties:
+            email: { $ref: "#/components/schemas/AlertChannel" }
+            telegram: { $ref: "#/components/schemas/AlertChannel" }
+
+    AlertChannel:
+      type: object
+      required: [configured, enabled, state, to, lastSentAt, lastError, lastErrorAt, hint]
+      properties:
+        configured: { type: boolean, description: The environment variables of the channel are set on the server }
+        enabled: { type: boolean, description: "Configured and switched on: alerts go out over it" }
+        state: { type: string, enum: ["on", "off", not configured], description: "The same in one word, for a label" }
+        to: { type: string, nullable: true, description: "Who gets the messages, masked: `s***@crunchco.example`, `chat ***210`. Null when not configured" }
+        lastSentAt: { type: string, format: date-time, nullable: true, description: "When the last message went out, UTC" }
+        lastError: { type: string, nullable: true, description: "Why the last message could not be sent, without secrets. Null after a message that went out" }
+        lastErrorAt: { type: string, format: date-time, nullable: true }
+        hint: { type: string, nullable: true, description: "When not configured: which variables to set. Null otherwise" }
 
     SimilarCase:
       type: object

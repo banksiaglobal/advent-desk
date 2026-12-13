@@ -51,6 +51,8 @@ ClassMethod Run(appDir As %String = "", datasetDir As %String = "", today As %St
         do ..SetUpAnalytics()
         write !, "[installer] views for BI tools"
         do ..SetUpViews()
+        write !, "[installer] alerts"
+        do ..RaiseAlerts()
         write !, "[installer] done"
     } catch ex {
         set sc = ex.AsStatus()
@@ -89,6 +91,17 @@ ClassMethod RunPackage(appDir As %String = "") As %Status
 
     while $tlevel < level { tstart }
     quit sc
+}
+
+/// Has the rules of the alerts look at the desk as it stands now, the model trained
+/// and the trucks scored, and sends what they raise over the channels that are on.
+/// The nightly task does the same for every new day. A failure is reported but
+/// does not stop the installation.
+ClassMethod RaiseAlerts()
+{
+    set sc = ##class(AdventDesk.Alerts.Rules).Run(, .report)
+    if $$$ISERR(sc) write !, "[installer] WARNING: alerts: ", $system.Status.GetOneErrorText(sc)
+    if $isobject($get(report)) write !, "[installer] ", report.%ToJSON()
 }
 
 /// Adds the scoring service and operation to the SCO production. A failure is

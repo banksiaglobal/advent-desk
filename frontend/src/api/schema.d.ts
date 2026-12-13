@@ -581,7 +581,8 @@ export interface paths {
         /**
          * What happened on the desk since an event
          * @description The events of the desk, oldest first: an issue was opened or closed, lots were
-         *     written off, a delivery turned out late, a supplier kept or broke a promise.
+         *     written off, a delivery turned out late, a supplier kept or broke a promise,
+         *     the desk raised an alert.
          *     A screen shows them as they come and loads its data again.
          *
          *     Without `after` the answer has no events, only `lastId`: where to start from.
@@ -618,6 +619,169 @@ export interface paths {
         get: operations["listEvents"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the desk warns about
+         * @description The alerts of the desk: what Sam should know before it costs something, also
+         *     when the desk was closed. The rules look at what the desk knows already,
+         *     after the daily feed, when a weather forecast is stored and when a threshold
+         *     is changed:
+         *
+         *     - `shipment.likelyLate`: the late-delivery model gives a truck on the road a
+         *       chance of arriving late at or above `thresholds.lateChancePct`. A truck
+         *       that is past its committed day is not a warning any more and has none.
+         *     - `lot.tooClose`: a lot came within the ship window: fewer than
+         *       `thresholds.shipWindowDays` days from its date, so it cannot reach a store.
+         *     - `humidity.high`: the forecast has days above `thresholds.humidityPct`.
+         *       Days in a row are one alert.
+         *     - `promise.broken`: a supplier broke what it promised on the phone (the
+         *       event `promise.broken` of `POST /suppliers/{id}/promises`).
+         *
+         *     One cause is one alert: a truck, a lot, a damp spell and a promise alert
+         *     once, however often the rules look. Nothing is raised for a day that is only
+         *     looked at (`?today=`) and for the storm scenario.
+         *
+         *     The unread alerts come first, the most severe on top, within a severity the
+         *     one with the most revenue behind it; the read ones follow, newest first.
+         *     `unread` and `total` count every alert of the desk, whatever the filters:
+         *     `unread` is the number for the bell. There are no accounts behind the desk,
+         *     so "read" is one mark for everybody who opens it.
+         *
+         *     For a "while you were away" list ask with `since`: the moment of the last
+         *     visit. Every new alert is also an event `alert.raised` (`GET /events` and
+         *     the WebSocket), with the id of the alert in `params.alert`.
+         *
+         *     The answer is `400` with the reason when `unread` is not `true` or `false`
+         *     (`"'unread' is true or false."`), `since` is neither a moment nor a day
+         *     (`"'since' is a moment in UTC, as 2026-12-13T15:00:00Z, or a day, as
+         *     2026-12-13."`) or `limit` is out of range (`"'limit' is a whole number from
+         *     1 to 500."`).
+         */
+        get: operations["listAlerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark alerts as read
+         * @description Marks the named alerts, or every unread one, as read. The mark is one for
+         *     the whole desk. An alert that is read already stays as it is and is not
+         *     counted in `marked`. Nothing brings an alert back to unread.
+         *
+         *     The answer is `400` with the reason when the body is not
+         *     `{"ids": [...]}` with at least one id or `{"all": true}`, or an id is not a
+         *     whole number from 1; `404` when an alert it names does not exist, as
+         *     `"Alert 999 does not exist."`. Nothing is marked then.
+         */
+        post: operations["readAlerts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The thresholds of the alerts and the state of the delivery channels
+         * @description The thresholds the rules use, and for each delivery channel whether it is
+         *     configured and switched on.
+         *
+         *     An alert can also be sent as an e-mail (SMTP) and as a Telegram message. A
+         *     channel is configured by environment variables of the server, never from
+         *     the desk; both are off until their variables are set, and they are not set
+         *     on the public demo. `state` says it in one word: `not configured` (the
+         *     variables are missing; `hint` names them), `off` (configured and switched off
+         *     from the desk) or `on`.
+         *
+         *     The answer never holds an address, a chat id, a token or a password: `to` is
+         *     a mask, as `s***@crunchco.example` or `chat ***210`. `lastError` is the
+         *     reason the last message could not be sent, without secrets; it is null again
+         *     after the next message that went out.
+         */
+        get: operations["getAlertSettings"];
+        /**
+         * Change a threshold of the alerts, switch a channel off or on
+         * @description Changes what the body names and leaves the rest. `thresholds.lateChancePct`
+         *     (1 to 100) is the chance from which a truck is called likely late by the
+         *     alerts; `thresholds.humidityPct` (40 to 100) is the humidity threshold of the
+         *     desk, the same one as `PUT /humidity/threshold`: the warning threshold of the
+         *     SCO Business KPI `WarehouseHumidityHigh`. `shipWindowDays` is shown and not
+         *     changed here. `channels.email.enabled` and `channels.telegram.enabled` switch
+         *     a configured channel off and on.
+         *
+         *     After a changed threshold the rules look again at once, and `raised` says how
+         *     many alerts that brought; they are sent over the channels that are on. A
+         *     lower threshold does not raise an alert twice, and a higher one takes no
+         *     alert back.
+         *
+         *     The answer is `400` with the reason, and nothing is changed, when the body
+         *     is not a JSON object, names nothing (`"Nothing to change: name a threshold
+         *     or a channel."`), names an unknown setting, threshold or channel, a value is
+         *     out of range (`"lateChancePct is a whole number from 1 to 100."`,
+         *     `"humidityPct is a whole number from 40 to 100."`), `enabled` is not a
+         *     boolean, or a channel that is not configured is switched on (the `hint` of
+         *     the channel).
+         */
+        put: operations["setAlertSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test message over a delivery channel
+         * @description Sends one short test message over a configured channel, also when the
+         *     channel is switched off, and says whether it went out. For checking the
+         *     variables of a channel after they were set. A message that could not be sent
+         *     is `200` with `sent: false` and the reason in `error`, without secrets; the
+         *     reason is also the `lastError` of the channel.
+         *
+         *     The answer is `400` when the body does not name `email` or `telegram`, or the
+         *     channel is not configured (the `hint` of the channel).
+         */
+        post: operations["testAlertChannel"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1527,9 +1691,17 @@ export interface components {
              *     "2026-12-13T15:28:03Z", type: promise.broken, title: "North Pole
              *     Confections broke its promise: the truck promised for Dec 16 is not
              *     here", target: suppliers, params: { supplier: SUP-0001 } }`.
+             *     `alert.raised`: the desk raised an alert (`GET /alerts`), one event per
+             *     alert, with the title, target and params of the alert and its id in
+             *     `params.alert`, as `{ id: 115, at: "2026-12-13T18:10:59Z", type:
+             *     alert.raised, title: "North Pole Confections: the truck due Dec 12 is
+             *     likely late, 75% chance", target: suppliers, params: { supplier:
+             *     SUP-0001, shipment: feed-20261212-ss-026, alert: 97 } }`. A broken promise
+             *     is an alert too, so its `promise.broken` is followed by an `alert.raised`
+             *     with the same title.
              * @enum {string}
              */
-            type: "issue.opened" | "issue.closed" | "lots.writtenOff" | "delivery.late" | "promise.kept" | "promise.broken";
+            type: "issue.opened" | "issue.closed" | "lots.writtenOff" | "delivery.late" | "promise.kept" | "promise.broken" | "alert.raised";
             /** @description One line for the person at the desk */
             title: string;
             target: components["schemas"]["Screen"];
@@ -1539,7 +1711,119 @@ export interface components {
                 supplier?: string;
                 basket?: string;
                 issue?: string;
+                /** @description With `alert.raised` about a truck: the shipment, as in `GET /shipments/{id}/delay` */
+                shipment?: string;
+                /** @description With `alert.raised`: the id of the alert in `GET /alerts` */
+                alert?: number;
             };
+        };
+        AlertList: {
+            /**
+             * Format: date
+             * @description The application date
+             */
+            today: string;
+            /** @description Unread alerts of the desk, whatever the filters: the number for the bell */
+            unread: number;
+            /** @description Alerts of the desk, whatever the filters */
+            total: number;
+            alerts: components["schemas"]["Alert"][];
+        };
+        Alert: {
+            /** @description Grows with every alert */
+            id: number;
+            /**
+             * Format: date-time
+             * @description When it was raised: server time, UTC
+             */
+            at: string;
+            /**
+             * Format: date
+             * @description The application date it was raised on: the day of the demo, where `at` is the clock of the server
+             */
+            raisedOn: string;
+            /**
+             * @description Which rule raised it, see `GET /alerts`. More kinds may follow: show an unknown one by its `title` and `text`.
+             * @enum {string}
+             */
+            kind: "shipment.likelyLate" | "lot.tooClose" | "humidity.high" | "promise.broken";
+            /**
+             * @description `high`: a likely late truck that gift baskets of the plan wait for, a
+             *     promise broken by a truck that is still not here, damp air today or
+             *     tomorrow.
+             *     `medium`: a lot whose units would have built baskets, a promise broken
+             *     by a truck that arrived late, damp air later in the forecast.
+             *     `low`: a likely late truck or a lot that costs no basket.
+             * @enum {string}
+             */
+            severity: "high" | "medium" | "low";
+            /** @description One line: what happened. Also the title of the event `alert.raised` and the subject of the e-mail */
+            title: string;
+            /** @description Two or three sentences: the facts behind it, the price, what to do */
+            text: string;
+            target: components["schemas"]["Screen"];
+            /** @description What to preselect on the target screen, as for an event */
+            params: {
+                /** @description `lot.tooClose`: the part the lot holds */
+                item?: string;
+                /** @description `shipment.likelyLate` and `promise.broken`: the supplier of the truck */
+                supplier?: string;
+                /** @description `shipment.likelyLate` and `promise.broken`: the truck, as in `GET /shipments/{id}/delay` */
+                shipment?: string;
+            };
+            /** @description The price, counted as everywhere on the desk. A truck: what it costs when it is not here by the horizon (the last option of `GET /shipments/{id}/delay`). A lot: the baskets its units would add. Damp air: a safety line, without a figure. Null when there is no honest figure: a promise broken by a truck that has arrived, a lot of a part no basket of the plan uses. */
+            impact: components["schemas"]["Impact"] | null;
+            read: boolean;
+            /**
+             * Format: date-time
+             * @description When it was marked as read, UTC. Null while unread
+             */
+            readAt: string | null;
+            /** @description What became of the alert on each delivery channel. `pending`: the channels have not had their turn yet (a moment after it was raised). `sent`: it went out. `failed`: the message could not be sent, see `lastError` in `GET /alerts/settings`; it is not sent again. `off`: the channel was off or not configured when the alert was raised. */
+            delivery: {
+                /** @enum {string} */
+                email: "pending" | "sent" | "failed" | "off";
+                /** @enum {string} */
+                telegram: "pending" | "sent" | "failed" | "off";
+            };
+        };
+        AlertSettings: {
+            thresholds: {
+                /** @description A truck on the road alerts when the late-delivery model gives it this chance or more. 50 unless changed: the line of `likelyLate` in `GET /shipments/inbound` */
+                lateChancePct: number;
+                /** @description Forecast days above it alert. The humidity threshold of the desk, as in `GET /humidity` */
+                humidityPct: number;
+                /** @description A lot alerts when it is fewer than this many days from its date. The rule of the Lots screen; not changed here */
+                shipWindowDays: number;
+            };
+            channels: {
+                email: components["schemas"]["AlertChannel"];
+                telegram: components["schemas"]["AlertChannel"];
+            };
+        };
+        AlertChannel: {
+            /** @description The environment variables of the channel are set on the server */
+            configured: boolean;
+            /** @description Configured and switched on: alerts go out over it */
+            enabled: boolean;
+            /**
+             * @description The same in one word, for a label
+             * @enum {string}
+             */
+            state: "on" | "off" | "not configured";
+            /** @description Who gets the messages, masked: `s***@crunchco.example`, `chat ***210`. Null when not configured */
+            to: string | null;
+            /**
+             * Format: date-time
+             * @description When the last message went out, UTC
+             */
+            lastSentAt: string | null;
+            /** @description Why the last message could not be sent, without secrets. Null after a message that went out */
+            lastError: string | null;
+            /** Format: date-time */
+            lastErrorAt: string | null;
+            /** @description When not configured: which variables to set. Null otherwise */
+            hint: string | null;
         };
         SimilarCase: {
             /** @description The month it happened, YYYY-MM */
@@ -4097,6 +4381,228 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+        };
+    };
+    listAlerts: {
+        parameters: {
+            query?: {
+                /** @description `true`: only the unread alerts. `false`: only the read ones. Without it: both, the unread first */
+                unread?: boolean;
+                /** @description Only the alerts raised at or after this moment: UTC as `2026-12-13T15:00:00Z`, or a day as `2026-12-13` for its first second */
+                since?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The alerts, the unread and most severe first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+        };
+    };
+    readAlerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The ids of the alerts to mark */
+                    ids?: number[];
+                    /** @description `true`: every unread alert. It wins over `ids` */
+                    all?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description How many alerts were marked, and what is left */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Alerts that were unread and are read now */
+                        marked: number;
+                        /** @description Unread alerts left on the desk: the number for the bell */
+                        unread: number;
+                        /** @description Alerts of the desk */
+                        total: number;
+                    };
+                };
+            };
+            /** @description The body names neither ids nor all */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "bad_request",
+                     *         "message": "The body is a JSON object: {\"ids\": [3, 5]} for these alerts or {\"all\": true} for every unread one."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description An alert it names does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "Alert 999999999 does not exist."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getAlertSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thresholds and channels */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertSettings"];
+                };
+            };
+        };
+    };
+    setAlertSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    thresholds?: {
+                        lateChancePct?: number;
+                        humidityPct?: number;
+                    };
+                    channels?: {
+                        email?: {
+                            enabled: boolean;
+                        };
+                        telegram?: {
+                            enabled: boolean;
+                        };
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The settings as they are now, and how many alerts the change raised */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertSettings"] & {
+                        /** @description Alerts the rules raised with the changed threshold, 0 when no threshold changed */
+                        raised: number;
+                    };
+                };
+            };
+            /** @description Nothing was changed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    testAlertChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "channel": "email"
+                 *     }
+                 */
+                "application/json": {
+                    /** @enum {string} */
+                    channel: "email" | "telegram";
+                };
+            };
+        };
+        responses: {
+            /** @description Whether the message went out, and the channel after it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        channel: "email" | "telegram";
+                        sent: boolean;
+                        /** @description Why it was not sent, without secrets. Null when sent */
+                        error: string | null;
+                        state: components["schemas"]["AlertChannel"];
+                    };
+                };
+            };
+            /** @description No such channel, or it is not configured */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "bad_request",
+                     *         "message": "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
 }
