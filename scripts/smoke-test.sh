@@ -43,8 +43,10 @@ check() {
   if [ "$status" != "$expected" ]; then
     echo "FAIL $path: status $status, expected $expected"; FAILED=1; return
   fi
+  # No pipe into grep -q: it leaves at the first match, and a printf that is still
+  # writing a long body then dies of SIGPIPE, which pipefail turns into a failure
   for text in "$@"; do
-    if ! printf '%s' "$body" | grep -qF -- "$text"; then
+    if ! grep -qF -- "$text" <<<"$body"; then
       echo "FAIL $path: body does not contain $text"; FAILED=1; return
     fi
   done
@@ -63,7 +65,7 @@ send() {
     echo "FAIL $method $path $json: status $status, expected $expected"; FAILED=1; return
   fi
   for text in "$@"; do
-    if ! printf '%s' "$body" | grep -qF -- "$text"; then
+    if ! grep -qF -- "$text" <<<"$body"; then
       echo "FAIL $method $path $json: body does not contain $text"; FAILED=1; return
     fi
   done
@@ -116,17 +118,17 @@ socket() {
   local root="${BASE%/api/advent-desk/v1}" jar signin frames text
   jar="$(mktemp)"
   signin="$(curl -s -u "$AUTH" -c "$jar" -w $'\n%{http_code}' "$root/advent-desk/AdventDesk.Events.Session.cls")"
-  if [ "${signin##*$'\n'}" != "200" ] || ! printf '%s' "$signin" | grep -qF '"socket":"AdventDesk.Events.Socket.cls"'; then
+  if [ "${signin##*$'\n'}" != "200" ] || ! grep -qF '"socket":"AdventDesk.Events.Socket.cls"' <<<"$signin"; then
     echo "FAIL /advent-desk/AdventDesk.Events.Session.cls: status ${signin##*$'\n'}, no sign-in for the socket"; FAILED=1; rm -f "$jar"; return
   fi
   # curl speaks no WebSocket: it asks for one, and what the server sends is read as it comes
   frames="$(curl -s -i --http1.1 --max-time 6 -b "$jar" -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$root/advent-desk/AdventDesk.Events.Socket.cls?after=$after" | tr -c '[:print:]\n' '.')"
   rm -f "$jar"
-  if ! printf '%s' "$frames" | head -1 | grep -q '^HTTP/1.1 101'; then
+  if ! head -1 <<<"$frames" | grep -q '^HTTP/1.1 101'; then
     echo "FAIL WebSocket of the events: $(printf '%s' "$frames" | head -1), expected 101"; FAILED=1; return
   fi
   for text in "$@"; do
-    if ! printf '%s' "$frames" | grep -qF -- "$text"; then
+    if ! grep -qF -- "$text" <<<"$frames"; then
       echo "FAIL WebSocket of the events after $after: no message with $text"; FAILED=1; return
     fi
   done
