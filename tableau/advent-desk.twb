@@ -1,0 +1,545 @@
+<?xml version='1.0' encoding='utf-8' ?>
+
+<workbook original-version='26.1' source-build='0.0.0 (0000.0.0.0)' source-platform='mac' version='26.1' xmlns:user='http://www.tableausoftware.com/xml/user'>
+  <document-format-change-manifest>
+    <ManifestByVersion />
+  </document-format-change-manifest>
+  <preferences>
+    <preference name='ui.encoding.shelf.height' value='24' />
+    <preference name='ui.shelf.height' value='26' />
+  </preferences>
+  <datasources>
+    <datasource caption='Supply deliveries (Advent Desk)' inline='true' name='federated.0drpwc2n9xp7m7z5cekbigcfyd53' version='18.1'>
+      <connection class='federated'>
+        <named-connections>
+          <named-connection caption='jdbc:IRIS://localhost:1972/SC' name='genericjdbc.1s1y6l43wmodycfypdtmi2ufz3z8'>
+            <connection class='genericjdbc' dbname='' dialect='genericjdbc' jdbcproperties='' jdbcurl='jdbc:IRIS://localhost:1972/SC' port='1972' schema='' server='localhost' username='advent_bi' warehouse=''>
+              <connection-customization class='genericjdbc' enabled='true' version='18.1'>
+                <vendor name='genericjdbc' />
+                <driver name='IRIS' />
+                <customizations>
+                  <customization name='CAP_CREATE_TEMP_TABLES' value='no' />
+                  <customization name='CAP_QUERY_GROUP_BY_ALIAS' value='no' />
+                  <customization name='CAP_QUERY_GROUP_BY_DEGREE' value='no' />
+                  <customization name='CAP_SELECT_INTO' value='no' />
+                  <customization name='CAP_SELECT_TOP_INTO' value='no' />
+                </customizations>
+              </connection-customization>
+            </connection>
+          </named-connection>
+        </named-connections>
+        <relation connection='genericjdbc.1s1y6l43wmodycfypdtmi2ufz3z8' name='SupplyDeliveries' table='[AdventDesk_BI].[SupplyDeliveries]' type='table' />
+        <metadata-records>
+          <metadata-record class='column'>
+            <remote-name>shipmentId</remote-name>
+            <remote-type>129</remote-type>
+            <local-name>[shipmentId]</local-name>
+            <parent-name>[SupplyDeliveries]</parent-name>
+            <remote-alias>shipmentId</remote-alias>
+            <ordinal>1</ordinal>
+            <local-type>string</local-type>
+            <aggregation>Count</aggregation>
+            <width>256</width>
+            <contains-null>true</contains-null>
+            <collation flag='0' name='binary' />
+            <attributes>
+              <attribute datatype='string' name='TypeIsVarchar'>&quot;true&quot;</attribute>
+            </attributes>
+            <object-id>[SupplyDeliveries_56CACD3A341BA45E9E2B87664FE6E44A]</object-id>
+          </metadata-record>
+          <metadata-record class='column'>
+            <remote-name>supplierId</remote-name>
+            <remote-type>129</remote-type>
+            <local-name>[supplierId]</local-name>
+            <parent-name>[SupplyDeliveries]</parent-name>
+            <remote-alias>supplierId</remote-alias>
+            <ordinal>2</ordinal>
+            <local-type>string</local-type>
+            <aggregation>Count</aggregation>
+            <width>256</width>
+            <contains-null>true</contains-null>
+            <collation flag='0' name='binary' />
+            <attributes>
+              <attribute datatype='string' name='TypeIsVarchar'>&quot;true&quot;</attribute>
+            </attributes>
+            <object-id>[SupplyDeliveries_56CACD3A341BA45E9E2B87664FE6E44A]</object-id>
+          </metadata-record>
+          <metadata-record class='column'>
+            <remote-name>supplierName</remote-name>
+            <remote-type>129</remote-type>
+            <local-name>[supplierName]</local-name>
+            <parent-name>[SupplyDeliveries]</parent-name>
+            <remote-alias>supplierName</remote-alias>
+            <ordinal>3</ordinal>
+            <local-type>string</local-type>
+            <aggregation>Count</aggregation>
+            <width>256</width>
+            <contains-null>true</contains-null>
+            <collation flag='0' name='binary' />
+            <attributes>
+              <attribute datatype='string' name='TypeIsVarchar'>&quot;true&quot;</attribute>
+            </attributes>
+            <object-id>[SupplyDeliveries_56CACD3A341BA45E9E2B87664FE6E44A]</object-id>
+          </metadata-record>
+          <metadata-record class='column'>
+            <remote-name>committedDay</remote-name>
+            <remote-type>135</remote-type>
+            <local-name>[committedDay]</local-name>
+            <parent-name>[SupplyDeliveries]</parent-name>
+            <remote-alias>committedDay</remote-alias>
+            <ordinal>4</ordinal>
+            <local-type>datetime</local-type>
+            <aggregation>Year</aggregation>
+            <contains-null>true</contains-null>
+            <object-id>[SupplyDeliveries_56CACD3A341BA45E9E2B87664FE6E44A]</object-id>
+          </metadata-record>
+          <metadata-record class='column'>
+            <remote-name>arrivedDay</remote-name>
+            <remote-type>135</remote-type>
+            <local-name>[arrivedDay]</local-name>
+            <parent-name>[SupplyDeliveries]</parent-name>
+            <remote-alias>arrivedDay</remote-alias>
+            <ordinal>5</ordinal>
+            <local-type>datetime</local-type>
+            <aggregation>Year</aggregation>
+            <contains-null>true</contains-null>
+            <object-id>[SupplyDeliveries_56CACD3A341BA45E9E2B87664FE6E44A]</object-id>
+          </metadata-record>
+          <metadata-record class='column'>
+            <remote-name>weekStart</remote-name>
+            <remote-type>135</remote-type>
+            <local-name>[weekStart]</local-name>
+            <parent-name>[SupplyDeliveries]</parent-name>
+            <remote-alias>weekStart</remote-alias>
+            <ordinal>6</ordinal>
+            <local-type>datetime</local-type>
+            <aggregation>Year</aggregation>
+            <contains-null>true</contains-null>
+            <object-id>[SupplyDeliveries_56CACD3A341BA45E9E2B87664FE6E44A]</object-id>
+          </metadata-record>
+          <metadata-record class='column'>
+            <remote-name>punctuality</remote-name>
+            <remote-type>129</remote-type>
+            <local-name>[punctuality]</local-name>
+            <parent-name>[SupplyDeliveries]</parent-name>
+            <remote-alias>punctuality</remote-alias>
+            <ordinal>7</ordinal>
+            <local-type>string</local-type>
+            <aggregation>Count</aggregation>
+            <width>50</width>
+            <contains-null>true</contains-null>
+            <collation flag='0' name='binary' />
+            <attributes>
+              <attribute datatype='string' name='TypeIsVarchar'>&quot;true&quot;</attribute>
+            </attributes>
+            <object-id>[SupplyDeliveries_56CACD3A341BA45E9E2B87664FE6E44A]</object-id>
+          </metadata-record>
+          <metadata-record class='column'>
+            <remote-name>daysLate</remote-name>
+            <remote-type>3</remote-type>
+            <local-name>[daysLate]</local-name>
+            <parent-name>[SupplyDeliveries]</parent-name>
+            <remote-alias>daysLate</remote-alias>
+            <ordinal>8</ordinal>
+            <local-type>integer</local-type>
+            <aggregation>Sum</aggregation>
+            <precision>10</precision>
+            <contains-null>true</contains-null>
+            <object-id>[SupplyDeliveries_56CACD3A341BA45E9E2B87664FE6E44A]</object-id>
+          </metadata-record>
+        </metadata-records>
+      </connection>
+      <aliases enabled='yes' />
+      <column caption='Deliveries' datatype='integer' name='[Calculation_354369571391917481]' role='measure' type='quantitative'>
+        <calculation class='tableau' formula='1' />
+      </column>
+      <column caption='Late deliveries' datatype='integer' name='[Calculation_788358603650875791]' role='measure' type='quantitative'>
+        <calculation class='tableau' formula='IF [punctuality] = &quot;Late&quot; THEN 1 ELSE 0 END' />
+      </column>
+      <column caption='Late share' datatype='real' default-format='p0.0%' name='[Calculation_223411239081148682]' role='measure' type='quantitative'>
+        <calculation class='tableau' formula='AVG(IF [punctuality] = &quot;Late&quot; THEN 1.0 ELSE 0.0 END)' />
+      </column>
+      <column caption='SupplyDeliveries' datatype='table' name='[__tableau_internal_object_id__].[SupplyDeliveries_56CACD3A341BA45E9E2B87664FE6E44A]' role='measure' type='quantitative' />
+      <column caption='Arrived' datatype='datetime' default-format='*mmm d' name='[arrivedDay]' role='dimension' type='ordinal' />
+      <column caption='Committed' datatype='datetime' default-format='*mmm d' name='[committedDay]' role='dimension' type='ordinal' />
+      <column caption='Days late' datatype='integer' name='[daysLate]' role='measure' type='quantitative' />
+      <column caption='Punctuality' datatype='string' name='[punctuality]' role='dimension' type='nominal' />
+      <column caption='Shipment' datatype='string' name='[shipmentId]' role='dimension' type='nominal' />
+      <column caption='Supplier id' datatype='string' name='[supplierId]' role='dimension' type='nominal' />
+      <column caption='Supplier' datatype='string' name='[supplierName]' role='dimension' type='nominal' />
+      <column caption='Week of' datatype='datetime' default-format='*mmm d' name='[weekStart]' role='dimension' type='ordinal' />
+      <column-instance column='[punctuality]' derivation='None' name='[none:punctuality:nk]' pivot='key' type='nominal' />
+      <group caption='Action (Supplier)' hidden='true' name='[Action (Supplier)]' name-style='unqualified' user:auto-column='sheet_link'>
+        <groupfilter function='crossjoin'>
+          <groupfilter function='level-members' level='[supplierName]' />
+        </groupfilter>
+      </group>
+      <layout dim-ordering='alphabetic' measure-ordering='alphabetic' show-structure='true' />
+      <style>
+        <style-rule element='mark'>
+          <encoding attr='color' field='[none:punctuality:nk]' type='palette'>
+            <map to='#0072b2'>
+              <bucket>&quot;On time&quot;</bucket>
+            </map>
+            <map to='#d55e00'>
+              <bucket>&quot;Late&quot;</bucket>
+            </map>
+          </encoding>
+        </style-rule>
+      </style>
+      <semantic-values>
+        <semantic-value key='[Country].[Name]' value='&quot;United States&quot;' />
+      </semantic-values>
+      <object-graph>
+        <objects>
+          <object caption='SupplyDeliveries' id='SupplyDeliveries_56CACD3A341BA45E9E2B87664FE6E44A'>
+            <properties context=''>
+              <relation connection='genericjdbc.1s1y6l43wmodycfypdtmi2ufz3z8' name='SupplyDeliveries' table='[AdventDesk_BI].[SupplyDeliveries]' type='table' />
+            </properties>
+          </object>
+        </objects>
+      </object-graph>
+    </datasource>
+  </datasources>
+  <actions>
+    <action caption='Pick a supplier' name='[Action1_FE1DBF6880B744AD716B5B8D7EBB8CBD]'>
+      <activation auto-clear='true' type='on-select' />
+      <source dashboard='Whom to call' type='sheet' worksheet='Suppliers' />
+      <command command='tsc:tsl-filter'>
+        <param name='exclude' value='Suppliers' />
+        <param name='special-fields' value='all' />
+        <param name='target' value='Whom to call' />
+      </command>
+    </action>
+  </actions>
+  <worksheets>
+    <worksheet name='Suppliers'>
+      <layout-options>
+        <title>
+          <formatted-text>
+            <run bold='true'>Share of late deliveries by supplier</run>
+          </formatted-text>
+        </title>
+      </layout-options>
+      <table>
+        <view>
+          <datasources>
+            <datasource caption='Supply deliveries (Advent Desk)' name='federated.0drpwc2n9xp7m7z5cekbigcfyd53' />
+          </datasources>
+          <datasource-dependencies datasource='federated.0drpwc2n9xp7m7z5cekbigcfyd53'>
+            <column caption='Deliveries' datatype='integer' name='[Calculation_354369571391917481]' role='measure' type='quantitative'>
+              <calculation class='tableau' formula='1' />
+            </column>
+            <column caption='Late deliveries' datatype='integer' name='[Calculation_788358603650875791]' role='measure' type='quantitative'>
+              <calculation class='tableau' formula='IF [punctuality] = &quot;Late&quot; THEN 1 ELSE 0 END' />
+            </column>
+            <column caption='Late share' datatype='real' default-format='p0.0%' name='[Calculation_223411239081148682]' role='measure' type='quantitative'>
+              <calculation class='tableau' formula='AVG(IF [punctuality] = &quot;Late&quot; THEN 1.0 ELSE 0.0 END)' />
+            </column>
+            <column caption='Supplier' datatype='string' name='[supplierName]' role='dimension' type='nominal' />
+            <column-instance column='[supplierName]' derivation='None' name='[none:supplierName:nk]' pivot='key' type='nominal' />
+            <column-instance column='[Calculation_354369571391917481]' derivation='Sum' name='[sum:Calculation_354369571391917481:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Calculation_788358603650875791]' derivation='Sum' name='[sum:Calculation_788358603650875791:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Calculation_223411239081148682]' derivation='User' name='[usr:Calculation_223411239081148682:qk]' pivot='key' type='quantitative' />
+          </datasource-dependencies>
+          <computed-sort column='[federated.0drpwc2n9xp7m7z5cekbigcfyd53].[none:supplierName:nk]' direction='DESC' using='[federated.0drpwc2n9xp7m7z5cekbigcfyd53].[usr:Calculation_223411239081148682:qk]' />
+          <aggregation value='true' />
+        </view>
+        <style />
+        <panes>
+          <pane selection-relaxation-option='selection-relaxation-allow'>
+            <view>
+              <breakdown value='auto' />
+            </view>
+            <mark class='Bar' />
+            <encodings>
+              <text column='[federated.0drpwc2n9xp7m7z5cekbigcfyd53].[usr:Calculation_223411239081148682:qk]' />
+              <tooltip column='[federated.0drpwc2n9xp7m7z5cekbigcfyd53].[sum:Calculation_354369571391917481:qk]' />
+              <tooltip column='[federated.0drpwc2n9xp7m7z5cekbigcfyd53].[sum:Calculation_788358603650875791:qk]' />
+            </encodings>
+            <style>
+              <style-rule element='mark'>
+                <format attr='mark-color' value='#d55e00' />
+                <format attr='mark-labels-show' value='true' />
+                <format attr='mark-labels-cull' value='true' />
+              </style-rule>
+            </style>
+          </pane>
+        </panes>
+        <rows>[federated.0drpwc2n9xp7m7z5cekbigcfyd53].[none:supplierName:nk]</rows>
+        <cols>[federated.0drpwc2n9xp7m7z5cekbigcfyd53].[usr:Calculation_223411239081148682:qk]</cols>
+      </table>
+      <simple-id uuid='{74E92749-C261-5E8E-B38E-CFF1F9E11492}' />
+    </worksheet>
+    <worksheet name='Weeks'>
+      <layout-options>
+        <title>
+          <formatted-text>
+            <run bold='true'>Deliveries by week: </run>
+            <run bold='true' fontcolor='#0072b2'>on time</run>
+            <run bold='true'> and </run>
+            <run bold='true' fontcolor='#d55e00'>late</run>
+          </formatted-text>
+        </title>
+      </layout-options>
+      <table>
+        <view>
+          <datasources>
+            <datasource caption='Supply deliveries (Advent Desk)' name='federated.0drpwc2n9xp7m7z5cekbigcfyd53' />
+          </datasources>
+          <datasource-dependencies datasource='federated.0drpwc2n9xp7m7z5cekbigcfyd53'>
+            <column caption='Deliveries' datatype='integer' name='[Calculation_354369571391917481]' role='measure' type='quantitative'>
+              <calculation class='tableau' formula='1' />
+            </column>
+            <column caption='Punctuality' datatype='string' name='[punctuality]' role='dimension' type='nominal' />
+            <column caption='Supplier' datatype='string' name='[supplierName]' role='dimension' type='nominal' />
+            <column caption='Week of' datatype='datetime' default-format='*mmm d' name='[weekStart]' role='dimension' type='ordinal' />
+            <column-instance column='[punctuality]' derivation='None' name='[none:punctuality:nk]' pivot='key' type='nominal' />
+            <column-instance column='[weekStart]' derivation='None' name='[none:weekStart:ok]' pivot='key' type='ordinal' />
+            <column-instance column='[Calculation_354369571391917481]' derivation='Sum' name='[sum:Calculation_354369571391917481:qk]' pivot='key' type='quantitative' />
+          </datasource-dependencies>
+          <filter class='categorical' column='[federated.0drpwc2n9xp7m7z5cekbigcfyd53].[Action (Supplier)]'>
+            <groupfilter function='level-members' level='[supplierName]' user:ui-action-filter='[Action1_FE1DBF6880B744AD716B5B8D7EBB8CBD]' user:ui-enumeration='all' user:ui-marker='enumerate' />
+          </filter>
+          <slices>
+            <column>[federated.0drpwc2n9xp7m7z5cekbigcfyd53].[Action (Supplier)]</column>
+          </slices>
+          <aggregation value='true' />
+        </view>
+        <style />
+        <panes>
+          <pane selection-relaxation-option='selection-relaxation-allow'>
+            <view>
+              <breakdown value='auto' />
+            </view>
+            <mark class='Bar' />
+            <encodings>
+              <color column='[federated.0drpwc2n9xp7m7z5cekbigcfyd53].[none:punctuality:nk]' />
+              <text column='[federated.0drpwc2n9xp7m7z5cekbigcfyd53].[sum:Calculation_354369571391917481:qk]' />
+            </encodings>
+            <style>
+              <style-rule element='mark'>
+                <format attr='mark-labels-show' value='true' />
+                <format attr='mark-labels-cull' value='true' />
+              </style-rule>
+            </style>
+          </pane>
+        </panes>
+        <rows>[federated.0drpwc2n9xp7m7z5cekbigcfyd53].[sum:Calculation_354369571391917481:qk]</rows>
+        <cols>[federated.0drpwc2n9xp7m7z5cekbigcfyd53].[none:weekStart:ok]</cols>
+      </table>
+      <simple-id uuid='{EB747601-9E84-5346-966A-55896E84865B}' />
+    </worksheet>
+    <worksheet name='Late shipments'>
+      <layout-options>
+        <title>
+          <formatted-text>
+            <run bold='true'>Late shipments, the latest first</run>
+          </formatted-text>
+        </title>
+      </layout-options>
+      <table>
+        <view>
+          <datasources>
+            <datasource caption='Supply deliveries (Advent Desk)' name='federated.0drpwc2n9xp7m7z5cekbigcfyd53' />
+          </datasources>
+          <datasource-dependencies datasource='federated.0drpwc2n9xp7m7z5cekbigcfyd53'>
+            <column caption='Arrived' datatype='datetime' default-format='*mmm d' name='[arrivedDay]' role='dimension' type='ordinal' />
+            <column caption='Committed' datatype='datetime' default-format='*mmm d' name='[committedDay]' role='dimension' type='ordinal' />
+            <column caption='Days late' datatype='integer' name='[daysLate]' role='measure' type='quantitative' />
+            <column caption='Punctuality' datatype='string' name='[punctuality]' role='dimension' type='nominal' />
+            <column caption='Shipment' datatype='string' name='[shipmentId]' role='dimension' type='nominal' />
+            <column caption='Supplier' datatype='string' name='[supplierName]' role='dimension' type='nominal' />
+            <column-instance column='[arrivedDay]' derivation='None' name='[none:arrivedDay:ok]' pivot='key' type='ordinal' />
+            <column-instance column='[committedDay]' derivation='None' name='[none:committedDay:ok]' pivot='key' type='ordinal' />
+            <column-instance column='[punctuality]' derivation='None' name='[none:punctuality:nk]' pivot='key' type='nominal' />
+            <column-instance column='[shipmentId]' derivation='None' name='[none:shipmentId:nk]' pivot='key' type='nominal' />
+            <column-instance column='[supplierName]' derivation='None' name='[none:supplierName:nk]' pivot='key' type='nominal' />
+            <column-instance column='[daysLate]' derivation='Sum' name='[sum:daysLate:qk]' pivot='key' type='quantitative' />
+          </datasource-dependencies>
+          <filter class='categorical' column='[federated.0drpwc2n9xp7m7z5cekbigcfyd53].[Action (Supplier)]'>
+            <groupfilter function='level-members' level='[supplierName]' user:ui-action-filter='[Action1_FE1DBF6880B744AD716B5B8D7EBB8CBD]' user:ui-enumeration='all' user:ui-marker='enumerate' />
+          </filter>
+          <filter class='categorical' column='[federated.0drpwc2n9xp7m7z5cekbigcfyd53].[none:punctuality:nk]'>
+            <groupfilter function='member' level='[none:punctuality:nk]' member='&quot;Late&quot;' user:ui-domain='database' user:ui-enumeration='inclusive' user:ui-marker='enumerate' />
+          </filter>
+          <natural-sort column='[federated.0drpwc2n9xp7m7z5cekbigcfyd53].[none:committedDay:ok]' direction='DESC' />
+          <natural-sort column='[federated.0drpwc2n9xp7m7z5cekbigcfyd53].[none:arrivedDay:ok]' direction='DESC' />
+          <slices>
+            <column>[federated.0drpwc2n9xp7m7z5cekbigcfyd53].[Action (Supplier)]</column>
+            <column>[federated.0drpwc2n9xp7m7z5cekbigcfyd53].[none:punctuality:nk]</column>
+          </slices>
+          <aggregation value='true' />
+        </view>
+        <style />
+        <panes>
+          <pane selection-relaxation-option='selection-relaxation-allow'>
+            <view>
+              <breakdown value='auto' />
+            </view>
+            <mark class='Bar' />
+            <encodings>
+              <text column='[federated.0drpwc2n9xp7m7z5cekbigcfyd53].[sum:daysLate:qk]' />
+            </encodings>
+            <style>
+              <style-rule element='mark'>
+                <format attr='mark-color' value='#d55e00' />
+                <format attr='mark-labels-show' value='true' />
+                <format attr='mark-labels-cull' value='true' />
+              </style-rule>
+            </style>
+          </pane>
+        </panes>
+        <rows>([federated.0drpwc2n9xp7m7z5cekbigcfyd53].[none:committedDay:ok] / ([federated.0drpwc2n9xp7m7z5cekbigcfyd53].[none:arrivedDay:ok] / ([federated.0drpwc2n9xp7m7z5cekbigcfyd53].[none:supplierName:nk] / [federated.0drpwc2n9xp7m7z5cekbigcfyd53].[none:shipmentId:nk])))</rows>
+        <cols>[federated.0drpwc2n9xp7m7z5cekbigcfyd53].[sum:daysLate:qk]</cols>
+      </table>
+      <simple-id uuid='{C2F86322-5815-550B-92EB-C613B32E1113}' />
+    </worksheet>
+  </worksheets>
+  <dashboards>
+    <dashboard enable-sort-zone-taborder='true' name='Whom to call'>
+      <style />
+      <size maxheight='800' maxwidth='1280' minheight='800' minwidth='1280' />
+      <zones>
+        <zone h='100000' id='1' type-v2='layout-basic' w='100000' x='0' y='0'>
+          <zone h='6000' id='2' type-v2='title' w='98400' x='800' y='1000'>
+            <zone-style>
+              <format attr='border-color' value='#000000' />
+              <format attr='border-style' value='none' />
+              <format attr='border-width' value='0' />
+              <format attr='margin' value='4' />
+            </zone-style>
+          </zone>
+          <zone forceUpdate='true' h='6000' id='3' type-v2='text' w='98400' x='800' y='7000'>
+            <formatted-text>
+              <run>Pick a supplier on the left: the weeks and the late shipments on the right narrow to it. Look at how late its trucks came and how often, then decide whom to call. A click on the same bar brings all suppliers back.</run>
+            </formatted-text>
+            <zone-style>
+              <format attr='border-color' value='#000000' />
+              <format attr='border-style' value='none' />
+              <format attr='border-width' value='0' />
+              <format attr='margin' value='4' />
+            </zone-style>
+          </zone>
+          <zone h='86000' id='4' name='Suppliers' w='39400' x='800' y='13000'>
+            <zone-style>
+              <format attr='border-color' value='#000000' />
+              <format attr='border-style' value='none' />
+              <format attr='border-width' value='0' />
+              <format attr='margin' value='4' />
+            </zone-style>
+          </zone>
+          <zone h='36000' id='5' name='Weeks' w='59000' x='40200' y='13000'>
+            <zone-style>
+              <format attr='border-color' value='#000000' />
+              <format attr='border-style' value='none' />
+              <format attr='border-width' value='0' />
+              <format attr='margin' value='4' />
+            </zone-style>
+          </zone>
+          <zone h='50000' id='6' name='Late shipments' w='59000' x='40200' y='49000'>
+            <zone-style>
+              <format attr='border-color' value='#000000' />
+              <format attr='border-style' value='none' />
+              <format attr='border-width' value='0' />
+              <format attr='margin' value='4' />
+            </zone-style>
+          </zone>
+          <zone-style>
+            <format attr='border-color' value='#000000' />
+            <format attr='border-style' value='none' />
+            <format attr='border-width' value='0' />
+            <format attr='margin' value='8' />
+          </zone-style>
+        </zone>
+      </zones>
+      <simple-id uuid='{860B82B2-26FF-5979-A75B-CF6C403DE45C}' />
+    </dashboard>
+  </dashboards>
+  <windows source-height='30'>
+    <window class='dashboard' maximized='true' name='Whom to call'>
+      <viewpoints>
+        <viewpoint name='Suppliers'>
+          <zoom type='entire-view' />
+        </viewpoint>
+        <viewpoint name='Weeks'>
+          <zoom type='entire-view' />
+        </viewpoint>
+        <viewpoint name='Late shipments'>
+          <zoom type='fit-width' />
+        </viewpoint>
+      </viewpoints>
+      <active id='-1' />
+      <simple-id uuid='{CFF3E0C4-B337-5FC3-9172-82F4FF471EA3}' />
+    </window>
+    <window class='worksheet' name='Suppliers'>
+      <cards>
+        <edge name='left'>
+          <strip size='160'>
+            <card type='pages' />
+            <card type='filters' />
+            <card type='marks' />
+          </strip>
+        </edge>
+        <edge name='top'>
+          <strip size='2147483647'>
+            <card type='columns' />
+          </strip>
+          <strip size='2147483647'>
+            <card type='rows' />
+          </strip>
+          <strip size='31'>
+            <card type='title' />
+          </strip>
+        </edge>
+      </cards>
+      <simple-id uuid='{6ADE0B30-1F60-5A9D-BDF1-EE2E2E162A04}' />
+    </window>
+    <window class='worksheet' name='Weeks'>
+      <cards>
+        <edge name='left'>
+          <strip size='160'>
+            <card type='pages' />
+            <card type='filters' />
+            <card type='marks' />
+          </strip>
+        </edge>
+        <edge name='top'>
+          <strip size='2147483647'>
+            <card type='columns' />
+          </strip>
+          <strip size='2147483647'>
+            <card type='rows' />
+          </strip>
+          <strip size='31'>
+            <card type='title' />
+          </strip>
+        </edge>
+      </cards>
+      <simple-id uuid='{60367669-EC2C-5A6F-A431-8EFB04BF2702}' />
+    </window>
+    <window class='worksheet' name='Late shipments'>
+      <cards>
+        <edge name='left'>
+          <strip size='160'>
+            <card type='pages' />
+            <card type='filters' />
+            <card type='marks' />
+          </strip>
+        </edge>
+        <edge name='top'>
+          <strip size='2147483647'>
+            <card type='columns' />
+          </strip>
+          <strip size='2147483647'>
+            <card type='rows' />
+          </strip>
+          <strip size='31'>
+            <card type='title' />
+          </strip>
+        </edge>
+      </cards>
+      <simple-id uuid='{2F377B1D-8BD4-530D-B686-0987D80623F7}' />
+    </window>
+  </windows>
+</workbook>
