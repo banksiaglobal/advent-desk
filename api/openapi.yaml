@@ -600,6 +600,1107 @@ paths:
                   - { weekStart: "2026-12-07", label: Dec 7, deliveries: 20, onTime: 1, onTimePct: 5.0 }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /suppliers/{id}/call-sheet:
+    get:
+      tags: [Suppliers]
+      summary: The sheet to hold when calling a supplier, its trucks on the road and what each one costs
+      description: |
+        Everything about one supplier for the call: every truck of it that is on the
+        road with the day it was promised for (`committedDeliveryDate`), the days it is
+        past that day (`daysOverdue`), the chance of a late arrival from the
+        late-delivery model, what it carries and for which purchase orders, and what it
+        costs when it is not here by the horizon (`notHere`, the last option of
+        `GET /shipments/{id}/delay` for that truck, with `slackDays` next to it).
+        `impact` is what the trucks of the supplier are worth together, the figure of
+        the to-do "Call ..." of `/today`. All of it is one count, the one of `/today`.
+        The trucks stand by what they cost, the dearest first.
+
+        `truck.promise` is the newest promise about that truck: open, or broken with
+        the truck still not here; `null` when nothing was promised. `openPromises` are
+        the promises the desk has not checked yet, `history` how the supplier kept the
+        earlier ones. A promise is written down with `POST /suppliers/{id}/promises`.
+
+        It only reads. With `today` it shows the sheet of a later day as the data
+        stands now: no truck arrives in a look ahead, so an open promise whose day has
+        passed by then shows as broken, and nothing is stored.
+      operationId: getSupplierCallSheet
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string }, example: SUP-0001 }
+        - { $ref: "#/components/parameters/Today" }
+      responses:
+        "200":
+          description: The call sheet of the supplier
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CallSheet" }
+              examples:
+                call:
+                  summary: "Dec 11: 13 trucks on the road, two of them carry baskets, two promises just written down"
+                  value:
+                    today: "2026-12-11"
+                    horizon: "2026-12-24"
+                    supplier: { id: SUP-0001, name: North Pole Confections, deliveries: 304, onTime: 169, onTimePct: 55.6, weekDeliveries: 20, weekOnTime: 1, weekOnTimePct: 5, avgDaysLate: 2.5, openOrders: 22, inbound: 13, overdue: 3, likelyLate: 3, status: warning, verdict: Naughty list this week. }
+                    headline: "13 trucks on the road, 3 past the committed date. 96 baskets of the plan to Dec 24 can be built only if the trucks of North Pole Confections that are on the road arrive."
+                    impact:
+                      kind: revenue
+                      baskets: 96
+                      revenue: 5489.04
+                      currency: USD
+                      display: "96 baskets, $5,489"
+                      summary: "96 baskets of the plan to Dec 24 can be built only if the trucks of North Pole Confections that are on the road arrive."
+                      how: "The baskets that the shelf and every truck on the road build, less the baskets they build without the trucks of North Pole Confections. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                      explain:
+                        steps: [ "Dark Chocolate Santas: the plan needs 4,247, the shelf holds 380 and the trucks on the road bring 1,898, of which 340 are on 2 trucks of North Pole Confections.", None of these trucks is past its committed date or likely late by the model. ]
+                        baskets:
+                          - { id: PROD008, name: Office Party Sharing Tray, with: 361, without: 307, baskets: 54, price: 54.99, revenue: 2969.46 }
+                          - { id: PROD003, name: Chocolate Deluxe Basket, with: 277, without: 235, baskets: 42, price: 59.99, revenue: 2519.58 }
+                        parts: [ { item: PART008, itemName: Dark Chocolate Santas, needed: 4247, onShelf: 380, onRoad: 1898, units: 340, baskets: 96 } ]
+                        trucks:
+                          - { shipmentId: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e", supplierId: SUP-0001, supplierName: North Pole Confections, committedDeliveryDate: "2026-12-15", item: PART008, itemName: Dark Chocolate Santas, quantity: 290, pastDue: false, lateChancePct: 17 }
+                          - { shipmentId: e775631c-46da-48c7-9e07-be8c7fed17a1, supplierId: SUP-0001, supplierName: North Pole Confections, committedDeliveryDate: "2026-12-16", item: PART008, itemName: Dark Chocolate Santas, quantity: 50, pastDue: false, lateChancePct: 6 }
+                      late: { baskets: 0, revenue: 0 }
+                    trucks:
+                      - id: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e"
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        committedDeliveryDate: "2026-12-15"
+                        pastDue: false
+                        lateChancePct: 17
+                        likelyLate: false
+                        lines: [ { item: PART008, itemName: Dark Chocolate Santas, quantity: 290 }, { item: PART011, itemName: Honey Roasted Cashews (8 oz), quantity: 160 } ]
+                        daysOverdue: 0
+                        carrier: UPS
+                        shipDate: "2026-12-11"
+                        purchaseOrders: [ DD0445C2-1F20-4B14-976D-A12B0E377E30 ]
+                        slackDays: 9
+                        slack: "Promised for Dec 15: it can be 9 days late and still be here by Dec 24."
+                        notHere:
+                          days: null
+                          arrival: null
+                          arrivesInTime: false
+                          label: Not here by Dec 24
+                          impact:
+                            kind: revenue
+                            baskets: 81
+                            revenue: 4629.19
+                            currency: USD
+                            display: "81 baskets, $4,629"
+                            summary: "81 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then."
+                            how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                            explain:
+                              steps: [ "Dark Chocolate Santas: the plan needs 4,247, the shelf holds 380 and the trucks on the road bring 1,898, of which 290 are on this truck." ]
+                              baskets:
+                                - { id: PROD008, name: Office Party Sharing Tray, with: 361, without: 315, baskets: 46, price: 54.99, revenue: 2529.54 }
+                                - { id: PROD003, name: Chocolate Deluxe Basket, with: 277, without: 242, baskets: 35, price: 59.99, revenue: 2099.65 }
+                              parts: [ { item: PART008, itemName: Dark Chocolate Santas, needed: 4247, onShelf: 380, onRoad: 1898, units: 290, baskets: 81 } ]
+                              trucks:
+                                - { shipmentId: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e", supplierId: SUP-0001, supplierName: North Pole Confections, committedDeliveryDate: "2026-12-15", item: PART008, itemName: Dark Chocolate Santas, quantity: 290, pastDue: false, lateChancePct: 17 }
+                        promise:
+                          id: 6
+                          supplierId: SUP-0001
+                          supplierName: North Pole Confections
+                          shipmentId: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e"
+                          promisedDate: "2026-12-16"
+                          committedDeliveryDate: "2026-12-15"
+                          note: "Dispatcher: the truck leaves the depot on the 15th and is at our dock on the 16th."
+                          status: open
+                          verdict: Promised for Dec 16. The desk checks it on Dec 17.
+                          madeOn: "2026-12-11"
+                          madeAt: "2026-12-13T15:18:04Z"
+                          arrivalDate: null
+                          daysLate: null
+                          checkedOn: null
+                          issueId: E55337DD-F707-11F1-A1A2-8E95591F28C5
+                          lines: [ { item: PART011, itemName: Honey Roasted Cashews (8 oz), quantity: 160 }, { item: PART008, itemName: Dark Chocolate Santas, quantity: 290 } ]
+                      - id: e775631c-46da-48c7-9e07-be8c7fed17a1
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        committedDeliveryDate: "2026-12-16"
+                        pastDue: false
+                        lateChancePct: 6
+                        likelyLate: false
+                        lines: [ { item: PART008, itemName: Dark Chocolate Santas, quantity: 50 } ]
+                        daysOverdue: 0
+                        carrier: DHL
+                        shipDate: "2026-12-11"
+                        purchaseOrders: [ "28C8931A-3052-4F5C-B021-3C11D7FD3DFA" ]
+                        slackDays: 8
+                        slack: "Promised for Dec 16: it can be 8 days late and still be here by Dec 24."
+                        notHere:
+                          days: null
+                          arrival: null
+                          arrivesInTime: false
+                          label: Not here by Dec 24
+                          impact:
+                            kind: revenue
+                            baskets: 14
+                            revenue: 799.86
+                            currency: USD
+                            display: "14 baskets, $800"
+                            summary: "14 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then."
+                            how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                            explain:
+                              steps: [ "Dark Chocolate Santas: the plan needs 4,247, the shelf holds 380 and the trucks on the road bring 1,898, of which 50 are on this truck." ]
+                              baskets:
+                                - { id: PROD008, name: Office Party Sharing Tray, with: 361, without: 353, baskets: 8, price: 54.99, revenue: 439.92 }
+                                - { id: PROD003, name: Chocolate Deluxe Basket, with: 277, without: 271, baskets: 6, price: 59.99, revenue: 359.94 }
+                              parts: [ { item: PART008, itemName: Dark Chocolate Santas, needed: 4247, onShelf: 380, onRoad: 1898, units: 50, baskets: 14 } ]
+                              trucks:
+                                - { shipmentId: e775631c-46da-48c7-9e07-be8c7fed17a1, supplierId: SUP-0001, supplierName: North Pole Confections, committedDeliveryDate: "2026-12-16", item: PART008, itemName: Dark Chocolate Santas, quantity: 50, pastDue: false, lateChancePct: 6 }
+                        promise: null
+                      - id: "43e9dae9-06d5-4746-b104-cbab2fdcd4ac"
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        committedDeliveryDate: "2026-12-04"
+                        pastDue: true
+                        lateChancePct: null
+                        likelyLate: true
+                        lines:
+                          - { item: PART009, itemName: Hot Cocoa Mix (6 pk), quantity: 260 }
+                          - { item: PART012, itemName: Mixed Holiday Nuts (16 oz), quantity: 390 }
+                          - { item: PART015, itemName: Chocolate Covered Pretzels (8 oz), quantity: 220 }
+                        daysOverdue: 7
+                        carrier: FedEx
+                        shipDate: "2026-12-03"
+                        purchaseOrders: [ "68FDDB00-C0E5-4780-A22F-FFBF5E3BE2CC" ]
+                        slackDays: 13
+                        slack: "Promised for Dec 4 and not here yet: it can take 13 more days and still be here by Dec 24."
+                        notHere:
+                          days: null
+                          arrival: null
+                          arrivesInTime: false
+                          label: Not here by Dec 24
+                          impact:
+                            kind: revenue
+                            baskets: 0
+                            revenue: 0
+                            currency: USD
+                            display: No baskets lost
+                            summary: "No basket waits for this truck: the shelf and the other trucks cover every part it brings."
+                            how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                            explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                        promise:
+                          id: 7
+                          supplierId: SUP-0001
+                          supplierName: North Pole Confections
+                          shipmentId: "43e9dae9-06d5-4746-b104-cbab2fdcd4ac"
+                          promisedDate: "2026-12-12"
+                          committedDeliveryDate: "2026-12-04"
+                          note: "Held at customs, released today. Tomorrow morning."
+                          status: open
+                          verdict: Promised for Dec 12. The desk checks it on Dec 13.
+                          madeOn: "2026-12-11"
+                          madeAt: "2026-12-13T15:18:04Z"
+                          arrivalDate: null
+                          daysLate: null
+                          checkedOn: null
+                          issueId: E55337DD-F707-11F1-A1A2-8E95591F28C5
+                          lines:
+                            - { item: PART012, itemName: Mixed Holiday Nuts (16 oz), quantity: 390 }
+                            - { item: PART009, itemName: Hot Cocoa Mix (6 pk), quantity: 260 }
+                            - { item: PART015, itemName: Chocolate Covered Pretzels (8 oz), quantity: 220 }
+                      - id: c7ebaac4-8f1e-4e68-8cc9-e4adb7848259
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        committedDeliveryDate: "2026-12-08"
+                        pastDue: true
+                        lateChancePct: null
+                        likelyLate: true
+                        lines: [ { item: PART004, itemName: Gingerbread Cookies (10 ct), quantity: 310 } ]
+                        daysOverdue: 3
+                        carrier: FedEx
+                        shipDate: "2026-12-04"
+                        purchaseOrders: [ E12842A2-7B38-4967-B9DD-B3EEA74F5FBD ]
+                        slackDays: 13
+                        slack: "Promised for Dec 8 and not here yet: it can take 13 more days and still be here by Dec 24."
+                        notHere:
+                          days: null
+                          arrival: null
+                          arrivesInTime: false
+                          label: Not here by Dec 24
+                          impact:
+                            kind: revenue
+                            baskets: 0
+                            revenue: 0
+                            currency: USD
+                            display: No baskets lost
+                            summary: "No basket waits for this truck: the shelf and the other trucks cover every part it brings."
+                            how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                            explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                        promise: null
+                      - id: b5c24830-766b-4038-9ed0-409b630cd746
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        committedDeliveryDate: "2026-12-10"
+                        pastDue: true
+                        lateChancePct: null
+                        likelyLate: true
+                        lines:
+                          - { item: PART005, itemName: Gingerbread House Kit, quantity: 330 }
+                          - { item: PART007, itemName: Milk Chocolate Truffles (12 ct), quantity: 380 }
+                          - { item: PART009, itemName: Hot Cocoa Mix (6 pk), quantity: 390 }
+                        daysOverdue: 1
+                        carrier: FedEx
+                        shipDate: "2026-12-05"
+                        purchaseOrders: [ "179FA775-A8C4-45C1-8E75-20094692D170" ]
+                        slackDays: 13
+                        slack: "Promised for Dec 10 and not here yet: it can take 13 more days and still be here by Dec 24."
+                        notHere:
+                          days: null
+                          arrival: null
+                          arrivesInTime: false
+                          label: Not here by Dec 24
+                          impact:
+                            kind: revenue
+                            baskets: 0
+                            revenue: 0
+                            currency: USD
+                            display: No baskets lost
+                            summary: "No basket waits for this truck: the shelf and the other trucks cover every part it brings."
+                            how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                            explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                        promise: null
+                      - id: "4015d555-7e23-4e12-9a31-11c7856e7381"
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        committedDeliveryDate: "2026-12-14"
+                        pastDue: false
+                        lateChancePct: 15
+                        likelyLate: false
+                        lines: [ { item: PART011, itemName: Honey Roasted Cashews (8 oz), quantity: 44 } ]
+                        daysOverdue: 0
+                        carrier: FedEx
+                        shipDate: "2026-12-09"
+                        purchaseOrders: [ "6811F41A-9EE1-4C26-9E59-FB0119CA093F" ]
+                        slackDays: 10
+                        slack: "Promised for Dec 14: it can be 10 days late and still be here by Dec 24."
+                        notHere:
+                          days: null
+                          arrival: null
+                          arrivesInTime: false
+                          label: Not here by Dec 24
+                          impact:
+                            kind: revenue
+                            baskets: 0
+                            revenue: 0
+                            currency: USD
+                            display: No baskets lost
+                            summary: "No basket waits for this truck: the shelf and the other trucks cover every part it brings."
+                            how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                            explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                        promise: null
+                      - id: b9260673-f4ce-4df0-bba6-f456504381cb
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        committedDeliveryDate: "2026-12-14"
+                        pastDue: false
+                        lateChancePct: 0
+                        likelyLate: false
+                        lines: [ { item: PART010, itemName: Roasted Cinnamon Almonds (8 oz), quantity: 110 } ]
+                        daysOverdue: 0
+                        carrier: UPS
+                        shipDate: "2026-12-03"
+                        purchaseOrders: [ "806A90F4-BEC8-4346-AFC6-6BC8D32E944E" ]
+                        slackDays: 10
+                        slack: "Promised for Dec 14: it can be 10 days late and still be here by Dec 24."
+                        notHere:
+                          days: null
+                          arrival: null
+                          arrivesInTime: false
+                          label: Not here by Dec 24
+                          impact:
+                            kind: revenue
+                            baskets: 0
+                            revenue: 0
+                            currency: USD
+                            display: No baskets lost
+                            summary: "No basket waits for this truck: the shelf and the other trucks cover every part it brings."
+                            how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                            explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                        promise: null
+                      - id: f6db5246-03f6-48b9-ae77-832c96cdd335
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        committedDeliveryDate: "2026-12-14"
+                        pastDue: false
+                        lateChancePct: 28
+                        likelyLate: false
+                        lines: [ { item: PART009, itemName: Hot Cocoa Mix (6 pk), quantity: 230 } ]
+                        daysOverdue: 0
+                        carrier: UPS
+                        shipDate: "2026-12-11"
+                        purchaseOrders: [ "7A4766AA-1AB6-45E0-9512-995BC8FC0DDB" ]
+                        slackDays: 10
+                        slack: "Promised for Dec 14: it can be 10 days late and still be here by Dec 24."
+                        notHere:
+                          days: null
+                          arrival: null
+                          arrivesInTime: false
+                          label: Not here by Dec 24
+                          impact:
+                            kind: revenue
+                            baskets: 0
+                            revenue: 0
+                            currency: USD
+                            display: No baskets lost
+                            summary: "No basket waits for this truck: the shelf and the other trucks cover every part it brings."
+                            how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                            explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                        promise: null
+                      - id: "51ea7486-01de-4c41-97c5-3b81ee012869"
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        committedDeliveryDate: "2026-12-15"
+                        pastDue: false
+                        lateChancePct: 17
+                        likelyLate: false
+                        lines: [ { item: PART009, itemName: Hot Cocoa Mix (6 pk), quantity: 250 } ]
+                        daysOverdue: 0
+                        carrier: UPS
+                        shipDate: "2026-12-11"
+                        purchaseOrders: [ "94D90ED0-3ED2-4A2F-9D25-97693B0C305C" ]
+                        slackDays: 9
+                        slack: "Promised for Dec 15: it can be 9 days late and still be here by Dec 24."
+                        notHere:
+                          days: null
+                          arrival: null
+                          arrivesInTime: false
+                          label: Not here by Dec 24
+                          impact:
+                            kind: revenue
+                            baskets: 0
+                            revenue: 0
+                            currency: USD
+                            display: No baskets lost
+                            summary: "No basket waits for this truck: the shelf and the other trucks cover every part it brings."
+                            how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                            explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                        promise: null
+                      - id: "8fcbbf79-eaeb-42a2-b386-b5926f5c2278"
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        committedDeliveryDate: "2026-12-15"
+                        pastDue: false
+                        lateChancePct: 3
+                        likelyLate: false
+                        lines: [ { item: PART013, itemName: Caramel Popcorn Tin, quantity: 100 }, { item: PART016, itemName: "Gift Basket & Wrap Set", quantity: 80 } ]
+                        daysOverdue: 0
+                        carrier: UPS
+                        shipDate: "2026-12-08"
+                        purchaseOrders: [ "62F6F34E-6D4B-479A-AB2C-FDBD120A0DD6" ]
+                        slackDays: 9
+                        slack: "Promised for Dec 15: it can be 9 days late and still be here by Dec 24."
+                        notHere:
+                          days: null
+                          arrival: null
+                          arrivesInTime: false
+                          label: Not here by Dec 24
+                          impact:
+                            kind: revenue
+                            baskets: 0
+                            revenue: 0
+                            currency: USD
+                            display: No baskets lost
+                            summary: "No basket waits for this truck: the shelf and the other trucks cover every part it brings."
+                            how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                            explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                        promise: null
+                      - id: "50e26d01-40e8-457a-a37e-1acb5f0f3b70"
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        committedDeliveryDate: "2026-12-16"
+                        pastDue: false
+                        lateChancePct: 2
+                        likelyLate: false
+                        lines: [ { item: PART005, itemName: Gingerbread House Kit, quantity: 80 } ]
+                        daysOverdue: 0
+                        carrier: FedEx
+                        shipDate: "2026-12-10"
+                        purchaseOrders: [ "83E2114B-A75E-42D9-AA86-E6D4460E2F6B" ]
+                        slackDays: 8
+                        slack: "Promised for Dec 16: it can be 8 days late and still be here by Dec 24."
+                        notHere:
+                          days: null
+                          arrival: null
+                          arrivesInTime: false
+                          label: Not here by Dec 24
+                          impact:
+                            kind: revenue
+                            baskets: 0
+                            revenue: 0
+                            currency: USD
+                            display: No baskets lost
+                            summary: "No basket waits for this truck: the shelf and the other trucks cover every part it brings."
+                            how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                            explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                        promise: null
+                      - id: "807ac1b0-2006-4747-9a50-be6afa19d467"
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        committedDeliveryDate: "2026-12-16"
+                        pastDue: false
+                        lateChancePct: 5
+                        likelyLate: false
+                        lines: [ { item: PART009, itemName: Hot Cocoa Mix (6 pk), quantity: 270 }, { item: PART010, itemName: Roasted Cinnamon Almonds (8 oz), quantity: 320 } ]
+                        daysOverdue: 0
+                        carrier: DHL
+                        shipDate: "2026-12-11"
+                        purchaseOrders: [ "3839427A-57AB-49B7-A2D6-348DF5FB303A" ]
+                        slackDays: 8
+                        slack: "Promised for Dec 16: it can be 8 days late and still be here by Dec 24."
+                        notHere:
+                          days: null
+                          arrival: null
+                          arrivesInTime: false
+                          label: Not here by Dec 24
+                          impact:
+                            kind: revenue
+                            baskets: 0
+                            revenue: 0
+                            currency: USD
+                            display: No baskets lost
+                            summary: "No basket waits for this truck: the shelf and the other trucks cover every part it brings."
+                            how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                            explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                        promise: null
+                      - id: "84371816-aea7-494b-8d93-aafddc5f82a2"
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        committedDeliveryDate: "2026-12-18"
+                        pastDue: false
+                        lateChancePct: 0
+                        likelyLate: false
+                        lines: [ { item: PART002, itemName: Peppermint Bark (8 oz), quantity: 270 }, { item: PART013, itemName: Caramel Popcorn Tin, quantity: 260 } ]
+                        daysOverdue: 0
+                        carrier: UPS
+                        shipDate: "2026-12-05"
+                        purchaseOrders: [ DE6BB296-1ECF-411A-A5EC-DFAC8901D119 ]
+                        slackDays: 6
+                        slack: "Promised for Dec 18: it can be 6 days late and still be here by Dec 24."
+                        notHere:
+                          days: null
+                          arrival: null
+                          arrivesInTime: false
+                          label: Not here by Dec 24
+                          impact:
+                            kind: revenue
+                            baskets: 0
+                            revenue: 0
+                            currency: USD
+                            display: No baskets lost
+                            summary: "No basket waits for this truck: the shelf and the other trucks cover every part it brings."
+                            how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                            explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                        promise: null
+                    openPromises:
+                      - id: 7
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        shipmentId: "43e9dae9-06d5-4746-b104-cbab2fdcd4ac"
+                        promisedDate: "2026-12-12"
+                        committedDeliveryDate: "2026-12-04"
+                        note: "Held at customs, released today. Tomorrow morning."
+                        status: open
+                        verdict: Promised for Dec 12. The desk checks it on Dec 13.
+                        madeOn: "2026-12-11"
+                        madeAt: "2026-12-13T15:18:04Z"
+                        arrivalDate: null
+                        daysLate: null
+                        checkedOn: null
+                        issueId: E55337DD-F707-11F1-A1A2-8E95591F28C5
+                        lines:
+                          - { item: PART012, itemName: Mixed Holiday Nuts (16 oz), quantity: 390 }
+                          - { item: PART009, itemName: Hot Cocoa Mix (6 pk), quantity: 260 }
+                          - { item: PART015, itemName: Chocolate Covered Pretzels (8 oz), quantity: 220 }
+                      - id: 6
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        shipmentId: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e"
+                        promisedDate: "2026-12-16"
+                        committedDeliveryDate: "2026-12-15"
+                        note: "Dispatcher: the truck leaves the depot on the 15th and is at our dock on the 16th."
+                        status: open
+                        verdict: Promised for Dec 16. The desk checks it on Dec 17.
+                        madeOn: "2026-12-11"
+                        madeAt: "2026-12-13T15:18:04Z"
+                        arrivalDate: null
+                        daysLate: null
+                        checkedOn: null
+                        issueId: E55337DD-F707-11F1-A1A2-8E95591F28C5
+                        lines: [ { item: PART011, itemName: Honey Roasted Cashews (8 oz), quantity: 160 }, { item: PART008, itemName: Dark Chocolate Santas, quantity: 290 } ]
+                    history: { kept: 0, broken: 0, record: "2 promises are open, none checked yet.", recent: [] }
+                afterBrokenPromise:
+                  summary: "Dec 17: the promise for Dec 16 is broken, the truck not here, and a second promise is written down"
+                  value:
+                    today: "2026-12-17"
+                    horizon: "2026-12-24"
+                    supplier: { id: SUP-0001, name: North Pole Confections, deliveries: 325, onTime: 184, onTimePct: 56.6, weekDeliveries: 12, weekOnTime: 9, weekOnTimePct: 75, avgDaysLate: 2.5, openOrders: 23, inbound: 7, overdue: 3, likelyLate: 3, status: watching, verdict: On thin ice. }
+                    headline: "7 trucks on the road, 3 past the committed date. No basket waits for North Pole Confections: the shelf and the other trucks cover every part its 7 trucks on the road bring."
+                    impact:
+                      kind: revenue
+                      baskets: 0
+                      revenue: 0
+                      currency: USD
+                      display: No baskets at stake
+                      summary: "No basket waits for North Pole Confections: the shelf and the other trucks cover every part its 7 trucks on the road bring."
+                      how: "The baskets that the shelf and every truck on the road build, less the baskets they build without the trucks of North Pole Confections. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                      explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                    trucks:
+                      - id: feed-20261212-ss-022
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        committedDeliveryDate: "2026-12-14"
+                        pastDue: true
+                        lateChancePct: null
+                        likelyLate: true
+                        lines: [ { item: PART005, itemName: Gingerbread House Kit, quantity: 320 } ]
+                        daysOverdue: 3
+                        carrier: FedEx
+                        shipDate: "2026-12-12"
+                        purchaseOrders: [ "62F6F34E-6D4B-479A-AB2C-FDBD120A0DD6" ]
+                        slackDays: 7
+                        slack: "Promised for Dec 14 and not here yet: it can take 7 more days and still be here by Dec 24."
+                        notHere:
+                          days: null
+                          arrival: null
+                          arrivesInTime: false
+                          label: Not here by Dec 24
+                          impact:
+                            kind: revenue
+                            baskets: 0
+                            revenue: 0
+                            currency: USD
+                            display: No baskets lost
+                            summary: "No basket waits for this truck: the shelf and the other trucks cover every part it brings."
+                            how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                            explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                        promise: null
+                      - id: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e"
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        committedDeliveryDate: "2026-12-15"
+                        pastDue: true
+                        lateChancePct: null
+                        likelyLate: true
+                        lines: [ { item: PART008, itemName: Dark Chocolate Santas, quantity: 290 }, { item: PART011, itemName: Honey Roasted Cashews (8 oz), quantity: 160 } ]
+                        daysOverdue: 2
+                        carrier: UPS
+                        shipDate: "2026-12-11"
+                        purchaseOrders: [ DD0445C2-1F20-4B14-976D-A12B0E377E30 ]
+                        slackDays: 7
+                        slack: "Promised for Dec 15 and not here yet: it can take 7 more days and still be here by Dec 24."
+                        notHere:
+                          days: null
+                          arrival: null
+                          arrivesInTime: false
+                          label: Not here by Dec 24
+                          impact:
+                            kind: revenue
+                            baskets: 0
+                            revenue: 0
+                            currency: USD
+                            display: No baskets lost
+                            summary: "No basket waits for this truck: the shelf and the other trucks cover every part it brings."
+                            how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                            explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                        promise:
+                          id: 9
+                          supplierId: SUP-0001
+                          supplierName: North Pole Confections
+                          shipmentId: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e"
+                          promisedDate: "2026-12-18"
+                          committedDeliveryDate: "2026-12-15"
+                          note: "Second call: the driver is two hours out, at the dock tomorrow morning."
+                          status: open
+                          verdict: Promised for Dec 18. The desk checks it on Dec 19.
+                          madeOn: "2026-12-17"
+                          madeAt: "2026-12-13T15:29:48Z"
+                          arrivalDate: null
+                          daysLate: null
+                          checkedOn: null
+                          issueId: ISS-1005
+                          lines: [ { item: PART011, itemName: Honey Roasted Cashews (8 oz), quantity: 160 }, { item: PART008, itemName: Dark Chocolate Santas, quantity: 290 } ]
+                      - id: feed-20261216-ss-003
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        committedDeliveryDate: "2026-12-16"
+                        pastDue: true
+                        lateChancePct: null
+                        likelyLate: true
+                        lines: [ { item: PART001, itemName: Candy Canes (12 ct), quantity: 320 }, { item: PART015, itemName: Chocolate Covered Pretzels (8 oz), quantity: 140 } ]
+                        daysOverdue: 1
+                        carrier: UPS
+                        shipDate: "2026-12-16"
+                        purchaseOrders: [ BA83BD0A-8B40-4B3C-87BE-22EFB331E2E0 ]
+                        slackDays: 7
+                        slack: "Promised for Dec 16 and not here yet: it can take 7 more days and still be here by Dec 24."
+                        notHere:
+                          days: null
+                          arrival: null
+                          arrivesInTime: false
+                          label: Not here by Dec 24
+                          impact:
+                            kind: revenue
+                            baskets: 0
+                            revenue: 0
+                            currency: USD
+                            display: No baskets lost
+                            summary: "No basket waits for this truck: the shelf and the other trucks cover every part it brings."
+                            how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                            explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                        promise: null
+                      - id: feed-20261213-ss-003
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        committedDeliveryDate: "2026-12-17"
+                        pastDue: false
+                        lateChancePct: 9
+                        likelyLate: false
+                        lines:
+                          - { item: PART001, itemName: Candy Canes (12 ct), quantity: 140 }
+                          - { item: PART007, itemName: Milk Chocolate Truffles (12 ct), quantity: 450 }
+                          - { item: PART011, itemName: Honey Roasted Cashews (8 oz), quantity: 420 }
+                        daysOverdue: 0
+                        carrier: DHL
+                        shipDate: "2026-12-13"
+                        purchaseOrders: [ "43514EDA-97A6-4DE0-AB76-664FA560D554" ]
+                        slackDays: 7
+                        slack: "Promised for Dec 17: it can be 7 days late and still be here by Dec 24."
+                        notHere:
+                          days: null
+                          arrival: null
+                          arrivesInTime: false
+                          label: Not here by Dec 24
+                          impact:
+                            kind: revenue
+                            baskets: 0
+                            revenue: 0
+                            currency: USD
+                            display: No baskets lost
+                            summary: "No basket waits for this truck: the shelf and the other trucks cover every part it brings."
+                            how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                            explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                        promise: null
+                      - id: feed-20261216-ss-002
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        committedDeliveryDate: "2026-12-21"
+                        pastDue: false
+                        lateChancePct: 11
+                        likelyLate: false
+                        lines: [ { item: PART001, itemName: Candy Canes (12 ct), quantity: 350 }, { item: PART011, itemName: Honey Roasted Cashews (8 oz), quantity: 80 } ]
+                        daysOverdue: 0
+                        carrier: UPS
+                        shipDate: "2026-12-16"
+                        purchaseOrders: [ "71E9105B-3612-4C59-965D-AE1F0FD094B8" ]
+                        slackDays: 3
+                        slack: "Promised for Dec 21: it can be 3 days late and still be here by Dec 24."
+                        notHere:
+                          days: null
+                          arrival: null
+                          arrivesInTime: false
+                          label: Not here by Dec 24
+                          impact:
+                            kind: revenue
+                            baskets: 0
+                            revenue: 0
+                            currency: USD
+                            display: No baskets lost
+                            summary: "No basket waits for this truck: the shelf and the other trucks cover every part it brings."
+                            how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                            explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                        promise: null
+                      - id: feed-20261216-ss-007
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        committedDeliveryDate: "2026-12-21"
+                        pastDue: false
+                        lateChancePct: 17
+                        likelyLate: false
+                        lines: [ { item: PART009, itemName: Hot Cocoa Mix (6 pk), quantity: 200 }, { item: PART010, itemName: Roasted Cinnamon Almonds (8 oz), quantity: 170 } ]
+                        daysOverdue: 0
+                        carrier: DHL
+                        shipDate: "2026-12-16"
+                        purchaseOrders: [ FEED-20261214-PO-004 ]
+                        slackDays: 3
+                        slack: "Promised for Dec 21: it can be 3 days late and still be here by Dec 24."
+                        notHere:
+                          days: null
+                          arrival: null
+                          arrivesInTime: false
+                          label: Not here by Dec 24
+                          impact:
+                            kind: revenue
+                            baskets: 0
+                            revenue: 0
+                            currency: USD
+                            display: No baskets lost
+                            summary: "No basket waits for this truck: the shelf and the other trucks cover every part it brings."
+                            how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                            explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                        promise: null
+                      - id: feed-20261217-ss-006
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        committedDeliveryDate: "2026-12-25"
+                        pastDue: false
+                        lateChancePct: 0
+                        likelyLate: false
+                        lines: [ { item: PART006, itemName: Shortbread Tin, quantity: 170 }, { item: PART015, itemName: Chocolate Covered Pretzels (8 oz), quantity: 90 } ]
+                        daysOverdue: 0
+                        carrier: FedEx
+                        shipDate: "2026-12-17"
+                        purchaseOrders: [ FEED-20261216-PO-006 ]
+                        slackDays: 0
+                        slack: "Promised for Dec 25: any delay carries it past Dec 24."
+                        notHere:
+                          days: null
+                          arrival: null
+                          arrivesInTime: false
+                          label: Not here by Dec 24
+                          impact:
+                            kind: revenue
+                            baskets: 0
+                            revenue: 0
+                            currency: USD
+                            display: No baskets lost
+                            summary: "No basket waits for this truck: the shelf and the other trucks cover every part it brings."
+                            how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A delay counts only when it carries the truck past Dec 24: the board counts what can be built by then, not day by day. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                            explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                        promise: null
+                    openPromises:
+                      - id: 9
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        shipmentId: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e"
+                        promisedDate: "2026-12-18"
+                        committedDeliveryDate: "2026-12-15"
+                        note: "Second call: the driver is two hours out, at the dock tomorrow morning."
+                        status: open
+                        verdict: Promised for Dec 18. The desk checks it on Dec 19.
+                        madeOn: "2026-12-17"
+                        madeAt: "2026-12-13T15:29:48Z"
+                        arrivalDate: null
+                        daysLate: null
+                        checkedOn: null
+                        issueId: ISS-1005
+                        lines: [ { item: PART011, itemName: Honey Roasted Cashews (8 oz), quantity: 160 }, { item: PART008, itemName: Dark Chocolate Santas, quantity: 290 } ]
+                    history:
+                      kept: 1
+                      broken: 1
+                      record: "Kept 1 of 2 promises so far, 1 more is open."
+                      recent:
+                        - id: 7
+                          supplierId: SUP-0001
+                          supplierName: North Pole Confections
+                          shipmentId: "43e9dae9-06d5-4746-b104-cbab2fdcd4ac"
+                          promisedDate: "2026-12-12"
+                          committedDeliveryDate: "2026-12-04"
+                          note: "Held at customs, released today. Tomorrow morning."
+                          status: kept
+                          verdict: "Kept: arrived on Dec 12, the promised day."
+                          madeOn: "2026-12-11"
+                          madeAt: "2026-12-13T15:18:04Z"
+                          arrivalDate: "2026-12-12"
+                          daysLate: null
+                          checkedOn: "2026-12-12"
+                          issueId: E55337DD-F707-11F1-A1A2-8E95591F28C5
+                          lines:
+                            - { item: PART012, itemName: Mixed Holiday Nuts (16 oz), quantity: 390 }
+                            - { item: PART009, itemName: Hot Cocoa Mix (6 pk), quantity: 260 }
+                            - { item: PART015, itemName: Chocolate Covered Pretzels (8 oz), quantity: 220 }
+                        - id: 6
+                          supplierId: SUP-0001
+                          supplierName: North Pole Confections
+                          shipmentId: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e"
+                          promisedDate: "2026-12-16"
+                          committedDeliveryDate: "2026-12-15"
+                          note: "Dispatcher: the truck leaves the depot on the 15th and is at our dock on the 16th."
+                          status: broken
+                          verdict: "Broken: promised for Dec 16 and not here on Dec 17."
+                          madeOn: "2026-12-11"
+                          madeAt: "2026-12-13T15:18:04Z"
+                          arrivalDate: null
+                          daysLate: 1
+                          checkedOn: "2026-12-17"
+                          issueId: ISS-1005
+                          lines: [ { item: PART011, itemName: Honey Roasted Cashews (8 oz), quantity: 160 }, { item: PART008, itemName: Dark Chocolate Santas, quantity: 290 } ]
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /suppliers/{id}/promises:
+    get:
+      tags: [Suppliers]
+      summary: What the supplier promised on the phone, and whether it kept it
+      description: |
+        The promises written down for a supplier, newest first. A promise is `open`
+        until the desk has checked it, then `kept` (the truck arrived on or before the
+        promised day) or `broken` (the promised day has passed and the truck is not
+        here, or it arrived after that day). The check runs with the daily feed, after
+        the trucks of the new day are received, and tells the screens with the events
+        `promise.kept` and `promise.broken`. A promise that was decided stays as it
+        is: a truck that arrives after a broken promise does not mend it, the answer
+        then has its `arrivalDate` and how late it was.
+
+        `issueId` is the issue of SCO Issue Management the promise is written into
+        (`GET /issues`). With `today` the answer shows how the promises would stand on
+        a later day if no further truck arrived; `checkedOn` stays `null` for a
+        promise the check has not decided, and nothing is stored.
+      operationId: listSupplierPromises
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string }, example: SUP-0001 }
+        - { name: status, in: query, required: false, schema: { type: string, enum: [open, kept, broken, all], default: all }, description: "Only the promises that stand so. `counts` and `record` are of all of them whatever is asked for" }
+        - { $ref: "#/components/parameters/Today" }
+      responses:
+        "200":
+          description: The promises of the supplier, newest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PromiseList" }
+              examples:
+                threeStates:
+                  summary: "Dec 17: one open, one kept, one broken with the truck still not here"
+                  value:
+                    today: "2026-12-17"
+                    supplier: { id: SUP-0001, name: North Pole Confections }
+                    counts: { open: 1, kept: 1, broken: 1 }
+                    record: "Kept 1 of 2 promises so far, 1 more is open."
+                    promises:
+                      - id: 9
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        shipmentId: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e"
+                        promisedDate: "2026-12-18"
+                        committedDeliveryDate: "2026-12-15"
+                        note: "Second call: the driver is two hours out, at the dock tomorrow morning."
+                        status: open
+                        verdict: Promised for Dec 18. The desk checks it on Dec 19.
+                        madeOn: "2026-12-17"
+                        madeAt: "2026-12-13T15:29:48Z"
+                        arrivalDate: null
+                        daysLate: null
+                        checkedOn: null
+                        issueId: ISS-1005
+                        lines: [ { item: PART011, itemName: Honey Roasted Cashews (8 oz), quantity: 160 }, { item: PART008, itemName: Dark Chocolate Santas, quantity: 290 } ]
+                      - id: 7
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        shipmentId: "43e9dae9-06d5-4746-b104-cbab2fdcd4ac"
+                        promisedDate: "2026-12-12"
+                        committedDeliveryDate: "2026-12-04"
+                        note: "Held at customs, released today. Tomorrow morning."
+                        status: kept
+                        verdict: "Kept: arrived on Dec 12, the promised day."
+                        madeOn: "2026-12-11"
+                        madeAt: "2026-12-13T15:18:04Z"
+                        arrivalDate: "2026-12-12"
+                        daysLate: null
+                        checkedOn: "2026-12-12"
+                        issueId: E55337DD-F707-11F1-A1A2-8E95591F28C5
+                        lines:
+                          - { item: PART012, itemName: Mixed Holiday Nuts (16 oz), quantity: 390 }
+                          - { item: PART009, itemName: Hot Cocoa Mix (6 pk), quantity: 260 }
+                          - { item: PART015, itemName: Chocolate Covered Pretzels (8 oz), quantity: 220 }
+                      - id: 6
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        shipmentId: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e"
+                        promisedDate: "2026-12-16"
+                        committedDeliveryDate: "2026-12-15"
+                        note: "Dispatcher: the truck leaves the depot on the 15th and is at our dock on the 16th."
+                        status: broken
+                        verdict: "Broken: promised for Dec 16 and not here on Dec 17."
+                        madeOn: "2026-12-11"
+                        madeAt: "2026-12-13T15:18:04Z"
+                        arrivalDate: null
+                        daysLate: 1
+                        checkedOn: "2026-12-17"
+                        issueId: ISS-1005
+                        lines: [ { item: PART011, itemName: Honey Roasted Cashews (8 oz), quantity: 160 }, { item: PART008, itemName: Dark Chocolate Santas, quantity: 290 } ]
+                truckArrived:
+                  summary: "Dec 18: the truck arrived, two days after the first promise and on the day of the second"
+                  value:
+                    today: "2026-12-18"
+                    supplier: { id: SUP-0001, name: North Pole Confections }
+                    counts: { open: 0, kept: 2, broken: 1 }
+                    record: Kept 2 of 3 promises so far.
+                    promises:
+                      - id: 9
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        shipmentId: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e"
+                        promisedDate: "2026-12-18"
+                        committedDeliveryDate: "2026-12-15"
+                        note: "Second call: the driver is two hours out, at the dock tomorrow morning."
+                        status: kept
+                        verdict: "Kept: arrived on Dec 18, the promised day."
+                        madeOn: "2026-12-17"
+                        madeAt: "2026-12-13T15:29:48Z"
+                        arrivalDate: "2026-12-18"
+                        daysLate: null
+                        checkedOn: "2026-12-18"
+                        issueId: ISS-1005
+                        lines: [ { item: PART011, itemName: Honey Roasted Cashews (8 oz), quantity: 160 }, { item: PART008, itemName: Dark Chocolate Santas, quantity: 290 } ]
+                      - id: 7
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        shipmentId: "43e9dae9-06d5-4746-b104-cbab2fdcd4ac"
+                        promisedDate: "2026-12-12"
+                        committedDeliveryDate: "2026-12-04"
+                        note: "Held at customs, released today. Tomorrow morning."
+                        status: kept
+                        verdict: "Kept: arrived on Dec 12, the promised day."
+                        madeOn: "2026-12-11"
+                        madeAt: "2026-12-13T15:18:04Z"
+                        arrivalDate: "2026-12-12"
+                        daysLate: null
+                        checkedOn: "2026-12-12"
+                        issueId: E55337DD-F707-11F1-A1A2-8E95591F28C5
+                        lines:
+                          - { item: PART012, itemName: Mixed Holiday Nuts (16 oz), quantity: 390 }
+                          - { item: PART009, itemName: Hot Cocoa Mix (6 pk), quantity: 260 }
+                          - { item: PART015, itemName: Chocolate Covered Pretzels (8 oz), quantity: 220 }
+                      - id: 6
+                        supplierId: SUP-0001
+                        supplierName: North Pole Confections
+                        shipmentId: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e"
+                        promisedDate: "2026-12-16"
+                        committedDeliveryDate: "2026-12-15"
+                        note: "Dispatcher: the truck leaves the depot on the 15th and is at our dock on the 16th."
+                        status: broken
+                        verdict: "Broken: arrived on Dec 18, 2 days after the promised Dec 16."
+                        madeOn: "2026-12-11"
+                        madeAt: "2026-12-13T15:18:04Z"
+                        arrivalDate: "2026-12-18"
+                        daysLate: 2
+                        checkedOn: "2026-12-17"
+                        issueId: ISS-1005
+                        lines: [ { item: PART011, itemName: Honey Roasted Cashews (8 oz), quantity: 160 }, { item: PART008, itemName: Dark Chocolate Santas, quantity: 290 } ]
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [Suppliers]
+      summary: Write down what the supplier promised about a truck
+      description: |
+        Stores the promise and writes it into SCO Issue Management: into the open
+        issue about that truck or about the supplier when there is one, into a new
+        issue about the supplier (`ISS-<number>`, source `supplier`) otherwise. The
+        analysis process of the SCO production then renews the recommendation of that
+        issue, which names the promise and the day to check it; it shows up in
+        `GET /issues` a moment later. The issue comes back as `issueId`.
+
+        From then on the daily feed checks the promise (see the GET). When the
+        promise is broken and the truck not here, the recommendation of the issue
+        becomes to call again. An issue that was opened for promises is closed by the
+        desk once each of them is decided and each truck is here, with how it ended as
+        the resolution note. An issue that was open before (one SCO raised from a KPI,
+        or one logged by hand) is never closed by a promise; when SCO closes it while
+        a promise is still open, the next check gives the promise an issue again.
+
+        The answer is `400` with the reason when the body is not a JSON object,
+        `shipmentId` is missing, the shipment is a truck of another supplier or is not
+        on the road any more, `promisedDate` is not a `YYYY-MM-DD` day, lies before
+        today or more than 60 days ahead, `note` is longer than 500 characters, or the
+        truck has an open promise already (one open promise per truck; after a broken
+        one a new promise can be written). It is `404` when the supplier or the
+        shipment does not exist. It does not go with `today`: a look ahead writes
+        nothing.
+      operationId: createSupplierPromise
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string }, example: SUP-0001 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewPromise" }
+            example: { shipmentId: 1a2c5e98-262c-4ae9-b0a0-178b0b37234e, promisedDate: "2026-12-16", note: "Dispatcher: the truck leaves the depot on the 15th and is at our dock on the 16th." }
+      responses:
+        "201":
+          description: The promise as it is written down
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Promise" }
+              examples:
+                intoOpenIssue:
+                  summary: Written into the issue SCO had raised about the supplier
+                  value:
+                    id: 6
+                    supplierId: SUP-0001
+                    supplierName: North Pole Confections
+                    shipmentId: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e"
+                    promisedDate: "2026-12-16"
+                    committedDeliveryDate: "2026-12-15"
+                    note: "Dispatcher: the truck leaves the depot on the 15th and is at our dock on the 16th."
+                    status: open
+                    verdict: Promised for Dec 16. The desk checks it on Dec 17.
+                    madeOn: "2026-12-11"
+                    madeAt: "2026-12-13T15:18:04Z"
+                    arrivalDate: null
+                    daysLate: null
+                    checkedOn: null
+                    issueId: E55337DD-F707-11F1-A1A2-8E95591F28C5
+                    lines: [ { item: PART011, itemName: Honey Roasted Cashews (8 oz), quantity: 160 }, { item: PART008, itemName: Dark Chocolate Santas, quantity: 290 } ]
+                newIssue:
+                  summary: "No open issue about the supplier: a new one, ISS-1004, is opened for the promise"
+                  value:
+                    id: 8
+                    supplierId: SUP-0004
+                    supplierName: Harvest Hollow Nut Co.
+                    shipmentId: "311be9a4-af9e-48b9-bca2-cd1cd3b9449c"
+                    promisedDate: "2026-12-13"
+                    committedDeliveryDate: "2026-12-06"
+                    note: null
+                    status: open
+                    verdict: Promised for Dec 13. The desk checks it on Dec 14.
+                    madeOn: "2026-12-11"
+                    madeAt: "2026-12-13T15:18:24Z"
+                    arrivalDate: null
+                    daysLate: null
+                    checkedOn: null
+                    issueId: ISS-1004
+                    lines:
+                      - { item: PART008, itemName: Dark Chocolate Santas, quantity: 110 }
+                      - { item: PART007, itemName: Milk Chocolate Truffles (12 ct), quantity: 220 }
+                      - { item: PART002, itemName: Peppermint Bark (8 oz), quantity: 170 }
+                afterBrokenPromise:
+                  summary: A second promise about a truck whose first promise was broken
+                  value:
+                    id: 9
+                    supplierId: SUP-0001
+                    supplierName: North Pole Confections
+                    shipmentId: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e"
+                    promisedDate: "2026-12-18"
+                    committedDeliveryDate: "2026-12-15"
+                    note: "Second call: the driver is two hours out, at the dock tomorrow morning."
+                    status: open
+                    verdict: Promised for Dec 18. The desk checks it on Dec 19.
+                    madeOn: "2026-12-17"
+                    madeAt: "2026-12-13T15:29:48Z"
+                    arrivalDate: null
+                    daysLate: null
+                    checkedOn: null
+                    issueId: ISS-1005
+                    lines: [ { item: PART011, itemName: Honey Roasted Cashews (8 oz), quantity: 160 }, { item: PART008, itemName: Dark Chocolate Santas, quantity: 290 } ]
+        "400":
+          description: The promise cannot be written down, with the reason
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                past:
+                  value: { error: { code: bad_request, message: "'promisedDate' is Dec 13, before today (Dec 14): a promise is for today or a later day." } }
+                openAlready:
+                  value: { error: { code: bad_request, message: "This truck has an open promise already, for Dec 15. The desk checks it on Dec 16." } }
+                otherSupplier:
+                  value: { error: { code: bad_request, message: "Shipment 'feed-20261212-ss-026' is a truck of North Pole Confections, not of Golden Oven Bakery." } }
+                arrived:
+                  value: { error: { code: bad_request, message: "Shipment '807ac1b0-2006-4747-9a50-be6afa19d467' is not on the road: it arrived on Dec 14." } }
+        "404":
+          description: The supplier or the shipment does not exist
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: not_found, message: "Shipment 'no-such' does not exist." } }
+
   /shipments/inbound:
     get:
       tags: [Suppliers]
@@ -1293,8 +2394,8 @@ paths:
       summary: What happened on the desk since an event
       description: |
         The events of the desk, oldest first: an issue was opened or closed, lots were
-        written off, a delivery turned out late. A screen shows them as they come and
-        loads its data again.
+        written off, a delivery turned out late, a supplier kept or broke a promise.
+        A screen shows them as they come and loads its data again.
 
         Without `after` the answer has no events, only `lastId`: where to start from.
         With `after` it has the events with a larger id. Ids only grow.
@@ -1933,6 +3034,146 @@ components:
               label: { type: string, example: 1 day late }
               impact: { $ref: "#/components/schemas/Impact" }
 
+    PromiseStatus:
+      type: string
+      enum: [open, kept, broken]
+      description: "open: not checked yet. kept: the truck arrived on or before the promised day. broken: the promised day passed without the truck, or it arrived later"
+
+    Promise:
+      type: object
+      required: [id, supplierId, supplierName, shipmentId, promisedDate, committedDeliveryDate, note, status, verdict, madeOn, madeAt, arrivalDate, daysLate, checkedOn, issueId, lines]
+      properties:
+        id: { type: integer }
+        supplierId: { type: string }
+        supplierName: { type: string }
+        shipmentId: { type: string, description: The truck the promise is about }
+        promisedDate: { type: string, format: date, description: The day the supplier named }
+        committedDeliveryDate: { type: string, format: date, nullable: true, description: The committed date the truck had when the promise was made }
+        note: { type: string, nullable: true, description: What else was said }
+        status: { $ref: "#/components/schemas/PromiseStatus" }
+        verdict: { type: string, description: "The status in a sentence, with the days", example: "Broken: arrived on Dec 18, 2 days after the promised Dec 16." }
+        madeOn: { type: string, format: date, description: The application date of the call }
+        madeAt: { type: string, format: date-time, description: "Server time of the call, UTC" }
+        arrivalDate: { type: string, format: date, nullable: true, description: The day the truck arrived; null while it is on the road }
+        daysLate: { type: integer, nullable: true, description: "For a broken promise: days after the promised day that the truck arrived, or has been missing so far. Null otherwise" }
+        checkedOn: { type: string, format: date, nullable: true, description: The application date of the check that decided the promise; null while it is open }
+        issueId: { type: string, nullable: true, description: "The issue of SCO Issue Management the promise is written into, `id` of `GET /issues`" }
+        lines:
+          type: array
+          description: What the truck carries
+          items:
+            type: object
+            required: [item, itemName, quantity]
+            properties:
+              item: { type: string }
+              itemName: { type: string }
+              quantity: { type: integer }
+
+    NewPromise:
+      type: object
+      required: [shipmentId, promisedDate]
+      properties:
+        shipmentId: { type: string, description: "`id` of a truck of the call sheet: a shipment of this supplier that is on the road" }
+        promisedDate: { type: string, format: date, description: "The day the supplier named: today or later, at most 60 days ahead" }
+        note: { type: string, nullable: true, maxLength: 500 }
+
+    PromiseList:
+      type: object
+      required: [today, supplier, counts, record, promises]
+      properties:
+        today: { type: string, format: date }
+        supplier:
+          type: object
+          required: [id, name]
+          properties:
+            id: { type: string }
+            name: { type: string }
+        counts:
+          type: object
+          description: All promises of the supplier, whatever `status` asks for
+          required: [open, kept, broken]
+          properties:
+            open: { type: integer }
+            kept: { type: integer }
+            broken: { type: integer }
+        record: { type: string, description: The counts in a sentence, example: "Kept 2 of 3 promises so far." }
+        promises:
+          type: array
+          description: Newest first
+          items: { $ref: "#/components/schemas/Promise" }
+
+    CallSheet:
+      type: object
+      required: [today, horizon, supplier, headline, impact, trucks, openPromises, history]
+      properties:
+        today: { type: string, format: date }
+        horizon: { type: string, format: date, description: "The day the plan is counted to, Christmas Eve in season" }
+        supplier: { $ref: "#/components/schemas/Supplier" }
+        headline: { type: string, description: "How many trucks, how many past their date, and what they are worth together" }
+        impact:
+          allOf:
+            - { $ref: "#/components/schemas/Impact" }
+          description: "What the trucks of the supplier are worth together, as `impact` of the to-do \"Call ...\" of `/today`"
+        trucks:
+          type: array
+          description: "Every truck of the supplier that is on the road, the dearest first, then by committed date"
+          items:
+            type: object
+            required: [id, supplierId, supplierName, committedDeliveryDate, pastDue, lateChancePct, likelyLate, lines, daysOverdue, carrier, shipDate, purchaseOrders, slackDays, slack, notHere, promise]
+            properties:
+              id: { type: string, description: "The shipment, `id` of `GET /shipments/inbound`; `shipmentId` of a promise" }
+              supplierId: { type: string }
+              supplierName: { type: string }
+              committedDeliveryDate: { type: string, format: date, nullable: true, description: The day the truck was promised for by the order }
+              pastDue: { type: boolean, description: The committed date has already passed }
+              lateChancePct: { type: integer, nullable: true, description: "Chance of arriving after the committed date from the late-delivery model, 0 to 100. Null when pastDue or when the model is not trained" }
+              likelyLate: { type: boolean, nullable: true, description: "True when pastDue or when the chance is 50 or more, null when the model is not trained" }
+              lines:
+                type: array
+                items:
+                  type: object
+                  required: [item, itemName, quantity]
+                  properties:
+                    item: { type: string }
+                    itemName: { type: string }
+                    quantity: { type: integer }
+              daysOverdue: { type: integer, description: "Days past the committed date, 0 when it has not passed" }
+              carrier: { type: string, nullable: true }
+              shipDate: { type: string, format: date, nullable: true }
+              purchaseOrders: { type: array, items: { type: string }, description: The purchase orders the truck delivers }
+              slackDays: { type: integer, nullable: true, description: "How many days late the truck can be and still be here by the horizon, as in `GET /shipments/{id}/delay`" }
+              slack: { type: string, description: The same in a sentence }
+              notHere:
+                type: object
+                description: "What it costs when this truck is not here by the horizon: the last option of `GET /shipments/{id}/delay`"
+                required: [days, arrival, arrivesInTime, label, impact]
+                properties:
+                  days: { type: integer, nullable: true }
+                  arrival: { type: string, format: date, nullable: true }
+                  arrivesInTime: { type: boolean }
+                  label: { type: string, example: Not here by Dec 24 }
+                  impact: { $ref: "#/components/schemas/Impact" }
+              promise:
+                allOf:
+                  - { $ref: "#/components/schemas/Promise" }
+                nullable: true
+                description: "The newest promise about this truck: open, or broken with the truck still not here. Null when nothing was promised"
+        openPromises:
+          type: array
+          description: The promises the desk has not checked yet, newest first
+          items: { $ref: "#/components/schemas/Promise" }
+        history:
+          type: object
+          required: [kept, broken, record, recent]
+          properties:
+            kept: { type: integer }
+            broken: { type: integer }
+            record: { type: string, example: "Kept 1 of 2 promises so far, 1 more is open." }
+            recent:
+              type: array
+              description: The last five promises that were kept or broken, newest first
+              items: { $ref: "#/components/schemas/Promise" }
+
     StoreList:
       type: object
       required: [today, totals, stores]
@@ -2145,7 +3386,17 @@ components:
             `lots.writtenOff`: expired lots were written off.
             `delivery.late`: supply deliveries of a supplier arrived after their
             committed day, one event per supplier and day.
-          enum: [issue.opened, issue.closed, lots.writtenOff, delivery.late]
+            `promise.kept`: the truck a supplier promised on the phone arrived by the
+            promised day (`POST /suppliers/{id}/promises`), one event per promise,
+            as `{ id: 47, at: "2026-12-13T15:30:15Z", type: promise.kept, title:
+            "North Pole Confections kept its promise: the truck arrived on Dec 18,
+            promised for Dec 18", target: suppliers, params: { supplier: SUP-0001 } }`.
+            `promise.broken`: the promised day passed and the truck is not here, or
+            it arrived after that day, one event per promise, as `{ id: 40, at:
+            "2026-12-13T15:28:03Z", type: promise.broken, title: "North Pole
+            Confections broke its promise: the truck promised for Dec 16 is not
+            here", target: suppliers, params: { supplier: SUP-0001 } }`.
+          enum: [issue.opened, issue.closed, lots.writtenOff, delivery.late, promise.kept, promise.broken]
         title: { type: string, description: One line for the person at the desk }
         target: { $ref: "#/components/schemas/Screen" }
         params:
