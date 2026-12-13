@@ -937,6 +937,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/contest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The four tasks of the contest with a figure of the day each
+         * @description A checklist for the page a judge opens: the four tasks of the contest
+         *     statement (`contest.url`), and for each one whether the thing it asks for
+         *     answers right now (`ok`), the key figure of the day as a string (`value`),
+         *     what stands behind it (`evidence`: the SCO Business KPI, the API or the
+         *     production), the screen to open (`target` and `params`, as in the to-do
+         *     list of `GET /today` and in the events) and the section of the README
+         *     (`readme`, an anchor to add to the address of the README).
+         *
+         *     `title` is the title of the task in the statement; `asks` retells the task
+         *     in our words. Nothing is stored for this answer. The figures are computed
+         *     when it is asked for, by the calculations of the screens: the figure of a
+         *     task is the figure the screen under `target` shows.
+         *
+         *     `ok` is a check, not a claim. `supplier-kpi` is ok when SCO answers for the
+         *     KPI and expands it by supplier; `next-lot` when at least one part gets a lot;
+         *     `humidity-alerts` when a forecast is there, SCO answers for its KPI and a
+         *     damp day has its SCO issue; `dashboard` when the three figures the statement
+         *     names (expiring inventory, late sales orders, revenue by product) are there.
+         *     When SCO has no answer for a KPI the task is not ok and `evidence` says so.
+         *
+         *     The answer is always about the desk as it stands: `?today=` changes nothing.
+         */
+        get: operations["getContestChecklist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2165,6 +2205,46 @@ export interface components {
             late: number;
             /** @description Happened: late of shipments, percent. null for an empty band */
             latePct: number | null;
+        };
+        ContestChecklist: {
+            /** Format: date */
+            today: string;
+            contest: {
+                name: string;
+                /**
+                 * Format: uri
+                 * @description The statement of the contest, where the titles of the tasks come from
+                 */
+                url: string;
+            };
+            tasks: components["schemas"]["ContestTask"][];
+            /** @description Tasks that are ok right now */
+            done: number;
+            /** @description Tasks of the statement, 4 */
+            total: number;
+        };
+        ContestTask: {
+            /** @enum {string} */
+            id: "supplier-kpi" | "next-lot" | "humidity-alerts" | "dashboard";
+            /** @description The number of the task in the statement, 1 to 4 */
+            number: number;
+            /** @description The title of the task as the statement has it */
+            title: string;
+            /** @description What the task asks for, retold in a sentence */
+            asks: string;
+            /** @description Computed: the thing the task asks for answers right now */
+            ok: boolean;
+            /** @description The key figure of the day, ready to show */
+            value: string;
+            /** @description What stands behind the figure: the SCO Business KPI, the API, the production, with today's counts */
+            evidence: string;
+            target: components["schemas"]["Screen"];
+            /** @description Parameters of the screen, as in the to-do list. Empty when the screen needs none */
+            params: {
+                [key: string]: string;
+            };
+            /** @description Anchor of the README section about the task, with the leading # */
+            readme: string;
         };
         SimilarCase: {
             /** @description The month it happened, YYYY-MM */
@@ -5073,6 +5153,26 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getContestChecklist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tasks, how many of them are ok, and where the statement is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContestChecklist"];
                 };
             };
         };

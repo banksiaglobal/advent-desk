@@ -330,6 +330,24 @@ check "/model/late-delivery/accuracy?weeks=3" 200 '"weeks":3' '"basis":{"kind":"
 check "/model/late-delivery/accuracy?weeks=0" 400 'weeks is a whole number from 1 to 12.'
 check "/model/late-delivery/accuracy?weeks=13" 400 'weeks is a whole number from 1 to 12.'
 check "/model/late-delivery/accuracy?weeks=two" 400 'weeks is a whole number from 1 to 12.'
+# The contest checklist: the four tasks of the statement, the first two and the
+# dashboard answered now (the humidity one waits for the forecast and its issues),
+# and every README anchor it names is a heading of the README.
+check "/contest" 200 "\"today\":\"$TODAY\",\"contest\":{\"name\":\"InterSystems Programming Contest: Holiday Rush Supply Chain\"" '"total":4' \
+  '"id":"supplier-kpi","number":1,"title":"Supplier Performance KPI","asks":"A KPI for on-time delivery by supplier, so Sam knows who delivers late and how often.","ok":true,"value":"' \
+  '"evidence":"SCO Business KPI SupplierOnTimeDelivery on the cube AdventDeskDeliveries: ' '"target":"suppliers","params":{},"readme":"#cubes-and-business-kpis"' \
+  '"id":"next-lot","number":2,"title":"Next-Expiring Lot API"' 'skipping expired lots and lots that expire within 21 days' '"target":"lots","params":{"item":"' \
+  '"id":"humidity-alerts","number":3,"title":"Humidity Alerts"' '"target":"humidity","params":{},"readme":"#the-humidity-forecast"' \
+  '"id":"dashboard","number":4,"title":"Warehouse Dashboard"' ' late store deliveries, $' '"target":"today","params":{},"readme":"#today"'
+check "/contest?today=$TODAY" 200 "\"today\":\"$TODAY\""
+while IFS= read -r ANCHOR; do
+  [ -n "$ANCHOR" ] || continue
+  if grep '^##* ' "$ROOT/README.md" | sed 's/^#* *//' | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9 -]//g; s/ /-/g' | grep -qx "${ANCHOR#\#}"; then
+    echo "ok   /contest readme $ANCHOR is a heading of the README"
+  else
+    echo "FAIL /contest readme $ANCHOR is not a heading of the README"; FAILED=1
+  fi
+done <<<"$(curl -s -u "$AUTH" "$BASE/contest" | grep -o '"readme":"#[^"]*"' | sed 's/"readme":"\(.*\)"/\1/' | sort -u)"
 # The numbers of the Today screen are SCO Business KPIs, and SCO answers for them itself
 check "/today" 200 '"source":"sco-kpi"' '"kpi":"SupplierOnTimeDelivery"' '"kpi":"InventoryExpiringSoon"' '"kpi":"InventoryExpired"' '"kpi":"SalesOrdersLate"'
 check "/api/SC/scbi/v1/kpi/definitions/SupplierOnTimeDelivery" 200 '"cube":"AdventDeskDeliveries"' '"valueType":"percentage"'
@@ -501,6 +519,10 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   check "/model/late-delivery/accuracy?weeks=3" 200 '"delivered":1665' '"rows":1604,"leftOut":61,"minRows":30,"from":"2026-11-24","to":"2026-12-11"}' '61 deliveries are left out'
   if [ "$WRITTEN_OFF" = "0" ]; then
     check "/writeoff" 200 '"lotCount":8' '"totalQuantity":5091'
+    # The checklist of the contest on the figures of the snapshot
+    check "/contest" 200 '"value":"59.6% of 1,667 deliveries on time; late most often: North Pole Confections, 55.6% on time"' '994 of 1,667 delivered supply shipments arrived by the committed day. SCO expands it by supplier (6 of them) and by week.' \
+      '"value":"Butter Sugar Cookies: pack LOT-003-006, good until Jan 11; 5 older lots skipped"' 'Today 16 of 16 parts have a lot to pack; 8 expired and 51 too-close lots are skipped.' '"params":{"item":"PART003"}' \
+      '"value":"51 of 120 lots expiring (42.5%), 1,054 late store deliveries, $361,967 revenue over 8 baskets"'
     # A week later, with nothing written off meanwhile
     check "/writeoff?today=2026-12-18" 200 '"today":"2026-12-18","lotCount":23,"totalQuantity":25622'
     check "/today?today=2026-12-18" 200 '"daysToChristmasEve":6' '"display":"23 lots","note":"25,622 units to write off","status":"warning","target":"writeoff","source":"sql"'

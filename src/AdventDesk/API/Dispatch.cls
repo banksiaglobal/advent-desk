@@ -68,6 +68,9 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <!-- The late-delivery model against what happened -->
   <Route Url="/model/late-delivery/accuracy" Method="GET" Call="AdventDesk.API.Model:LateDeliveryAccuracy"/>
 
+  <!-- The four tasks of the contest with a figure of the day each -->
+  <Route Url="/contest" Method="GET" Call="AdventDesk.API.Contest:Get"/>
+
   <!-- Extras -->
   <Route Url="/report.pdf" Method="GET" Call="AdventDesk.API.Report:Pdf"/>
   <Route Url="/events" Method="GET" Call="AdventDesk.API.Events:List"/>
