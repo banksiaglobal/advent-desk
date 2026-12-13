@@ -157,6 +157,20 @@ check "/suppliers/SUP-9999" 404 '"code":"not_found"'
 check "/shipments/inbound" 200 '"name":"LateDelivery"' '"integratedML":true' '"sqlModel":"LateDelivery"' '"scoredAt":"20'
 check "/shipments/inbound?supplier=SUP-9999" 200 '"shipments":[]'
 check "/today" 200 '"code":"SUP"' '"code":"EXP"' '"todos"' '"revenueByBasket"'
+# The price of a decision: every to-do line says what depends on it, and the list is
+# ordered by that, safety lines first
+check "/today" 200 '"impact":{"kind":"' '"display":"' '"explain":{"steps":[' '"todoOrder":"Safety lines first '
+# What if a truck is late: the same count for one shipment on the road. It only reads.
+SHIPMENT="$(curl -s -u "$AUTH" "$BASE/shipments/inbound" | sed -n 's/.*"shipments":\[{"id":"\([^"]*\)".*/\1/p')"
+if [ -n "$SHIPMENT" ]; then
+  check "/shipments/$SHIPMENT/delay" 200 "\"today\":\"$TODAY\",\"horizon\":\"" "\"shipment\":{\"id\":\"$SHIPMENT\"" '"slackDays":' '"slack":"' '"options":[{"days":' '"label":"Not here by ' '"arrivesInTime":false' '"impact":{"kind":"'
+  check "/shipments/$SHIPMENT/delay?days=45" 200 '"options":[{"days":' '"label":"Not here by '
+  check "/shipments/$SHIPMENT/delay?days=0" 400 "'days' is a delay in whole days"
+  check "/shipments/$SHIPMENT/delay?days=soon" 400 '"code":"bad_request"'
+else
+  echo "skip /shipments/{id}/delay: no shipment is on the road"
+fi
+check "/shipments/no-such-shipment/delay" 404 'is not on the road'
 # The numbers of the Today screen are SCO Business KPIs, and SCO answers for them itself
 check "/today" 200 '"source":"sco-kpi"' '"kpi":"SupplierOnTimeDelivery"' '"kpi":"InventoryExpiringSoon"' '"kpi":"InventoryExpired"' '"kpi":"SalesOrdersLate"'
 check "/api/SC/scbi/v1/kpi/definitions/SupplierOnTimeDelivery" 200 '"cube":"AdventDeskDeliveries"' '"valueType":"percentage"'
@@ -257,7 +271,8 @@ check "/advent-desk/AdventDesk.Events.Log.cls" 404
 check "/meta" 200 "\"applicationDate\":\"$TODAY\"" '"previewUntil":"20'
 AHEAD="$(curl -s -u "$AUTH" "$BASE/meta" | sed -n 's/.*"previewUntil":"\([0-9-]*\)".*/\1/p')"
 check "/meta?today=$AHEAD" 200 "\"today\":\"$AHEAD\",\"clock\":\"preview\"" "\"applicationDate\":\"$TODAY\""
-check "/today?today=$AHEAD" 200 "{\"today\":\"$AHEAD\"" '"coupons":[' '"code":"EXP"'
+check "/today?today=$AHEAD" 200 "{\"today\":\"$AHEAD\"" '"coupons":[' '"code":"EXP"' '"impact":{"kind":"' '"todoOrder":"'
+[ -n "$SHIPMENT" ] && check "/shipments/$SHIPMENT/delay?today=$AHEAD" 200 "{\"today\":\"$AHEAD\"" '"options":['
 check "/writeoff?today=$AHEAD" 200 "\"today\":\"$AHEAD\"" '"lotCount":'
 check "/summary?today=$AHEAD" 200 "{\"today\":\"$AHEAD\",\"source\":\"template\",\"reason\":\"preview\""
 check "/advent?today=$AHEAD" 200 "\"today\":\"$AHEAD\""
@@ -273,7 +288,8 @@ send "/issues?today=$AHEAD" '{"title":"Smoke test: an issue of a day that has no
 # the storm, switches nothing and raises no issue
 SCENARIO="$(curl -s -u "$AUTH" "$BASE/humidity" | sed -n 's/.*"scenario":"\([a-z]*\)".*/\1/p')"
 check "/humidity?scenario=storm" 200 '"source":"scenario-file","scenario":"storm"' '"humidityPct":93'
-check "/today?scenario=storm" 200 '"code":"HUM"' 'storm scenario'
+# The damp dock of the played week is a safety line of the to-do list
+check "/today?scenario=storm" 200 '"code":"HUM"' 'storm scenario' '"target":"humidity","params":{},"impact":{"kind":"safety"'
 check "/summary?scenario=storm" 200 '"source":"template","reason":"preview"'
 check "/humidity?scenario=blizzard" 400 'The scenario is live or storm'
 send "/issues?scenario=storm" '{"title":"Smoke test: an issue of a week that is only played","source":"manual","severity":"low"}' 400 'it goes with GET only'
@@ -322,9 +338,18 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
     # A week later, with nothing written off meanwhile
     check "/writeoff?today=2026-12-18" 200 '"today":"2026-12-18","lotCount":23,"totalQuantity":25622'
     check "/today?today=2026-12-18" 200 '"daysToChristmasEve":6' '"display":"23 lots","note":"25,622 units to write off","status":"warning","target":"writeoff","source":"sql"'
-    check "/today" 200 '"display":"8 lots"'
+    check "/today" 200 '"display":"8 lots"' '"todos":[{"rank":1,"title":"Pull 8 expired lots off the shelves"' '"impact":{"kind":"safety","currency":"USD","display":"Safety first"' '"protects":"It keeps 5,091 expired units in 8 lots out of the boxes that go to the stores."'
     # How many numbers need a look depends on the weather: the humidity coupon is one of them
-    [ "$BRIEF_BY" = "template" ] && check "/summary" 200 '"sentences":["13 days to Christmas Eve, and ' ' numbers on the desk need a look."' 'Baskets at risk by Dec 24: 6 / 8 (2 short even if every truck arrives); Expired, still on shelves: 8 lots (5,091 units to write off); ' 'Start with: pack Butter Sugar Cookies from LOT-003-006; then order 1,969 more Dark Chocolate Santas today; then pull 8 expired lots off the shelves.'
+    # The brief starts with the top of the to-do list: the expired lots are a safety
+    # line, then, when the forecast is damp, the dock, then the lines by their revenue
+    if [ "$BRIEF_BY" = "template" ]; then
+      check "/summary" 200 '"sentences":["13 days to Christmas Eve, and ' ' numbers on the desk need a look."' 'Baskets at risk by Dec 24: 6 / 8 (2 short even if every truck arrives); Expired, still on shelves: 8 lots (5,091 units to write off); ' 'Start with: pull 8 expired lots off the shelves; then ' 'order 1,969 more Dark Chocolate Santas today (553 baskets, $31,609)'
+      if [ "$(curl -s -u "$AUTH" "$BASE/today" | grep -c '"title":"Clear the loading dock')" = "0" ]; then
+        check "/summary" 200 'Start with: pull 8 expired lots off the shelves; then order 1,969 more Dark Chocolate Santas today (553 baskets, $31,609); then call North Pole Confections (96 baskets, $5,489).'
+      else
+        check "/summary" 200 'Start with: pull 8 expired lots off the shelves; then clear the loading dock ' '; then order 1,969 more Dark Chocolate Santas today (553 baskets, $31,609).'
+      fi
+    fi
   else
     echo "skip /writeoff numbers: $WRITTEN_OFF lot(s) were written off on this stack"
   fi
@@ -337,6 +362,14 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   check "/baskets" 200 '"horizon":"2026-12-24","summary":{"total":8,"short":2,"dependOnTrucks":4,"covered":2}' '{"id":"PROD003","name":"Chocolate Deluxe Basket","demand":517,"canBuild":46,"withTrucks":277,"short":240,"status":"short","limitingItem":"PART008","limitingItemName":"Dark Chocolate Santas","limitingItemShared":true}' '{"id":"PROD005","name":"Nutcracker Nut Sampler","demand":143,"canBuild":143,"withTrucks":143,"short":0,"status":"covered","limitingItem":null,"limitingItemName":null,"limitingItemShared":false}'
   check "/baskets/PROD003" 200 '"verdict":"Even if all 8 trucks with Dark Chocolate Santas arrive on time, the warehouse is 1,969 units short across every basket that uses them. Order more today."' '{"item":"PART008","itemName":"Dark Chocolate Santas","quantityPerBasket":3,"needed":4247,"onShelf":380,"onRoad":1898,"status":"short"}' '"supplierName":"Harvest Hollow Nut Co.","committedDeliveryDate":"2026-12-06","quantity":110,"pastDue":true,"lateChancePct":null'
   check "/today" 200 '{"code":"BSK","label":"Baskets at risk by Dec 24","value":6,"unit":"count","display":"6 / 8","note":"2 short even if every truck arrives","status":"warning","target":"baskets","source":"sql","total":8}' '"title":"Order 1,969 more Dark Chocolate Santas today","why":"Office Party Sharing Tray and Chocolate Deluxe need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278."'
+  # What the lines are worth on the contest dataset: the order of Santas, the call
+  # to the supplier with two of the trucks that carry them, a lot no basket waits for
+  check "/today" 200 '"params":{"basket":"PROD008"},"impact":{"kind":"revenue","baskets":553,"revenue":31609.47,"currency":"USD","display":"553 baskets, $31,609"' '{"id":"PROD008","name":"Office Party Sharing Tray","with":674,"without":361,"baskets":313,"price":54.99,"revenue":17211.87}' '{"item":"PART008","itemName":"Dark Chocolate Santas","needed":4247,"onShelf":380,"onRoad":1898,"units":1969,"baskets":553}'
+  check "/today" 200 '"params":{"supplier":"SUP-0001"},"impact":{"kind":"revenue","baskets":96,"revenue":5489.04,"currency":"USD","display":"96 baskets, $5,489"' '"late":{"baskets":0,"revenue":0}' '"params":{"item":"PART003"},"impact":{"kind":"revenue","baskets":0,"revenue":0,"currency":"USD","display":"No baskets at stake"'
+  # A truck with 290 Santas promised for Dec 15: nine days in hand, the tenth costs 81 baskets
+  check "/shipments/1a2c5e98-262c-4ae9-b0a0-178b0b37234e/delay" 200 '"slackDays":9,"slack":"Promised for Dec 15: it can be 9 days late and still be here by Dec 24."' '"options":[{"days":1,"arrival":"2026-12-16","arrivesInTime":true,"label":"1 day late","impact":{"kind":"revenue","baskets":0,"revenue":0,"currency":"USD","display":"No baskets lost"' '"label":"Not here by Dec 24","impact":{"kind":"revenue","baskets":81,"revenue":4629.19,"currency":"USD","display":"81 baskets, $4,629"'
+  check "/shipments/1a2c5e98-262c-4ae9-b0a0-178b0b37234e/delay?days=9" 200 '"options":[{"days":9,"arrival":"2026-12-24","arrivesInTime":true,"label":"9 days late","impact":{"kind":"revenue","baskets":0,"revenue":0'
+  check "/shipments/1a2c5e98-262c-4ae9-b0a0-178b0b37234e/delay?days=10" 200 '"options":[{"days":10,"arrival":"2026-12-25","arrivesInTime":false,"label":"10 days late","impact":{"kind":"revenue","baskets":81,"revenue":4629.19'
   check "/api/SC/scbi/v1/kpi/values/BasketsShort" 200 '"value":2'
   check "/issues" 200 '"title":"Chocolate Deluxe Basket: 240 of 517 short by Dec 24","source":"basket","sourceLabel":"Basket at risk","severity":"high"' '"impactedObjectType":"Product","impactedObjectId":"PROD003","kpi":"BasketsShort"'
   # One issue per expired lot still on the shelves, and one for the supplier of the week
