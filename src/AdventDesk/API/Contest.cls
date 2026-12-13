@@ -75,7 +75,7 @@ ClassMethod Suppliers() As %DynamicObject
     set value = $select(deliveries = 0: "No deliveries yet", 1: ..Percent(pct)_" of "_..Count(deliveries)_" deliveries on time")
     if $isobject(worst) set value = value_"; late most often: "_worst.name_", "_..Percent(worst.onTimePct)_" on time"
     if ok {
-        set evidence = "SCO Business KPI "_kpi_" on the cube AdventDeskDeliveries: "_..Count(onTime)_" of "_..Count(deliveries)_" delivered supply shipments arrived by the committed day. SCO expands it by supplier ("_members_" of them) and by week."
+        set evidence = "SCO Business KPI "_kpi_" on the cube AdventDeskDeliveries: "_..Count(onTime)_" of "_..Count(deliveries)_" delivered supply shipments arrived by the committed day. SCO expands it by supplier ("_members_" of them) and by week. It counts supply shipments only: purchase orders are not part of it, the open ones are a column of the Suppliers screen."
     } else {
         set evidence = "SCO has no answer for the Business KPI "_kpi_" right now. The figure is counted by SQL over the supply shipments of SC_Data, the way the KPI counts it."
     }
