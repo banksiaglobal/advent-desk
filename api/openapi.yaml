@@ -118,6 +118,7 @@ tags:
   - name: Alerts
   - name: Ask
   - name: Model
+  - name: Contest
 
 paths:
   /meta:
@@ -3278,6 +3279,83 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: "bad_request", message: weeks is a whole number from 1 to 12. } }
 
+  /contest:
+    get:
+      tags: [Contest]
+      summary: The four tasks of the contest with a figure of the day each
+      description: |
+        A checklist for the page a judge opens: the four tasks of the contest
+        statement (`contest.url`), and for each one whether the thing it asks for
+        answers right now (`ok`), the key figure of the day as a string (`value`),
+        what stands behind it (`evidence`: the SCO Business KPI, the API or the
+        production), the screen to open (`target` and `params`, as in the to-do
+        list of `GET /today` and in the events) and the section of the README
+        (`readme`, an anchor to add to the address of the README).
+
+        `title` is the title of the task in the statement; `asks` retells the task
+        in our words. Nothing is stored for this answer. The figures are computed
+        when it is asked for, by the calculations of the screens: the figure of a
+        task is the figure the screen under `target` shows.
+
+        `ok` is a check, not a claim. `supplier-kpi` is ok when SCO answers for the
+        KPI and expands it by supplier; `next-lot` when at least one part gets a lot;
+        `humidity-alerts` when a forecast is there, SCO answers for its KPI and a
+        damp day has its SCO issue; `dashboard` when the three figures the statement
+        names (expiring inventory, late sales orders, revenue by product) are there.
+        When SCO has no answer for a KPI the task is not ok and `evidence` says so.
+
+        The answer is always about the desk as it stands: `?today=` changes nothing.
+      operationId: getContestChecklist
+      responses:
+        "200":
+          description: The tasks, how many of them are ok, and where the statement is
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ContestChecklist" }
+              examples:
+                dec14:
+                  summary: On December 14
+                  value:
+                    today: "2026-12-14"
+                    contest: { name: "InterSystems Programming Contest: Holiday Rush Supply Chain", url: "https://community.intersystems.com/post/intersystems-programming-contest-holiday-rush-supply-chain" }
+                    tasks:
+                      - { id: supplier-kpi, number: 1, title: Supplier Performance KPI, asks: "A KPI for on-time delivery by supplier, so Sam knows who delivers late and how often.", ok: true, value: "60.1% of 1,771 deliveries on time; late most often: North Pole Confections, 55.9% on time", evidence: "SCO Business KPI SupplierOnTimeDelivery on the cube AdventDeskDeliveries: 1,064 of 1,771 delivered supply shipments arrived by the committed day. SCO expands it by supplier (6 of them) and by week.", target: suppliers, params: {}, readme: "#cubes-and-business-kpis" }
+                      - id: next-lot
+                        number: 2
+                        title: Next-Expiring Lot API
+                        asks: "An API that takes an item and returns the in-stock lot that expires next, leaving out expired lots and lots too close to their date to ship."
+                        ok: true
+                        value: "Butter Sugar Cookies: pack LOT-003-006, good until Jan 10; 5 older lots skipped"
+                        evidence: "GET /lots/next?item= reads the lots of the item from SC_Data.ProductInventory and returns the in-stock lot that expires next, skipping expired lots and lots that expire within 21 days. Today 16 of 16 parts have a lot to pack; 10 expired and 54 too-close lots are skipped."
+                        target: lots
+                        params: { item: PART003 }
+                        readme: "#api"
+                      - { id: humidity-alerts, number: 3, title: Humidity Alerts, asks: "Humidity for the warehouse location from a weather source, and an issue when it is high, so Sam hears about damp weather in time.", ok: true, value: "89% peak on Tue 15; 3 damp days of 7, 3 open issues in SCO", evidence: "A service of the SCO production reads the forecast for CrunchCo Distribution Center from Open-Meteo into the SCO object HumidityDay (last read 2026-12-13T20:54:59Z). SCO Business KPI WarehouseHumidityHigh gives the peak, and HumidityDampDays raises an SCO issue for every day above 80%: 3 issues so far, 3 open.", target: humidity, params: {}, readme: "#the-humidity-forecast" }
+                      - { id: dashboard, number: 4, title: Warehouse Dashboard, asks: "One screen with the KPIs Sam cares about most, such as expiring inventory, late sales orders and revenue by product, together with the three tasks above.", ok: true, value: "54 of 290 lots expiring (18.6%), 1,175 late store deliveries, $386,805 revenue over 8 baskets", evidence: "The Today screen (GET /today) shows 7 figures on one page, and 5 of them are SCO Business KPIs right now (InventoryExpired, WarehouseHumidityHigh, InventoryExpiringSoon, SalesOrdersLate, SupplierOnTimeDelivery). Revenue by basket is summed by SQL over the sales order lines of SC_Data, it is not a KPI. The same cubes and KPIs are on a dashboard in SCO Workbench (scripts/workbench.sh), which runs beside the desk and is not looked at here.", target: today, params: {}, readme: "#today" }
+                    done: 4
+                    total: 4
+                dec11:
+                  summary: On December 11, the last day of the contest dataset
+                  value:
+                    today: "2026-12-11"
+                    contest: { name: "InterSystems Programming Contest: Holiday Rush Supply Chain", url: "https://community.intersystems.com/post/intersystems-programming-contest-holiday-rush-supply-chain" }
+                    tasks:
+                      - { id: supplier-kpi, number: 1, title: Supplier Performance KPI, asks: "A KPI for on-time delivery by supplier, so Sam knows who delivers late and how often.", ok: true, value: "59.6% of 1,667 deliveries on time; late most often: North Pole Confections, 55.6% on time", evidence: "SCO Business KPI SupplierOnTimeDelivery on the cube AdventDeskDeliveries: 994 of 1,667 delivered supply shipments arrived by the committed day. SCO expands it by supplier (6 of them) and by week.", target: suppliers, params: {}, readme: "#cubes-and-business-kpis" }
+                      - id: next-lot
+                        number: 2
+                        title: Next-Expiring Lot API
+                        asks: "An API that takes an item and returns the in-stock lot that expires next, leaving out expired lots and lots too close to their date to ship."
+                        ok: true
+                        value: "Butter Sugar Cookies: pack LOT-003-006, good until Jan 11; 5 older lots skipped"
+                        evidence: "GET /lots/next?item= reads the lots of the item from SC_Data.ProductInventory and returns the in-stock lot that expires next, skipping expired lots and lots that expire within 21 days. Today 16 of 16 parts have a lot to pack; 8 expired and 51 too-close lots are skipped."
+                        target: lots
+                        params: { item: PART003 }
+                        readme: "#api"
+                      - { id: humidity-alerts, number: 3, title: Humidity Alerts, asks: "Humidity for the warehouse location from a weather source, and an issue when it is high, so Sam hears about damp weather in time.", ok: true, value: "89% peak on Tue 15; 2 damp days of 7, 2 open issues in SCO", evidence: "A service of the SCO production reads the forecast for CrunchCo Distribution Center from Open-Meteo into the SCO object HumidityDay (last read 2026-12-13T20:54:57Z). SCO Business KPI WarehouseHumidityHigh gives the peak, and HumidityDampDays raises an SCO issue for every day above 80%: 2 issues so far, 2 open.", target: humidity, params: {}, readme: "#the-humidity-forecast" }
+                      - { id: dashboard, number: 4, title: Warehouse Dashboard, asks: "One screen with the KPIs Sam cares about most, such as expiring inventory, late sales orders and revenue by product, together with the three tasks above.", ok: true, value: "51 of 120 lots expiring (42.5%), 1,054 late store deliveries, $361,967 revenue over 8 baskets", evidence: "The Today screen (GET /today) shows 7 figures on one page, and 5 of them are SCO Business KPIs right now (InventoryExpired, WarehouseHumidityHigh, InventoryExpiringSoon, SalesOrdersLate, SupplierOnTimeDelivery). Revenue by basket is summed by SQL over the sales order lines of SC_Data, it is not a KPI. The same cubes and KPIs are on a dashboard in SCO Workbench (scripts/workbench.sh), which runs beside the desk and is not looked at here.", target: today, params: {}, readme: "#today" }
+                    done: 4
+                    total: 4
+
 components:
   parameters:
     Today:
@@ -4534,6 +4612,38 @@ components:
         chancePct: { type: number, nullable: true, description: "Predicted: the average chance the model gave them. null for an empty band" }
         late: { type: integer, description: "Happened: how many of them were late" }
         latePct: { type: number, nullable: true, description: "Happened: late of shipments, percent. null for an empty band" }
+
+    ContestChecklist:
+      type: object
+      required: [today, contest, tasks, done, total]
+      properties:
+        today: { type: string, format: date }
+        contest:
+          type: object
+          required: [name, url]
+          properties:
+            name: { type: string }
+            url: { type: string, format: uri, description: "The statement of the contest, where the titles of the tasks come from" }
+        tasks:
+          type: array
+          items: { $ref: "#/components/schemas/ContestTask" }
+        done: { type: integer, description: "Tasks that are ok right now" }
+        total: { type: integer, description: "Tasks of the statement, 4" }
+
+    ContestTask:
+      type: object
+      required: [id, number, title, asks, ok, value, evidence, target, params, readme]
+      properties:
+        id: { type: string, enum: [supplier-kpi, next-lot, humidity-alerts, dashboard] }
+        number: { type: integer, description: "The number of the task in the statement, 1 to 4" }
+        title: { type: string, description: "The title of the task as the statement has it" }
+        asks: { type: string, description: "What the task asks for, retold in a sentence" }
+        ok: { type: boolean, description: "Computed: the thing the task asks for answers right now" }
+        value: { type: string, description: "The key figure of the day, ready to show" }
+        evidence: { type: string, description: "What stands behind the figure: the SCO Business KPI, the API, the production, with today's counts" }
+        target: { $ref: "#/components/schemas/Screen" }
+        params: { type: object, additionalProperties: { type: string }, description: "Parameters of the screen, as in the to-do list. Empty when the screen needs none" }
+        readme: { type: string, description: "Anchor of the README section about the task, with the leading #" }
 
     SimilarCase:
       type: object

@@ -69,6 +69,7 @@ Issue Management and checks the next day whether the truck came:
   - [On every screen](#on-every-screen)
 - [API](#api)
   - [Looking ahead](#looking-ahead)
+  - [The contest checklist](#the-contest-checklist)
   - [Cubes and Business KPIs](#cubes-and-business-kpis)
   - [Dashboard in SCO Workbench](#dashboard-in-sco-workbench)
   - [SQL views for BI tools](#sql-views-for-bi-tools)
@@ -264,7 +265,7 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   API/Dispatch.cls        REST routes of /api/advent-desk/v1
   API/*.cls               one class per screen: Meta, Today, Summary, Lots, Suppliers, Shipments,
                           Stores, Promises, Humidity, Advent, Issues, Baskets, Report, Events,
-                          Alerts, Ask, Model
+                          Alerts, Ask, Model, Contest
   Summary/*.cls           the morning brief: template, call to a Claude model from Embedded
                           Python, check of every number against the data
   Report/Morning.cls      the morning report as a PDF file, written in Embedded Python
@@ -1001,7 +1002,7 @@ page came from. `POST /writeoff` there writes lots off for real.
   `/issues` (GET and POST), `/issues/{id}/resolve`, `/issues/{id}/similar`, `/baskets`,
   `/baskets/{id}`, `/report.pdf`, `/events`, `/alerts`, `/alerts/read` (POST),
   `/alerts/settings` (GET and PUT), `/alerts/test` (POST), `/ask` (POST), `/ask/examples`,
-  `/model/late-delivery/accuracy`
+  `/model/late-delivery/accuracy`, `/contest`
 - A route that is put into the contract before it is built answers `501` with
   `{"error":{"code":"not_implemented", ...}}`. There is none at the moment.
 
@@ -1058,6 +1059,32 @@ not look back.
 
 A played storm week is the same kind of question about the weather instead of the
 date: `?scenario=storm`, see [The humidity forecast](#the-humidity-forecast).
+
+### The contest checklist
+
+The [contest statement](https://community.intersystems.com/post/intersystems-programming-contest-holiday-rush-supply-chain)
+has four tasks. `GET /contest` lists them under their titles, each with a figure
+of the day, what stands behind the figure, the screen to open and the section of
+this README:
+
+```bash
+curl -u sam http://localhost:52773/api/advent-desk/v1/contest
+```
+
+| Task | The figure is | It is `ok` when | Screen | Section |
+| --- | --- | --- | --- | --- |
+| 1. Supplier Performance KPI | deliveries on time, and the supplier that is late most often | SCO answers for the Business KPI `SupplierOnTimeDelivery` and expands it by supplier | Suppliers | [Cubes and Business KPIs](#cubes-and-business-kpis) |
+| 2. Next-Expiring Lot API | the lot `GET /lots/next` picks for the part with the most stock stuck, and the lots it skips | at least one part gets a lot | Pick next lot | [API](#api) |
+| 3. Humidity Alerts | the peak of the forecast, the damp days, the open SCO issues | a forecast is there, SCO answers for `WarehouseHumidityHigh`, and a damp day has its issue | Humidity | [The humidity forecast](#the-humidity-forecast) |
+| 4. Warehouse Dashboard | lots expiring, late store deliveries, revenue over the baskets | those three figures are there | Today | [Today](#today) |
+
+Nothing is stored for the answer: the figures are computed when it is asked for, by
+the calculations of the screens, so a figure of the checklist is the figure on the
+screen it leads to. `ok` is a check and not a claim: when SCO has no answer for a
+KPI the task is not ok and `evidence` says so. Two things the checklist says about
+itself rather than hide: the supplier KPI counts delivered supply shipments (open
+purchase orders are a column of the Suppliers screen, not part of the KPI), and
+revenue by basket is summed by SQL over the sales order lines, it is not a KPI.
 
 ### Cubes and Business KPIs
 
