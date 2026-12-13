@@ -3591,7 +3591,7 @@ paths:
                     today: "2026-12-14"
                     contest: { name: "InterSystems Programming Contest: Holiday Rush Supply Chain", url: "https://community.intersystems.com/post/intersystems-programming-contest-holiday-rush-supply-chain" }
                     tasks:
-                      - { id: supplier-kpi, number: 1, title: Supplier Performance KPI, asks: "A KPI for on-time delivery by supplier, so Sam knows who delivers late and how often.", ok: true, value: "60.1% of 1,771 deliveries on time; late most often: North Pole Confections, 55.9% on time", evidence: "SCO Business KPI SupplierOnTimeDelivery on the cube AdventDeskDeliveries: 1,064 of 1,771 delivered supply shipments arrived by the committed day. SCO expands it by supplier (6 of them) and by week.", target: suppliers, params: {}, readme: "#cubes-and-business-kpis" }
+                      - { id: supplier-kpi, number: 1, title: Supplier Performance KPI, asks: "A KPI for on-time delivery by supplier, so Sam knows who delivers late and how often.", ok: true, value: "60.1% of 1,771 deliveries on time; late most often: North Pole Confections, 55.9% on time", evidence: "SCO Business KPI SupplierOnTimeDelivery on the cube AdventDeskDeliveries: 1,064 of 1,771 delivered supply shipments arrived by the committed day. SCO expands it by supplier (6 of them) and by week. It counts supply shipments only: purchase orders are not part of it, the open ones are a column of the Suppliers screen.", target: suppliers, params: {}, readme: "#cubes-and-business-kpis" }
                       - id: next-lot
                         number: 2
                         title: Next-Expiring Lot API
@@ -3612,7 +3612,7 @@ paths:
                     today: "2026-12-11"
                     contest: { name: "InterSystems Programming Contest: Holiday Rush Supply Chain", url: "https://community.intersystems.com/post/intersystems-programming-contest-holiday-rush-supply-chain" }
                     tasks:
-                      - { id: supplier-kpi, number: 1, title: Supplier Performance KPI, asks: "A KPI for on-time delivery by supplier, so Sam knows who delivers late and how often.", ok: true, value: "59.6% of 1,667 deliveries on time; late most often: North Pole Confections, 55.6% on time", evidence: "SCO Business KPI SupplierOnTimeDelivery on the cube AdventDeskDeliveries: 994 of 1,667 delivered supply shipments arrived by the committed day. SCO expands it by supplier (6 of them) and by week.", target: suppliers, params: {}, readme: "#cubes-and-business-kpis" }
+                      - { id: supplier-kpi, number: 1, title: Supplier Performance KPI, asks: "A KPI for on-time delivery by supplier, so Sam knows who delivers late and how often.", ok: true, value: "59.6% of 1,667 deliveries on time; late most often: North Pole Confections, 55.6% on time", evidence: "SCO Business KPI SupplierOnTimeDelivery on the cube AdventDeskDeliveries: 994 of 1,667 delivered supply shipments arrived by the committed day. SCO expands it by supplier (6 of them) and by week. It counts supply shipments only: purchase orders are not part of it, the open ones are a column of the Suppliers screen.", target: suppliers, params: {}, readme: "#cubes-and-business-kpis" }
                       - id: next-lot
                         number: 2
                         title: Next-Expiring Lot API

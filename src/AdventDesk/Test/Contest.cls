@@ -40,6 +40,9 @@ Method TestFiguresAreTheScreens()
     do $$$AssertEquals($piece(suppliers.value, " "), coupons("SUP").display, "the supplier figure is the coupon: "_suppliers.value)
     do $$$AssertEquals(suppliers.ok, coupons("SUP").source = "sco-kpi", "and it is ok when SCO answers for the KPI")
     if suppliers.ok do $$$AssertTrue(suppliers.evidence [ "SCO Business KPI SupplierOnTimeDelivery", suppliers.evidence)
+    // The statement speaks of purchase orders and supply shipments: the KPI counts
+    // the shipments, and the task says so itself
+    if suppliers.ok do $$$AssertTrue(suppliers.evidence [ "purchase orders are not part of it", "the task says what the KPI does not count")
 
     // Task 2: what GET /lots/next answers for the item the task leads to
     if lot.ok {
