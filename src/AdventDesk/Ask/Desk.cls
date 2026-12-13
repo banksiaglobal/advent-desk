@@ -9,7 +9,7 @@
 /// The limits, from the environment of the container or from the application
 /// settings (AdventDesk.Config) when the environment has none:
 ///   ADVENT_DESK_ASK_DAILY_LIMIT / askDailyLimit   questions a day the model answers,
-///                                                 for the whole desk, 200 unless set.
+///                                                 for the whole desk, 50 unless set.
 ///                                                 0 switches the model off.
 ///   ADVENT_DESK_ASK_PER_MINUTE  / askPerMinute    questions a minute, 10 unless set
 /// A day is a day of UTC. Answers of the template count against neither.
@@ -19,7 +19,7 @@ Class AdventDesk.Ask.Desk
 /// The longest question, in characters
 Parameter MAXLENGTH = 500;
 
-Parameter DAILYLIMIT = 200;
+Parameter DAILYLIMIT = 50;
 
 Parameter PERMINUTE = 10;
 
