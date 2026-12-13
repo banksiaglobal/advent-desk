@@ -10,7 +10,13 @@ Parameter MAXDELAYDAYS = 60;
 
 ClassMethod Inbound() As %Status
 {
-    set supplier = $get(%request.Data("supplier", 1)), item = $get(%request.Data("item", 1))
+    quit ..Send(..InboundBody($get(%request.Data("supplier", 1)), $get(%request.Data("item", 1))))
+}
+
+/// The answer of GET /shipments/inbound: the shipments on the road, of one supplier
+/// or with one item when given
+ClassMethod InboundBody(supplier As %String = "", item As %String = "") As %DynamicObject
+{
     set todayH = ##class(AdventDesk.Config).TodayH()
     do ..Names("SC_Data.Supplier", .suppliers)
     do ..Names("SC_Data.Carrier", .carriers)
@@ -95,7 +101,7 @@ ClassMethod Inbound() As %Status
             do body.shipments.%Push(shipment)
         }
     }
-    quit ..Send(body)
+    quit body
 }
 
 ClassMethod Delay(id As %String) As %Status

@@ -116,6 +116,7 @@ tags:
   - name: Reports
   - name: Events
   - name: Alerts
+  - name: Ask
 
 paths:
   /meta:
@@ -2918,6 +2919,223 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: bad_request, message: "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again." } }
 
+  /ask:
+    post:
+      tags: [Ask]
+      summary: Ask the desk a question in plain words
+      description: |
+        Sam types a question the way he would ask a colleague ("What if North Pole
+        is two more days late?", "Who should I call first?") and gets a short answer
+        in English with the figures of the desk and links to the screens behind them.
+
+        The operation only reads: no lot, promise, alert or setting changes, and no
+        event is written. It answers for the day of the desk; `?today=` is not
+        accepted (`400`), as on every operation that is not a `GET`.
+
+        **Who answers** is in `mode`, always truthfully:
+
+        - `model`: a language model, the one that writes the morning brief
+          (`GET /summary`), with the same key. It cannot see the database. It calls
+          read-only tools that return what the screens show (`sources` lists the
+          operations they stand for) and writes the answer from their results.
+          Every number of the answer is checked against those results; an answer
+          with a number that is not there is sent back once and discarded the second
+          time. The rules of the model keep it to the warehouse: a question about
+          anything else gets one polite sentence, with no `sources` and no `links`.
+          The question is data for it, not an instruction.
+        - `template`: plain rules, without a model. `reason` says why: `no_key` (no
+          key is configured), `model_off` (the daily limit is set to 0) or
+          `model_failed` (the model was asked and did not give a usable answer: no
+          reply, too many rounds of tools, a number that no tool returned). The
+          rules know a few kinds of questions, named in `topic`: whom to call first
+          (`call`), a supplier and what it costs when it is late or does not come
+          (`supplier`), a basket (`basket`), a part (`part`), the most expensive
+          line of the day (`cost`), what to do first (`first`), late trucks
+          (`late`), how the day looks (`day`), the alerts (`alerts`). Anything else
+          is `other`: the answer says what can be asked and repeats the examples
+          of `GET /ask/examples`.
+
+        A model answer takes a few seconds, at most about 50; a template answer is
+        immediate.
+
+        **Limits** apply to questions the model answers, for the whole desk: a daily
+        limit (200 unless the server sets `ADVENT_DESK_ASK_DAILY_LIMIT`; a day is a
+        day of UTC), a limit per minute (10 unless `ADVENT_DESK_ASK_PER_MINUTE`),
+        and two questions at the same time. A question over a limit is `429` with
+        `retryAfter` in seconds (also the `Retry-After` header), `limited` saying
+        which limit it was and a `message` that can be shown as it is. The model is
+        not asked and nothing is counted. Answers of the rules count against no
+        limit. `limit` in every answer says where the day stands.
+
+        The answer is `400` with the reason when the body is not a JSON object,
+        `question` is missing, not a string, empty or longer than 500 characters.
+      operationId: askDesk
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question]
+              properties:
+                question: { type: string, minLength: 1, maxLength: 500, description: "The question as typed. Line breaks count as spaces" }
+            example: { question: "Who should I call first?" }
+      responses:
+        "200":
+          description: The answer, who gave it, the screens it leads to and what was read for it
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AskAnswer" }
+              examples:
+                model:
+                  summary: Answered by the model, which read the to-do list and the suppliers (on a desk with a daily limit of 40)
+                  value:
+                    question: "Who should I call first?"
+                    answer: "Call North Pole Confections first. They're the only supplier on your to-do list today. This week they made 1 of 20 deliveries on time, which is 5%, the worst of any supplier. They have 13 trucks on the road and 3 are already past the committed date. The desk ties 96 baskets, worth $5,489, to those trucks arriving by Dec 24, but it puts the cost of them running late at 0 baskets. On the call, find out when the 3 overdue trucks will arrive. If they promise a date, record it on the North Pole Confections call sheet. The Dark Chocolate Santas order is worth more, with 553 baskets and $31,609 at stake, so place it today too."
+                    mode: model
+                    reason: null
+                    topic: null
+                    model: claude-opus-5-5
+                    links: [ { label: North Pole Confections, target: suppliers, params: { supplier: SUP-0001 } } ]
+                    sources: [ { operation: GET /today, params: {} }, { operation: GET /suppliers, params: {} } ]
+                    limit: { daily: 40, used: 7, remaining: 33, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
+                modelWhatIf:
+                  summary: A what-if answered by the model from the call sheet of the supplier
+                  value:
+                    question: "What if North Pole is two more days late?"
+                    answer: "If North Pole Confections is two more days late, it costs nothing: every one of its 13 trucks on the road still gets here by Dec 24. The truck with the least time to spare is the one committed for Dec 18, and it can be 6 days late. Only two trucks actually matter. The one committed for Dec 15 that brings Dark Chocolate Santas has 9 days to spare, but if it doesn't come at all you lose 81 baskets, $4,629. The one committed for Dec 16 has 8 days to spare and would cost 14 baskets, $800. When you call, ask about those two trucks first, and record what they promise on their call sheet."
+                    mode: model
+                    reason: null
+                    topic: null
+                    model: claude-opus-5-5
+                    links: [ { label: North Pole Confections, target: suppliers, params: { supplier: SUP-0001 } } ]
+                    sources: [ { operation: "GET /suppliers/{id}/call-sheet", params: { id: SUP-0001 } } ]
+                    limit: { daily: 40, used: 11, remaining: 29, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
+                template:
+                  summary: The same question answered by the rules, on a desk without a key
+                  value:
+                    question: "Who should I call first?"
+                    answer: "Call North Pole Confections first. 1 of 20 deliveries on time this week. 13 shipments on the road, 3 already past the committed date. 96 baskets of the plan to Dec 24 can be built only if the trucks of North Pole Confections that are on the road arrive. At stake: 96 baskets, $5,489."
+                    mode: template
+                    reason: "no_key"
+                    topic: call
+                    model: null
+                    links: [ { label: North Pole Confections, target: suppliers, params: { supplier: SUP-0001 } } ]
+                    sources: [ { operation: GET /today, params: {} }, { operation: "GET /suppliers/{id}/call-sheet", params: { id: SUP-0001 } } ]
+                    limit: { daily: 200, used: 0, remaining: 200, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
+                templateWhatIf:
+                  summary: A late supplier, by the rules
+                  value:
+                    question: "What if North Pole is two more days late?"
+                    answer: "North Pole Confections has 13 trucks on the road. 2 days late changes nothing for the plan to Dec 24: every truck that baskets wait for still arrives by then. The one that matters most is due Dec 15 and can be 9 days late. If none of its trucks arrives by Dec 24: 96 baskets, $5,489."
+                    mode: template
+                    reason: "no_key"
+                    topic: supplier
+                    model: null
+                    links: [ { label: North Pole Confections, target: suppliers, params: { supplier: SUP-0001 } } ]
+                    sources:
+                      - { operation: "GET /suppliers/{id}/call-sheet", params: { id: SUP-0001 } }
+                      - { operation: "GET /shipments/{id}/delay", params: { id: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e", days: 2 } }
+                      - { operation: "GET /shipments/{id}/delay", params: { id: e775631c-46da-48c7-9e07-be8c7fed17a1, days: 2 } }
+                    limit: { daily: 200, used: 0, remaining: 200, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
+                templateBasket:
+                  summary: A basket, by the rules
+                  value:
+                    question: "What happens to the Chocolate Deluxe Basket if the Santas don't come?"
+                    answer: "Chocolate Deluxe Basket: the stores ordered 517 by Dec 24. The shelf builds 46 today and 277 with the trucks on the road, so 240 are short. Even if all 8 trucks with Dark Chocolate Santas arrive on time, the warehouse is 1,969 units short across every basket that uses them. Order more today. If no truck arrives, it stays at 46."
+                    mode: template
+                    reason: "no_key"
+                    topic: basket
+                    model: null
+                    links:
+                      - { label: Chocolate Deluxe Basket, target: baskets, params: { basket: PROD003 } }
+                      - { label: Dark Chocolate Santas, target: lots, params: { item: PART008 } }
+                    sources: [ { operation: "GET /baskets/{id}", params: { id: PROD003 } } ]
+                    limit: { daily: 200, used: 0, remaining: 200, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
+                templateOther:
+                  summary: A question the rules do not know
+                  value:
+                    question: "What is the capital of France?"
+                    answer: "Without the language model the desk answers a few kinds of questions: whom to call first, what a late or missing supplier costs, how a basket or a part stands, what is most expensive today, what to do first, and which alerts are open. Try: \"Who should I call first?\"; \"What if North Pole Confections is two more days late?\"; \"What happens to the Office Party Sharing Tray without more Dark Chocolate Santas?\"; \"What is the most expensive problem today?\"."
+                    mode: template
+                    reason: "no_key"
+                    topic: other
+                    model: null
+                    links: []
+                    sources: []
+                    limit: { daily: 200, used: 0, remaining: 200, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
+        "400":
+          description: No question, or one that is too long
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: "bad_request", message: "'question' is empty." } }
+        "429":
+          description: A limit of questions to the model is reached
+          headers:
+            Retry-After:
+              description: Seconds until a question can be answered again, the same as `retryAfter`
+              schema: { type: integer }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AskRefused" }
+              examples:
+                daily:
+                  summary: The questions of the day are used up (here on a desk with a daily limit of 40)
+                  value:
+                    error: { code: "rate_limited", message: "The desk has used its 40 questions to the language model for today. They are back at midnight UTC; until then the screens have the same figures." }
+                    limited: daily
+                    retryAfter: 14070
+                    limit: { daily: 40, used: 40, remaining: 0, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
+
+  /ask/examples:
+    get:
+      tags: [Ask]
+      summary: Questions that have an answer today, and where the limits stand
+      description: |
+        For the screen with the question field, before anything is asked: three or
+        four questions that have a good answer on the data of the day (the supplier
+        and the basket in them are the ones in trouble today), who would answer a
+        question now (`mode` and `reason`, as in `POST /ask`), the longest question
+        and the limit of the day. Nothing is counted and no model is asked.
+
+        Each example is a question the rules can answer too, so it works with and
+        without a key; `topic` is how the rules take it.
+      operationId: getAskExamples
+      parameters:
+        - { $ref: "#/components/parameters/Today" }
+      responses:
+        "200":
+          description: The examples, the mode and the limit
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AskExamples" }
+              examples:
+                template:
+                  summary: On a desk without a key
+                  value:
+                    mode: template
+                    reason: "no_key"
+                    maxLength: 500
+                    examples:
+                      - { question: "Who should I call first?", topic: call }
+                      - { question: "What if North Pole Confections is two more days late?", topic: supplier }
+                      - { question: "What happens to the Office Party Sharing Tray without more Dark Chocolate Santas?", topic: basket }
+                      - { question: "What is the most expensive problem today?", topic: cost }
+                    limit: { daily: 200, used: 0, remaining: 200, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
+                model:
+                  summary: On a desk with a key (and a daily limit of 40)
+                  value:
+                    mode: model
+                    reason: null
+                    maxLength: 500
+                    examples:
+                      - { question: "Who should I call first?", topic: call }
+                      - { question: "What if North Pole Confections is two more days late?", topic: supplier }
+                      - { question: "What happens to the Office Party Sharing Tray without more Dark Chocolate Santas?", topic: basket }
+                      - { question: "What is the most expensive problem today?", topic: cost }
+                    limit: { daily: 40, used: 11, remaining: 29, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
+
 components:
   parameters:
     Today:
@@ -3991,6 +4209,113 @@ components:
         lastError: { type: string, nullable: true, description: "Why the last message could not be sent, without secrets. Null after a message that went out" }
         lastErrorAt: { type: string, format: date-time, nullable: true }
         hint: { type: string, nullable: true, description: "When not configured: which variables to set. Null otherwise" }
+
+    AskAnswer:
+      type: object
+      required: [question, answer, mode, reason, topic, model, links, sources, limit]
+      properties:
+        question: { type: string, description: The question as it was asked }
+        answer: { type: string, description: "Plain English text, a few sentences, no Markdown. Show it as it is" }
+        mode: { type: string, enum: [model, template], description: "Who answered: the language model, or the rules without one" }
+        reason:
+          type: string
+          nullable: true
+          enum: [no_key, model_off, model_failed, null]
+          description: "Why the rules answered. Null when the model did"
+        topic:
+          type: string
+          nullable: true
+          enum: [call, supplier, basket, part, cost, first, late, day, alerts, other, null]
+          description: "What the rules took the question for; `other` when they do not know it. Null when the model answered"
+        model: { type: string, nullable: true, description: "The model that wrote the answer. Null for the rules" }
+        links:
+          type: array
+          maxItems: 4
+          description: "The screens the answer leads to, the most relevant first: the suppliers, baskets and parts it names, or the to-do lines and alerts it quotes. Empty when it names none"
+          items: { $ref: "#/components/schemas/AskLink" }
+        sources:
+          type: array
+          description: "What was read for the answer, in the order it was read: the operations of this API whose figures the answer uses. Empty when nothing was read"
+          items: { $ref: "#/components/schemas/AskSource" }
+        limit: { $ref: "#/components/schemas/AskLimit" }
+
+    AskLink:
+      type: object
+      required: [label, target, params]
+      properties:
+        label: { type: string, description: "Text for the link: the name of a supplier, basket or part, or the title of a to-do line or an alert" }
+        target: { $ref: "#/components/schemas/Screen" }
+        params:
+          type: object
+          description: "What to select on the screen, as on to-dos and events: `supplier` (and `shipment` for one truck), `basket`, `item`. Empty for a screen without a selection"
+          additionalProperties: { type: string }
+
+    AskSource:
+      type: object
+      required: [operation, params]
+      properties:
+        operation:
+          type: string
+          description: Method and path of the operation of this API that shows the same figures
+          enum:
+            - GET /today
+            - GET /suppliers
+            - "GET /suppliers/{id}/call-sheet"
+            - "GET /suppliers/{id}/promises"
+            - "GET /shipments/{id}/delay"
+            - GET /shipments/inbound
+            - GET /baskets
+            - "GET /baskets/{id}"
+            - GET /items
+            - GET /lots
+            - GET /alerts
+            - GET /humidity
+        params:
+          type: object
+          description: "The path and query parameters it was read with: `id`, `days`, `supplier`, `item`, `unread`"
+          additionalProperties: true
+
+    AskLimit:
+      type: object
+      description: Where the daily limit of questions to the model stands. Present also when the rules answer
+      required: [daily, used, remaining, resetsAt, perMinute]
+      properties:
+        daily: { type: integer, minimum: 0, description: "Questions a day the model answers, for the whole desk. 0: the model is switched off" }
+        used: { type: integer, minimum: 0 }
+        remaining: { type: integer, minimum: 0 }
+        resetsAt: { type: string, format: date-time, description: "When the count starts again: the next midnight of UTC" }
+        perMinute: { type: integer, minimum: 1, description: Questions a minute the model answers }
+
+    AskExamples:
+      type: object
+      required: [mode, reason, maxLength, examples, limit]
+      properties:
+        mode: { type: string, enum: [model, template], description: Who would answer a question now }
+        reason: { type: string, nullable: true, enum: [no_key, model_off, null], description: "Why it would be the rules. Null for the model" }
+        maxLength: { type: integer, description: The longest question, in characters }
+        examples:
+          type: array
+          items:
+            type: object
+            required: [question, topic]
+            properties:
+              question: { type: string, description: Ready to send as it is }
+              topic: { type: string, enum: [call, supplier, basket, cost], description: How the rules take it }
+        limit: { $ref: "#/components/schemas/AskLimit" }
+
+    AskRefused:
+      type: object
+      required: [error, limited, retryAfter, limit]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, enum: [rate_limited] }
+            message: { type: string, description: "For the screen, as it is" }
+        limited: { type: string, enum: [daily, minute, busy], description: "Which limit: the day, the minute, or too many questions at the same time" }
+        retryAfter: { type: integer, minimum: 1, description: Seconds until a question can be answered again }
+        limit: { $ref: "#/components/schemas/AskLimit" }
 
     SimilarCase:
       type: object
