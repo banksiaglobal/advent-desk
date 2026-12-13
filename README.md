@@ -990,8 +990,9 @@ SCO container into Tableau's driver folder, and sign in as `advent_bi`:
 Things to know:
 
 - Tableau Desktop is commercial software with a 14-day trial. It is not part of
-  the compose file and not on the online demo, and the workbook needs version
-  2026.1 or later.
+  the compose file and not on the online demo. The workbook was opened in
+  Tableau Desktop 2026.3, live over JDBC as `advent_bi`: the dashboard showed the
+  six suppliers, and a click on one narrowed the two other sheets to it.
 - The workbook is plain XML with no data and no password in it. It connects
   through Tableau's "Other Databases (JDBC)" with the driver that comes in the SCO
   image, and every sheet asks IRIS again.
@@ -1228,7 +1229,7 @@ demo.
 | Bonus Title | Proof | Added |
 |---|---|---|
 | Build Your Own Dataset | Humidity history of the warehouse, a damp week for the storm scenario, lots for the next-lot rule and a casebook of past cases: [own-dataset/](own-dataset/README.md). The application reads it: the Humidity screen (`#/humidity`, `GET /humidity/history`) is drawn from the humidity readings, the storm scenario of `GET /humidity` from the damp week, the unit tests check the next-lot rule against the lots, and `GET /issues/{id}/similar` searches the casebook. See [The own dataset](#the-own-dataset) | + |
-| Business Intelligence Visualization |  |  |
+| Business Intelligence Visualization | Tableau workbook [tableau/advent-desk.twb](tableau/advent-desk.twb), connected live to the SCO data over JDBC through the views of `AdventDesk_BI`. On the dashboard "Whom to call" Sam picks a supplier, sees its deliveries week by week and its late shipments one by one, and decides whom to call. See [Dashboard in Tableau](#dashboard-in-tableau) | + |
 | Embedded Python | The morning report is laid out and written as a PDF file in Embedded Python: [`AdventDesk.Report.Morning`](src/AdventDesk/Report/Morning.cls). The late-delivery model is fitted in Embedded Python and turned into PMML there: [`AdventDesk.ML.LateDelivery`](src/AdventDesk/ML/LateDelivery.cls). The morning brief asks a Claude model for its sentences from Embedded Python: [`AdventDesk.Summary.Llm`](src/AdventDesk/Summary/Llm.cls), see [The morning brief](#the-morning-brief). The weather service of the production reads the forecast from Embedded Python: [`AdventDesk.Weather.OpenMeteo`](src/AdventDesk/Weather/OpenMeteo.cls) | + |
 | Docker Container Usage | `docker compose up -d`, see [Quick start](#quick-start) | + |
 | IPM Package Deployment | [module.xml](module.xml): `zpm "load <folder>"` installs the SCO components and the REST API, see [Install with IPM](#install-with-ipm). `scripts/ipm-check.sh` repeats the installation on a plain SCO image | + |

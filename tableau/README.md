@@ -21,8 +21,8 @@ Superset dashboard.
 
 Tableau Desktop is commercial software with a 14-day trial
 (https://www.tableau.com/products/desktop). It is not part of the Docker stack,
-and nothing else in Advent Desk needs it. The workbook needs Tableau
-Desktop 2026.1 or later.
+and nothing else in Advent Desk needs it. The workbook was opened with Tableau
+Desktop 2026.3.
 
 ## Opening the workbook
 
@@ -102,6 +102,9 @@ saved into that file is lost then, so a change belongs either in the script or i
 a workbook that is no longer generated. `python3 tableau/make_workbook.py --check`
 says whether the file is still what the script writes.
 
-The file follows the workbook schema Tableau publishes
-(https://github.com/tableau/tableau-document-schemas). The unit tests check that
-every column the workbook reads is in the view, with the type Tableau expects.
+The file declares itself the way Tableau Desktop does in the workbooks it saves:
+format version 18.1, and a list of the later features it uses
+(`document-format-change-manifest`). Tableau checks a workbook against a schema
+put together from that list, so an element of a newer feature needs its name in
+the list. The unit tests check that every column the workbook reads is in the
+view, with the type Tableau expects.
