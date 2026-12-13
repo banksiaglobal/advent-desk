@@ -1,5 +1,5 @@
 /// The events of the desk: an issue was opened or closed, lots were written off,
-/// deliveries arrived late. GET /events lists them and the WebSocket of
+/// deliveries arrived late, a supplier kept or broke a promise. GET /events lists them and the WebSocket of
 /// AdventDesk.Events.Socket pushes them. The id of an event is the id of its row:
 /// it only grows.
 ///
@@ -10,7 +10,8 @@ Class AdventDesk.Data.Event Extends %Persistent [ SqlTableName = DeskEvent ]
 /// Server time, UTC
 Property at As %TimeStamp [ Required ];
 
-/// issue.opened, issue.closed, lots.writtenOff or delivery.late
+/// issue.opened, issue.closed, lots.writtenOff, delivery.late, promise.kept or
+/// promise.broken
 Property type As %String(MAXLEN = 40) [ Required ];
 
 /// One line for the person at the desk
@@ -22,7 +23,7 @@ Property target As %String(MAXLEN = 20);
 /// What to preselect on that screen: a JSON object
 Property params As %String(MAXLEN = 1000);
 
-/// What the event is about: "issue|<uid>", "late|<supplier>|<day>", "" when
+/// What the event is about: "issue|<uid>", "late|<supplier>|<day>", "promise|<id>", "" when
 /// nothing has to find the event again
 Property about As %String(MAXLEN = 250);
 
