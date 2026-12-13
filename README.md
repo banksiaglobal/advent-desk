@@ -8,34 +8,31 @@ it with `docker compose up -d` and open http://localhost:52773/ as `sam` (passwo
 `cookies-before-coffee`), or try the
 [online demo](https://advent-desk.sandbox.banksia.global) with the same account.
 
-![Today on a Monday in December: the way into the tour, the morning brief and the seven coupons](docs/img/hero-today.png)
+![Today on a Monday in December: the morning brief and the seven coupons](docs/img/hero-today.png)
 
 ## Five minutes for a reviewer
 
 Open the [online demo](https://advent-desk.sandbox.banksia.global) as `sam` (password
-`cookies-before-coffee`) and press **Monday, 7:45 in 90 seconds** on the first
-screen, or start the tour by its link: [https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/tour](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/tour)
-(on a local stack http://localhost:52773/advent-desk/index.html#/tour). It plays by
-itself, opens the real screens with the most urgent record of the day and only reads.
-The five decisions of Sam's morning it goes through:
+`cookies-before-coffee`); on a local stack the same screens are at
+http://localhost:52773/advent-desk/index.html. The five decisions of Sam's morning,
+each with its screen and the section that explains it:
 
-1. [**Whom to call.**](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/tour/1) The supplier that was late last week (SCO
+1. [**Whom to call.**](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/suppliers) The supplier that was late last week (SCO
    Business KPI) and its truck with the highest chance of arriving late
    (IntegratedML): [The late-delivery model](#the-late-delivery-model).
-2. [**Which lot to pack first.**](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/tour/2) The lot the next-lot rule picks,
+2. [**Which lot to pack first.**](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/lots) The lot the next-lot rule picks,
    and the lots it skipped and why (contest task 2): [API](#api).
-3. [**Which days are too damp for the dock.**](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/tour/3) The forecast against
-   the threshold of an SCO Business KPI, and the storm week of the own dataset
-   played as a preview: [The humidity forecast](#the-humidity-forecast).
-4. [**Which baskets cannot be built by Christmas Eve.**](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/tour/4) The demand
+3. [**Which days are too damp for the dock.**](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/humidity) The forecast against
+   the threshold of an SCO Business KPI, and the storm week of the own dataset,
+   which the API plays as a preview with `?scenario=storm`:
+   [The humidity forecast](#the-humidity-forecast).
+4. [**Which baskets cannot be built by Christmas Eve.**](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/baskets) The demand
    plan against the recipes, the shelves and the trucks, and what a short basket
    waits for: [Baskets at risk](#baskets-at-risk).
-5. [**What is still open.**](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/tour/5) The issues SCO raised by itself with
+5. [**What is still open.**](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/issues) The issues SCO raised by itself with
    what to do about each ([The issues](#the-issues)), and "Seen this before?" with
    the past cases from IRIS Vector Search
    ([Similar past cases](#similar-past-cases)).
-
-![The tour at its first decision: the truck of North Pole Confections that the IntegratedML model trusts least, ringed on the card of the supplier](docs/img/tour.png)
 
 ## Contents
 
@@ -407,8 +404,7 @@ To only look at such a week, ask for it with `?scenario=storm`. `GET /humidity`,
 the forecast, for the one request: the setting stays, nothing is stored and SCO
 raises no issue (`AdventDesk.Weather.Forecast.Play()`; the REST dispatcher ends it
 with the answer, as it does for a [look ahead](#looking-ahead)). A `POST` or `PUT`
-with `scenario` answers 400. It is what **Play the storm week** on the Humidity
-screen and the tour "Monday, 7:45" use.
+with `scenario` answers 400.
 
 ```bash
 curl -u sam "http://localhost:52773/api/advent-desk/v1/humidity?scenario=storm"
@@ -603,7 +599,6 @@ number leads to the list it is made of. The screens are written for one person a
 | Screen | Address | What it answers |
 |---|---|---|
 | Today | [`#/`](http://localhost:52773/advent-desk/index.html#/) | What needs Sam before the trucks come in |
-| Tour "Monday, 7:45" | [`#/tour`](http://localhost:52773/advent-desk/index.html#/tour) | The five decisions of the morning on their real screens, in 90 seconds |
 | Pick next lot | [`#/lots`](http://localhost:52773/advent-desk/index.html#/lots?item=PART003) | Which lot of an item to pack first (contest task 2) |
 | Write-off list | [`#/writeoff`](http://localhost:52773/advent-desk/index.html#/writeoff) | Which expired lots are still on the shelves |
 | Suppliers | [`#/suppliers`](http://localhost:52773/advent-desk/index.html#/suppliers) | Who delivers on time, and who to call (contest task 1) |
@@ -617,21 +612,6 @@ number leads to the list it is made of. The screens are written for one person a
 | On the floor | [`#/pick`](http://localhost:52773/advent-desk/index.html#/pick) | The lot to take, on a phone at the shelf |
 | Shelf labels | [`#/labels`](http://localhost:52773/advent-desk/index.html#/labels) | QR labels to print, one per part |
 | API contract | [`swagger.html`](http://localhost:52773/advent-desk/swagger.html) | `api/openapi.yaml` in Swagger UI, with "Try it out" |
-
-**The tour "Monday, 7:45".** The button **Monday, 7:45 in 90 seconds** on Today, or
-the address `#/tour`, plays Sam's morning: five decisions, each on its real screen
-with the most urgent record of the day, chosen from the answers of the API at that
-moment (see [Five minutes for a reviewer](#five-minutes-for-a-reviewer)). The part of
-the screen that matters gets a ring, and the card at the bottom says in a sentence or
-two what Sam decides and, in a quiet line, what is behind the number: an SCO Business
-KPI, the IntegratedML model, IRIS Vector Search, SCO Issue Management, Open-Meteo or
-the own dataset. It plays by itself in about 90 seconds. Pause, Next and Back are on
-the card, the keys are ← → Space and Esc, and `#/tour/3` starts at the third
-decision. With reduced motion set in the system nothing slides. The tour only reads:
-its storm week is a preview (`?scenario=storm`, see
-[The humidity forecast](#the-humidity-forecast)), so it changes nothing on a shared
-demo. It ends on a card that leads to the PDF report, the advent calendar, the floor
-screens and the API contract.
 
 ### Today
 
@@ -647,7 +627,7 @@ The first screen after signing in. From the top:
 - **Before the 9 a.m. huddle.** The to-do list, most urgent first. Every line opens
   its screen with the right item, supplier or basket already chosen.
 - **Revenue by basket** and the **Monday-morning test**: Sam's own checklist of what
-  the desk has to answer, with a second way into the tour.
+  the desk has to answer.
 - **Download PDF** saves the morning report (see
   [The morning report as PDF](#the-morning-report-as-pdf)). **On the floor** opens
   the phone screens of the warehouse.
@@ -676,10 +656,7 @@ The first screen after signing in. From the top:
 - **Humidity** has the forecast for the next seven days against the alert threshold,
   and the history of the warehouse. Sam can move the threshold: it is the warning
   threshold of the SCO KPI, so the coupons and the issues follow (see
-  [The humidity forecast](#the-humidity-forecast)). **Play the storm week** puts the
-  damp week of the own dataset in the place of the forecast, on this screen only,
-  and shows what the desk would do then: the coupon, the to-do and the issues SCO
-  would raise. It is a drill, and nothing is stored.
+  [The humidity forecast](#the-humidity-forecast)).
 - **Baskets at risk** says for every basket whether the shelf covers it, whether it
   waits for trucks, or whether it is short even then. The card of a basket has its
   parts and the trucks it waits for.
@@ -1392,8 +1369,8 @@ npm run build      # type-check and build into frontend/dist, then open
 - Fonts (Fraunces, IBM Plex) are bundled, the page loads nothing from the internet.
 - End-to-end tests are Playwright, in `frontend/e2e`. Most run against
   `npm run dev:mock`; the ones named `live-*` run the dev server against the API and
-  play the server themselves in the browser (the events socket, the PDF, the tour
-  that may only send `GET`). Neither needs the stack. They use the installed Google Chrome:
+  play the server themselves in the browser (the events socket, the PDF). Neither
+  needs the stack. They use the installed Google Chrome:
 
   ```bash
   cd frontend
