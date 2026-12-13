@@ -126,6 +126,33 @@ ClassMethod DelayBody(id As %String, days As %String = "") As %DynamicObject
     do ..Names("SC_Data.Product", .products)
     set by = context("by")
 
+    set shipment = ..Truck(.board, .context, .products, id, supplier, committedH, .slack, .slackText)
+    set body = {"today": (##class(AdventDesk.Core.Dates).ToISO(board("today"))), "horizon": (##class(AdventDesk.Core.Dates).ToISO(board("horizon")))}
+    set body.shipment = shipment
+    do body.%Set("slackDays", slack, $select(slack = "": "null", 1: "number"))
+    set body.slack = slackText
+    set body.options = []
+    for n = 1:1:$listlength(asked) {
+        set days = $list(asked, n)
+        // Without a committed date there is no day to count a delay from
+        continue:(days'="")&&(committedH="")
+        set option = ##class(AdventDesk.API.Impact).Delay(.board, .context, id, days)
+        if $isobject(option) do body.options.%Push(option)
+    }
+    // A shipment without lines brings nothing the board counts
+    if body.options.%Size() = 0 do body.options.%Push(##class(AdventDesk.API.Impact).NoLines(.board, .context))
+    quit body
+}
+
+/// A shipment on the road as the delay answer and the call sheet of its supplier
+/// show it: whose it is, when it was promised, the chance of a late arrival from
+/// the model and its lines. slack is how many days late it can be and still be
+/// here by the horizon ("" without a committed date), slackText the same in words.
+/// board and context are those of AdventDesk.Core.Baskets and AdventDesk.API.Impact,
+/// products the names of Names("SC_Data.Product").
+ClassMethod Truck(ByRef board, ByRef context, ByRef products, id As %String, supplier As %String, committedH As %String, Output slack As %String, Output slackText As %String) As %DynamicObject
+{
+    set by = context("by")
     set pastDue = (committedH '= "") && (committedH < board("today"))
     set shipment = {"id": (id), "supplierId": (supplier), "supplierName": ($get(context("supplier", $zconvert(supplier, "U")), supplier))}
     do ..SetOrNull(shipment, "committedDeliveryDate", ##class(AdventDesk.Core.Dates).ToISO(committedH))
@@ -150,32 +177,19 @@ ClassMethod DelayBody(id As %String, days As %String = "") As %DynamicObject
         do shipment.lines.%Push(row)
     }
 
-    set body = {"today": (##class(AdventDesk.Core.Dates).ToISO(board("today"))), "horizon": (##class(AdventDesk.Core.Dates).ToISO(board("horizon")))}
-    set body.shipment = shipment
     // How late it can be and still be here by the horizon
     if committedH = "" {
-        do body.%Set("slackDays", "", "null")
-        set body.slack = "The shipment has no committed date, so only the last answer applies: what if it is not here by "_by_"."
+        set slack = ""
+        set slackText = "The shipment has no committed date, so only the last answer applies: what if it is not here by "_by_"."
     } else {
         // For a truck that is past its date the days are counted from today
         set from = $select(pastDue: board("today"), 1: committedH)
         set slack = $select(board("horizon") < from: 0, 1: board("horizon") - from)
-        do body.%Set("slackDays", slack, "number")
         set promised = "Promised for "_##class(AdventDesk.Core.Dates).ShortLabel(committedH)_$select(pastDue: " and not here yet", 1: "")
         set room = slack_$select(pastDue: " more", 1: "")_" day"_$select(slack = 1: "", 1: "s")
-        set body.slack = promised_$select(slack = 0: ": any delay carries it past "_by_".", pastDue: ": it can take "_room_" and still be here by "_by_".", 1: ": it can be "_room_" late and still be here by "_by_".")
+        set slackText = promised_$select(slack = 0: ": any delay carries it past "_by_".", pastDue: ": it can take "_room_" and still be here by "_by_".", 1: ": it can be "_room_" late and still be here by "_by_".")
     }
-    set body.options = []
-    for n = 1:1:$listlength(asked) {
-        set days = $list(asked, n)
-        // Without a committed date there is no day to count a delay from
-        continue:(days'="")&&(committedH="")
-        set option = ##class(AdventDesk.API.Impact).Delay(.board, .context, id, days)
-        if $isobject(option) do body.options.%Push(option)
-    }
-    // A shipment without lines brings nothing the board counts
-    if body.options.%Size() = 0 do body.options.%Push(##class(AdventDesk.API.Impact).NoLines(.board, .context))
-    quit body
+    quit shipment
 }
 
 /// names(UPPER(uid)) = name for a table of the SCO data model
