@@ -1,7 +1,12 @@
 /// GET /shipments/inbound: supply shipments on the road with the chance of a late
 /// arrival from the late-delivery model (AdventDesk.ML.LateDelivery).
+/// GET /shipments/{id}/delay: what it costs when one of them is late, counted the
+/// way the to-do list counts its lines (AdventDesk.Core.Impact). It only reads.
 Class AdventDesk.API.Shipments Extends AdventDesk.API.Base
 {
+
+/// The longest delay GET /shipments/{id}/delay answers for, in days
+Parameter MAXDELAYDAYS = 60;
 
 ClassMethod Inbound() As %Status
 {
@@ -91,6 +96,86 @@ ClassMethod Inbound() As %Status
         }
     }
     quit ..Send(body)
+}
+
+ClassMethod Delay(id As %String) As %Status
+{
+    set days = $get(%request.Data("days", 1))
+    if (days '= "") && ((days '? 1.3N) || (days < 1) || (days > ..#MAXDELAYDAYS)) quit ..BadRequest("'days' is a delay in whole days, from 1 to "_..#MAXDELAYDAYS_".")
+    set body = ..DelayBody(id, days)
+    if '$isobject(body) quit ..NotFound("Shipment '"_id_"' is not on the road.")
+    quit ..Send(body)
+}
+
+/// "What if it is late?" for a shipment on the road: the gift baskets that can no
+/// longer be built by the horizon, and their revenue, when the truck is 1, 2 or 3
+/// days late and when it does not arrive by then at all, next to the chance of a
+/// late arrival from the model. With days the first answers are replaced by the
+/// one for that delay. "" when no such shipment is on the road.
+ClassMethod DelayBody(id As %String, days As %String = "") As %DynamicObject
+{
+    set asked = $select(days = "": $listbuild(1, 2, 3, ""), 1: $listbuild(+days, ""))
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, supplierId, committedTimeOfArrival FROM SC_Data.SupplyShipment WHERE uid = ? AND status = 'Shipped'", id)
+    if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message)
+    if 'rs.%Next() quit ""
+    set id = rs.%Get("uid"), supplier = rs.%Get("supplierId")
+    set committedH = ##class(AdventDesk.Core.Dates).ToH(rs.%Get("committedTimeOfArrival"))
+
+    do ##class(AdventDesk.Core.Baskets).Board(.board)
+    do ##class(AdventDesk.API.Impact).Context(.board, .context)
+    do ..Names("SC_Data.Product", .products)
+    set by = context("by")
+
+    set pastDue = (committedH '= "") && (committedH < board("today"))
+    set shipment = {"id": (id), "supplierId": (supplier), "supplierName": ($get(context("supplier", $zconvert(supplier, "U")), supplier))}
+    do ..SetOrNull(shipment, "committedDeliveryDate", ##class(AdventDesk.Core.Dates).ToISO(committedH))
+    do shipment.%Set("pastDue", pastDue, "boolean")
+    // A shipment past its committed date is late already, no chance to estimate
+    set chance = $select(pastDue: "", 1: ##class(AdventDesk.ML.LateDelivery).ChancePct(id))
+    if chance = "" {
+        do shipment.%Set("lateChancePct", "", "null")
+        if pastDue { do shipment.%Set("likelyLate", 1, "boolean") } else { do shipment.%Set("likelyLate", "", "null") }
+    } else {
+        do shipment.%Set("lateChancePct", +chance, "number")
+        do shipment.%Set("likelyLate", chance >= ##class(AdventDesk.ML.LateDelivery).#LIKELYLATEPCT, "boolean")
+    }
+    set shipment.lines = []
+    set n = ""
+    for {
+        set n = $order(context("line", n), 1, line)
+        quit:n=""
+        continue:$list(line, 1)'=id
+        set row = {"item": ($list(line, 4)), "itemName": ($get(products($zconvert($list(line, 4), "U")), $list(line, 4)))}
+        do row.%Set("quantity", +$list(line, 5), "number")
+        do shipment.lines.%Push(row)
+    }
+
+    set body = {"today": (##class(AdventDesk.Core.Dates).ToISO(board("today"))), "horizon": (##class(AdventDesk.Core.Dates).ToISO(board("horizon")))}
+    set body.shipment = shipment
+    // How late it can be and still be here by the horizon
+    if committedH = "" {
+        do body.%Set("slackDays", "", "null")
+        set body.slack = "The shipment has no committed date, so only the last answer applies: what if it is not here by "_by_"."
+    } else {
+        // For a truck that is past its date the days are counted from today
+        set from = $select(pastDue: board("today"), 1: committedH)
+        set slack = $select(board("horizon") < from: 0, 1: board("horizon") - from)
+        do body.%Set("slackDays", slack, "number")
+        set promised = "Promised for "_##class(AdventDesk.Core.Dates).ShortLabel(committedH)_$select(pastDue: " and not here yet", 1: "")
+        set room = slack_$select(pastDue: " more", 1: "")_" day"_$select(slack = 1: "", 1: "s")
+        set body.slack = promised_$select(slack = 0: ": any delay carries it past "_by_".", pastDue: ": it can take "_room_" and still be here by "_by_".", 1: ": it can be "_room_" late and still be here by "_by_".")
+    }
+    set body.options = []
+    for n = 1:1:$listlength(asked) {
+        set days = $list(asked, n)
+        // Without a committed date there is no day to count a delay from
+        continue:(days'="")&&(committedH="")
+        set option = ##class(AdventDesk.API.Impact).Delay(.board, .context, id, days)
+        if $isobject(option) do body.options.%Push(option)
+    }
+    // A shipment without lines brings nothing the board counts
+    if body.options.%Size() = 0 do body.options.%Push(##class(AdventDesk.API.Impact).NoLines(.board, .context))
+    quit body
 }
 
 /// names(UPPER(uid)) = name for a table of the SCO data model

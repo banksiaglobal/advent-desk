@@ -31,6 +31,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/stores" Method="GET" Call="AdventDesk.API.Stores:List"/>
 
   <Route Url="/shipments/inbound" Method="GET" Call="AdventDesk.API.Shipments:Inbound"/>
+  <Route Url="/shipments/:id/delay" Method="GET" Call="AdventDesk.API.Shipments:Delay"/>
 
   <!-- The humidity history of the own dataset, the forecast and its threshold -->
   <Route Url="/humidity/history" Method="GET" Call="AdventDesk.API.Humidity:History"/>
