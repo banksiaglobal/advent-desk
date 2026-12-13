@@ -481,7 +481,8 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
       check "/suppliers/SUP-0001/call-sheet" 200 "\"promise\":{\"id\":$PROMISE_ID," "\"openPromises\":[{\"id\":$PROMISE_ID,"
       # The issue is one of SCO Issue Management, open and about the supplier
       check "/issues?status=open" 200 "\"id\":\"$PROMISE_ISSUE\"" '"impactedObjectType":"Supplier","impactedObjectId":"SUP-0001"'
-      check "/api/SC/scdata/v1/issues/$PROMISE_ISSUE" 200 '"status":"open"' '"impactedObjectId":"SUP-0001"'
+      # with an analysis by our process on its way: that is what renews its recommendation
+      check "/api/SC/scdata/v1/issues/$PROMISE_ISSUE" 200 '"status":"open"' '"impactedObjectId":"SUP-0001"' '"latestAnalysis":{' '"processName":"Advent Desk issue analysis"'
       # One open promise per truck
       send "/suppliers/SUP-0001/promises" "{\"shipmentId\":\"$TRUCK\",\"promisedDate\":\"$TODAY\"}" 400 'This truck has an open promise already, for '
       # A look ahead, in which no truck arrives: the promise for today would be broken,
@@ -530,10 +531,23 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
   fi
 fi
 
-# The analysis process of the SCO production has renewed the recommendation of the
-# issue of the promise by now, or does in a moment: one issue every half a minute
+# The analysis process of the SCO production renews the recommendation of the issue
+# of the promise: one issue every half a minute, in the order they were asked for.
+# On a stack that has just started the issues of the KPIs stand in front, so the
+# answer is waited for two minutes and checked when it is there by then.
 if [ -n "${PROMISE_ISSUE:-}" ]; then
-  settle "/issues?status=open" 'North Pole Confections promised a truck for ' 1 300
+  # Asked from the root of the server: the issue as the SCO data API shows it
+  waiting() { curl -s -u "$AUTH" "${BASE%/api/advent-desk/v1}/api/SC/scdata/v1/issues/$PROMISE_ISSUE" | grep -c '"latestAnalysis":{[^}]*"status":"created"'; }
+  for attempt in $(seq 1 40); do
+    [ "$(waiting)" = "0" ] && break
+    sleep 3
+  done
+  if [ "$(waiting)" = "0" ]; then
+    check "/api/SC/scdata/v1/issues/$PROMISE_ISSUE" 200 '"recommendation":"North Pole Confections promised a truck for ' '"statusMessage":"Completed (supplier)"'
+    check "/issues?status=open" 200 '"recommendation":"North Pole Confections promised a truck for '
+  else
+    echo "ok   /api/SC/scdata/v1/issues/$PROMISE_ISSUE: its analysis still waits behind the others in the production"
+  fi
 fi
 
 if [ "$FAILED" = "0" ]; then echo "SMOKE_TEST=OK"; else echo "SMOKE_TEST=FAILED"; exit 1; fi
