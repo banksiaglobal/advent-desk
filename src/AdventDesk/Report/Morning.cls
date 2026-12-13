@@ -233,12 +233,19 @@ ClassMethod Render(model As %String) As %String [ Language = python ]
 
     todos = data.get("todos") or []
     if todos:
-        top = heading(top, "Today's huddle", str(len(todos)) + " things, most urgent first")
+        valued = any(todo.get("impact") for todo in todos)
+        top = heading(top, "Today's huddle", str(len(todos)) + (" things, safety first, then by the revenue at stake" if valued else " things, most urgent first"))
         for todo in todos:
             color = STATUS.get(todo.get("status"), CALM)
             rect(MARGIN, top + 1, 16, 16, color)
             text(MARGIN + 8, top + 4, str(todo.get("rank", "")), 9.5, WHITE, True, "center")
-            text(MARGIN + 26, top + 1, fit(todo.get("title", ""), 10.5, room - 26, True), 10.5, INK, True)
+            # What the line is worth, at the end of its title: "96 baskets, $5,489"
+            impact = todo.get("impact") or {}
+            worth = str(impact.get("display") or "")
+            taken = width(worth, 8.5, True) + 12 if worth else 0
+            if worth:
+                text(WIDTH - MARGIN, top + 2.5, worth, 8.5, INK if impact.get("baskets") else MUTED, True, "right")
+            text(MARGIN + 26, top + 1, fit(todo.get("title", ""), 10.5, room - 26 - taken, True), 10.5, INK, True)
             top = paragraph(MARGIN + 26, top + 15.5, todo.get("why", ""), 9, room - 26, MUTED, False, 1.3, 2) + 8
         top += 6
 
