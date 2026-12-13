@@ -118,6 +118,7 @@ tags:
   - name: Alerts
   - name: Ask
   - name: Model
+  - name: Contest
 
 paths:
   /meta:
@@ -167,7 +168,14 @@ paths:
 
         The examples `live` and `storm` show the list as it was before it had a price
         (no `impact`, the earlier order): the tests of the web interface read the first
-        one. `ranked` is the answer of the server as it is now.
+        one. `ranked` is the answer of the server with the price of every line.
+
+        Every coupon also says how its figure was computed, in `how`: the formula in
+        words, the numbers behind the figure and where they come from. The numbers
+        give the figure exactly: a coupon whose two sources disagree for a moment
+        comes without `how`, so render it only when it is there. The example
+        `howComputed` is the answer of the server as it is now, with `how` on every
+        coupon.
       operationId: getToday
       parameters:
         - { $ref: "#/components/parameters/Today" }
@@ -268,6 +276,271 @@ paths:
                       - rank: 2
                         title: Clear the loading dock by Sunday evening
                         why: "Humidity forecast 88% Monday and 92% Tuesday. 34,276 units of soft goods go stale first, Butter Sugar Cookies most of all."
+                        status: warning
+                        target: humidity
+                        params: {}
+                        impact:
+                          kind: safety
+                          currency: USD
+                          display: Safety first
+                          summary: "No honest basket figure: the desk knows the 34,276 units of soft goods in the warehouse, not which of them stand on the dock."
+                          baskets: null
+                          revenue: null
+                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure."
+                          explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                          protects: Clearing the dock keeps soft goods out of the damp air on the 2 damp days of the forecast.
+                      - rank: 3
+                        title: "Order 1,969 more Dark Chocolate Santas today"
+                        why: "Office Party Sharing Tray and Chocolate Deluxe need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278."
+                        status: warning
+                        target: baskets
+                        params: { basket: PROD008 }
+                        impact:
+                          kind: revenue
+                          baskets: 553
+                          revenue: 31609.47
+                          currency: USD
+                          display: "553 baskets, $31,609"
+                          summary: "Ordering 1,969 more Dark Chocolate Santas lets the warehouse build 553 more baskets of the plan to Dec 24, if they arrive by then."
+                          how: "The baskets that the shelf, every truck on the road and the ordered units build, less the baskets the shelf and the trucks build without them. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                          explain:
+                            steps: [ "Dark Chocolate Santas: the plan needs 4,247, the shelf holds 380 and the trucks on the road bring 1,898, so 1,969 are missing even if every truck arrives." ]
+                            baskets:
+                              - { id: PROD008, name: Office Party Sharing Tray, with: 674, without: 361, baskets: 313, price: 54.99, revenue: 17211.87 }
+                              - { id: PROD003, name: Chocolate Deluxe Basket, with: 517, without: 277, baskets: 240, price: 59.99, revenue: 14397.6 }
+                            parts: [ { item: PART008, itemName: Dark Chocolate Santas, needed: 4247, onShelf: 380, onRoad: 1898, units: 1969, baskets: 553 } ]
+                            trucks: []
+                      - rank: 4
+                        title: Call North Pole Confections
+                        why: "1 of 20 deliveries on time this week. 13 shipments on the road, 3 already past the committed date."
+                        status: warning
+                        target: suppliers
+                        params: { supplier: SUP-0001 }
+                        impact:
+                          kind: revenue
+                          baskets: 96
+                          revenue: 5489.04
+                          currency: USD
+                          display: "96 baskets, $5,489"
+                          summary: "96 baskets of the plan to Dec 24 can be built only if the trucks of North Pole Confections that are on the road arrive."
+                          how: "The baskets that the shelf and every truck on the road build, less the baskets they build without the trucks of North Pole Confections. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                          explain:
+                            steps: [ "Dark Chocolate Santas: the plan needs 4,247, the shelf holds 380 and the trucks on the road bring 1,898, of which 340 are on 2 trucks of North Pole Confections.", None of these trucks is past its committed date or likely late by the model. ]
+                            baskets:
+                              - { id: PROD008, name: Office Party Sharing Tray, with: 361, without: 307, baskets: 54, price: 54.99, revenue: 2969.46 }
+                              - { id: PROD003, name: Chocolate Deluxe Basket, with: 277, without: 235, baskets: 42, price: 59.99, revenue: 2519.58 }
+                            parts: [ { item: PART008, itemName: Dark Chocolate Santas, needed: 4247, onShelf: 380, onRoad: 1898, units: 340, baskets: 96 } ]
+                            trucks:
+                              - { shipmentId: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e", supplierId: SUP-0001, supplierName: North Pole Confections, committedDeliveryDate: "2026-12-15", item: PART008, itemName: Dark Chocolate Santas, quantity: 290, pastDue: false, lateChancePct: 17 }
+                              - { shipmentId: e775631c-46da-48c7-9e07-be8c7fed17a1, supplierId: SUP-0001, supplierName: North Pole Confections, committedDeliveryDate: "2026-12-16", item: PART008, itemName: Dark Chocolate Santas, quantity: 50, pastDue: false, lateChancePct: 6 }
+                          late: { baskets: 0, revenue: 0 }
+                      - rank: 5
+                        title: Pack Butter Sugar Cookies from LOT-003-006
+                        why: "Good until Jan 11, 2027. 5 older lots (18,894 units) expire before they could reach a store."
+                        status: watching
+                        target: lots
+                        params: { item: PART003 }
+                        impact:
+                          kind: revenue
+                          baskets: 0
+                          revenue: 0
+                          currency: USD
+                          display: No baskets at stake
+                          summary: "No basket depends on this lot: without it the shelf and the trucks on the road still give 12,256 Butter Sugar Cookies, and the plan to Dec 24 needs 2,477."
+                          how: "The baskets that the shelf and every truck on the road build, less the baskets they build without the 2,960 units of this lot. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                          explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                          protects: "Packing it first keeps its 2,960 units from being lost: after Dec 21 the lot is less than 3 weeks from its date and can no longer reach a store in time."
+                    todoOrder: "Safety lines first (expired stock on the shelves, a damp dock): they carry no revenue figure and no sum outranks them. Then the lines by the revenue that depends on them, largest first."
+                    revenueByBasket:
+                      - { productId: PROD007, name: Winter Wonderland Grand Basket, revenue: 79641, currency: USD }
+                      - { productId: PROD003, name: Chocolate Deluxe Basket, revenue: 53091, currency: USD }
+                      - { productId: PROD008, name: Office Party Sharing Tray, revenue: 50371, currency: USD }
+                      - { productId: PROD005, name: Nutcracker Nut Sampler, revenue: 43991, currency: USD }
+                      - { productId: PROD004, name: Gingerbread House Kit Basket, revenue: 38781, currency: USD }
+                      - { productId: PROD001, name: Classic Holiday Cookie Basket, revenue: 38510, currency: USD }
+                      - { productId: PROD002, name: Peppermint Lovers Basket, revenue: 31491, currency: USD }
+                      - { productId: PROD006, name: Fireside Snack Box, revenue: 26091, currency: USD }
+                howComputed:
+                  summary: "The answer as the server gives it now: every coupon says how its figure was computed"
+                  value:
+                    today: "2026-12-11"
+                    daysToChristmasEve: 13
+                    coupons:
+                      - code: BSK
+                        label: Baskets at risk by Dec 24
+                        value: 6
+                        unit: count
+                        display: "6 / 8"
+                        note: "2 short even if every truck arrives"
+                        status: warning
+                        target: baskets
+                        source: sql
+                        total: 8
+                        how:
+                          kind: share
+                          formula: "Baskets whose store orders due by Dec 24 the shelf alone cannot fill, out of all baskets. Some of them wait for trucks on the road, the others stay short even if every truck arrives."
+                          numerator: { label: baskets the shelf alone does not cover, value: 6 }
+                          denominator: { label: baskets, value: 8 }
+                          pct: 75
+                          terms: [ { label: short even if every truck arrives, value: 2 }, { label: waiting for trucks on the road, value: 4 } ]
+                          source: "Core/Baskets (bills of materials, sales orders, lots and supply shipments of SC_Data)"
+                          asOf: "2026-12-11"
+                          period: { from: "2026-12-11", to: "2026-12-24" }
+                      - code: SUP
+                        label: Suppliers on time
+                        value: 59.6
+                        unit: percent
+                        display: "59.6%"
+                        note: "only 20.3% in Dec 7–11"
+                        status: watching
+                        target: suppliers
+                        source: sco-kpi
+                        kpi: SupplierOnTimeDelivery
+                        how:
+                          kind: share
+                          formula: "Delivered supply shipments that arrived on the committed day or earlier, as a share of all delivered supply shipments."
+                          numerator: { label: arrived on the committed day or earlier, value: 994 }
+                          denominator: { label: delivered supply shipments, value: 1667 }
+                          pct: 59.6
+                          terms: []
+                          source: SCO Business KPI SupplierOnTimeDelivery (cube AdventDeskDeliveries)
+                          asOf: "2026-12-11"
+                          period: { from: "2026-11-20", to: "2026-12-11" }
+                      - code: LOT
+                        label: Lots expiring in 3 weeks
+                        value: 51
+                        unit: count
+                        display: "51 / 120"
+                        note: "61,189 units can't ship"
+                        status: watching
+                        target: lots
+                        source: sco-kpi
+                        kpi: InventoryExpiringSoon
+                        total: 120
+                        how:
+                          kind: share
+                          formula: "Lots of the warehouse that are not expired yet but expire within the ship window of 21 days, too soon to reach a store, out of all lots of the warehouse."
+                          numerator: { label: lots that expire within 21 days, value: 51 }
+                          denominator: { label: "lots of the warehouse, whatever their state", value: 120 }
+                          pct: 42.5
+                          terms: []
+                          source: SCO Business KPI InventoryExpiringSoon (cube AdventDeskLots)
+                          asOf: "2026-12-11"
+                          period: { from: "2026-12-11", to: "2027-01-01" }
+                      - code: EXP
+                        label: "Expired, still on shelves"
+                        value: 8
+                        unit: count
+                        display: "8 lots"
+                        note: "5,091 units to write off"
+                        status: warning
+                        target: writeoff
+                        source: sco-kpi
+                        kpi: InventoryExpired
+                        how:
+                          kind: sum
+                          formula: "Lots past their expiration date that still have stock, counted part by part."
+                          numerator: null
+                          denominator: null
+                          pct: null
+                          terms:
+                            - { label: Caramel Popcorn Tin, value: 2 }
+                            - { label: Chocolate Covered Pretzels, value: 1 }
+                            - { label: Cranberry Granola Bars, value: 1 }
+                            - { label: Dark Chocolate Santas, value: 1 }
+                            - { label: "Gift Basket & Wrap Set", value: 1 }
+                            - { label: Gingerbread Cookies, value: 1 }
+                            - { label: Milk Chocolate Truffles, value: 1 }
+                          source: "SCO Business KPI InventoryExpired (cube AdventDeskLots); the parts are the write-off list of Core/Lots"
+                          asOf: "2026-12-11"
+                          period: null
+                      - code: HUM
+                        label: Dock humidity peak
+                        value: 89
+                        unit: percent
+                        display: "89%"
+                        note: "Tue, forecast"
+                        status: warning
+                        target: humidity
+                        source: sco-kpi
+                        kpi: WarehouseHumidityHigh
+                        how:
+                          kind: highest
+                          formula: "The highest daily average humidity among the days of the forecast for the warehouse, percent."
+                          numerator: null
+                          denominator: null
+                          pct: null
+                          terms:
+                            - { label: Fri 11, value: 76 }
+                            - { label: Sat 12, value: 60 }
+                            - { label: Sun 13, value: 63 }
+                            - { label: Mon 14, value: 86 }
+                            - { label: Tue 15, value: 89 }
+                            - { label: Wed 16, value: 75 }
+                            - { label: Thu 17, value: 69 }
+                          source: "SCO Business KPI WarehouseHumidityHigh (cube AdventDeskHumidity); the days are the forecast of Open-Meteo, read 2026-12-13T21:05:35Z"
+                          asOf: "2026-12-11"
+                          period: { from: "2026-12-11", to: "2026-12-17" }
+                      - code: STR
+                        label: Late store deliveries
+                        value: 1054
+                        unit: count
+                        display: "1,054"
+                        note: "26.8% of 3,934 delivered"
+                        status: ok
+                        target: stores
+                        source: sco-kpi
+                        kpi: SalesOrdersLate
+                        total: 3934
+                        how:
+                          kind: share
+                          formula: "Delivered store shipments that arrived after the committed time, out of all delivered store shipments."
+                          numerator: { label: arrived after the committed time, value: 1054 }
+                          denominator: { label: delivered store shipments, value: 3934 }
+                          pct: 26.8
+                          terms: []
+                          source: SCO Business KPI SalesOrdersLate (cube SalesShipmentCube of SCO)
+                          asOf: "2026-12-11"
+                          period: { from: "2026-11-20", to: "2026-12-09" }
+                      - code: ISS
+                        label: Open issues
+                        value: 13
+                        unit: count
+                        display: "13"
+                        note: in Supply Chain Orchestrator
+                        status: watching
+                        target: issues
+                        source: sql
+                        how:
+                          kind: sum
+                          formula: "Issues in SCO Issue Management that are not closed, by what raised them."
+                          numerator: null
+                          denominator: null
+                          pct: null
+                          terms: [ { label: Basket at risk, value: 2 }, { label: Supplier KPI, value: 1 }, { label: Humidity, value: 2 }, { label: Expiry rule, value: 8 } ]
+                          source: "SQL over SC_Data.Issue (API/Issues)"
+                          asOf: "2026-12-11"
+                          period: null
+                    todos:
+                      - rank: 1
+                        title: Pull 8 expired lots off the shelves
+                        why: "5,091 units, oldest is Chocolate Covered Pretzels from Nov 21."
+                        status: warning
+                        target: writeoff
+                        params: {}
+                        impact:
+                          kind: safety
+                          currency: USD
+                          display: Safety first
+                          summary: "No basket figure: expired lots are already left out of every count, so pulling them changes no basket."
+                          baskets: null
+                          revenue: null
+                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure."
+                          explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                          protects: "It keeps 5,091 expired units in 8 lots out of the boxes that go to the stores."
+                      - rank: 2
+                        title: Clear the loading dock by Sunday evening
+                        why: "Humidity forecast 86% Monday and 89% Tuesday. 34,276 units of soft goods go stale first, Butter Sugar Cookies most of all."
                         status: warning
                         target: humidity
                         params: {}
@@ -3278,6 +3551,83 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: "bad_request", message: weeks is a whole number from 1 to 12. } }
 
+  /contest:
+    get:
+      tags: [Contest]
+      summary: The four tasks of the contest with a figure of the day each
+      description: |
+        A checklist for the page a judge opens: the four tasks of the contest
+        statement (`contest.url`), and for each one whether the thing it asks for
+        answers right now (`ok`), the key figure of the day as a string (`value`),
+        what stands behind it (`evidence`: the SCO Business KPI, the API or the
+        production), the screen to open (`target` and `params`, as in the to-do
+        list of `GET /today` and in the events) and the section of the README
+        (`readme`, an anchor to add to the address of the README).
+
+        `title` is the title of the task in the statement; `asks` retells the task
+        in our words. Nothing is stored for this answer. The figures are computed
+        when it is asked for, by the calculations of the screens: the figure of a
+        task is the figure the screen under `target` shows.
+
+        `ok` is a check, not a claim. `supplier-kpi` is ok when SCO answers for the
+        KPI and expands it by supplier; `next-lot` when at least one part gets a lot;
+        `humidity-alerts` when a forecast is there, SCO answers for its KPI and a
+        damp day has its SCO issue; `dashboard` when the three figures the statement
+        names (expiring inventory, late sales orders, revenue by product) are there.
+        When SCO has no answer for a KPI the task is not ok and `evidence` says so.
+
+        The answer is always about the desk as it stands: `?today=` changes nothing.
+      operationId: getContestChecklist
+      responses:
+        "200":
+          description: The tasks, how many of them are ok, and where the statement is
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ContestChecklist" }
+              examples:
+                dec14:
+                  summary: On December 14
+                  value:
+                    today: "2026-12-14"
+                    contest: { name: "InterSystems Programming Contest: Holiday Rush Supply Chain", url: "https://community.intersystems.com/post/intersystems-programming-contest-holiday-rush-supply-chain" }
+                    tasks:
+                      - { id: supplier-kpi, number: 1, title: Supplier Performance KPI, asks: "A KPI for on-time delivery by supplier, so Sam knows who delivers late and how often.", ok: true, value: "60.1% of 1,771 deliveries on time; late most often: North Pole Confections, 55.9% on time", evidence: "SCO Business KPI SupplierOnTimeDelivery on the cube AdventDeskDeliveries: 1,064 of 1,771 delivered supply shipments arrived by the committed day. SCO expands it by supplier (6 of them) and by week. It counts supply shipments only: purchase orders are not part of it, the open ones are a column of the Suppliers screen.", target: suppliers, params: {}, readme: "#cubes-and-business-kpis" }
+                      - id: next-lot
+                        number: 2
+                        title: Next-Expiring Lot API
+                        asks: "An API that takes an item and returns the in-stock lot that expires next, leaving out expired lots and lots too close to their date to ship."
+                        ok: true
+                        value: "Butter Sugar Cookies: pack LOT-003-006, good until Jan 10; 5 older lots skipped"
+                        evidence: "GET /lots/next?item= reads the lots of the item from SC_Data.ProductInventory and returns the in-stock lot that expires next, skipping expired lots and lots that expire within 21 days. Today 16 of 16 parts have a lot to pack; 10 expired and 54 too-close lots are skipped."
+                        target: lots
+                        params: { item: PART003 }
+                        readme: "#api"
+                      - { id: humidity-alerts, number: 3, title: Humidity Alerts, asks: "Humidity for the warehouse location from a weather source, and an issue when it is high, so Sam hears about damp weather in time.", ok: true, value: "89% peak on Tue 15; 3 damp days of 7, 3 open issues in SCO", evidence: "A service of the SCO production reads the forecast for CrunchCo Distribution Center from Open-Meteo into the SCO object HumidityDay (last read 2026-12-13T20:54:59Z). SCO Business KPI WarehouseHumidityHigh gives the peak, and HumidityDampDays raises an SCO issue for every day above 80%: 3 issues so far, 3 open.", target: humidity, params: {}, readme: "#the-humidity-forecast" }
+                      - { id: dashboard, number: 4, title: Warehouse Dashboard, asks: "One screen with the KPIs Sam cares about most, such as expiring inventory, late sales orders and revenue by product, together with the three tasks above.", ok: true, value: "54 of 290 lots expiring (18.6%), 1,175 late store deliveries, $386,805 revenue over 8 baskets", evidence: "The Today screen (GET /today) shows 7 figures on one page, and 5 of them are SCO Business KPIs right now (InventoryExpired, WarehouseHumidityHigh, InventoryExpiringSoon, SalesOrdersLate, SupplierOnTimeDelivery). Revenue by basket is summed by SQL over the sales order lines of SC_Data, it is not a KPI. The same cubes and KPIs are on a dashboard in SCO Workbench (scripts/workbench.sh), which runs beside the desk and is not looked at here.", target: today, params: {}, readme: "#today" }
+                    done: 4
+                    total: 4
+                dec11:
+                  summary: On December 11, the last day of the contest dataset
+                  value:
+                    today: "2026-12-11"
+                    contest: { name: "InterSystems Programming Contest: Holiday Rush Supply Chain", url: "https://community.intersystems.com/post/intersystems-programming-contest-holiday-rush-supply-chain" }
+                    tasks:
+                      - { id: supplier-kpi, number: 1, title: Supplier Performance KPI, asks: "A KPI for on-time delivery by supplier, so Sam knows who delivers late and how often.", ok: true, value: "59.6% of 1,667 deliveries on time; late most often: North Pole Confections, 55.6% on time", evidence: "SCO Business KPI SupplierOnTimeDelivery on the cube AdventDeskDeliveries: 994 of 1,667 delivered supply shipments arrived by the committed day. SCO expands it by supplier (6 of them) and by week. It counts supply shipments only: purchase orders are not part of it, the open ones are a column of the Suppliers screen.", target: suppliers, params: {}, readme: "#cubes-and-business-kpis" }
+                      - id: next-lot
+                        number: 2
+                        title: Next-Expiring Lot API
+                        asks: "An API that takes an item and returns the in-stock lot that expires next, leaving out expired lots and lots too close to their date to ship."
+                        ok: true
+                        value: "Butter Sugar Cookies: pack LOT-003-006, good until Jan 11; 5 older lots skipped"
+                        evidence: "GET /lots/next?item= reads the lots of the item from SC_Data.ProductInventory and returns the in-stock lot that expires next, skipping expired lots and lots that expire within 21 days. Today 16 of 16 parts have a lot to pack; 8 expired and 51 too-close lots are skipped."
+                        target: lots
+                        params: { item: PART003 }
+                        readme: "#api"
+                      - { id: humidity-alerts, number: 3, title: Humidity Alerts, asks: "Humidity for the warehouse location from a weather source, and an issue when it is high, so Sam hears about damp weather in time.", ok: true, value: "89% peak on Tue 15; 2 damp days of 7, 2 open issues in SCO", evidence: "A service of the SCO production reads the forecast for CrunchCo Distribution Center from Open-Meteo into the SCO object HumidityDay (last read 2026-12-13T20:54:57Z). SCO Business KPI WarehouseHumidityHigh gives the peak, and HumidityDampDays raises an SCO issue for every day above 80%: 2 issues so far, 2 open.", target: humidity, params: {}, readme: "#the-humidity-forecast" }
+                      - { id: dashboard, number: 4, title: Warehouse Dashboard, asks: "One screen with the KPIs Sam cares about most, such as expiring inventory, late sales orders and revenue by product, together with the three tasks above.", ok: true, value: "51 of 120 lots expiring (42.5%), 1,054 late store deliveries, $361,967 revenue over 8 baskets", evidence: "The Today screen (GET /today) shows 7 figures on one page, and 5 of them are SCO Business KPIs right now (InventoryExpired, WarehouseHumidityHigh, InventoryExpiringSoon, SalesOrdersLate, SupplierOnTimeDelivery). Revenue by basket is summed by SQL over the sales order lines of SC_Data, it is not a KPI. The same cubes and KPIs are on a dashboard in SCO Workbench (scripts/workbench.sh), which runs beside the desk and is not looked at here.", target: today, params: {}, readme: "#today" }
+                    done: 4
+                    total: 4
+
 components:
   parameters:
     Today:
@@ -3408,6 +3758,71 @@ components:
         target: { $ref: "#/components/schemas/Screen" }
         source: { $ref: "#/components/schemas/Source" }
         kpi: { type: string, description: Name of the SCO Business KPI behind the number, when there is one }
+        how:
+          allOf: [ { $ref: "#/components/schemas/CouponHow" } ]
+          description: >-
+            How the figure was computed. The server sends it with every coupon whose
+            figure it can break down so that the numbers add up to the figure, which
+            is all seven on the contest data; it is not in `required` because a
+            coupon comes without it when its sources disagree, and because the
+            examples `live`, `storm` and `ranked` of `/today` were taken before it.
+
+    CouponHow:
+      type: object
+      description: >-
+        How the figure of a coupon was computed. `kind` says how to read the numbers:
+        `share`, `numerator` out of `denominator` (`pct` is that share; a coupon in
+        percent shows `pct`, a coupon that shows "value / total" shows the two
+        counts, and `terms`, when there are any, split the numerator); `sum`, the
+        `terms` add up to the figure; `highest`, the figure is the largest of the
+        `terms`. The server checks this before it sends the block.
+      required: [kind, formula, numerator, denominator, pct, terms, source, asOf, period]
+      properties:
+        kind: { type: string, enum: [share, sum, highest] }
+        formula: { type: string, description: "The formula in words, a sentence or two" }
+        numerator:
+          allOf: [ { $ref: "#/components/schemas/CouponHowAmount" } ]
+          nullable: true
+          description: "What was counted, for `kind: share`. Null otherwise"
+        denominator:
+          allOf: [ { $ref: "#/components/schemas/CouponHowAmount" } ]
+          nullable: true
+          description: "Out of what, for `kind: share`. Null otherwise"
+        pct: { type: number, nullable: true, description: "numerator / denominator in percent, one decimal. Null when kind is not share" }
+        terms:
+          type: array
+          description: >-
+            The parts of the figure: the two kinds of baskets at risk, the expired
+            lots by part, the humidity of every day of the forecast, the open issues
+            by what raised them. Empty when the figure has no parts worth showing.
+          items: { $ref: "#/components/schemas/CouponHowAmount" }
+        source:
+          type: string
+          description: >-
+            Where the numbers come from: the SCO Business KPI by name and its cube,
+            or the calculation of the desk and the tables of SC_Data it reads. When
+            the figure is a KPI and the parts are counted by the desk, it names both.
+          example: SCO Business KPI SupplierOnTimeDelivery (cube AdventDeskDeliveries)
+        asOf: { type: string, format: date, description: "The day the figure is for: today, or the day of `?today=`" }
+        period:
+          type: object
+          nullable: true
+          description: >-
+            The days the figure covers: the first and the last delivery counted, the
+            days of the forecast, today to the horizon of the baskets, today to the
+            end of the ship window. Null for a figure about this moment (expired
+            lots, open issues).
+          required: [from, to]
+          properties:
+            from: { type: string, format: date }
+            to: { type: string, format: date }
+
+    CouponHowAmount:
+      type: object
+      required: [label, value]
+      properties:
+        label: { type: string, description: What the number counts, example: delivered supply shipments }
+        value: { type: number }
 
     Todo:
       type: object
@@ -4534,6 +4949,38 @@ components:
         chancePct: { type: number, nullable: true, description: "Predicted: the average chance the model gave them. null for an empty band" }
         late: { type: integer, description: "Happened: how many of them were late" }
         latePct: { type: number, nullable: true, description: "Happened: late of shipments, percent. null for an empty band" }
+
+    ContestChecklist:
+      type: object
+      required: [today, contest, tasks, done, total]
+      properties:
+        today: { type: string, format: date }
+        contest:
+          type: object
+          required: [name, url]
+          properties:
+            name: { type: string }
+            url: { type: string, format: uri, description: "The statement of the contest, where the titles of the tasks come from" }
+        tasks:
+          type: array
+          items: { $ref: "#/components/schemas/ContestTask" }
+        done: { type: integer, description: "Tasks that are ok right now" }
+        total: { type: integer, description: "Tasks of the statement, 4" }
+
+    ContestTask:
+      type: object
+      required: [id, number, title, asks, ok, value, evidence, target, params, readme]
+      properties:
+        id: { type: string, enum: [supplier-kpi, next-lot, humidity-alerts, dashboard] }
+        number: { type: integer, description: "The number of the task in the statement, 1 to 4" }
+        title: { type: string, description: "The title of the task as the statement has it" }
+        asks: { type: string, description: "What the task asks for, retold in a sentence" }
+        ok: { type: boolean, description: "Computed: the thing the task asks for answers right now" }
+        value: { type: string, description: "The key figure of the day, ready to show" }
+        evidence: { type: string, description: "What stands behind the figure: the SCO Business KPI, the API, the production, with today's counts" }
+        target: { $ref: "#/components/schemas/Screen" }
+        params: { type: object, additionalProperties: { type: string }, description: "Parameters of the screen, as in the to-do list. Empty when the screen needs none" }
+        readme: { type: string, description: "Anchor of the README section about the task, with the leading #" }
 
     SimilarCase:
       type: object

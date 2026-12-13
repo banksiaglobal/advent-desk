@@ -45,7 +45,14 @@ export interface paths {
          *
          *     The examples `live` and `storm` show the list as it was before it had a price
          *     (no `impact`, the earlier order): the tests of the web interface read the first
-         *     one. `ranked` is the answer of the server as it is now.
+         *     one. `ranked` is the answer of the server with the price of every line.
+         *
+         *     Every coupon also says how its figure was computed, in `how`: the formula in
+         *     words, the numbers behind the figure and where they come from. The numbers
+         *     give the figure exactly: a coupon whose two sources disagree for a moment
+         *     comes without `how`, so render it only when it is there. The example
+         *     `howComputed` is the answer of the server as it is now, with `how` on every
+         *     coupon.
          */
         get: operations["getToday"];
         put?: never;
@@ -937,6 +944,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/contest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The four tasks of the contest with a figure of the day each
+         * @description A checklist for the page a judge opens: the four tasks of the contest
+         *     statement (`contest.url`), and for each one whether the thing it asks for
+         *     answers right now (`ok`), the key figure of the day as a string (`value`),
+         *     what stands behind it (`evidence`: the SCO Business KPI, the API or the
+         *     production), the screen to open (`target` and `params`, as in the to-do
+         *     list of `GET /today` and in the events) and the section of the README
+         *     (`readme`, an anchor to add to the address of the README).
+         *
+         *     `title` is the title of the task in the statement; `asks` retells the task
+         *     in our words. Nothing is stored for this answer. The figures are computed
+         *     when it is asked for, by the calculations of the screens: the figure of a
+         *     task is the figure the screen under `target` shows.
+         *
+         *     `ok` is a check, not a claim. `supplier-kpi` is ok when SCO answers for the
+         *     KPI and expands it by supplier; `next-lot` when at least one part gets a lot;
+         *     `humidity-alerts` when a forecast is there, SCO answers for its KPI and a
+         *     damp day has its SCO issue; `dashboard` when the three figures the statement
+         *     names (expiring inventory, late sales orders, revenue by product) are there.
+         *     When SCO has no answer for a KPI the task is not ok and `evidence` says so.
+         *
+         *     The answer is always about the desk as it stands: `?today=` changes nothing.
+         */
+        get: operations["getContestChecklist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1038,6 +1085,48 @@ export interface components {
             source: components["schemas"]["Source"];
             /** @description Name of the SCO Business KPI behind the number */
             kpi?: string;
+            /** @description How the figure was computed. The server sends it with every coupon whose figure it can break down so that the numbers add up to the figure, which is all seven on the contest data; it is not in `required` because a coupon comes without it when its sources disagree, and because the examples `live`, `storm` and `ranked` of `/today` were taken before it. */
+            how?: components["schemas"]["CouponHow"];
+        };
+        /** @description How the figure of a coupon was computed. `kind` says how to read the numbers: `share`, `numerator` out of `denominator` (`pct` is that share; a coupon in percent shows `pct`, a coupon that shows "value / total" shows the two counts, and `terms`, when there are any, split the numerator); `sum`, the `terms` add up to the figure; `highest`, the figure is the largest of the `terms`. The server checks this before it sends the block. */
+        CouponHow: {
+            /** @enum {string} */
+            kind: "share" | "sum" | "highest";
+            /** @description The formula in words, a sentence or two */
+            formula: string;
+            /** @description What was counted, for `kind: share`. Null otherwise */
+            numerator: components["schemas"]["CouponHowAmount"] | null;
+            /** @description Out of what, for `kind: share`. Null otherwise */
+            denominator: components["schemas"]["CouponHowAmount"] | null;
+            /** @description numerator / denominator in percent, one decimal. Null when kind is not share */
+            pct: number | null;
+            /** @description The parts of the figure: the two kinds of baskets at risk, the expired lots by part, the humidity of every day of the forecast, the open issues by what raised them. Empty when the figure has no parts worth showing. */
+            terms: components["schemas"]["CouponHowAmount"][];
+            /**
+             * @description Where the numbers come from: the SCO Business KPI by name and its cube, or the calculation of the desk and the tables of SC_Data it reads. When the figure is a KPI and the parts are counted by the desk, it names both.
+             * @example SCO Business KPI SupplierOnTimeDelivery (cube AdventDeskDeliveries)
+             */
+            source: string;
+            /**
+             * Format: date
+             * @description The day the figure is for: today, or the day of `?today=`
+             */
+            asOf: string;
+            /** @description The days the figure covers: the first and the last delivery counted, the days of the forecast, today to the horizon of the baskets, today to the end of the ship window. Null for a figure about this moment (expired lots, open issues). */
+            period: {
+                /** Format: date */
+                from: string;
+                /** Format: date */
+                to: string;
+            } | null;
+        };
+        CouponHowAmount: {
+            /**
+             * @description What the number counts
+             * @example delivered supply shipments
+             */
+            label: string;
+            value: number;
         };
         Todo: {
             rank: number;
@@ -2165,6 +2254,46 @@ export interface components {
             late: number;
             /** @description Happened: late of shipments, percent. null for an empty band */
             latePct: number | null;
+        };
+        ContestChecklist: {
+            /** Format: date */
+            today: string;
+            contest: {
+                name: string;
+                /**
+                 * Format: uri
+                 * @description The statement of the contest, where the titles of the tasks come from
+                 */
+                url: string;
+            };
+            tasks: components["schemas"]["ContestTask"][];
+            /** @description Tasks that are ok right now */
+            done: number;
+            /** @description Tasks of the statement, 4 */
+            total: number;
+        };
+        ContestTask: {
+            /** @enum {string} */
+            id: "supplier-kpi" | "next-lot" | "humidity-alerts" | "dashboard";
+            /** @description The number of the task in the statement, 1 to 4 */
+            number: number;
+            /** @description The title of the task as the statement has it */
+            title: string;
+            /** @description What the task asks for, retold in a sentence */
+            asks: string;
+            /** @description Computed: the thing the task asks for answers right now */
+            ok: boolean;
+            /** @description The key figure of the day, ready to show */
+            value: string;
+            /** @description What stands behind the figure: the SCO Business KPI, the API, the production, with today's counts */
+            evidence: string;
+            target: components["schemas"]["Screen"];
+            /** @description Parameters of the screen, as in the to-do list. Empty when the screen needs none */
+            params: {
+                [key: string]: string;
+            };
+            /** @description Anchor of the README section about the task, with the leading # */
+            readme: string;
         };
         SimilarCase: {
             /** @description The month it happened, YYYY-MM */
@@ -5073,6 +5202,26 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getContestChecklist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tasks, how many of them are ok, and where the statement is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContestChecklist"];
                 };
             };
         };
