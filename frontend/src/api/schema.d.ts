@@ -834,7 +834,7 @@ export interface paths {
          *     immediate.
          *
          *     **Limits** apply to questions the model answers, for the whole desk: a daily
-         *     limit (200 unless the server sets `ADVENT_DESK_ASK_DAILY_LIMIT`; a day is a
+         *     limit (50 unless the server sets `ADVENT_DESK_ASK_DAILY_LIMIT`; a day is a
          *     day of UTC), a limit per minute (10 unless `ADVENT_DESK_ASK_PER_MINUTE`),
          *     and two questions at the same time. A question over a limit is `429` with
          *     `retryAfter` in seconds (also the `Retry-After` header), `limited` saying
