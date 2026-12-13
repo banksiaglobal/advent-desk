@@ -200,7 +200,7 @@ raw.githubusercontent.com. It
 - adds the humidity objects to the SCO data model and reads the weather forecast
   (when the server reaches api.open-meteo.com; without it the forecast is empty);
 - adds its services and operations to the SCO production, trains the late-delivery
-  model, builds the cubes and creates the five Business KPIs.
+  model, builds the cubes and creates the ten Business KPIs.
 
 The package does not carry the web interface (it is built by Docker Compose) and does
 not create a user. Call the API with any SCO user, or create the application account
@@ -215,6 +215,7 @@ of the Docker installation:
 
   ```
   [installer]   SupplierOnTimeDelivery = 59.6% (994 of 1667)
+  [installer]   PurchaseOrdersOnTime = 53.8% (672 of 1250)
   [installer]   InventoryExpiringSoon = 42.5% (51 of 120)
   [installer]   InventoryExpired = 8
   [installer]   SalesOrdersLate = 26.8% (1054 of 3934)
@@ -255,7 +256,7 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Data/Alert.cls          the alerts of the desk, one per cause, with the read mark
   Events/*.cls            what the desk notices by looking at SCO, the sign-in page and
                           the WebSocket that pushes the events to the screens
-  Analytics/*.cls         five cubes on the application date and the SCO Business KPIs
+  Analytics/*.cls         six cubes of the desk and the SCO Business KPIs
   BI/Views.cls            read-only SQL views for BI tools, and the account that may read them
   Issues/*.cls            the issues of SCO Issue Management: raising them from the issue
                           KPIs, the BPL process that writes the recommendation, logging
@@ -1074,7 +1075,7 @@ curl -u sam http://localhost:52773/api/advent-desk/v1/contest
 
 | Task | The figure is | It is `ok` when | Screen | Section |
 | --- | --- | --- | --- | --- |
-| 1. Supplier Performance KPI | deliveries on time, and the supplier that is late most often | SCO answers for the Business KPI `SupplierOnTimeDelivery` and expands it by supplier | Suppliers | [Cubes and Business KPIs](#cubes-and-business-kpis) |
+| 1. Supplier Performance KPI | deliveries on time, purchase orders on time, and the supplier that is late most often | SCO answers for the Business KPIs `SupplierOnTimeDelivery` and `PurchaseOrdersOnTime` and expands both by supplier | Suppliers | [Cubes and Business KPIs](#cubes-and-business-kpis) |
 | 2. Next-Expiring Lot API | the lot `GET /lots/next` picks for the part with the most stock stuck, and the lots it skips | at least one part gets a lot | Pick next lot | [API](#api) |
 | 3. Humidity Alerts | the peak of the forecast, the damp days, the open SCO issues | a forecast is there, SCO answers for `WarehouseHumidityHigh`, and a damp day has its issue | Humidity | [The humidity forecast](#the-humidity-forecast) |
 | 4. Warehouse Dashboard | lots expiring, late store deliveries, revenue over the baskets | those three figures are there | Today | [Today](#today) |
@@ -1082,10 +1083,16 @@ curl -u sam http://localhost:52773/api/advent-desk/v1/contest
 Nothing is stored for the answer: the figures are computed when it is asked for, by
 the calculations of the screens, so a figure of the checklist is the figure on the
 screen it leads to. `ok` is a check and not a claim: when SCO has no answer for a
-KPI the task is not ok and `evidence` says so. Two things the checklist says about
-itself rather than hide: the supplier KPI counts delivered supply shipments (open
-purchase orders are a column of the Suppliers screen, not part of the KPI), and
-revenue by basket is summed by SQL over the sales order lines, it is not a KPI.
+KPI the task is not ok and `evidence` says so.
+
+Two places where the checklist used to say "not quite" are closed. The statement
+asks for on-time delivery by supplier "using purchase orders and supply shipments":
+`SupplierOnTimeDelivery` counts the delivered supply shipments, and
+`PurchaseOrdersOnTime` beside it counts the closed purchase orders, on time when
+every supply shipment that carried the order arrived by its committed day (see
+[Purchase orders on time](#purchase-orders-on-time)). And revenue by basket, the
+statement's "total revenue by product", is the Business KPI `RevenueByBasket`
+expanded by basket, where it used to be a SQL sum.
 
 ### Cubes and Business KPIs
 
@@ -1098,6 +1105,7 @@ values without Advent Desk.
 | KPI | What it says | Cube | On Dec 11 |
 | --- | --- | --- | --- |
 | `SupplierOnTimeDelivery` | share of deliveries that arrived on the committed day or earlier | `AdventDeskDeliveries` | 59.6% (994 of 1,667) |
+| `PurchaseOrdersOnTime` | share of closed purchase orders whose every supply shipment arrived on the committed day or earlier | `AdventDeskPurchaseOrders` | 53.8% (672 of 1,250) |
 | `InventoryExpiringSoon` | share of warehouse lots too close to their expiration to ship | `AdventDeskLots` | 51 of 120 |
 | `InventoryExpired` | expired lots that still have stock; raises an issue per lot | `AdventDeskLots` | 8 |
 | `SalesOrdersLate` | share of store deliveries that arrived late | `SalesShipmentCube` (SCO) | 26.8% (1,054 of 3,934) |
@@ -1105,21 +1113,27 @@ values without Advent Desk.
 | `HumidityDampDays` | days of the next seven with a daily average above the threshold; raises an issue per day | `AdventDeskHumidity` | depends on the weather |
 | `SuppliersOnNaughtyList` | suppliers with fewer than 10% of this week's deliveries on time; raises an issue per supplier | `AdventDeskSuppliers` | 1 |
 | `BasketsShort` | baskets the warehouse cannot build for the demand plan even if every truck arrives; raises an issue per basket | `AdventDeskBaskets` | 2 |
+| `RevenueByBasket` | value of the lines of the store orders; expanded by basket it is the revenue block of the Today screen | `SalesOrderLineCube` (SCO) | $361,968 over 8 baskets |
 
 ```bash
 curl -u sam "http://localhost:52773/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier"
 ```
 
-The supplier KPI can be expanded by `supplier`, `supplierName` and `week`, the store
-KPI by `store`, the humidity KPI by `day`. SCO answers with a percentage rounded up to a whole number and with the
+The two supplier KPIs can be expanded by `supplier`, `supplierName` and `week`, the
+store KPI by `store`, the humidity KPI by `day`, the revenue KPI by `basket`. SCO answers with a percentage rounded up to a whole number and with the
 two counts behind it (`rawValue`, `baseValue`); Advent Desk shows one decimal computed
 from the counts.
 
-Five of the cubes are ours, because the cubes that ship with SCO measure against the
-real clock and Advent Desk lives on its application date:
+Six of the cubes are ours, because the cubes that ship with SCO measure against the
+real clock and Advent Desk lives on its application date, and because SCO ships no
+cube over purchase orders:
 
 - `AdventDeskDeliveries` holds the delivered supply shipments with a level that says
   `On time` or `Late` by calendar day, the supplier and the week of arrival.
+- `AdventDeskPurchaseOrders` holds the closed purchase orders with the same two
+  members, decided by the supply shipments that carried the order, the supplier and
+  the week the last shipment arrived, see
+  [Purchase orders on time](#purchase-orders-on-time).
 - `AdventDeskLots` holds the lots with the status of the next-lot rule (`Expired`,
   `Too close to ship`, `Shippable`, `Empty`). The status depends on the date, so the
   nightly task rebuilds the cube after the feed has written the new day, and a
@@ -1140,6 +1154,69 @@ real clock and Advent Desk lives on its application date:
 If SCO cannot answer for a KPI (a cube is being rebuilt, the KPI was deleted), the
 coupon is computed by SQL and marked `source: sql` instead of `sco-kpi`. The unit
 tests check that both ways give the same numbers.
+
+#### Purchase orders on time
+
+Contest task 1 asks for on-time delivery by supplier "using purchase orders and
+supply shipments". `SupplierOnTimeDelivery` answers for the shipments: one truck,
+on time or late. `PurchaseOrdersOnTime` answers for the orders they carried, which
+is what Sam placed and what he waits for: a purchase order is on time when every
+supply shipment that carried it arrived on its committed day or earlier, and late
+when at least one did not. A third of the closed orders of the dataset came in two
+shipments (417 of 1,250), so the share of orders on time is lower than the share of
+shipments: 53.8% against 59.6% on Dec 11.
+
+| Supplier | Shipments on time | Purchase orders on time |
+| --- | --- | --- |
+| North Pole Confections | 55.6% (169 of 304) | 50.8% (120 of 236) |
+| Golden Oven Bakery | 56.5% (165 of 292) | 50.5% (110 of 218) |
+| Cocoa Ridge Chocolatiers | 67.0% (185 of 276) | 59.8% (122 of 204) |
+| Harvest Hollow Nut Co. | 61.8% (160 of 259) | 56.1% (106 of 189) |
+| Prairie Crunch Snacks | 57.3% (153 of 267) | 51.8% (103 of 199) |
+| Ribbon & Box Packaging | 60.2% (162 of 269) | 54.4% (111 of 204) |
+
+What the data has and what it does not: the purchase orders of the contest dataset
+carry no committed dates (`committedDeliveryDate` is empty on all 1,510), only the
+dates Sam requested, so there is no promise on the order itself to measure against.
+The promise a supplier made is on each supply shipment (`committedTimeOfArrival`),
+and a shipment names its purchase order on its lines. The KPI therefore takes the
+order as the unit and the shipments as the evidence. Only closed orders are
+counted, the ones where everything has shipped and arrived; an order with a truck
+still on the road has no verdict yet.
+
+```bash
+curl -u sam "http://localhost:52773/api/SC/scbi/v1/kpi/values/PurchaseOrdersOnTime?expandDimension=supplier"
+curl -u sam http://localhost:52773/api/advent-desk/v1/suppliers
+```
+
+`GET /suppliers` gives every supplier its `orders`, `ordersOnTime` and
+`ordersOnTimePct` next to the figures of the shipments, read from the KPI, and
+`orderKpi.source` says so (`sco-kpi`, or `sql` while SCO has no answer and the same
+rule is counted by SQL). SCO keeps no record of changes for a cube over
+`SC.Data.PurchaseOrder` (the class has no `DSTIME`), so the cube cannot be
+synchronised: it is built again, in under a second, whenever an order was closed
+or a shipment delivered since its last build, and until then the KPI is not used.
+The coupon "Suppliers on time" of the Today screen is unchanged: it is the share of
+shipments, as before.
+
+#### Revenue by basket
+
+The statement names "total revenue by product" among the figures of the dashboard.
+The block "Revenue by basket" of the Today screen is the Business KPI
+`RevenueByBasket`: the measure `lineValue` of the cube `SalesOrderLineCube`, which
+ships with SCO and which SCO keeps up to date itself, expanded by the dimension
+`basket` (the product name).
+
+```bash
+curl -u sam "http://localhost:52773/api/SC/scbi/v1/kpi/values/RevenueByBasket?expandDimension=basket"
+```
+
+`GET /today` says where the block comes from in `revenueSource`
+(`{"source": "sco-kpi", "kpi": "RevenueByBasket"}`), the way a coupon does. The
+figures are the ones the SQL sum over `SC_Data.SalesOrderLine` gave before: a unit
+test compares the two row by row, on the contest dataset as it came and three days
+of the feed later, and the SQL stays as the stand-in for the moment SCO has no
+answer (`source: sql`).
 
 ### How a number was computed
 
@@ -1187,7 +1264,8 @@ are counted by SQL, and `source` says so.
 
 The to-do lines have had their own explanation since the price of a decision was
 added (`impact.how` and `impact.explain`), and the checklist of the contest names
-its sources in `evidence`. Revenue by basket is one sum per basket and has no block.
+its sources in `evidence`. Revenue by basket is one sum per basket and has no block;
+`revenueSource` names the KPI it is read from.
 
 ### Dashboard in SCO Workbench
 
@@ -1218,6 +1296,8 @@ The tiles:
 | Supply deliveries by supplier: on time and late | cube `AdventDeskDeliveries` |
 | On-time deliveries by week | KPI `SupplierOnTimeDelivery`, expanded |
 | Suppliers on the naughty list | KPI `SuppliersOnNaughtyList` |
+| Purchase orders on time, with the watching and warning thresholds | KPI `PurchaseOrdersOnTime` |
+| Revenue by basket | KPI `RevenueByBasket`, expanded |
 | Units on the shelves by product and lot status | cube `AdventDeskLots` |
 | Store deliveries by store: early, on time and late | cube `SalesShipmentCube` (SCO), delivered shipments |
 

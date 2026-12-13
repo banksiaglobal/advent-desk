@@ -334,11 +334,14 @@ check "/model/late-delivery/accuracy?weeks=two" 400 'weeks is a whole number fro
 # dashboard answered now (the humidity one waits for the forecast and its issues),
 # and every README anchor it names is a heading of the README.
 check "/contest" 200 "\"today\":\"$TODAY\",\"contest\":{\"name\":\"InterSystems Programming Contest: Holiday Rush Supply Chain\"" '"total":4' \
-  '"id":"supplier-kpi","number":1,"title":"Supplier Performance KPI","asks":"A KPI for on-time delivery by supplier, so Sam knows who delivers late and how often.","ok":true,"value":"' \
-  '"evidence":"SCO Business KPI SupplierOnTimeDelivery on the cube AdventDeskDeliveries: ' '"target":"suppliers","params":{},"readme":"#cubes-and-business-kpis"' \
+  '"id":"supplier-kpi","number":1,"title":"Supplier Performance KPI","asks":"A KPI for on-time delivery by supplier, using purchase orders and supply shipments, so Sam knows who delivers late and how often.","ok":true,"value":"' \
+  '"evidence":"SCO Business KPI SupplierOnTimeDelivery on the cube AdventDeskDeliveries: ' ' purchase orders; late most often: ' \
+  ' SCO Business KPI PurchaseOrdersOnTime on the cube AdventDeskPurchaseOrders: ' ' closed purchase orders had every supply shipment arrive by its committed day.' ' SCO expands both by supplier (' \
+  '"target":"suppliers","params":{},"readme":"#cubes-and-business-kpis"' \
   '"id":"next-lot","number":2,"title":"Next-Expiring Lot API"' 'skipping expired lots and lots that expire within 21 days' '"target":"lots","params":{"item":"' \
   '"id":"humidity-alerts","number":3,"title":"Humidity Alerts"' '"target":"humidity","params":{},"readme":"#the-humidity-forecast"' \
-  '"id":"dashboard","number":4,"title":"Warehouse Dashboard"' ' late store deliveries, $' '"target":"today","params":{},"readme":"#today"'
+  '"id":"dashboard","number":4,"title":"Warehouse Dashboard"' ' late store deliveries, $' '"target":"today","params":{},"readme":"#today"' \
+  'Revenue by basket, below them, is one more: the SCO Business KPI RevenueByBasket on the SCO cube SalesOrderLineCube, expanded by basket.'
 check "/contest?today=$TODAY" 200 "\"today\":\"$TODAY\""
 while IFS= read -r ANCHOR; do
   [ -n "$ANCHOR" ] || continue
@@ -375,6 +378,24 @@ check "/api/SC/scbi/v1/kpi/definitions/SupplierOnTimeDelivery" 200 '"cube":"Adve
 check "/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier" 200 '"label":"SUP-0001"' '"baseValue":'
 check "/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=week" 200 '"label":"2026-11-23"' '"rawValue":448,"baseValue":648'
 check "/api/SC/scbi/v1/kpi/values/InventoryExpired" 200 '"kpiName":"InventoryExpired"' '"value":'
+# Contest task 1 speaks of purchase orders and supply shipments: the purchase orders
+# have a KPI of their own, and the Suppliers screen reads its figures from it
+check "/api/SC/scbi/v1/kpi/definitions/PurchaseOrdersOnTime" 200 '"cube":"AdventDeskPurchaseOrders"' '"valueType":"percentage"' '"baseObject":"PurchaseOrder"' '"kpiConditions":["[Punctuality].[H1].[Punctuality].&[On time]"]'
+check "/api/SC/scbi/v1/kpi/values/PurchaseOrdersOnTime?expandDimension=supplier" 200 '"label":"SUP-0001"' '"baseValue":'
+check "/api/SC/scbi/v1/kpi/values/PurchaseOrdersOnTime?expandDimension=week" 200 '"label":"2026-11-23"' '"rawValue":294,"baseValue":465'
+check "/suppliers" 200 '"orderKpi":{"name":"PurchaseOrdersOnTime","watchingThreshold":75,"warningThreshold":50,"source":"sco-kpi"}' '"orders":' '"ordersOnTime":' '"ordersOnTimePct":'
+check "/suppliers/SUP-0001" 200 '"orders":' '"ordersOnTime":' '"ordersOnTimePct":'
+ORDERS="$(curl -s -u "$AUTH" "${BASE%/api/advent-desk/v1}/api/SC/scbi/v1/kpi/values/PurchaseOrdersOnTime" | sed -n 's/.*"rawValue":\([0-9]*\),"baseValue":\([0-9]*\).*/"orders":\2,"ordersOnTime":\1,/p')"
+if [ -n "$ORDERS" ]; then
+  check "/suppliers" 200 "$ORDERS"
+else
+  echo "FAIL PurchaseOrdersOnTime: SCO gave no counts"; FAILED=1
+fi
+# Revenue by basket is a KPI on a cube of SCO, and the Today screen names it
+check "/api/SC/scbi/v1/kpi/definitions/RevenueByBasket" 200 '"cube":"SalesOrderLineCube"' '"kpiMeasure":"lineValue"' '"valueType":"raw"' '"cubeDimension":"[productBrand].[H1].[productName]"'
+check "/api/SC/scbi/v1/kpi/values/RevenueByBasket?expandDimension=basket" 200 '"expandDimension":"basket"' '"label":"Winter Wonderland Grand Basket","value":'
+check "/today" 200 '"revenueSource":{"source":"sco-kpi","kpi":"RevenueByBasket"}' '"revenueByBasket":[{"productId":"PROD007","name":"Winter Wonderland Grand Basket","revenue":'
+check "/api/deepsee/v3/SC/Info/Filters/SalesOrderLineCube" 200 '[productBrand].[H1].[productName]'
 # The morning brief: three sentences. A server without an API key (GitHub Actions)
 # writes them by the template, and those are checked word for word further down.
 check "/summary" 200 '"source":"' '"sentences":["' '"generatedAt":"20' '"cached":'
@@ -546,6 +567,11 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   check "/today" 200 '"numerator":{"label":"arrived after the committed time","value":1054},"denominator":{"label":"delivered store shipments","value":3934},"pct":26.8' '"period":{"from":"2026-11-20","to":"2026-12-09"}'
   check "/today" 200 '"numerator":{"label":"baskets the shelf alone does not cover","value":6},"denominator":{"label":"baskets","value":8},"pct":75,"terms":[{"label":"short even if every truck arrives","value":2},{"label":"waiting for trucks on the road","value":4}]' '"period":{"from":"2026-12-11","to":"2026-12-24"}'
   check "/api/SC/scbi/v1/kpi/values/SalesOrdersLate" 200 '"rawValue":1054,"baseValue":3934'
+  check "/api/SC/scbi/v1/kpi/values/PurchaseOrdersOnTime" 200 '"rawValue":672,"baseValue":1250'
+  check "/suppliers" 200 '"orders":1250,"ordersOnTime":672,"ordersOnTimePct":53.8' '"openOrders":22,"orders":236,"ordersOnTime":120,"ordersOnTimePct":50.8'
+  check "/api/SC/scbi/v1/kpi/values/RevenueByBasket" 200 '"value":361968.39'
+  check "/api/SC/scbi/v1/kpi/values/RevenueByBasket?expandDimension=basket" 200 '"label":"Winter Wonderland Grand Basket","value":79641.15' '"label":"Fireside Snack Box","value":26091.3'
+  check "/today" 200 '"revenueByBasket":[{"productId":"PROD007","name":"Winter Wonderland Grand Basket","revenue":79641,"currency":"USD"},{"productId":"PROD003","name":"Chocolate Deluxe Basket","revenue":53091,"currency":"USD"}' '{"productId":"PROD006","name":"Fireside Snack Box","revenue":26091,"currency":"USD"}],"revenueSource"'
   # The model against the last week of the dataset. A stack on the snapshot date has
   # kept no chances for deliveries, so the days are replayed.
   check "/model/late-delivery/accuracy" 200 '"period":{"from":"2026-12-05","to":"2026-12-11"},"delivered":324' '"basis":{"kind":"replay"' '(1,343 to 1,657 of them)' '"rows":324,"leftOut":0,"minRows":30,"from":"2026-12-05","to":"2026-12-11"}' '"overall":{"shipments":324,"late":212,"latePct":65.4}' '"called":{"shipments":159,"late":150,"latePct":94.3}' '"notCalled":{"shipments":165,"late":62,"latePct":37.6}'
@@ -553,7 +579,7 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   if [ "$WRITTEN_OFF" = "0" ]; then
     check "/writeoff" 200 '"lotCount":8' '"totalQuantity":5091'
     # The checklist of the contest on the figures of the snapshot
-    check "/contest" 200 '"value":"59.6% of 1,667 deliveries on time; late most often: North Pole Confections, 55.6% on time"' '994 of 1,667 delivered supply shipments arrived by the committed day. SCO expands it by supplier (6 of them) and by week.' \
+    check "/contest" 200 '"value":"59.6% of 1,667 deliveries on time, 53.8% of 1,250 purchase orders; late most often: North Pole Confections, 55.6% on time"' '994 of 1,667 delivered supply shipments arrived by the committed day.' '672 of 1,250 closed purchase orders had every supply shipment arrive by its committed day.' 'SCO expands both by supplier (6 of them) and by week.' \
       '"value":"Butter Sugar Cookies: pack LOT-003-006, good until Jan 11; 5 older lots skipped"' 'Today 16 of 16 parts have a lot to pack; 8 expired and 51 too-close lots are skipped.' '"params":{"item":"PART003"}' \
       '"value":"51 of 120 lots expiring (42.5%), 1,054 late store deliveries, $361,967 revenue over 8 baskets"'
     # A week later, with nothing written off meanwhile
