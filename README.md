@@ -58,6 +58,7 @@ Issue Management and checks the next day whether the truck came:
   - [Baskets at risk](#baskets-at-risk)
   - [The price of a decision](#the-price-of-a-decision)
   - [Following a call through](#following-a-call-through)
+  - [Alerts when the desk is closed](#alerts-when-the-desk-is-closed)
   - [The calendar](#the-calendar)
 - [The web interface](#the-web-interface)
   - [Today](#today)
@@ -246,7 +247,8 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Data/Promise.cls        the promises of the suppliers about their trucks, and how each ended
   Data/PastCase.cls       past cases with a vector each, searched by IRIS Vector Search
   Data/Event.cls          the log of events: issues opened and closed, write-offs, late deliveries,
-                          promises kept and broken
+                          promises kept and broken, alerts raised
+  Data/Alert.cls          the alerts of the desk, one per cause, with the read mark
   Events/*.cls            what the desk notices by looking at SCO, the sign-in page and
                           the WebSocket that pushes the events to the screens
   Analytics/*.cls         five cubes on the application date and the SCO Business KPIs
@@ -267,6 +269,9 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
                           published to IntegratedML as PMML
   RealTimeML/*.cls        real-time IntegratedML utility: scoring operation, watcher
                           service, functions for rules and transformations, result table
+  Alerts/Rules.cls        the rules that raise alerts: likely late trucks, lots within the
+                          ship window, damp days, broken promises
+  Alerts/Channels.cls     delivery of the alerts by e-mail (SMTP) and Telegram
   Feed/Daily.cls          the daily feed: writes the days after the dataset ends
   Feed/Random.cls         seeded random numbers, so every installation writes the same days
   Tasks/DailyFeed.cls     Task Manager task that runs the feed every night
@@ -675,6 +680,133 @@ again at the next check. `?today=` on the two GETs shows a later day and stores
 nothing: no truck arrives in a look ahead, so a promise whose day has passed by
 then shows as broken.
 
+### Alerts when the desk is closed
+
+Sam should hear of a problem before it costs something, and also when no screen is
+open. The desk has rules that look at what it knows already, and what they find is
+an alert: kept on the desk until it is read, and sent by e-mail and Telegram when
+those are switched on.
+
+| Alert | Raised when | Threshold |
+| --- | --- | --- |
+| `shipment.likelyLate` | [the late-delivery model](#the-late-delivery-model) gives a truck on the road this chance of arriving late, or more | `lateChancePct`, 50 |
+| `lot.tooClose` | a lot came within the ship window and can no longer reach a store | `shipWindowDays`, 21 |
+| `humidity.high` | [the forecast](#the-humidity-forecast) has days above the humidity threshold; days in a row are one alert | `humidityPct`, 80 |
+| `promise.broken` | a supplier broke what it promised on the phone ([Following a call through](#following-a-call-through)) | |
+
+The rules need no scheduler of their own. They run at the end of the nightly feed
+(`AdventDesk.Feed.Daily`), when the SCO production stores a new weather forecast,
+when a threshold is changed and at the end of an installation. One cause is one
+alert: a truck, a lot, a damp spell and a promise alert once, however often the
+rules look. An alert carries [the price of the decision](#the-price-of-a-decision)
+where there is an honest figure: what the truck costs when it is not here by
+Christmas Eve, the baskets the lot would have built, a safety line for damp air.
+The severity follows from it: `high` when baskets wait for the truck, when the
+promised truck is not here or the damp air comes today or tomorrow; `low` for a
+truck or a lot that costs no basket.
+
+```bash
+curl -u sam "http://localhost:52773/api/advent-desk/v1/alerts"
+curl -u sam "http://localhost:52773/api/advent-desk/v1/alerts?unread=true"
+curl -u sam "http://localhost:52773/api/advent-desk/v1/alerts?since=2026-12-13T15:00:00Z"
+curl -u sam -X POST -H 'Content-Type: application/json' -d '{"ids":[95,97]}' \
+  http://localhost:52773/api/advent-desk/v1/alerts/read
+curl -u sam http://localhost:52773/api/advent-desk/v1/alerts/settings
+curl -u sam -X PUT -H 'Content-Type: application/json' -d '{"thresholds":{"lateChancePct":40}}' \
+  http://localhost:52773/api/advent-desk/v1/alerts/settings
+```
+
+`GET /alerts` lists the unread alerts first, the most severe on top, and counts
+them in `unread`: the number for a bell. `since` is for a "while you were away"
+list. There are no accounts behind the desk, so "read" is one mark for everybody
+who opens it. Every new alert is also an event, `alert.raised`
+([Alerts in real time](#alerts-in-real-time)), so a screen that is open shows it at
+once. `PUT /alerts/settings` moves the two thresholds; the rules look again at
+once, and the answer says how many alerts that raised.
+
+On the contest dataset (December 11) the installation raises seven alerts about
+likely late trucks, one of them high: "Prairie Crunch Snacks: the truck due Dec 12
+is likely late, 93% chance", 17 baskets and $970 behind it. The first lots cross
+the ship window the next night: "LOT-011-005 can no longer ship: 410 Honey Roasted
+Cashews, good until Jan 1".
+
+#### E-mail
+
+Both channels are off until their environment variables are set (names and
+defaults: [.env.example](.env.example)). For e-mail that is an SMTP server and a
+recipient. To see the mail without sending it anywhere, the stack has a
+[Mailpit](https://mailpit.axllent.org) mailbox under the Compose profile `mail`:
+
+```bash
+cat >> .env <<'ENV'
+ADVENT_DESK_SMTP_HOST=mailpit
+ADVENT_DESK_SMTP_PORT=1025
+ADVENT_DESK_ALERT_TO=sam@crunchco.example
+ENV
+docker compose --profile mail up -d
+curl -u sam -X POST -H 'Content-Type: application/json' -d '{"channel":"email"}' \
+  http://localhost:52773/api/advent-desk/v1/alerts/test
+```
+
+The test message, and every alert from then on, is at http://localhost:8025. The
+mailbox answers on this machine only and forwards nothing. Alerts of one run of the
+rules go out as one message:
+
+```text
+Subject: Advent Desk: 18 new alerts, first: North Pole Confections broke its promise: the truck promised for Dec 11 is not here
+
+18 new alerts, the most severe first.
+
+1. North Pole Confections broke its promise: the truck promised for Dec 11 is not here
+   Price: 80 baskets, $4,569
+   Open: http://localhost:52773/advent-desk/index.html#/suppliers/SUP-0001
+
+2. North Pole Confections: the truck due Dec 12 is likely late, 75% chance
+   Price: 66 baskets, $3,769
+   Open: http://localhost:52773/advent-desk/index.html#/suppliers/SUP-0001
+...
+```
+
+A message lists the first eight alerts and counts the rest. For a real mail server
+set its host and port, `ADVENT_DESK_SMTP_USER` and `ADVENT_DESK_SMTP_PASSWORD` when
+it asks for an account, and `ADVENT_DESK_SMTP_SECURITY` (`starttls` or `tls`) unless
+the port says it: 587 and 465 do. `ADVENT_DESK_PUBLIC_URL` is where the links lead,
+this stack when empty.
+
+#### Telegram
+
+1. In Telegram, write to [@BotFather](https://t.me/BotFather): `/newbot`, a name, a
+   user name. It answers with the token of the new bot.
+2. Open the chat with the new bot and press Start. For a group, add the bot to the
+   group and write a message there.
+3. Open `https://api.telegram.org/bot<token>/getUpdates` in a browser. The chat id
+   is the number in `"chat":{"id":...}`; the id of a group is negative.
+4. Put both into `.env` and start the stack again:
+
+   ```bash
+   echo 'ADVENT_DESK_TELEGRAM_TOKEN=<token>' >> .env
+   echo 'ADVENT_DESK_TELEGRAM_CHAT_ID=<chat id>' >> .env
+   docker compose up -d
+   curl -u sam -X POST -H 'Content-Type: application/json' -d '{"channel":"telegram"}' \
+     http://localhost:52773/api/advent-desk/v1/alerts/test
+   ```
+
+The answer says `"sent":true`, and the bot writes "This is a test message of Advent
+Desk." into the chat. `.env` is not committed, and the API never shows the token,
+the chat id or an address: `GET /alerts/settings` has `"to":"chat ***210"` and
+`"to":"s***@crunchco.example"`.
+
+`GET /alerts/settings` says for each channel whether it is `on`, `off` (configured
+and switched off with `PUT /alerts/settings`) or `not configured`, with the
+variables that are missing. A message that cannot be sent fails nothing: the nightly
+feed goes on, the reason is written into `messages.log` of IRIS and into `lastError`
+of the channel, without the token and the password, and the alert shows
+`"delivery":{"email":"failed"}`. It stays on the desk and is not sent again.
+
+The online demo has no channel: the deploy writes none of these variables and starts
+the stack without the profile `mail`, so `GET /alerts/settings` answers
+`not configured` twice there and the alerts stay on the desk.
+
 ### The calendar
 
 The dataset is a diary of November 20 to December 11, 2026 and one picture of the
@@ -859,7 +991,8 @@ page came from. `POST /writeoff` there writes lots off for real.
   `/shipments/{id}/delay`, `/stores`,
   `/humidity` (GET), `/humidity/threshold` (PUT), `/humidity/history`, `/advent`,
   `/issues` (GET and POST), `/issues/{id}/resolve`, `/issues/{id}/similar`, `/baskets`,
-  `/baskets/{id}`, `/report.pdf`, `/events`
+  `/baskets/{id}`, `/report.pdf`, `/events`, `/alerts`, `/alerts/read` (POST),
+  `/alerts/settings` (GET and PUT), `/alerts/test` (POST)
 - A route that is put into the contract before it is built answers `501` with
   `{"error":{"code":"not_implemented", ...}}`. There is none at the moment.
 
@@ -1347,7 +1480,8 @@ on every request, in about a fifth of a second.
 
 A screen that is open hears what happens on the desk without being reloaded: an
 issue was opened or closed, lots were written off, deliveries arrived late, a
-supplier kept or broke a promise ([Following a call through](#following-a-call-through)).
+supplier kept or broke a promise ([Following a call through](#following-a-call-through)),
+the desk raised an alert ([Alerts when the desk is closed](#alerts-when-the-desk-is-closed)).
 The events come over a WebSocket, a moment after they happen:
 
 ```json
@@ -1442,12 +1576,15 @@ docker compose exec sco tail -n 40 /durable/advent-desk/install.log
 
 Tests. The unit tests cover the date helpers, the next-lot rule, the write-off, the
 late-delivery model, the real-time IntegratedML utility, the own dataset, the cubes and Business KPIs
-(against the SQL numbers of the API), the issues, the similar past cases, the baskets at risk, the price of a decision and of a late truck, the promises of a supplier (kept, broken, and their issue in SCO), the morning report, the events of the desk, the look ahead, the played storm week and the daily feed. The
+(against the SQL numbers of the API), the issues, the similar past cases, the baskets at risk, the price of a decision and of a late truck, the promises of a supplier (kept, broken, and their issue in SCO), the alerts (the rules, one alert per cause, the read mark, the settings, the delivery with the sending replaced, so no test touches the network), the morning report, the events of the desk, the look ahead, the played storm week and the daily feed. The
 smoke test calls every implemented endpoint and opens the WebSocket of the events. On December 11 it compares the answers
 with the contest dataset, on a later date it checks their shape. It changes nothing
 unless it is run with `SMOKE_WRITE=1`, which logs and closes an issue, writes a
-promise of a supplier down, moves the humidity threshold and back, writes one expired lot off for real and looks for the
-event of each (GitHub Actions does that on its throwaway stack):
+promise of a supplier down, moves the humidity threshold and back, writes one expired lot off for real, lowers the
+threshold of the late-chance alerts and back, marks every alert as read and looks for the
+event of each (GitHub Actions does that on its throwaway stack). With
+`MAILPIT_URL=http://localhost:8025` it also sends a test e-mail and looks for it in the
+Mailpit mailbox ([Alerts when the desk is closed](#alerts-when-the-desk-is-closed)):
 
 ```bash
 docker compose exec -T sco /opt/advent-desk/scripts/run-tests.sh
