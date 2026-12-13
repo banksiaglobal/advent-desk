@@ -69,7 +69,9 @@ Issue Management and checks the next day whether the truck came:
   - [On every screen](#on-every-screen)
 - [API](#api)
   - [Looking ahead](#looking-ahead)
+  - [The contest checklist](#the-contest-checklist)
   - [Cubes and Business KPIs](#cubes-and-business-kpis)
+  - [How a number was computed](#how-a-number-was-computed)
   - [Dashboard in SCO Workbench](#dashboard-in-sco-workbench)
   - [SQL views for BI tools](#sql-views-for-bi-tools)
   - [Dashboard in Apache Superset](#dashboard-in-apache-superset)
@@ -264,7 +266,7 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   API/Dispatch.cls        REST routes of /api/advent-desk/v1
   API/*.cls               one class per screen: Meta, Today, Summary, Lots, Suppliers, Shipments,
                           Stores, Promises, Humidity, Advent, Issues, Baskets, Report, Events,
-                          Alerts, Ask, Model
+                          Alerts, Ask, Model, Contest
   Summary/*.cls           the morning brief: template, call to a Claude model from Embedded
                           Python, check of every number against the data
   Report/Morning.cls      the morning report as a PDF file, written in Embedded Python
@@ -1001,7 +1003,7 @@ page came from. `POST /writeoff` there writes lots off for real.
   `/issues` (GET and POST), `/issues/{id}/resolve`, `/issues/{id}/similar`, `/baskets`,
   `/baskets/{id}`, `/report.pdf`, `/events`, `/alerts`, `/alerts/read` (POST),
   `/alerts/settings` (GET and PUT), `/alerts/test` (POST), `/ask` (POST), `/ask/examples`,
-  `/model/late-delivery/accuracy`
+  `/model/late-delivery/accuracy`, `/contest`
 - A route that is put into the contract before it is built answers `501` with
   `{"error":{"code":"not_implemented", ...}}`. There is none at the moment.
 
@@ -1059,6 +1061,32 @@ not look back.
 A played storm week is the same kind of question about the weather instead of the
 date: `?scenario=storm`, see [The humidity forecast](#the-humidity-forecast).
 
+### The contest checklist
+
+The [contest statement](https://community.intersystems.com/post/intersystems-programming-contest-holiday-rush-supply-chain)
+has four tasks. `GET /contest` lists them under their titles, each with a figure
+of the day, what stands behind the figure, the screen to open and the section of
+this README:
+
+```bash
+curl -u sam http://localhost:52773/api/advent-desk/v1/contest
+```
+
+| Task | The figure is | It is `ok` when | Screen | Section |
+| --- | --- | --- | --- | --- |
+| 1. Supplier Performance KPI | deliveries on time, and the supplier that is late most often | SCO answers for the Business KPI `SupplierOnTimeDelivery` and expands it by supplier | Suppliers | [Cubes and Business KPIs](#cubes-and-business-kpis) |
+| 2. Next-Expiring Lot API | the lot `GET /lots/next` picks for the part with the most stock stuck, and the lots it skips | at least one part gets a lot | Pick next lot | [API](#api) |
+| 3. Humidity Alerts | the peak of the forecast, the damp days, the open SCO issues | a forecast is there, SCO answers for `WarehouseHumidityHigh`, and a damp day has its issue | Humidity | [The humidity forecast](#the-humidity-forecast) |
+| 4. Warehouse Dashboard | lots expiring, late store deliveries, revenue over the baskets | those three figures are there | Today | [Today](#today) |
+
+Nothing is stored for the answer: the figures are computed when it is asked for, by
+the calculations of the screens, so a figure of the checklist is the figure on the
+screen it leads to. `ok` is a check and not a claim: when SCO has no answer for a
+KPI the task is not ok and `evidence` says so. Two things the checklist says about
+itself rather than hide: the supplier KPI counts delivered supply shipments (open
+purchase orders are a column of the Suppliers screen, not part of the KPI), and
+revenue by basket is summed by SQL over the sales order lines, it is not a KPI.
+
 ### Cubes and Business KPIs
 
 The numbers on the Today screen are SCO Business KPIs. Advent Desk defines them
@@ -1112,6 +1140,54 @@ real clock and Advent Desk lives on its application date:
 If SCO cannot answer for a KPI (a cube is being rebuilt, the KPI was deleted), the
 coupon is computed by SQL and marked `source: sql` instead of `sco-kpi`. The unit
 tests check that both ways give the same numbers.
+
+### How a number was computed
+
+A number on a desk is worth as much as the answer to "where is that from?". Every
+coupon of `GET /today` carries the answer in `how`: the formula in words, the numbers
+behind the figure, where they come from (`source`: the SCO Business KPI by name and
+its cube, or the calculation of the desk and the tables it reads), the day it is for
+(`asOf`) and the days it covers (`period`, none for a figure about this moment).
+
+| Coupon | `kind` | The numbers | On Dec 11 |
+| --- | --- | --- | --- |
+| `BSK` baskets at risk | `share` | baskets the shelf alone does not cover, out of all baskets; the terms split them into short and waiting for trucks | 6 of 8: 2 short, 4 waiting |
+| `SUP` suppliers on time | `share` | supply shipments that arrived by the committed day, out of all delivered | 994 of 1,667, 59.6% |
+| `LOT` lots expiring | `share` | lots that expire within the ship window, out of all lots of the warehouse | 51 of 120, 42.5% |
+| `EXP` expired lots | `sum` | expired lots with stock, part by part | 8: 2 of Caramel Popcorn Tin, 1 of six other parts |
+| `HUM` humidity peak | `highest` | the average humidity of every day of the forecast | the highest of 7 days |
+| `STR` late store deliveries | `share` | store shipments that arrived late, out of all delivered | 1,054 of 3,934, 26.8% |
+| `ISS` open issues | `sum` | open issues of SCO by what raised them | 13: 8 expiry, 2 baskets, 2 humidity, 1 supplier KPI |
+
+```bash
+curl -u sam http://localhost:52773/api/advent-desk/v1/today
+```
+
+```json
+{"code": "SUP", "value": 59.6, "display": "59.6%", "source": "sco-kpi", "kpi": "SupplierOnTimeDelivery",
+ "how": {"kind": "share",
+         "formula": "Delivered supply shipments that arrived on the committed day or earlier, as a share of all delivered supply shipments.",
+         "numerator": {"label": "arrived on the committed day or earlier", "value": 994},
+         "denominator": {"label": "delivered supply shipments", "value": 1667},
+         "pct": 59.6, "terms": [],
+         "source": "SCO Business KPI SupplierOnTimeDelivery (cube AdventDeskDeliveries)",
+         "asOf": "2026-12-11", "period": {"from": "2026-11-20", "to": "2026-12-11"}}}
+```
+
+The numbers of a block give the figure of its coupon exactly, and the server checks
+that before it sends the block: a share is its numerator over its denominator, the
+terms of a sum add up to the figure, the highest term is the figure. Where the
+figure is a KPI of SCO and the parts are counted by the desk (the expired lots by
+part, the days of the forecast), the two are different sources that have to agree,
+and `source` names both. If they ever disagree, while a cube is being rebuilt for
+example, the coupon comes without `how` rather than with numbers that do not add
+up. `AdventDesk.Test.How` does the arithmetic again for every coupon, today and a
+week ahead. The blocks follow `?today=` and `?scenario=storm`: a week ahead the lots
+are counted by SQL, and `source` says so.
+
+The to-do lines have had their own explanation since the price of a decision was
+added (`impact.how` and `impact.explain`), and the checklist of the contest names
+its sources in `evidence`. Revenue by basket is one sum per basket and has no block.
 
 ### Dashboard in SCO Workbench
 

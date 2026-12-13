@@ -134,6 +134,12 @@ ClassMethod Today() As %DynamicObject
         if todo.params.item '= "" do ..Entity(..NameOf(..ItemNames(), todo.params.item), todo.target, todo.params)
         do ..Screen(todo.target)
     }
+    // How a coupon was computed is for the screen: an answer in a sentence or two
+    // has no room for it, and it would be read, and paid for, with every question
+    set iterator = body.coupons.%GetIterator()
+    while iterator.%GetNext(, .coupon) {
+        do coupon.%Remove("how")
+    }
     quit ..Lean(body)
 }
 
