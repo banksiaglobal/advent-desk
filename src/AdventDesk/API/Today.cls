@@ -95,10 +95,13 @@ ClassMethod SupplierCoupon(suppliers As %DynamicObject) As %DynamicObject
     set note = $select(totals.weekDeliveries = 0: "no deliveries in "_suppliers.week.label, 1: "only "_..Percent(totals.weekOnTimePct)_" in "_suppliers.week.label)
     if totals.weekOnTimePct >= totals.onTimePct set note = ..Percent(totals.weekOnTimePct)_" in "_suppliers.week.label
     // The number is the SCO Business KPI; the SQL figure stands in while SCO has no answer
-    set pct = totals.onTimePct, kpi = ""
-    if ##class(AdventDesk.Analytics.Kpi).Value("SupplierOnTimeDelivery", .value) set pct = value, kpi = "SupplierOnTimeDelivery"
+    set pct = totals.onTimePct, onTime = totals.onTime, deliveries = totals.deliveries, kpi = ""
+    if ##class(AdventDesk.Analytics.Kpi).Value("SupplierOnTimeDelivery", .value, .raw, .base) set pct = value, onTime = raw, deliveries = base, kpi = "SupplierOnTimeDelivery"
     set status = ##class(AdventDesk.Config).RateHigh(pct, suppliers.kpi.watchingThreshold, suppliers.kpi.warningThreshold)
-    quit ..Coupon("SUP", "Suppliers on time", pct, "percent", ..Percent(pct), note, status, "suppliers", kpi)
+    set coupon = ..Coupon("SUP", "Suppliers on time", pct, "percent", ..Percent(pct), note, status, "suppliers", kpi)
+    set how = ..How("share", "Delivered supply shipments that arrived on the committed day or earlier, as a share of all delivered supply shipments.", $select(kpi = "": "SQL over SC_Data.SupplyShipment (API/Suppliers)", 1: "SCO Business KPI "_kpi_" (cube AdventDeskDeliveries)"), ..FirstDelivery("SC_Data.SupplyShipment"), ..LastDelivery("SC_Data.SupplyShipment"))
+    do ..Share(how, onTime, "arrived on the committed day or earlier", deliveries, "delivered supply shipments")
+    quit ..Explain(coupon, how)
 }
 
 ClassMethod ExpiringCoupon(ByRef inventory) As %DynamicObject
@@ -111,14 +114,41 @@ ClassMethod ExpiringCoupon(ByRef inventory) As %DynamicObject
     set label = "Lots expiring in "_$select(weeks = (weeks \ 1): weeks_" weeks", 1: ##class(AdventDesk.Config).ShipWindowDays()_" days")
     set coupon = ..Coupon("LOT", label, tooClose, "count", tooClose_" / "_lots, ..Count(inventory("tooCloseUnits"))_" units can't ship", status, "lots", kpi)
     do coupon.%Set("total", lots, "number")
-    quit coupon
+    set window = ##class(AdventDesk.Config).ShipWindowDays(), todayH = ##class(AdventDesk.Config).TodayH()
+    set how = ..How("share", "Lots of the warehouse that are not expired yet but expire within the ship window of "_window_" days, too soon to reach a store, out of all lots of the warehouse.", $select(kpi = "": "Core/Lots (SQL over SC_Data.ProductInventory)", 1: "SCO Business KPI "_kpi_" (cube AdventDeskLots)"), todayH, todayH + window)
+    do ..Share(how, tooClose, "lots that expire within "_window_" days", lots, "lots of the warehouse, whatever their state")
+    quit ..Explain(coupon, how)
 }
 
 ClassMethod ExpiredCoupon(writeoff As %DynamicObject) As %DynamicObject
 {
     set count = writeoff.lotCount, kpi = ""
     if ##class(AdventDesk.Analytics.Kpi).Value("InventoryExpired", .value) set count = value, kpi = "InventoryExpired"
-    quit ..Coupon("EXP", "Expired, still on shelves", count, "count", count_" lot"_$select(count = 1: "", 1: "s"), ..Count(writeoff.totalQuantity)_" units to write off", $select(count = 0: "ok", 1: "warning"), "writeoff", kpi)
+    set coupon = ..Coupon("EXP", "Expired, still on shelves", count, "count", count_" lot"_$select(count = 1: "", 1: "s"), ..Count(writeoff.totalQuantity)_" units to write off", $select(count = 0: "ok", 1: "warning"), "writeoff", kpi)
+    set how = ..How("sum", "Lots past their expiration date that still have stock, counted part by part.", $select(kpi = "": "Core/Lots (SQL over SC_Data.ProductInventory)", 1: "SCO Business KPI "_kpi_" (cube AdventDeskLots); the parts are the write-off list of Core/Lots"))
+    // The lots of the write-off list by part, the part with the most lots first
+    set iterator = writeoff.lots.%GetIterator()
+    while iterator.%GetNext(.index, .lot) {
+        set byPart(lot.itemName) = $get(byPart(lot.itemName)) + 1
+    }
+    set name = ""
+    for {
+        set name = $order(byPart(name), 1, lots)
+        quit:name=""
+        set sorted(-lots, name) = ""
+    }
+    set lots = ""
+    for {
+        set lots = $order(sorted(lots))
+        quit:lots=""
+        set name = ""
+        for {
+            set name = $order(sorted(lots, name))
+            quit:name=""
+            do ..Term(how, ..PlainName(name), -lots)
+        }
+    }
+    quit ..Explain(coupon, how)
 }
 
 ClassMethod StoreCoupon(stores As %DynamicObject) As %DynamicObject
@@ -130,7 +160,9 @@ ClassMethod StoreCoupon(stores As %DynamicObject) As %DynamicObject
     set status = ##class(AdventDesk.Config).RateLow(latePct, ##class(AdventDesk.Analytics.Kpi).Threshold("SalesOrdersLate", "watching", 33.3), ##class(AdventDesk.Analytics.Kpi).Threshold("SalesOrdersLate", "warning", 50))
     set coupon = ..Coupon("STR", "Late store deliveries", late, "count", ..Count(late), ..Percent(latePct)_" of "_..Count(delivered)_" delivered", status, "stores", kpi)
     do coupon.%Set("total", delivered, "number")
-    quit coupon
+    set how = ..How("share", "Delivered store shipments that arrived after the committed time, out of all delivered store shipments.", $select(kpi = "": "SQL over SC_Data.SalesShipment (API/Stores)", 1: "SCO Business KPI "_kpi_" (cube SalesShipmentCube of SCO)"), ..FirstDelivery("SC_Data.SalesShipment"), ..LastDelivery("SC_Data.SalesShipment"))
+    do ..Share(how, late, "arrived after the committed time", delivered, "delivered store shipments")
+    quit ..Explain(coupon, how)
 }
 
 /// The dampest day of the forecast: its average humidity. "" while there is no forecast.
@@ -141,7 +173,15 @@ ClassMethod HumidityCoupon(humidity As %DynamicObject) As %DynamicObject
     if ##class(AdventDesk.Analytics.Kpi).Value(##class(AdventDesk.Analytics.Kpi).#HUMIDITYKPI, .value) set pct = value, kpi = ##class(AdventDesk.Analytics.Kpi).#HUMIDITYKPI
     set status = $select(pct > humidity.threshold: "warning", pct > humidity.kpi.watchingThreshold: "watching", 1: "ok")
     set note = $zdate(##class(AdventDesk.Core.Dates).ToH(humidity.peak.date), 11)_", "_$select(humidity.scenario = "storm": "storm scenario", 1: "forecast")
-    quit ..Coupon("HUM", "Dock humidity peak", pct, "percent", pct_"%", note, status, "humidity", kpi)
+    set coupon = ..Coupon("HUM", "Dock humidity peak", pct, "percent", pct_"%", note, status, "humidity", kpi)
+    set forecast = $case(humidity.source, ##class(AdventDesk.Weather.Forecast).#LIVESOURCE: "the forecast of Open-Meteo", ##class(AdventDesk.Weather.Forecast).#FILESOURCE: "the storm scenario file of the desk", : "the forecast ("_humidity.source_")")_$select(humidity.fetchedAt = "": "", 1: ", read "_humidity.fetchedAt)
+    set days = humidity.forecast.%Size()
+    set how = ..How("highest", "The highest daily average humidity among the days of the forecast for the warehouse, percent.", $select(kpi = "": "The days of "_forecast, 1: "SCO Business KPI "_kpi_" (cube AdventDeskHumidity); the days are "_forecast), ##class(AdventDesk.Core.Dates).ToH(humidity.forecast.%Get(0).date), ##class(AdventDesk.Core.Dates).ToH(humidity.forecast.%Get(days - 1).date))
+    set iterator = humidity.forecast.%GetIterator()
+    while iterator.%GetNext(.index, .day) {
+        do ..Term(how, day.label, day.humidityPct)
+    }
+    quit ..Explain(coupon, how)
 }
 
 /// "Clear the loading dock by Monday evening" when the forecast has a damp day
@@ -184,7 +224,12 @@ ClassMethod BasketCoupon(ByRef baskets) As %DynamicObject
     set label = "Baskets at risk by "_##class(AdventDesk.Core.Dates).ShortLabel(baskets("horizon"))
     set coupon = ..Coupon("BSK", label, short + trucks, "count", (short + trucks)_" / "_total, note, $select(short > 0: "warning", trucks > 0: "watching", 1: "ok"), "baskets")
     do coupon.%Set("total", total, "number")
-    quit coupon
+    set horizon = ##class(AdventDesk.Core.Dates).ShortLabel(baskets("horizon"))
+    set how = ..How("share", "Baskets whose store orders due by "_horizon_" the shelf alone cannot fill, out of all baskets. Some of them wait for trucks on the road, the others stay short even if every truck arrives.", "Core/Baskets (bills of materials, sales orders, lots and supply shipments of SC_Data)", baskets("today"), baskets("horizon"))
+    do ..Share(how, short + trucks, "baskets the shelf alone does not cover", total, "baskets")
+    do ..Term(how, "short even if every truck arrives", short)
+    do ..Term(how, "waiting for trucks on the road", trucks)
+    quit ..Explain(coupon, how)
 }
 
 /// "Order N more X today" for the part that is the most units short even with
@@ -230,7 +275,18 @@ ClassMethod IssueCoupon() As %DynamicObject
     set count = 0
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS issues FROM SC_Data.Issue WHERE status IS NULL OR status <> 'closed'")
     if (rs.%SQLCODE = 0) && rs.%Next() set count = +rs.%Get("issues")
-    quit ..Coupon("ISS", "Open issues", count, "count", ..Count(count), "in Supply Chain Orchestrator", $select(count = 0: "ok", 1: "watching"), "issues")
+    set coupon = ..Coupon("ISS", "Open issues", count, "count", ..Count(count), "in Supply Chain Orchestrator", $select(count = 0: "ok", 1: "watching"), "issues")
+    set how = ..How("sum", "Issues in SCO Issue Management that are not closed, by what raised them.", "SQL over SC_Data.Issue (API/Issues)")
+    // The open issues of the Issues screen by their source, in the order of the screen
+    set iterator = ##class(AdventDesk.API.Issues).ListBody("open").issues.%GetIterator()
+    while iterator.%GetNext(.index, .issue) {
+        if '$data(bySource(issue.sourceLabel)) set order($increment(order)) = issue.sourceLabel
+        set bySource(issue.sourceLabel) = $get(bySource(issue.sourceLabel)) + 1
+    }
+    for n = 1:1:+$get(order) {
+        do ..Term(how, order(n), bySource(order(n)))
+    }
+    quit ..Explain(coupon, how)
 }
 
 /// "Pack X from LOT-..." for the part with the most units that can no longer ship
@@ -268,6 +324,96 @@ ClassMethod SupplierTodo(suppliers As %DynamicObject, ByRef baskets, ByRef conte
     if (worst.%GetTypeOf("likelyLate") = "number") && (worst.likelyLate > worst.overdue) set why = why_", "_(worst.likelyLate - worst.overdue)_" more likely late"
     set why = why_"."
     quit {"rank": 0, "title": ("Call "_worst.name), "why": (why), "status": (worst.status), "target": "suppliers", "params": {"supplier": (worst.id)}, "impact": (##class(AdventDesk.API.Impact).Supplier(.baskets, .context, worst.id, worst.name))}
+}
+
+/// The start of a "how it was computed" block of a coupon.
+/// kind: "share" (numerator out of denominator), "sum" (the terms add up to the
+/// figure) or "highest" (the figure is the largest term).
+/// source: the SCO Business KPI by name, or the calculation and the tables behind it.
+/// fromH and toH: the days the figure covers, none for a figure about this moment.
+ClassMethod How(kind As %String, formula As %String, source As %String, fromH As %Integer = "", toH As %Integer = "") As %DynamicObject
+{
+    set how = {"kind": (kind), "formula": (formula)}
+    do how.%Set("numerator", "", "null")
+    do how.%Set("denominator", "", "null")
+    do how.%Set("pct", "", "null")
+    set how.terms = []
+    set how.source = source, how.asOf = ##class(AdventDesk.Config).Today()
+    if (fromH = "") || (toH = "") {
+        do how.%Set("period", "", "null")
+    } else {
+        set how.period = {"from": ($zdate(fromH, 3)), "to": ($zdate(toH, 3))}
+    }
+    quit how
+}
+
+/// The two counts of a share, and the share itself in percent with one decimal
+ClassMethod Share(how As %DynamicObject, numerator As %Numeric, numeratorLabel As %String, denominator As %Numeric, denominatorLabel As %String)
+{
+    set how.numerator = {"label": (numeratorLabel)}
+    do how.numerator.%Set("value", +numerator, "number")
+    set how.denominator = {"label": (denominatorLabel)}
+    do how.denominator.%Set("value", +denominator, "number")
+    if denominator > 0 do how.%Set("pct", +$fnumber(numerator / denominator * 100, "", 1), "number")
+}
+
+ClassMethod Term(how As %DynamicObject, label As %String, value As %Numeric)
+{
+    set term = {"label": (label)}
+    do term.%Set("value", +value, "number")
+    do how.terms.%Push(term)
+}
+
+/// Gives the coupon its "how" when the block and the figure of the coupon agree,
+/// and leaves the coupon without one when they do not: two sources can differ
+/// for a moment (a cube that is being rebuilt), and an explanation that does not
+/// add up to the figure is worse than none.
+ClassMethod Explain(coupon As %DynamicObject, how As %DynamicObject) As %DynamicObject
+{
+    if ..Agrees(coupon, how) set coupon.how = how
+    quit coupon
+}
+
+/// True when the block gives the figure of the coupon:
+///   share    the share is the figure (a coupon in percent), or the numerator is
+///            the figure and the denominator its total; terms, when there are
+///            any, add up to the numerator
+///   sum      the terms add up to the figure
+///   highest  the largest term is the figure
+ClassMethod Agrees(coupon As %DynamicObject, how As %DynamicObject) As %Boolean
+{
+    set sum = 0, highest = ""
+    set iterator = how.terms.%GetIterator()
+    while iterator.%GetNext(.index, .term) {
+        set sum = sum + term.value
+        if (highest = "") || (term.value > highest) set highest = term.value
+    }
+    if how.kind = "sum" quit (sum = coupon.value)
+    if how.kind = "highest" quit (highest '= "") && (highest = coupon.value)
+    if how.kind '= "share" quit 0
+    if (how.%GetTypeOf("numerator") '= "object") || (how.denominator.value <= 0) quit 0
+    if (how.terms.%Size() > 0) && (sum '= how.numerator.value) quit 0
+    if coupon.unit = "percent" quit (how.pct = coupon.value)
+    quit (how.numerator.value = coupon.value) && (how.denominator.value = coupon.total)
+}
+
+/// The day of the first delivered shipment of a table of SC_Data, "" without one
+ClassMethod FirstDelivery(table As %String) As %Integer
+{
+    quit ..DeliveryDay(table, "MIN")
+}
+
+/// The day of the latest one
+ClassMethod LastDelivery(table As %String) As %Integer
+{
+    quit ..DeliveryDay(table, "MAX")
+}
+
+ClassMethod DeliveryDay(table As %String, which As %String) As %Integer [ Private ]
+{
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT "_which_"(actualTimeOfArrival) AS arrival FROM "_table_" WHERE status = 'Delivered'")
+    if (rs.%SQLCODE < 0) || 'rs.%Next() || (rs.%Get("arrival") = "") quit ""
+    quit ##class(AdventDesk.Core.Dates).ToH(rs.%Get("arrival"))
 }
 
 /// Revenue of the sales order lines by basket, largest first
