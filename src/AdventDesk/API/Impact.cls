@@ -127,7 +127,7 @@ ClassMethod Lot(ByRef board, ByRef ctx, item As %String, itemName As %String, lo
     set weeks = window / 7
     set line = $select(weeks = (weeks \ 1): weeks_" week"_$select(weeks = 1: "", 1: "s"), 1: window_" days")
     if worth("stays") {
-        set impact.summary = $select(last = "": lot.lotCode_" has no expiration date", 1: lot.lotCode_" can ship until "_last_", after "_by)_": no basket of the plan depends on packing it first."
+        set impact.summary = $select(last = "": lot.lotCode_" has no expiration date", lastShipH = board("horizon"): lot.lotCode_" can ship until "_last_", the last day of the plan", 1: lot.lotCode_" can ship until "_last_", past the plan to "_by)_": no basket of the plan depends on packing it first."
         set impact.protects = "Packing the oldest lot first keeps its "_..Count(units)_" units from running out of time later."
     } elseif worth("baskets") = 0 {
         if $data(board("part", item)) {

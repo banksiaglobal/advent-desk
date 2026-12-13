@@ -391,14 +391,20 @@ Method TestToday()
     do $$$AssertTrue(same, "what the shelf builds on the board is what Buildable says")
 
     if (##class(AdventDesk.Config).Today() '= ##class(AdventDesk.Config).#SNAPSHOTDATE) quit
-    // The contest dataset as it came. The line of the dock is left out: it follows the weather forecast of the day.
-    set titles = "", figures = ""
+    // The contest dataset as it came. Two lines are left out: the dock follows the
+    // weather forecast of the day, and the expired lots are fewer once Sam has
+    // written some off. Both are safety lines and stand first when they are there.
+    set titles = "", figures = "", safetyFirst = 1
     set iterator = today.todos.%GetIterator()
     while iterator.%GetNext(.index, .todo) {
-        continue:todo.target="humidity"
+        if (todo.target = "humidity") || (todo.target = "writeoff") {
+            if (todo.impact.kind '= "safety") || (titles '= "") set safetyFirst = 0
+            continue
+        }
         set titles = titles_$listbuild(todo.title), figures = figures_$listbuild(todo.impact.display)
     }
-    do $$$AssertEquals($listtostring(titles, "; "), ..#SNAPSHOTTITLES, "December 11: the order of the list")
+    do $$$AssertTrue(safetyFirst, "December 11: the expired lots and the dock stand first, as safety lines")
+    do $$$AssertEquals($listtostring(titles, "; "), ..#SNAPSHOTTITLES, "then the order of the list")
     do $$$AssertEquals($listtostring(figures, "; "), ..#SNAPSHOTFIGURES, "and what every line is worth")
     // 313 trays at 54.99 and 240 baskets at 59.99; 54 and 42 of them wait for North Pole Confections
     do $$$AssertEquals(order.impact.baskets_" "_order.impact.revenue, "553 31609.47", "ordering the Santas: 313 x 54.99 + 240 x 59.99")
@@ -407,10 +413,10 @@ Method TestToday()
     do $$$AssertEquals(row.item_" "_row.needed_" "_row.onShelf_" "_row.onRoad_" "_row.units, "PART008 4247 380 1898 340", "340 of the 1,898 Santas on the road are on its trucks")
 }
 
-/// The to-do list of the contest dataset on its own day, in order
-Parameter SNAPSHOTTITLES = "Pull 8 expired lots off the shelves; Order 1,969 more Dark Chocolate Santas today; Call North Pole Confections; Pack Butter Sugar Cookies from LOT-003-006";
+/// The to-do list of the contest dataset on its own day, in order, after its safety lines
+Parameter SNAPSHOTTITLES = "Order 1,969 more Dark Chocolate Santas today; Call North Pole Confections; Pack Butter Sugar Cookies from LOT-003-006";
 
-Parameter SNAPSHOTFIGURES = "Safety first; 553 baskets, $31,609; 96 baskets, $5,489; No baskets at stake";
+Parameter SNAPSHOTFIGURES = "553 baskets, $31,609; 96 baskets, $5,489; No baskets at stake";
 
 /// GET /shipments/{id}/delay on the data: every truck on the road gets its four
 /// answers, and they agree with the count for its supplier
