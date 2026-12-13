@@ -217,7 +217,7 @@ export interface paths {
         };
         /**
          * Humidity forecast for the warehouse and the alert threshold (contest task 3)
-         * @description The days from the application date on, seven at most, fewer or none while the server has not reached the weather service. `humidityPct` is the average of the day, as in `/humidity/history`, and a day is `above` when it is above the threshold. `scenario: storm` means the days come from a file of the own dataset instead of the weather service, so the alert can be shown in a dry week.
+         * @description The days from the application date on, seven at most, fewer or none while the server has not reached the weather service. `humidityPct` is the average of the day, as in `/humidity/history`, and a day is `above` when it is above the threshold. `scenario: storm` means the days come from a file of the own dataset instead of the weather service, so the alert can be shown in a dry week: because the desk is switched to it, or because this one request plays it with `?scenario=storm`.
          */
         get: operations["getHumidity"];
         put?: never;
@@ -1287,6 +1287,14 @@ export interface components {
          * @example 2026-12-18
          */
         Today: string;
+        /**
+         * @description Play a humidity scenario for this one answer, whatever the desk is set to:
+         *     `storm` is the damp week of the own dataset, `live` the forecast of the
+         *     weather service. Nothing is stored, nothing is switched and no issue is
+         *     raised; the next request shows the scenario in use again.
+         * @example storm
+         */
+        Scenario: "live" | "storm";
     };
     requestBodies: never;
     headers: never;
@@ -1363,6 +1371,14 @@ export interface operations {
                  * @example 2026-12-18
                  */
                 today?: components["parameters"]["Today"];
+                /**
+                 * @description Play a humidity scenario for this one answer, whatever the desk is set to:
+                 *     `storm` is the damp week of the own dataset, `live` the forecast of the
+                 *     weather service. Nothing is stored, nothing is switched and no issue is
+                 *     raised; the next request shows the scenario in use again.
+                 * @example storm
+                 */
+                scenario?: components["parameters"]["Scenario"];
             };
             header?: never;
             path?: never;
@@ -1376,197 +1392,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "today": "2026-12-11",
-                     *       "daysToChristmasEve": 13,
-                     *       "coupons": [
-                     *         {
-                     *           "code": "BSK",
-                     *           "label": "Baskets at risk by Dec 24",
-                     *           "value": 6,
-                     *           "total": 8,
-                     *           "unit": "count",
-                     *           "display": "6 / 8",
-                     *           "note": "2 short even if every truck arrives",
-                     *           "status": "warning",
-                     *           "target": "baskets",
-                     *           "source": "sql"
-                     *         },
-                     *         {
-                     *           "code": "SUP",
-                     *           "label": "Suppliers on time",
-                     *           "value": 59.6,
-                     *           "unit": "percent",
-                     *           "display": "59.6%",
-                     *           "note": "only 20.3% in Dec 7–11",
-                     *           "status": "watching",
-                     *           "target": "suppliers",
-                     *           "source": "sco-kpi",
-                     *           "kpi": "SupplierOnTimeDelivery"
-                     *         },
-                     *         {
-                     *           "code": "LOT",
-                     *           "label": "Lots expiring in 3 weeks",
-                     *           "value": 51,
-                     *           "total": 120,
-                     *           "unit": "count",
-                     *           "display": "51 / 120",
-                     *           "note": "61,189 units can't ship",
-                     *           "status": "watching",
-                     *           "target": "lots",
-                     *           "source": "sco-kpi",
-                     *           "kpi": "InventoryExpiringSoon"
-                     *         },
-                     *         {
-                     *           "code": "EXP",
-                     *           "label": "Expired, still on shelves",
-                     *           "value": 8,
-                     *           "unit": "count",
-                     *           "display": "8 lots",
-                     *           "note": "5,091 units to write off",
-                     *           "status": "warning",
-                     *           "target": "writeoff",
-                     *           "source": "sco-kpi",
-                     *           "kpi": "InventoryExpired"
-                     *         },
-                     *         {
-                     *           "code": "HUM",
-                     *           "label": "Dock humidity peak",
-                     *           "value": 91,
-                     *           "unit": "percent",
-                     *           "display": "91%",
-                     *           "note": "Wed, forecast",
-                     *           "status": "warning",
-                     *           "target": "humidity",
-                     *           "source": "sco-kpi",
-                     *           "kpi": "WarehouseHumidityHigh"
-                     *         },
-                     *         {
-                     *           "code": "STR",
-                     *           "label": "Late store deliveries",
-                     *           "value": 1054,
-                     *           "total": 3934,
-                     *           "unit": "count",
-                     *           "display": "1,054",
-                     *           "note": "26.8% of 3,934 delivered",
-                     *           "status": "ok",
-                     *           "target": "stores",
-                     *           "source": "sco-kpi",
-                     *           "kpi": "SalesOrdersLate"
-                     *         },
-                     *         {
-                     *           "code": "ISS",
-                     *           "label": "Open issues",
-                     *           "value": 14,
-                     *           "unit": "count",
-                     *           "display": "14",
-                     *           "note": "in Supply Chain Orchestrator",
-                     *           "status": "watching",
-                     *           "target": "issues",
-                     *           "source": "sql"
-                     *         }
-                     *       ],
-                     *       "todos": [
-                     *         {
-                     *           "rank": 1,
-                     *           "title": "Pack Butter Sugar Cookies from LOT-003-006",
-                     *           "why": "Good until Jan 11, 2027. 5 older lots (18,894 units) expire before they could reach a store.",
-                     *           "status": "watching",
-                     *           "target": "lots",
-                     *           "params": {
-                     *             "item": "PART003"
-                     *           }
-                     *         },
-                     *         {
-                     *           "rank": 2,
-                     *           "title": "Order 1,969 more Dark Chocolate Santas today",
-                     *           "why": "Office Party Sharing Tray and Chocolate Deluxe need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278.",
-                     *           "status": "warning",
-                     *           "target": "baskets",
-                     *           "params": {
-                     *             "basket": "PROD008"
-                     *           }
-                     *         },
-                     *         {
-                     *           "rank": 3,
-                     *           "title": "Pull 8 expired lots off the shelves",
-                     *           "why": "5,091 units, oldest is Chocolate Covered Pretzels from Nov 21.",
-                     *           "status": "warning",
-                     *           "target": "writeoff",
-                     *           "params": {}
-                     *         },
-                     *         {
-                     *           "rank": 4,
-                     *           "title": "Call North Pole Confections",
-                     *           "why": "1 of 20 deliveries on time last week. 13 shipments on the road, about 10 likely late.",
-                     *           "status": "watching",
-                     *           "target": "suppliers",
-                     *           "params": {
-                     *             "supplier": "SUP-0001"
-                     *           }
-                     *         },
-                     *         {
-                     *           "rank": 5,
-                     *           "title": "Clear the loading dock by Monday evening",
-                     *           "why": "Humidity forecast 86% Tuesday and 91% Wednesday. Cookies and candy canes go stale first.",
-                     *           "status": "warning",
-                     *           "target": "humidity",
-                     *           "params": {}
-                     *         }
-                     *       ],
-                     *       "revenueByBasket": [
-                     *         {
-                     *           "productId": "PROD007",
-                     *           "name": "Winter Wonderland Grand Basket",
-                     *           "revenue": 79641,
-                     *           "currency": "USD"
-                     *         },
-                     *         {
-                     *           "productId": "PROD003",
-                     *           "name": "Chocolate Deluxe Basket",
-                     *           "revenue": 53091,
-                     *           "currency": "USD"
-                     *         },
-                     *         {
-                     *           "productId": "PROD008",
-                     *           "name": "Office Party Sharing Tray",
-                     *           "revenue": 50371,
-                     *           "currency": "USD"
-                     *         },
-                     *         {
-                     *           "productId": "PROD005",
-                     *           "name": "Nutcracker Nut Sampler",
-                     *           "revenue": 43991,
-                     *           "currency": "USD"
-                     *         },
-                     *         {
-                     *           "productId": "PROD004",
-                     *           "name": "Gingerbread House Kit Basket",
-                     *           "revenue": 38781,
-                     *           "currency": "USD"
-                     *         },
-                     *         {
-                     *           "productId": "PROD001",
-                     *           "name": "Classic Holiday Cookie Basket",
-                     *           "revenue": 38510,
-                     *           "currency": "USD"
-                     *         },
-                     *         {
-                     *           "productId": "PROD002",
-                     *           "name": "Peppermint Lovers Basket",
-                     *           "revenue": 31491,
-                     *           "currency": "USD"
-                     *         },
-                     *         {
-                     *           "productId": "PROD006",
-                     *           "name": "Fireside Snack Box",
-                     *           "revenue": 26091,
-                     *           "currency": "USD"
-                     *         }
-                     *       ]
-                     *     }
-                     */
                     "application/json": components["schemas"]["Today"];
                 };
             };
@@ -1582,6 +1407,14 @@ export interface operations {
                  * @example 2026-12-18
                  */
                 today?: components["parameters"]["Today"];
+                /**
+                 * @description Play a humidity scenario for this one answer, whatever the desk is set to:
+                 *     `storm` is the damp week of the own dataset, `live` the forecast of the
+                 *     weather service. Nothing is stored, nothing is switched and no issue is
+                 *     raised; the next request shows the scenario in use again.
+                 * @example storm
+                 */
+                scenario?: components["parameters"]["Scenario"];
             };
             header?: never;
             path?: never;
@@ -2240,6 +2073,14 @@ export interface operations {
                  * @example 2026-12-18
                  */
                 today?: components["parameters"]["Today"];
+                /**
+                 * @description Play a humidity scenario for this one answer, whatever the desk is set to:
+                 *     `storm` is the damp week of the own dataset, `live` the forecast of the
+                 *     weather service. Nothing is stored, nothing is switched and no issue is
+                 *     raised; the next request shows the scenario in use again.
+                 * @example storm
+                 */
+                scenario?: components["parameters"]["Scenario"];
             };
             header?: never;
             path?: never;
@@ -2253,127 +2094,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "today": "2026-12-11",
-                     *       "location": {
-                     *         "id": "LOC-WARE-001",
-                     *         "name": "CrunchCo Distribution Center",
-                     *         "latitude": 40.26407,
-                     *         "longitude": -76.79541
-                     *       },
-                     *       "source": "open-meteo",
-                     *       "scenario": "live",
-                     *       "attribution": "Weather data by Open-Meteo.com, CC BY 4.0",
-                     *       "fetchedAt": "2026-12-11T06:00:00Z",
-                     *       "threshold": 80,
-                     *       "kpi": {
-                     *         "name": "WarehouseHumidityHigh",
-                     *         "watchingThreshold": 70,
-                     *         "warningThreshold": 80
-                     *       },
-                     *       "forecast": [
-                     *         {
-                     *           "date": "2026-12-11",
-                     *           "label": "Fri 11",
-                     *           "humidityPct": 64,
-                     *           "peakPct": 83,
-                     *           "lowPct": 44,
-                     *           "temperatureC": 7.2,
-                     *           "precipitationMm": 0,
-                     *           "above": false
-                     *         },
-                     *         {
-                     *           "date": "2026-12-12",
-                     *           "label": "Sat 12",
-                     *           "humidityPct": 71,
-                     *           "peakPct": 90,
-                     *           "lowPct": 52,
-                     *           "temperatureC": 6.4,
-                     *           "precipitationMm": 0,
-                     *           "above": false
-                     *         },
-                     *         {
-                     *           "date": "2026-12-13",
-                     *           "label": "Sun 13",
-                     *           "humidityPct": 76,
-                     *           "peakPct": 92,
-                     *           "lowPct": 58,
-                     *           "temperatureC": 5.5,
-                     *           "precipitationMm": 0.4,
-                     *           "above": false
-                     *         },
-                     *         {
-                     *           "date": "2026-12-14",
-                     *           "label": "Mon 14",
-                     *           "humidityPct": 79,
-                     *           "peakPct": 94,
-                     *           "lowPct": 61,
-                     *           "temperatureC": 3.9,
-                     *           "precipitationMm": 1.2,
-                     *           "above": false
-                     *         },
-                     *         {
-                     *           "date": "2026-12-15",
-                     *           "label": "Tue 15",
-                     *           "humidityPct": 86,
-                     *           "peakPct": 97,
-                     *           "lowPct": 70,
-                     *           "temperatureC": 5.9,
-                     *           "precipitationMm": 6.5,
-                     *           "above": true
-                     *         },
-                     *         {
-                     *           "date": "2026-12-16",
-                     *           "label": "Wed 16",
-                     *           "humidityPct": 91,
-                     *           "peakPct": 99,
-                     *           "lowPct": 78,
-                     *           "temperatureC": 7.9,
-                     *           "precipitationMm": 14.8,
-                     *           "above": true
-                     *         },
-                     *         {
-                     *           "date": "2026-12-17",
-                     *           "label": "Thu 17",
-                     *           "humidityPct": 83,
-                     *           "peakPct": 96,
-                     *           "lowPct": 67,
-                     *           "temperatureC": 6.1,
-                     *           "precipitationMm": 2.1,
-                     *           "above": true
-                     *         }
-                     *       ],
-                     *       "daysAbove": 3,
-                     *       "peak": {
-                     *         "date": "2026-12-16",
-                     *         "label": "Wed 16",
-                     *         "humidityPct": 91
-                     *       },
-                     *       "softGoods": [
-                     *         {
-                     *           "item": "PART003",
-                     *           "itemName": "Butter Sugar Cookies (12 ct)",
-                     *           "quantity": 9400
-                     *         },
-                     *         {
-                     *           "item": "PART004",
-                     *           "itemName": "Gingerbread Cookies (10 ct)",
-                     *           "quantity": 303
-                     *         },
-                     *         {
-                     *           "item": "PART006",
-                     *           "itemName": "Shortbread Tin",
-                     *           "quantity": 2670
-                     *         },
-                     *         {
-                     *           "item": "PART001",
-                     *           "itemName": "Candy Canes (12 ct)",
-                     *           "quantity": 70
-                     *         }
-                     *       ]
-                     *     }
-                     */
                     "application/json": components["schemas"]["Humidity"];
                 };
             };
@@ -3403,6 +3123,14 @@ export interface operations {
                  * @example 2026-12-18
                  */
                 today?: components["parameters"]["Today"];
+                /**
+                 * @description Play a humidity scenario for this one answer, whatever the desk is set to:
+                 *     `storm` is the damp week of the own dataset, `live` the forecast of the
+                 *     weather service. Nothing is stored, nothing is switched and no issue is
+                 *     raised; the next request shows the scenario in use again.
+                 * @example storm
+                 */
+                scenario?: components["parameters"]["Scenario"];
             };
             header?: never;
             path?: never;
@@ -3673,6 +3401,14 @@ export interface operations {
                  * @example 2026-12-18
                  */
                 today?: components["parameters"]["Today"];
+                /**
+                 * @description Play a humidity scenario for this one answer, whatever the desk is set to:
+                 *     `storm` is the damp week of the own dataset, `live` the forecast of the
+                 *     weather service. Nothing is stored, nothing is switched and no issue is
+                 *     raised; the next request shows the scenario in use again.
+                 * @example storm
+                 */
+                scenario?: components["parameters"]["Scenario"];
             };
             header?: never;
             path?: never;

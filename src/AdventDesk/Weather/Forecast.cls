@@ -11,6 +11,7 @@
 /// date, so the alert can be shown in a dry week. Both are kept; the setting
 /// humidityScenario says which one the desk shows. To switch, in the terminal:
 ///   docker compose exec -T sco iris session IRIS -U SC '##class(AdventDesk.Weather.Forecast).Use("storm")'
+/// A single request can play a scenario without switching (?scenario=storm, see Play()).
 ///
 /// Nothing here deletes a record. A day that has passed stays as it was forecast.
 Class AdventDesk.Weather.Forecast
@@ -72,11 +73,37 @@ ClassMethod HasObjects() As %Boolean
     quit ##class(%Dictionary.CompiledClass).%ExistsId(..#OBJECTCLASS) && ##class(%Dictionary.CompiledClass).%ExistsId(..#READINGCLASS)
 }
 
-/// The scenario the desk shows: live or storm
+/// The scenario the desk shows: live or storm. For a request that plays a scenario,
+/// the one it plays.
 ClassMethod Scenario() As %String
 {
+    if $get(%AdventDeskScenario) '= "" quit %AdventDeskScenario
     set scenario = ##class(AdventDesk.Config).Get("humidityScenario", ..#LIVE)
     quit $select(scenario = ..#STORM: ..#STORM, 1: ..#LIVE)
+}
+
+/// Has this process answer for a scenario until EndPlay(), whatever the setting
+/// says: "what would the desk say in the storm week?". Nothing is stored and no
+/// issue is raised: the scenario lives in a variable of the process, the days of
+/// both scenarios are in SCO already, and the REST dispatcher ends the play with
+/// the request (AdventDesk.API.Dispatch). The setting itself is changed by Use().
+ClassMethod Play(scenario As %String) As %Status
+{
+    do ..EndPlay()
+    if (scenario '= ..#LIVE) && (scenario '= ..#STORM) quit $$$ERROR($$$GeneralError, "The scenario is "_..#LIVE_" or "_..#STORM_", not '"_scenario_"'")
+    set %AdventDeskScenario = scenario
+    quit $$$OK
+}
+
+ClassMethod EndPlay()
+{
+    kill %AdventDeskScenario
+}
+
+/// True while this process plays a scenario
+ClassMethod Playing() As %Boolean
+{
+    quit $get(%AdventDeskScenario) '= ""
 }
 
 /// Switches the scenario and brings the days and the cube up to date. For the terminal.
