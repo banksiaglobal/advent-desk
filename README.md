@@ -1189,17 +1189,22 @@ demo.
 
 ## Bonus table
 
-| Bonus | Where |
-|---|---|
-| Community Idea Implementation | [DP-I-110, Real-Time IntegratedML Utility](https://ideas.intersystems.com/ideas/DP-I-110): package [`AdventDesk.RealTimeML`](src/AdventDesk/RealTimeML), see [Real-time IntegratedML utility](#real-time-integratedml-utility). And [DPI-I-282, PDF reports for IRIS BI](https://ideas.intersystems.com/ideas/DPI-I-282): [`AdventDesk.Report.Morning`](src/AdventDesk/Report/Morning.cls), see [The morning report as PDF](#the-morning-report-as-pdf) |
-| Embedded Python | The morning report is laid out and written as a PDF file in Embedded Python: [`AdventDesk.Report.Morning`](src/AdventDesk/Report/Morning.cls). The late-delivery model is fitted in Embedded Python and turned into PMML there: [`AdventDesk.ML.LateDelivery`](src/AdventDesk/ML/LateDelivery.cls). The morning brief asks a Claude model for its sentences from Embedded Python: [`AdventDesk.Summary.Llm`](src/AdventDesk/Summary/Llm.cls), see [The morning brief](#the-morning-brief). The weather service of the production reads the forecast from Embedded Python: [`AdventDesk.Weather.OpenMeteo`](src/AdventDesk/Weather/OpenMeteo.cls) |
-| Docker | `docker compose up -d`, see [Quick start](#quick-start) |
-| IPM package | [module.xml](module.xml): `zpm "load <folder>"` installs the SCO components and the REST API, see [Install with IPM](#install-with-ipm). `scripts/ipm-check.sh` repeats the installation on a plain SCO image |
-| Own dataset | Humidity history of the warehouse, a damp week for the storm scenario, lots for the next-lot rule and a casebook of past cases: [own-dataset/](own-dataset/README.md). The application reads it: the Humidity screen (`#/humidity`, `GET /humidity/history`) is drawn from the humidity readings, the storm scenario of `GET /humidity` from the damp week, the unit tests check the next-lot rule against the lots, and `GET /issues/{id}/similar` searches the casebook. See [The own dataset](#the-own-dataset) |
-| Find a bug in SCO | Seven problems with steps to reproduce, written up for [sco-bug-reports](https://github.com/intersystems-community/sco-bug-reports): [docs/sco-bug-reports/](docs/sco-bug-reports/README.md). The issue links go here once they are filed |
-| Online Demo | https://advent-desk.sandbox.banksia.global, sign in as `sam` with the password `cookies-before-coffee`, see [Online demo](#online-demo) |
+| Bonus Title | Proof | Added |
+|---|---|---|
+| Build Your Own Dataset | Humidity history of the warehouse, a damp week for the storm scenario, lots for the next-lot rule and a casebook of past cases: [own-dataset/](own-dataset/README.md). The application reads it: the Humidity screen (`#/humidity`, `GET /humidity/history`) is drawn from the humidity readings, the storm scenario of `GET /humidity` from the damp week, the unit tests check the next-lot rule against the lots, and `GET /issues/{id}/similar` searches the casebook. See [The own dataset](#the-own-dataset) | + |
+| Business Intelligence Visualization |  |  |
+| Embedded Python | The morning report is laid out and written as a PDF file in Embedded Python: [`AdventDesk.Report.Morning`](src/AdventDesk/Report/Morning.cls). The late-delivery model is fitted in Embedded Python and turned into PMML there: [`AdventDesk.ML.LateDelivery`](src/AdventDesk/ML/LateDelivery.cls). The morning brief asks a Claude model for its sentences from Embedded Python: [`AdventDesk.Summary.Llm`](src/AdventDesk/Summary/Llm.cls), see [The morning brief](#the-morning-brief). The weather service of the production reads the forecast from Embedded Python: [`AdventDesk.Weather.OpenMeteo`](src/AdventDesk/Weather/OpenMeteo.cls) | + |
+| Docker Container Usage | `docker compose up -d`, see [Quick start](#quick-start) | + |
+| IPM Package Deployment | [module.xml](module.xml): `zpm "load <folder>"` installs the SCO components and the REST API, see [Install with IPM](#install-with-ipm). `scripts/ipm-check.sh` repeats the installation on a plain SCO image | + |
+| Online Demo | https://advent-desk.sandbox.banksia.global, sign in as `sam` with the password `cookies-before-coffee`, see [Online demo](#online-demo) | + |
+| Implement an InterSystems Community Idea | [DP-I-110, Real-Time IntegratedML Utility](https://ideas.intersystems.com/ideas/DP-I-110): package [`AdventDesk.RealTimeML`](src/AdventDesk/RealTimeML), see [Real-time IntegratedML utility](#real-time-integratedml-utility). And [DPI-I-282, PDF reports for IRIS BI](https://ideas.intersystems.com/ideas/DPI-I-282): [`AdventDesk.Report.Morning`](src/AdventDesk/Report/Morning.cls), see [The morning report as PDF](#the-morning-report-as-pdf) | + |
+| Find a Bug in Supply Chain Orchestrator | Filed in [sco-bug-reports](https://github.com/intersystems-community/sco-bug-reports): [#42](https://github.com/intersystems-community/sco-bug-reports/issues/42) `GET /backend-version` answers 500 for every SCO role, [#43](https://github.com/intersystems-community/sco-bug-reports/issues/43) `GROUP BY status` on `SC_Data.SalesShipment` fails to compile with `<FRAMESTACK>`, [#44](https://github.com/intersystems-community/sco-bug-reports/issues/44) `GET /kpi/listings/{name}` answers 500 for a business user. All seven problems we met, with steps to reproduce: [docs/sco-bug-reports/](docs/sco-bug-reports/README.md) | + |
+| Complete the Survey |  |  |
+| First Article on Developer Community |  |  |
+| Second Article on Developer Community |  |  |
+| Video |  |  |
 
-Rows are added as the other bonuses are built.
+A row with no + is a bonus that is not claimed yet.
 
 ## Online demo
 
