@@ -203,6 +203,23 @@ ClassMethod Status(uid As %String) As %String
     quit $select($zconvert(rs.%Get("status"), "L") = "closed": "closed", 1: "open")
 }
 
+/// The newest open issue about a record, "" when there is none. With a kind
+/// (supplier, expiry, ...) only an issue of that kind counts.
+ClassMethod OpenAbout(objectType As %String, objectId As %String, kind As %String = "") As %String
+{
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, status, issueCategory, triggerType, triggerObjectId, impactedObjectType FROM SC_Data.Issue WHERE impactedObjectType = ? AND impactedObjectId = ? ORDER BY recordCreatedTime DESC, %ID DESC", objectType, objectId)
+    if rs.%SQLCODE < 0 quit ""
+    set found = ""
+    while rs.%Next() {
+        continue:$zconvert(rs.%Get("status"), "L")="closed"
+        set kpi = $select($zconvert(rs.%Get("triggerType"), "U") = "KPI": rs.%Get("triggerObjectId"), 1: "")
+        continue:(kind'="")&&(##class(AdventDesk.Issues.Advice).Kind(rs.%Get("issueCategory"), kpi, rs.%Get("impactedObjectType"))'=kind)
+        set found = rs.%Get("uid")
+        quit
+    }
+    quit found
+}
+
 /// Asks SCO for an analysis of an issue by our process: SCO makes an analysis
 /// record, and its production starts the process within half a minute. Never
 /// more than a status for the caller: an issue without a recommendation is still
