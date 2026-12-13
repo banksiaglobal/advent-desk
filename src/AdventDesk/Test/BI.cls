@@ -120,6 +120,61 @@ Method TestSupersetDatasets()
     do $$$AssertEquals(datasets, $length(##class(AdventDesk.BI.Views).#VIEWS, ","), "a dataset for every view")
 }
 
+/// The workbook for Tableau (tableau/advent-desk.twb): it reads one of the views,
+/// and every column it expects is there, with the type it expects.
+/// Tableau itself is not started here.
+Method TestTableauWorkbook()
+{
+    set file = ..TableauWorkbook()
+    if file = "" {
+        do $$$AssertSkipped("this instance was installed without the tableau folder")
+        quit
+    }
+    do ..ReadWorkbook(file, .schema, .view, .columns)
+    do $$$AssertEquals(schema, "AdventDesk_BI", "the workbook reads the schema of the views")
+    do $$$AssertTrue((","_##class(AdventDesk.BI.Views).#VIEWS_",") [ (","_view_","), view_" is one of the views")
+    set (column, wrong) = "", count = 0
+    for {
+        set column = $order(columns(column), 1, type)
+        quit:column=""
+        set count = count + 1
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME = ?", schema, view, column)
+        set found = $select((rs.%SQLCODE = 0) && rs.%Next(): rs.%Get("DATA_TYPE"), 1: "missing")
+        if found '= $case(type, "string": "varchar", "datetime": "timestamp", "integer": "integer", "real": "numeric", : type) set wrong = wrong_" "_column_" ("_found_")"
+    }
+    do $$$AssertTrue(count > 0, "the workbook names the columns it reads")
+    do $$$AssertEquals(wrong, "", view_" has the "_count_" columns of the workbook, with their types")
+}
+
+/// Where the workbook for Tableau is: next to the own-dataset folder
+Method TableauWorkbook() As %String
+{
+    set own = ##class(AdventDesk.Setup.OwnDataset).KnownDir()
+    if own = "" quit ""
+    set file = ##class(%File).NormalizeFilename("tableau/advent-desk.twb", ##class(%File).ParentDirectoryName(own))
+    quit $select(##class(%File).Exists(file): file, 1: "")
+}
+
+/// What the workbook says about its data, as far as the test needs it: the view
+/// of its one table, and the columns it remembers of it with their Tableau types.
+/// The file is XML as tableau/make_workbook.py writes it, an element on a line.
+Method ReadWorkbook(file As %String, Output schema As %String, Output view As %String, Output columns)
+{
+    kill columns
+    set (schema, view, name) = ""
+    set stream = ##class(%Stream.FileCharacter).%New()
+    do stream.LinkToFile(file)
+    while 'stream.AtEnd {
+        set line = stream.ReadLine()
+        if (line [ "<relation ") && (line [ " table='") {
+            set table = $piece($piece(line, " table='", 2), "'")
+            set schema = $piece($piece(table, "[", 2), "]"), view = $piece($piece(table, "[", 3), "]")
+        }
+        if line [ "<remote-name>" set name = $piece($piece(line, "<remote-name>", 2), "<")
+        if (line [ "<local-type>") && (name '= "") set columns(name) = $piece($piece(line, "<local-type>", 2), "<")
+    }
+}
+
 /// Where the datasets of the Superset dashboard are: next to the own-dataset folder
 Method SupersetDir() As %String
 {
