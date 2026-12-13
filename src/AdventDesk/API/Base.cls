@@ -29,6 +29,25 @@ ClassMethod NotFound(message As %String) As %Status
     quit ..SendError("404 Not Found", "not_found", message)
 }
 
+/// The JSON object of the request body, "" when the body is not one.
+/// given is 1 when there is a body at all.
+ClassMethod JsonBody(Output given As %Boolean) As %DynamicObject
+{
+    set given = 0, request = ""
+    set content = %request.Content
+    if $isobject(content) set content = content.Read(1000000)
+    if $zstrip(content, "<>W") = "" quit ""
+    set given = 1
+    try {
+        // The body arrives as the bytes of UTF-8
+        if '$locate(content, "[^\x00-\xFF]") set content = $zconvert(content, "I", "UTF8")
+        set request = {}.%FromJSON(content)
+    } catch ex {
+        set request = ""
+    }
+    quit $select($isobject(request) && request.%IsA("%DynamicObject"): request, 1: "")
+}
+
 /// Answer of an endpoint that is in the contract but not built yet
 ClassMethod NotImplemented(id As %String = "") As %Status
 {

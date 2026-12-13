@@ -192,6 +192,101 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/suppliers/{id}/call-sheet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The sheet to hold when calling a supplier, its trucks on the road and what each one costs
+         * @description Everything about one supplier for the call: every truck of it that is on the
+         *     road with the day it was promised for (`committedDeliveryDate`), the days it is
+         *     past that day (`daysOverdue`), the chance of a late arrival from the
+         *     late-delivery model, what it carries and for which purchase orders, and what it
+         *     costs when it is not here by the horizon (`notHere`, the last option of
+         *     `GET /shipments/{id}/delay` for that truck, with `slackDays` next to it).
+         *     `impact` is what the trucks of the supplier are worth together, the figure of
+         *     the to-do "Call ..." of `/today`. All of it is one count, the one of `/today`.
+         *     The trucks stand by what they cost, the dearest first.
+         *
+         *     `truck.promise` is the newest promise about that truck: open, or broken with
+         *     the truck still not here; `null` when nothing was promised. `openPromises` are
+         *     the promises the desk has not checked yet, `history` how the supplier kept the
+         *     earlier ones. A promise is written down with `POST /suppliers/{id}/promises`.
+         *
+         *     It only reads. With `today` it shows the sheet of a later day as the data
+         *     stands now: no truck arrives in a look ahead, so an open promise whose day has
+         *     passed by then shows as broken, and nothing is stored.
+         */
+        get: operations["getSupplierCallSheet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/suppliers/{id}/promises": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the supplier promised on the phone, and whether it kept it
+         * @description The promises written down for a supplier, newest first. A promise is `open`
+         *     until the desk has checked it, then `kept` (the truck arrived on or before the
+         *     promised day) or `broken` (the promised day has passed and the truck is not
+         *     here, or it arrived after that day). The check runs with the daily feed, after
+         *     the trucks of the new day are received, and tells the screens with the events
+         *     `promise.kept` and `promise.broken`. A promise that was decided stays as it
+         *     is: a truck that arrives after a broken promise does not mend it, the answer
+         *     then has its `arrivalDate` and how late it was.
+         *
+         *     `issueId` is the issue of SCO Issue Management the promise is written into
+         *     (`GET /issues`). With `today` the answer shows how the promises would stand on
+         *     a later day if no further truck arrived; `checkedOn` stays `null` for a
+         *     promise the check has not decided, and nothing is stored.
+         */
+        get: operations["listSupplierPromises"];
+        put?: never;
+        /**
+         * Write down what the supplier promised about a truck
+         * @description Stores the promise and writes it into SCO Issue Management: into the open
+         *     issue about that truck or about the supplier when there is one, into a new
+         *     issue about the supplier (`ISS-<number>`, source `supplier`) otherwise. The
+         *     analysis process of the SCO production then renews the recommendation of that
+         *     issue, which names the promise and the day to check it; it shows up in
+         *     `GET /issues` a moment later. The issue comes back as `issueId`.
+         *
+         *     From then on the daily feed checks the promise (see the GET). When the
+         *     promise is broken and the truck not here, the recommendation of the issue
+         *     becomes to call again. An issue that was opened for promises is closed by the
+         *     desk once each of them is decided and each truck is here, with how it ended as
+         *     the resolution note. An issue that was open before (one SCO raised from a KPI,
+         *     or one logged by hand) is never closed by a promise; when SCO closes it while
+         *     a promise is still open, the next check gives the promise an issue again.
+         *
+         *     The answer is `400` with the reason when the body is not a JSON object,
+         *     `shipmentId` is missing, the shipment is a truck of another supplier or is not
+         *     on the road any more, `promisedDate` is not a `YYYY-MM-DD` day, lies before
+         *     today or more than 60 days ahead, `note` is longer than 500 characters, or the
+         *     truck has an open promise already (one open promise per truck; after a broken
+         *     one a new promise can be written). It is `404` when the supplier or the
+         *     shipment does not exist. It does not go with `today`: a look ahead writes
+         *     nothing.
+         */
+        post: operations["createSupplierPromise"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/shipments/inbound": {
         parameters: {
             query?: never;
@@ -486,8 +581,8 @@ export interface paths {
         /**
          * What happened on the desk since an event
          * @description The events of the desk, oldest first: an issue was opened or closed, lots were
-         *     written off, a delivery turned out late. A screen shows them as they come and
-         *     loads its data again.
+         *     written off, a delivery turned out late, a supplier kept or broke a promise.
+         *     A screen shows them as they come and loads its data again.
          *
          *     Without `after` the answer has no events, only `lastId`: where to start from.
          *     With `after` it has the events with a larger id. Ids only grow.
@@ -1041,6 +1136,167 @@ export interface components {
                 impact: components["schemas"]["Impact"];
             }[];
         };
+        /**
+         * @description open: not checked yet. kept: the truck arrived on or before the promised day. broken: the promised day passed without the truck, or it arrived later
+         * @enum {string}
+         */
+        PromiseStatus: "open" | "kept" | "broken";
+        Promise: {
+            id: number;
+            supplierId: string;
+            supplierName: string;
+            /** @description The truck the promise is about */
+            shipmentId: string;
+            /**
+             * Format: date
+             * @description The day the supplier named
+             */
+            promisedDate: string;
+            /**
+             * Format: date
+             * @description The committed date the truck had when the promise was made
+             */
+            committedDeliveryDate: string | null;
+            /** @description What else was said */
+            note: string | null;
+            status: components["schemas"]["PromiseStatus"];
+            /**
+             * @description The status in a sentence, with the days
+             * @example Broken: arrived on Dec 18, 2 days after the promised Dec 16.
+             */
+            verdict: string;
+            /**
+             * Format: date
+             * @description The application date of the call
+             */
+            madeOn: string;
+            /**
+             * Format: date-time
+             * @description Server time of the call, UTC
+             */
+            madeAt: string;
+            /**
+             * Format: date
+             * @description The day the truck arrived; null while it is on the road
+             */
+            arrivalDate: string | null;
+            /** @description For a broken promise: days after the promised day that the truck arrived, or has been missing so far. Null otherwise */
+            daysLate: number | null;
+            /**
+             * Format: date
+             * @description The application date of the check that decided the promise; null while it is open
+             */
+            checkedOn: string | null;
+            /** @description The issue of SCO Issue Management the promise is written into, `id` of `GET /issues` */
+            issueId: string | null;
+            /** @description What the truck carries */
+            lines: {
+                item: string;
+                itemName: string;
+                quantity: number;
+            }[];
+        };
+        NewPromise: {
+            /** @description `id` of a truck of the call sheet: a shipment of this supplier that is on the road */
+            shipmentId: string;
+            /**
+             * Format: date
+             * @description The day the supplier named: today or later, at most 60 days ahead
+             */
+            promisedDate: string;
+            note?: string | null;
+        };
+        PromiseList: {
+            /** Format: date */
+            today: string;
+            supplier: {
+                id: string;
+                name: string;
+            };
+            /** @description All promises of the supplier, whatever `status` asks for */
+            counts: {
+                open: number;
+                kept: number;
+                broken: number;
+            };
+            /**
+             * @description The counts in a sentence
+             * @example Kept 2 of 3 promises so far.
+             */
+            record: string;
+            /** @description Newest first */
+            promises: components["schemas"]["Promise"][];
+        };
+        CallSheet: {
+            /** Format: date */
+            today: string;
+            /**
+             * Format: date
+             * @description The day the plan is counted to, Christmas Eve in season
+             */
+            horizon: string;
+            supplier: components["schemas"]["Supplier"];
+            /** @description How many trucks, how many past their date, and what they are worth together */
+            headline: string;
+            /** @description What the trucks of the supplier are worth together, as `impact` of the to-do "Call ..." of `/today` */
+            impact: components["schemas"]["Impact"];
+            /** @description Every truck of the supplier that is on the road, the dearest first, then by committed date */
+            trucks: {
+                /** @description The shipment, `id` of `GET /shipments/inbound`; `shipmentId` of a promise */
+                id: string;
+                supplierId: string;
+                supplierName: string;
+                /**
+                 * Format: date
+                 * @description The day the truck was promised for by the order
+                 */
+                committedDeliveryDate: string | null;
+                /** @description The committed date has already passed */
+                pastDue: boolean;
+                /** @description Chance of arriving after the committed date from the late-delivery model, 0 to 100. Null when pastDue or when the model is not trained */
+                lateChancePct: number | null;
+                /** @description True when pastDue or when the chance is 50 or more, null when the model is not trained */
+                likelyLate: boolean | null;
+                lines: {
+                    item: string;
+                    itemName: string;
+                    quantity: number;
+                }[];
+                /** @description Days past the committed date, 0 when it has not passed */
+                daysOverdue: number;
+                carrier: string | null;
+                /** Format: date */
+                shipDate: string | null;
+                /** @description The purchase orders the truck delivers */
+                purchaseOrders: string[];
+                /** @description How many days late the truck can be and still be here by the horizon, as in `GET /shipments/{id}/delay` */
+                slackDays: number | null;
+                /** @description The same in a sentence */
+                slack: string;
+                /** @description What it costs when this truck is not here by the horizon: the last option of `GET /shipments/{id}/delay` */
+                notHere: {
+                    days: number | null;
+                    /** Format: date */
+                    arrival: string | null;
+                    arrivesInTime: boolean;
+                    /** @example Not here by Dec 24 */
+                    label: string;
+                    impact: components["schemas"]["Impact"];
+                };
+                /** @description The newest promise about this truck: open, or broken with the truck still not here. Null when nothing was promised */
+                promise: components["schemas"]["Promise"] | null;
+            }[];
+            /** @description The promises the desk has not checked yet, newest first */
+            openPromises: components["schemas"]["Promise"][];
+            history: {
+                kept: number;
+                broken: number;
+                /** @example Kept 1 of 2 promises so far, 1 more is open. */
+                record: string;
+                /** @description The last five promises that were kept or broken, newest first */
+                recent: components["schemas"]["Promise"][];
+            };
+        };
         StoreList: {
             /** Format: date */
             today: string;
@@ -1261,9 +1517,19 @@ export interface components {
              *     `lots.writtenOff`: expired lots were written off.
              *     `delivery.late`: supply deliveries of a supplier arrived after their
              *     committed day, one event per supplier and day.
+             *     `promise.kept`: the truck a supplier promised on the phone arrived by the
+             *     promised day (`POST /suppliers/{id}/promises`), one event per promise,
+             *     as `{ id: 47, at: "2026-12-13T15:30:15Z", type: promise.kept, title:
+             *     "North Pole Confections kept its promise: the truck arrived on Dec 18,
+             *     promised for Dec 18", target: suppliers, params: { supplier: SUP-0001 } }`.
+             *     `promise.broken`: the promised day passed and the truck is not here, or
+             *     it arrived after that day, one event per promise, as `{ id: 40, at:
+             *     "2026-12-13T15:28:03Z", type: promise.broken, title: "North Pole
+             *     Confections broke its promise: the truck promised for Dec 16 is not
+             *     here", target: suppliers, params: { supplier: SUP-0001 } }`.
              * @enum {string}
              */
-            type: "issue.opened" | "issue.closed" | "lots.writtenOff" | "delivery.late";
+            type: "issue.opened" | "issue.closed" | "lots.writtenOff" | "delivery.late" | "promise.kept" | "promise.broken";
             /** @description One line for the person at the desk */
             title: string;
             target: components["schemas"]["Screen"];
@@ -2091,6 +2357,133 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    getSupplierCallSheet: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Look ahead: answer for this day instead of the application date, with the
+                 *     data as it is now. From `applicationDate` to `previewUntil` of `/meta`;
+                 *     anything else is a 400. Nothing is stored.
+                 * @example 2026-12-18
+                 */
+                today?: components["parameters"]["Today"];
+            };
+            header?: never;
+            path: {
+                /** @example SUP-0001 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The call sheet of the supplier */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallSheet"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listSupplierPromises: {
+        parameters: {
+            query?: {
+                /** @description Only the promises that stand so. `counts` and `record` are of all of them whatever is asked for */
+                status?: "open" | "kept" | "broken" | "all";
+                /**
+                 * @description Look ahead: answer for this day instead of the application date, with the
+                 *     data as it is now. From `applicationDate` to `previewUntil` of `/meta`;
+                 *     anything else is a 400. Nothing is stored.
+                 * @example 2026-12-18
+                 */
+                today?: components["parameters"]["Today"];
+            };
+            header?: never;
+            path: {
+                /** @example SUP-0001 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The promises of the supplier, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromiseList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createSupplierPromise: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example SUP-0001 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "shipmentId": "1a2c5e98-262c-4ae9-b0a0-178b0b37234e",
+                 *       "promisedDate": "2026-12-16",
+                 *       "note": "Dispatcher: the truck leaves the depot on the 15th and is at our dock on the 16th."
+                 *     }
+                 */
+                "application/json": components["schemas"]["NewPromise"];
+            };
+        };
+        responses: {
+            /** @description The promise as it is written down */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Promise"];
+                };
+            };
+            /** @description The promise cannot be written down, with the reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The supplier or the shipment does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "Shipment 'no-such' does not exist."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     listInboundShipments: {

@@ -248,6 +248,21 @@ What the issues added (`AdventDesk.Issues`, `GET /issues`):
   `{"Status":"Error","Message":"..."}`.
 - `CloseIssue` sets `status`, `resolutionType: manual` and `resolutionNote`, and
   leaves `closeTime` and `resolutionUser` empty. We fill them in.
+- `CloseIssue` refuses an issue whose analysis is still waiting: "Issue Analysis for
+  [ISS-1004] is in progress. Wait for the analysis to be completed. The current
+  status is [created]". With one analysis every 30 seconds an issue that was just
+  opened or asked for a new analysis cannot be closed for a while. The daily check
+  of the promises (`AdventDesk.Core.Promises.Check`) therefore looks at its own open
+  issues on every run, and closes the next day what it could not close today.
+- `RunIssueAnalysis` for an issue whose analysis is still waiting adds no second
+  row: the one that waits is run, and it sees the data of the moment it runs. An
+  analysis that comes up after its issue was closed fails with "Issue is already
+  closed" and an error in the log of the production; nothing else happens.
+- An issue has no thread of comments: one `description` (128 characters),
+  `issueData` (512), and the analyses with a `recommendation` each. What a supplier
+  promised on the phone is kept in `AdventDesk_Data.Promise` with the uid of its
+  issue, and reaches the issue through the recommendation and the impact of its
+  next analysis (`AdventDesk.Issues.Advice.Supplier`).
 - The business user role (`SC_SC_Business_User`) may create and close issues in
   process, but `POST /api/SC/scdata/v1/issues` answers 403 for it, and
   `UpdateKpiIssues` fails for it in the drill-through. So a web request of `sam`
