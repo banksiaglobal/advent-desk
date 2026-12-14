@@ -12,8 +12,8 @@ test.describe('Pick on the floor', () => {
     await expect(parts).toHaveCount(2)
     await expect(parts.nth(1)).toContainText('Butter Sugar Cookies (12 ct)')
     expect((await parts.first().boundingBox())!.height).toBeGreaterThanOrEqual(64)
-    // No gift and no Santa over the parts
-    await expect(page.locator('.gift')).toHaveCount(0)
+    // No chat and no Santa over the parts
+    await expect(page.locator('.chat-open')).toHaveCount(0)
     await expect(page.locator('a.santa')).toHaveCount(0)
 
     await parts.nth(1).click()

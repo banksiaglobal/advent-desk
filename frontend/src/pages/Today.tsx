@@ -5,6 +5,7 @@ import { useSummary, useToday } from '../api/hooks'
 import type { Today as TodayData } from '../api/types'
 import { Coupon } from '../components/Coupon'
 import { WhileAway } from '../components/Alerts'
+import { AskDesk } from '../components/Ask'
 import { ImpactExplain, ImpactFigure } from '../components/Impact'
 import { ReindeerRun } from '../components/ReindeerRun'
 import { ErrorState, Loading, SampleBadge, StatusDot } from '../components/ui'
@@ -52,6 +53,11 @@ export function TodayPage() {
       <div className="today__columns">
         <Huddle todos={data.todos} order={data.todoOrder} />
         <Revenue baskets={data.revenueByBasket} />
+      </div>
+
+      {/* After the list of the morning: a question it does not answer */}
+      <div className="today__ask">
+        <AskDesk />
       </div>
 
       <MondayTest coupons={data.coupons.map((c) => c.code)} />
