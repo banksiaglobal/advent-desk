@@ -74,6 +74,11 @@ expect 302 GET /advent-desk
 expect 302 GET /advent-desk/
 expect 200 GET /advent-desk/index.html
 expect 200 GET /advent-desk/swagger.html
+# The documentation the API builds from its routes, and the page that opens it
+expect 200 GET /advent-desk/docs/index.html
+expect 200 GET /api/advent-desk/v1/docs
+expect 200 GET /api/advent-desk/v1/openapi.json
+expect 200 GET /api/advent-desk/v1/openapi.yaml
 expect 200 GET /advent-desk/assets/index-B1a2c3.min.js
 expect 200 GET "/api/advent-desk/v1/lots/next?item=PART003"
 expect 200 POST /api/advent-desk/v1/writeoff

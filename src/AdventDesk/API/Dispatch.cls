@@ -2,8 +2,15 @@
 /// The contract is api/openapi.yaml. A route that is in the contract before it is
 /// built answers 501 (Base:NotImplemented), so the frontend can tell "not yet"
 /// from a wrong URL.
-Class AdventDesk.API.Dispatch Extends %CSP.REST
+/// 
+/// The class documents itself: GET /docs is an interactive page built from the
+/// UrlMap below and enriched from the contract, GET /openapi.json and
+/// /openapi.yaml are the description behind it (see AdventDesk.API.Docs).
+Class AdventDesk.API.Dispatch Extends AdventDesk.API.Docs
 {
+
+Parameter DOCSTITLE = "Advent Desk API";
+
 
 Parameter CONTENTTYPE = "application/json";
 
@@ -125,6 +132,13 @@ ClassMethod OnPreDispatch(pUrl As %String, pMethod As %String, ByRef pContinue A
         }
     }
     quit $$$OK
+}
+
+/// The hand-written contract, api/openapi.yaml of the repository, where the
+/// installer found it on this server
+ClassMethod DocsContractSource() As %String
+{
+    quit ##class(AdventDesk.Config).Get("contract")
 }
 
 /// Unhandled errors answer in the same JSON shape as every other error
