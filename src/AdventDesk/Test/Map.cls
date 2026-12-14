@@ -8,6 +8,21 @@ Parameter HARRISBURG = "40.264070, -76.795410";
 
 Parameter FRESNO = "36.737798, -119.787125";
 
+/// These tests are about the arcs: no key of a routing service, whatever the
+/// server has. The roads have their own tests, AdventDesk.Test.Roads.
+Method OnBeforeOneTest(testname As %String) As %Status
+{
+    kill %AdventDeskMapsSetting
+    set %AdventDeskMapsSetting("googleMapsServerKey") = "", %AdventDeskMapsSetting("googleMapsBrowserKey") = ""
+    quit $$$OK
+}
+
+Method OnAfterOneTest(testname As %String) As %Status
+{
+    kill %AdventDeskMapsSetting
+    quit $$$OK
+}
+
 Method TestCoordinates()
 {
     do $$$AssertTrue(##class(AdventDesk.Core.Route).Parse(..#HARRISBURG, .lat, .lon), "the coordinates of SC_Data.Location are a latitude and a longitude")

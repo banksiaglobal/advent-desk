@@ -183,10 +183,22 @@ else
   echo "skip /shipments/{id}/delay: no shipment is on the road"
 fi
 check "/shipments/no-such-shipment/delay" 404 'is not on the road'
-# The trucks on a map: the places of SC_Data.Location, an arc for the way, a position by the clock
-check "/shipments/map?at=15:30" 200 "{\"today\":\"$TODAY\",\"at\":\"${TODAY}T15:30:00Z\",\"horizon\":\"" '"notes":{"coordinates":"The places and their coordinates are those of SC_Data.Location' '"route":"Illustrative: the great-circle arc' '"warehouse":{"locationId":"LOC-WARE-001","name":"CrunchCo Distribution Center","city":"Harrisburg","region":"PA","country":"USA","lat":40.26407,"lon":-76.79541}' '"counts":{"onTheRoad":' '"suppliers":[{"locationId":"' '"trucks":['
+# The trucks on a map: the places of SC_Data.Location, a way, a position by the clock.
+# The way is the arc on a server without a key for the Routes API of Google, which
+# is every server this test is run on by itself; with a key it is the road, and
+# the test reads what the server kept and asks Google for nothing itself.
+MAP_ROUTES="$(curl -s -u "$AUTH" "$BASE/shipments/map?at=15:30" | sed -n 's/.*"map":{"provider":"google-maps","browserKey":[^,]*,"state":"[a-z-]*","routes":"\([a-z-]*\)".*/\1/p')"
+if [ "$MAP_ROUTES" = "google-routes" ]; then
+  echo "note /shipments/map: this server has a key for the Routes API, the ways are roads"
+  check "/shipments/map?at=15:30" 200 '"route":"' 'It is content of Google: draw it on a Google map only.' '"routes":"google-routes"' '"attribution":"Google Maps"' '"encodedPolyline":"' '"fetchedAt":"20'
+  MAP_WAY='"route":{"kind":"road","distanceKm":'
+else
+  check "/shipments/map?at=15:30" 200 '"route":"Illustrative: the great-circle arc' '"routes":"arc","routesReason":"' '"attribution":null,"terms":"The arcs are the desk'"'"'s own arithmetic' '"source":"arc","durationHours":null,"encodedPolyline":null,"fetchedAt":null}'
+  MAP_WAY='"route":{"kind":"great-circle","distanceKm":'
+fi
+check "/shipments/map?at=15:30" 200 "{\"today\":\"$TODAY\",\"at\":\"${TODAY}T15:30:00Z\",\"horizon\":\"" '"notes":{"coordinates":"The places and their coordinates are those of SC_Data.Location' '"map":{"provider":"google-maps","browserKey":' '"warehouse":{"locationId":"LOC-WARE-001","name":"CrunchCo Distribution Center","city":"Harrisburg","region":"PA","country":"USA","lat":40.26407,"lon":-76.79541}' '"counts":{"onTheRoad":' '"suppliers":[{"locationId":"' '"trucks":['
 if [ -n "$SHIPMENT" ]; then
-  check "/shipments/map?at=15:30" 200 '"departedAt":"20' '"plannedArrival":"20' '"expectedArrival":"20' '"route":{"kind":"great-circle","distanceKm":' '"points":[[' '"progress":{"planned":' '"position":{"planned":[' '"notHere":{' '"atRisk":' '"target":"suppliers","params":{"supplier":"SUP-'
+  check "/shipments/map?at=15:30" 200 '"departedAt":"20' '"plannedArrival":"20' '"expectedArrival":"20' "$MAP_WAY" '"points":[[' '"source":"' '"progress":{"planned":' '"position":{"planned":[' '"notHere":{' '"atRisk":' '"target":"suppliers","params":{"supplier":"SUP-'
   # The same moment, the same map
   if [ "$(curl -s -u "$AUTH" "$BASE/shipments/map?at=15:30" | cksum)" = "$(curl -s -u "$AUTH" "$BASE/shipments/map?at=15:30" | cksum)" ]; then
     echo "ok   /shipments/map?at=15:30: asked twice, the same answer"
@@ -201,7 +213,7 @@ if [ -n "$SHIPMENT" ]; then
   fi
 fi
 check "/shipments/map" 200 "{\"today\":\"$TODAY\",\"at\":\"${TODAY}T"
-check "/shipments/map?format=geojson&at=15:30" 200 '{"type":"FeatureCollection","today":"' '"features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[-76.79541,40.26407]},"properties":{"locationId":"LOC-WARE-001"' '"kind":"warehouse"'
+check "/shipments/map?format=geojson&at=15:30" 200 '{"type":"FeatureCollection","today":"' '"map":{"provider":"google-maps"' '"features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[-76.79541,40.26407]},"properties":{"locationId":"LOC-WARE-001"' '"kind":"warehouse"'
 check "/shipments/map?at=25:99" 400 "'at' is a time of the day"
 check "/shipments/map?at=noon" 400 "'at' is a time of the day"
 check "/shipments/map?format=kml" 400 'format is json or geojson.'

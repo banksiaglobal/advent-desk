@@ -89,6 +89,14 @@ services:
       # in an hour (empty: 6).
       ADVENT_DESK_ALERTS_LOCKED: ${ADVENT_DESK_ALERTS_LOCKED:-}
       ADVENT_DESK_ALERT_TESTS_HOURLY: ${ADVENT_DESK_ALERT_TESTS_HOURLY:-}
+      # The truck map on Google Maps. Two keys, never the same one: the server asks
+      # the Routes API for the roads with the first and gives it to nobody; the
+      # second is handed to the browser for the Maps JavaScript API. Both empty:
+      # the ways are arcs, and the screen says that the map has no key.
+      BACKEND_GOOGLE_MAPS_API_KEY: ${BACKEND_GOOGLE_MAPS_API_KEY:-}
+      FRONTEND_GOOGLE_MAPS_API_KEY: ${FRONTEND_GOOGLE_MAPS_API_KEY:-}
+      # Requests to the Routes API in a day at most. Empty: 30
+      ADVENT_DESK_GOOGLE_ROUTES_DAILY: ${ADVENT_DESK_GOOGLE_ROUTES_DAILY:-}
       # Where the contest dataset is downloaded to (inside the durable volume).
       DATASET_DIR: /durable/advent-desk/dataset
       # Optional pinned commit of the contest dataset repository.

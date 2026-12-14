@@ -116,6 +116,19 @@ expect 404 GET /advent-desk/assets/x.CLS
 expect 404 GET /advent-desk/menu.csp
 upgrade
 
+# The truck map loads the Maps JavaScript API of Google from the page and shows a
+# key that is restricted to the address of the site. The proxy adds nothing that
+# would stop either: no Content-Security-Policy (it would have to name the hosts
+# of Google) and no Referrer-Policy (Google has to see where the page is from).
+for path in /advent-desk/index.html /advent-desk/assets/index-B1a2c3.min.js; do
+  added="$(curl -s --noproxy '*' -D - -o /dev/null "http://127.0.0.1:$PORT$path" | tr -d '\r' | grep -i -E '^(Content-Security-Policy|Content-Security-Policy-Report-Only|Referrer-Policy):' || true)"
+  if [ -n "$added" ]; then
+    echo "FAIL $path: the proxy adds '$added': see that the map on Google Maps still loads, then change this check"; FAILED=1
+  else
+    echo "ok   $path: no Content-Security-Policy and no Referrer-Policy from the proxy"
+  fi
+done
+
 # SCO Business KPIs can be read, not changed
 expect 200 GET /api/SC/scbi/v1/kpi/definitions
 expect 200 GET /api/SC/scbi/v1/kpi/definitions/SupplierOnTimeDelivery

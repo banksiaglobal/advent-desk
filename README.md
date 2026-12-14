@@ -60,6 +60,7 @@ Issue Management and checks the next day whether the truck came:
   - [Following a call through](#following-a-call-through)
   - [What if it is late, asked of SCO](#what-if-it-is-late-asked-of-sco)
   - [The trucks on a map](#the-trucks-on-a-map)
+    - [Roads from Google Maps](#roads-from-google-maps)
   - [Alerts when the desk is closed](#alerts-when-the-desk-is-closed)
   - [The calendar](#the-calendar)
 - [The web interface](#the-web-interface)
@@ -255,13 +256,17 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Core/Lots.cls           lot statuses, the next-lot rule (contest task 2), write-off
   Core/Baskets.cls        baskets at risk: demand plan, recipes, usable stock, trucks on the road
   Core/Promises.cls       what a supplier promised on the phone: kept or broken, checked with the daily feed
-  Core/Route.cls          the way of a truck on a map: great-circle arc, distance, position at a moment
+  Core/Route.cls          the way of a truck on a map: great-circle arc, distance, position at a moment,
+                          and the same along a road (encoded polylines)
+  Maps/Google.cls         roads from the Google Maps Platform Routes API: asked once for a pair of
+                          places, kept for 29 days, a daily limit; the key the browser draws the map with
   Scenario/*.cls          "what if it is late?" on the scenario analysis module of SCO: the
                           template, its rules, the BPL impact rule and call action, the
                           Workflow task, the services that follow a run through
   Data/WriteOff.cls       the write-off log
   Data/Promise.cls        the promises of the suppliers about their trucks, and how each ended
   Data/Scenario.cls       the scenario analyses the desk asked SCO for, and the task of each
+  Data/RoadRoute.cls      the roads a routing service gave, one per pair of places, deleted before they are 30 days old
   Data/PastCase.cls       past cases with a vector each, searched by IRIS Vector Search
   Data/Event.cls          the log of events: issues opened and closed, write-offs, late deliveries,
                           promises kept and broken, alerts raised
@@ -815,7 +820,8 @@ yet.
 `GET /shipments/map` gives a screen what it needs to draw the trucks on the road: the
 warehouse, the place each truck left from, the way between them, and where the
 truck would be at this minute. The web interface does not draw it yet; the endpoint
-is ready for it.
+is ready for it. The way is an arc, or [the road from Google Maps](#roads-from-google-maps)
+when the server has a key for it.
 
 ```bash
 curl -u sam "http://localhost:52773/api/advent-desk/v1/shipments/map?at=15:30"
@@ -860,8 +866,8 @@ screen can print it under the map.
 | `lateChancePct` | [the late-delivery model](#the-late-delivery-model) |
 | `expectedArrival` | counted: the committed arrival plus the chance of a late arrival times the average lateness of the late deliveries of that supplier (2.3 to 2.7 days in the dataset). A truck past its date gets the committed arrival plus that average; when that has passed too, `overdue` is true and the truck is expected the next morning |
 | `notHere`, `slackDays`, `cargo` | [the price of a decision](#the-price-of-a-decision): the last option of `GET /shipments/{id}/delay` |
-| `route` | drawn: the great-circle arc between the two places, a point about every 150 km. It is not a road. The desk has no routes and asks no routing service |
-| `progress`, `position` | drawn: where a truck moving evenly from its ship time would be. SCO has no tracking for these shipments (`latestCoordinate` is empty) |
+| `route` | drawn: the great-circle arc between the two places, a point about every 150 km. It is not a road. With a key for the Routes API of Google the way is the road instead, see [Roads from Google Maps](#roads-from-google-maps) |
+| `progress`, `position` | drawn: where a truck moving evenly from its ship time would be, along the arc or along the road. SCO has no tracking for these shipments (`latestCoordinate` is empty) |
 
 `progress.planned` is the share of the time between leaving and the committed arrival
 that has passed, and `position.planned` is the point of the arc at that share; a
@@ -884,6 +890,68 @@ line and its expected position as a point.
 
 The arithmetic is in [`AdventDesk.Core.Route`](src/AdventDesk/Core/Route.cls), the
 answer in [`AdventDesk.API.Map`](src/AdventDesk/API/Map.cls).
+
+#### Roads from Google Maps
+
+The map is drawn on Google Maps, and with a key the way of a truck is the road
+Google gives for it instead of the arc. Nothing needs a key: without one the answer
+is the one above, with arcs, and `map` in it says so.
+
+Two keys of one Google Cloud project, each for one job. They are never the same key.
+
+| Setting in `.env` | Who uses it | Restrict it in the Google Cloud console to |
+| --- | --- | --- |
+| `BACKEND_GOOGLE_MAPS_API_KEY` | The server, to ask the Routes API (`computeRoutes`) for the road between a supplier and the warehouse. It is in no answer of the API, no log and no error text | API restrictions: Routes API. Application restrictions: IP addresses, the public address of the server |
+| `FRONTEND_GOOGLE_MAPS_API_KEY` | The browser, for the Maps JavaScript API. A key in a browser can be read by anyone who opens the page, so the desk hands out this one and no other: `map.browserKey` of `GET /shipments/map` | API restrictions: Maps JavaScript API. Application restrictions: Websites, the addresses the interface is opened from |
+| `ADVENT_DESK_GOOGLE_ROUTES_DAILY` | The most requests to the Routes API in a day (UTC). Empty: 30 | |
+
+```bash
+# .env
+BACKEND_GOOGLE_MAPS_API_KEY=...
+FRONTEND_GOOGLE_MAPS_API_KEY=...
+docker compose up -d
+curl -u sam "http://localhost:52773/api/advent-desk/v1/shipments/map?at=15:30"
+```
+
+What changes in the answer with the server key:
+
+- `route.kind` of a truck is `road` and `route.source` is `google-routes`;
+  `route.distanceKm` and `route.durationHours` are those of the road, without traffic.
+  From Fresno the arc is 3,725 km and the road about 4,400 km.
+- The whole line of a road is given once, with the place the trucks leave from:
+  `suppliers[].route.encodedPolyline`, in the encoded polyline format of Google
+  (`google.maps.geometry.encoding.decodePath` reads it). A truck carries at most 48
+  points of it in `route.points`.
+- `position` is the share of the time along the road, not along the arc.
+- `map` says who draws and with what:
+  `{"provider": "google-maps", "browserKey": "...", "state": "ready", "routes": "google-routes", "routesReason": null, "attribution": "Google Maps", ...}`.
+  Without a key for the browser `browserKey` is null and `state` is `no-key`: the
+  screen says that the map has no key and still lists the trucks.
+
+The server asks seldom. A road is asked for once for a pair of places, six requests
+for the whole dataset, and kept in the table `AdventDesk_Data.RoadRoute` with the
+moment it was fetched. The second map asks nobody. The daily limit stops a mistake
+from becoming a bill: past it, a way the desk has no road for is an arc. When Google
+refuses or does not answer, the way is an arc too, the map is there as always, and
+`map.routesReason` says what happened, for example `no-key`, `daily-limit` or
+`google: 403 PERMISSION_DENIED: ...`, with anything that looks like a key struck
+out. A pair that failed is left alone for 15 minutes.
+
+The terms of Google Maps Platform shape three things here:
+
+- A road is kept for 29 days at most and then deleted and asked for again: the terms
+  allow coordinates of the Routes API to be cached for 30 days.
+- A way with `route.source: google-routes` is content of Google. It is drawn on a
+  Google map only, where the attribution of Google is on the map itself. The arcs
+  are the desk's own arithmetic and may be drawn anywhere.
+- No line of Google is in this repository: the tests play the Routes API themselves
+  with invented roads ([`AdventDesk.Test.Roads`](src/AdventDesk/Test/Roads.cls)), and
+  the example of the contract is one of those.
+
+The requests are in [`AdventDesk.Maps.Google`](src/AdventDesk/Maps/Google.cls). The
+tests hold that a pair of places is asked for once, that a failing service and a used
+up limit leave the arcs, that a road older than 29 days is gone, and that the server
+key is in no answer, also when the service repeats it in its error.
 
 ### Alerts when the desk is closed
 
