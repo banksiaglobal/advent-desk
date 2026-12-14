@@ -243,7 +243,7 @@
 .call-promise-form input,
 .call-promise-form textarea {
   font: inherit;
-  font-size: 14px;
+  font-size: 15px;
   padding: 6px 10px;
   border-radius: var(--radius-s);
   border: 1px solid var(--line-strong);
