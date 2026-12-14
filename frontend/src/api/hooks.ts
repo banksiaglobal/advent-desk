@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request, type Loaded, type Query } from './client'
 import { usePreviewDay } from '../lib/preview'
 import type {
-  Advent, AlertList, AlertSettings, BasketDetail, CallSheet, NewPromise, SupplierPromise, BasketList, Humidity, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, NewIssue, NextLot, StoreList, SupplierDetail,
+  Advent, AlertList, AlertSettings, AskAnswer, AskExamples, BasketDetail, CallSheet, NewPromise, SupplierPromise, BasketList, Humidity, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, NewIssue, NextLot, StoreList, SupplierDetail,
   ShipmentDelay, SimilarCase, Summary, SupplierList, InboundShipmentList, Today, Writeoff, WriteoffResult,
 } from './types'
 
@@ -253,6 +253,27 @@ export function useTestAlertChannel() {
       request<{ channel: AlertChannelName; sent: boolean; error: string | null; state: string }>('POST', '/alerts/test', { body: { channel } }),
     onSuccess: ({ sample }) => {
       if (!sample) client.invalidateQueries({ queryKey: ['/alerts/settings'] })
+    },
+  })
+}
+
+// A question in plain words (POST /ask). Who would answer and the ready questions come
+// from GET /ask/examples, the same whatever day Sam looks at.
+/** Asked for once the chat opens: no call on a screen where nobody asks */
+export const useAskExamples = (enabled = true) =>
+  useQuery({
+    queryKey: ['/ask/examples'],
+    enabled,
+    queryFn: () => request<AskExamples>('GET', '/ask/examples', { anyDay: true }),
+  })
+
+export function useAsk() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (question: string) => request<AskAnswer>('POST', '/ask', { body: { question } }),
+    // The limit of the day moved
+    onSuccess: ({ sample }) => {
+      if (!sample) client.invalidateQueries({ queryKey: ['/ask/examples'] })
     },
   })
 }

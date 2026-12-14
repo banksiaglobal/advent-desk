@@ -36,11 +36,14 @@ export interface Loaded<T> {
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
+  /** The whole JSON answer, for the fields a refusal carries besides `error` (retryAfter of a 429) */
+  readonly body: unknown
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, body: unknown = null) {
     super(message)
     this.status = status
     this.code = code
+    this.body = body
   }
 }
 
@@ -152,6 +155,7 @@ export async function request<T>(
       response.status,
       error?.code ?? 'internal',
       error?.message ?? `${method} ${path} answered ${response.status} ${response.statusText}`,
+      json,
     )
   }
   if (!isJson) {
