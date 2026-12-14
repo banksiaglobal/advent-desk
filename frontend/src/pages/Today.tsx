@@ -111,6 +111,9 @@ function Brief() {
   )
 }
 
+/** A line that asks Sam to call a supplier opens its call sheet too */
+const isCall = (t: TodayData['todos'][number]) => t.target === 'suppliers' && !!t.params.supplier && /^call\b/i.test(t.title)
+
 function Huddle({ todos, order }: { todos: TodayData['todos']; order?: string }) {
   return (
     <section className="panel huddle">
@@ -138,11 +141,18 @@ function Huddle({ todos, order }: { todos: TodayData['todos']; order?: string })
                 </span>
               </Link>
               {/* Outside the link: a disclosure inside a link would be a link too */}
-              {t.impact && (
-                <details className="huddle__how">
-                  <summary>What depends on it</summary>
-                  <ImpactExplain impact={t.impact} />
-                </details>
+              {(t.impact || isCall(t)) && (
+                <div className="huddle__more">
+                  {isCall(t) && (
+                    <Link to={`/suppliers/${encodeURIComponent(t.params.supplier!)}/call`} className="huddle__call">☎ Call sheet</Link>
+                  )}
+                  {t.impact && (
+                    <details className="huddle__how">
+                      <summary>What depends on it</summary>
+                      <ImpactExplain impact={t.impact} />
+                    </details>
+                  )}
+                </div>
               )}
             </li>
           ))}

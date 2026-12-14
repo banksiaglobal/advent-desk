@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request, type Loaded, type Query } from './client'
 import { usePreviewDay } from '../lib/preview'
 import type {
-  Advent, BasketDetail, BasketList, Humidity, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, NewIssue, NextLot, StoreList, SupplierDetail,
+  Advent, BasketDetail, CallSheet, NewPromise, SupplierPromise, BasketList, Humidity, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, NewIssue, NextLot, StoreList, SupplierDetail,
   ShipmentDelay, SimilarCase, Summary, SupplierList, InboundShipmentList, Today, Writeoff, WriteoffResult,
 } from './types'
 
@@ -34,6 +34,27 @@ export const useInbound = (supplier?: string) => useGet<InboundShipmentList>('/s
 // price past them. Asked when Sam opens the truck, not for every row.
 export const useShipmentDelay = (id: string, enabled: boolean) =>
   useGet<ShipmentDelay>(`/shipments/${encodeURIComponent(id)}/delay`, undefined, enabled)
+// What Sam has in hand when calling a supplier: its trucks on the road, the dearest
+// first, what each costs if it does not come, and the promises made so far
+export const useCallSheet = (id?: string) =>
+  useGet<CallSheet>(`/suppliers/${encodeURIComponent(id ?? '')}/call-sheet`, undefined, !!id)
+
+/**
+ * POST /suppliers/{id}/promises: what the supplier promised on the phone. The desk
+ * writes it into an issue of SCO and checks it the day after. With the real API the
+ * screens are read again; a sample answer (mock mode) is only shown, as re-reading
+ * would bring back the unchanged example.
+ */
+export function useMakePromise(supplier: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: NewPromise) =>
+      request<SupplierPromise>('POST', `/suppliers/${encodeURIComponent(supplier)}/promises`, { body }),
+    onSuccess: ({ sample }) => {
+      if (!sample) client.invalidateQueries()
+    },
+  })
+}
 export const useStores = () => useGet<StoreList>('/stores')
 // The week ahead at the warehouse, the alert threshold and the goods that go soft first
 export const useHumidity = () => useGet<Humidity>('/humidity')

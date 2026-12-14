@@ -33,6 +33,8 @@
 .live-event--lots { border-left-color: var(--amber); }
 .live-event--delivery { border-left-color: var(--red-deep); }
 .live-event[data-type='issue.closed'] { border-left-color: var(--mint); }
+.live-event[data-type='promise.kept'] { border-left-color: var(--mint); }
+.live-event[data-type='promise.broken'] { border-left-color: var(--red-deep); }
 
 .live-event__title {
   grid-area: title;
