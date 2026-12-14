@@ -153,6 +153,18 @@ Method TestRoads()
     do $$$AssertEquals(%AdventDeskMapsAsked, pairs, "the second map asks nobody")
     do $$$AssertEquals(again.%ToJSON(), body.%ToJSON(), "and is the same map")
 
+    // A map of tomorrow moves the trucks along the same roads: nobody is asked for it
+    set ahead = ##class(AdventDesk.API.Map).Body(second, ((##class(AdventDesk.Core.Dates).ToH(body.today) + 1) * 86400) + 43200)
+    do $$$AssertEquals(%AdventDeskMapsAsked_" "_##class(AdventDesk.Maps.Google).Calls(), pairs_" "_pairs, "the map of tomorrow noon asks nobody either")
+    set (same, onRoad) = 0
+    for i = 0:1:(body.trucks.%Size() - 1) {
+        set a = body.trucks.%Get(i), b = ahead.trucks.%Get(i)
+        if a.route.%ToJSON() = b.route.%ToJSON() set same = same + 1
+        if b.arrived.expected && (b.position.expected.%ToJSON() = b.route.points.%Get(b.route.points.%Size() - 1).%ToJSON()) set onRoad = onRoad + 1
+    }
+    do $$$AssertEquals(same_" "_ahead.forecast_" "_ahead.map.routes, body.trucks.%Size()_" 1 google-routes", "every truck keeps its road, and the map says that it is a forecast")
+    do $$$AssertEquals(onRoad, ahead.moment.arrived.expected, "a truck that is here by then stands at the end of its road: "_onRoad)
+
     set geo = ##class(AdventDesk.API.Map).GeoJson(body)
     set (lines, iterator) = 0, iterator = geo.features.%GetIterator()
     while iterator.%GetNext(.index, .feature) {
