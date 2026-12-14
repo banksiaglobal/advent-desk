@@ -488,6 +488,16 @@ export interface paths {
          *     truck, the issue of SCO it belongs to and what SCO counted. The same tasks are
          *     in the Workflow Inbox of the IRIS portal for a user of that role.
          *     A truck has one open task at most.
+         *
+         *     A task with `kind: supplier-request` came of a question the desk sent the
+         *     supplier itself (`GET /supplier-requests`) and that settled nothing: no
+         *     answer, "I do not know", "not coming" or a day past the horizon. It has no
+         *     issue and no scenario analysis (`issueId` and `scenarioAnalysisId` are
+         *     null), `requestId` names the question, and it is answered the same way:
+         *     `{ id: 409, status: open, subject: "Call North Pole Confections: no answer
+         *     to the question of the desk about the truck due Dec 12, 67 baskets, $3,814
+         *     at stake", kind: supplier-request, issueId: null, source: desk, requestId:
+         *     2, ... }`.
          */
         get: operations["getTasks"];
         put?: never;
@@ -521,6 +531,170 @@ export interface paths {
          *     second step here.
          */
         post: operations["completeTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shipments/{id}/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask the supplier of a truck when it arrives
+         * @description Starts a question about a truck on the road: a process of the SCO production
+         *     sends it over the channels of the alerts that are on (e-mail, the Telegram
+         *     chat), waits `waitSeconds` for the answer and weighs it. The answer is
+         *     `201` with the question; a truck that has an open question already answers
+         *     `200` with that one and `started: false`: a truck is asked once at a time.
+         *
+         *     With `hold: true` nothing is sent and no simulator answers: the caller gets
+         *     `replyUrl` and answers as the supplier himself. Without it and with no way
+         *     to reach a supplier the answer is `409`.
+         *
+         *     What comes of it, read with `GET /supplier-requests`:
+         *     - an answer in time that is "on time", or a day up to the horizon: the
+         *       question is `answered`. A named day is a promise with `source: supplier`
+         *       (`GET /suppliers/{id}/promises`), `price` is what that day costs by the
+         *       count of the desk, and SCO is asked to count the same delay by its
+         *       scenario analysis (`scenario`, as in `POST /shipments/{id}/scenario`).
+         *     - no answer in time, "I do not know", "not coming", or a day past the
+         *       horizon: the question is `escalated`. The warehouse manager has a Workflow
+         *       task to call (`GET /tasks`, `kind: supplier-request`) and the desk raises
+         *       the alert `request.unanswered`. Answering the task closes the question.
+         *       A truck that has an open task already gets no second one.
+         *
+         *     The whole way is one session of the production (`productionSessionId`, for
+         *     Visual Trace in the IRIS portal). The desk asks 200 questions a day at most.
+         *     With `?today=` nothing is asked (`400`).
+         */
+        post: operations["askSupplier"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/supplier-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The questions the desk has sent suppliers, and what came of them
+         * @description Newest first, 500 at most. `counts` are of every question whatever the
+         *     filters; `counts.needCall` is how many wait for a call of the warehouse
+         *     manager. `settings` says how the desk asks on this server: by itself about
+         *     every truck at risk (`autoAsk`) or only when told, over which ways, and how
+         *     long it waits. With `settings.simulator` the answers come from a simulator
+         *     and not from suppliers: say so on the screen.
+         */
+        get: operations["getSupplierRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/supplier-requests/demo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A fresh question whose link the caller holds, to answer as the supplier
+         * @description "I am the supplier": the desk picks a truck nothing is open about (no
+         *     question, no promise, no task), the one that costs the most first, and
+         *     starts a question as `POST /shipments/{id}/request` with `hold: true`
+         *     does. Open `replyUrl` and answer; then watch the question, the promise or
+         *     the task appear. 30 links a day for an account. `409` when every truck on
+         *     the road has something open already.
+         */
+        post: operations["demoSupplierRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/suppliers/word": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who keeps their word
+         * @description Every supplier with what came of its promises and of the questions of the
+         *     desk: how many promises were kept, how far the promised day is from the
+         *     committed one on average, how often it stayed silent. The supplier that
+         *     keeps its word best comes first, those without a decided promise last. The
+         *     same object is `word` of every supplier of `GET /suppliers`.
+         *     A promise is decided by the daily check, so a fresh server has open
+         *     promises only and every `grade` is `no-record`.
+         */
+        get: operations["getSupplierWord"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reply/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The token of the question: the last part of `replyUrl`
+                 * @example 789d8ec69d9bd70c1d25af77a7343fa3ab4fb121
+                 */
+                token: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * What the supplier sees, the question about his truck
+         * @description No account: the token is the key. It is 40 random hex digits, good for 48
+         *     hours after the question, and opens one question only. The answer has the
+         *     truck, its cargo and the question, and nothing of the plan of the warehouse:
+         *     no baskets, no price, no other supplier.
+         *
+         *     `404` for a token that opens nothing, has expired or is not a token; the
+         *     three look the same. The door is rate-limited: 12 requests a minute for a
+         *     token, 20 a minute for tokens that open nothing (for everybody together),
+         *     120 a minute in all; over that it answers `429` with `Retry-After: 60`.
+         *     Answers are never cached (`Cache-Control: no-store`).
+         */
+        get: operations["getSupplierReply"];
+        put?: never;
+        /**
+         * The answer of the supplier
+         * @description One answer for a question. `answer` is one of `answers` of the card; with
+         *     `new-date`, `date` is the day the truck arrives, from `earliestDate` to
+         *     `latestDate`. The answer goes to the process of the production that waits
+         *     for it. After the desk has stopped waiting an answer is still taken: it
+         *     answers the task of the warehouse manager for him, unless it is "I do not
+         *     know".
+         */
+        post: operations["postSupplierReply"];
         delete?: never;
         options?: never;
         head?: never;
@@ -833,6 +1007,11 @@ export interface paths {
          *       Days in a row are one alert.
          *     - `promise.broken`: a supplier broke what it promised on the phone (the
          *       event `promise.broken` of `POST /suppliers/{id}/promises`).
+         *     - `request.unanswered`: the desk asked a supplier about a truck itself
+         *       (`GET /supplier-requests`) and that settled nothing: no answer in time, "I
+         *       do not know", "not coming" or a day past the horizon. The warehouse
+         *       manager has a task to call. `high` when baskets wait for the truck,
+         *       `medium` otherwise; `params.request` is the id of the question.
          *
          *     One cause is one alert: a truck, a lot, a damp spell and a promise alert
          *     once, however often the rules look. Nothing is raised for a day that is only
@@ -1593,6 +1772,8 @@ export interface components {
             status: components["schemas"]["Status"];
             /** @description One line for the row. `status` is the worse of the all-time and the this-week on-time share against the KPI thresholds. */
             verdict: string;
+            /** @description Who keeps their word: the promises of the supplier and its answers to the questions of the desk, as in `GET /suppliers/word`. In every answer; not in `required` because the first example is older than it is */
+            word?: components["schemas"]["SupplierWord"];
         };
         SupplierList: {
             /** Format: date */
@@ -2009,10 +2190,22 @@ export interface components {
             shipmentId: string;
             supplierId: string;
             supplierName: string;
-            issueId: string;
-            scenarioAnalysisId: string;
-            /** @enum {string} */
-            source: "sco-scenario-analysis";
+            /**
+             * @description scenario: the call action of a scenario analysis of SCO. supplier-request: a question to the supplier that settled nothing (`GET /supplier-requests`). In every answer; not in `required` because the first example is older than it is
+             * @enum {string}
+             */
+            kind?: "scenario" | "supplier-request";
+            /** @description The issue of SCO the analysis belongs to; null for `kind: supplier-request` */
+            issueId: string | null;
+            /** @description Null for `kind: supplier-request` */
+            scenarioAnalysisId: string | null;
+            /**
+             * @description Who counted `baskets` and `revenue`: SCO for a scenario analysis, the desk for a question to the supplier
+             * @enum {string}
+             */
+            source: "sco-scenario-analysis" | "desk";
+            /** @description `kind: supplier-request`: the question, `id` of `GET /supplier-requests` */
+            requestId?: number | null;
             /** @description At stake by the recommended option of the analysis */
             baskets: number;
             revenue: number;
@@ -2069,6 +2262,282 @@ export interface components {
             tasks: components["schemas"]["Task"][];
         };
         /**
+         * @description What a supplier can say about a truck. on-time is not offered for a truck that is past its date
+         * @enum {string}
+         */
+        SupplierAnswer: "on-time" | "new-date" | "not-coming" | "dont-know";
+        NewSupplierRequest: {
+            /** @description How long the desk waits for the answer; `settings.waitMinutes` of `GET /supplier-requests` when left out */
+            waitSeconds?: number;
+            /**
+             * @description true: nothing is sent and no simulator answers; the caller holds `replyUrl` and answers as the supplier
+             * @default false
+             */
+            hold: boolean;
+        };
+        SupplierRequest: {
+            id: number;
+            /** @description The truck the question is about */
+            shipmentId: string;
+            supplierId: string;
+            supplierName: string;
+            /**
+             * @description `waiting`: sent, the desk waits until `waitUntil`.
+             *     `answered`: the supplier answered in time and the answer settles it.
+             *     `escalated`: nothing settled; the warehouse manager has a task to call (`taskId`).
+             *     `closed`: the call is made, the task is answered.
+             *     `failed`: the production did not take the question.
+             * @enum {string}
+             */
+            status: "waiting" | "answered" | "escalated" | "closed" | "failed";
+            /** @description true while `status` is escalated: somebody has to pick up the phone */
+            needsCall: boolean;
+            /**
+             * @description The state in a sentence, for the row
+             * @example North Pole Confections did not answer about the truck due Dec 12: the warehouse manager has to call.
+             */
+            summary: string;
+            /**
+             * Format: date
+             * @description The application date of the question
+             */
+            askedOn: string;
+            /**
+             * Format: date-time
+             * @description Server time of the question, UTC
+             */
+            askedAt: string;
+            /** @description The account that asked, `desk` when the desk asked by itself */
+            askedBy: string | null;
+            /**
+             * Format: date-time
+             * @description Until when the desk waits for the answer
+             */
+            waitUntil: string | null;
+            /**
+             * Format: date-time
+             * @description Until when the link of the supplier works
+             */
+            linkExpiresAt: string | null;
+            /** @description How the question left: for each of email, telegram and simulator `sent`, `off` or `failed: <why>`; `link: held` when the caller holds the link. Empty for the first moment, until the production has sent it */
+            channels: {
+                [key: string]: string;
+            };
+            /** @description The caller holds the link */
+            held: boolean;
+            /** @description Where the supplier answers. Shown only while `held` and `waiting`: a link that went out to a supplier is his alone */
+            replyUrl: string | null;
+            /** @description Six hex digits that name the question in an answer in the Telegram chat (`A12C6B on time`). Shown as `replyUrl` is */
+            replyCode: string | null;
+            answer: components["schemas"]["SupplierAnswer"] | null;
+            /**
+             * Format: date
+             * @description With `new-date`: the day the supplier named
+             */
+            promisedDate: string | null;
+            /** @description What else the supplier wrote */
+            note: string | null;
+            /**
+             * @description How the answer came. desk: the warehouse manager wrote a promise down while the question was waiting. simulator: no supplier wrote it
+             * @enum {string|null}
+             */
+            via: "link" | "telegram" | "simulator" | "desk" | null;
+            /** Format: date-time */
+            answeredAt: string | null;
+            /** @description The answer came after the desk had stopped waiting */
+            answeredLate: boolean;
+            /**
+             * @description Why the call went to the warehouse manager; null when it did not. past-horizon: the named day is after the horizon of the plan. not-sent: the question left by no channel
+             * @enum {string|null}
+             */
+            reason: "silent" | "dont-know" | "not-coming" | "past-horizon" | "not-sent" | null;
+            /** @description What the answer costs the plan by the count of the desk, as `GET /shipments/{id}/delay` counts it: the named day, or the truck not being here by the horizon when the answer names none. Null while waiting */
+            price: {
+                /** @example USD */
+                currency: string;
+                source: components["schemas"]["FigureSource"];
+                baskets: number;
+                revenue: number;
+                /** @example 67 baskets, $3,814 */
+                display: string;
+                summary: string;
+            } | null;
+            /** @description The promise the named day became, `id` of `GET /suppliers/{id}/promises` */
+            promiseId: number | null;
+            /** @description The task to call, `id` of `GET /tasks` */
+            taskId: number | null;
+            /** @description The scenario analysis SCO was asked for with the delay of the named day. `baskets`, `revenue` and `display` are null until `status` is complete. Null when SCO was not asked: no day was named, the day is not after the committed one, or the analyses of the day are kept for the desk */
+            scenario: {
+                /** @enum {string} */
+                status: "queued" | "complete" | "failed";
+                issueId: string;
+                scenarioAnalysisId: string;
+                source: components["schemas"]["FigureSource"];
+                /** @description The delay SCO counts */
+                days: number | null;
+                baskets: number | null;
+                revenue: number | null;
+                display: string | null;
+            } | null;
+            /** @description The session of the SCO production the question runs in: its whole way in Visual Trace of the IRIS portal */
+            productionSessionId: string | null;
+            /**
+             * @description The screen that shows the truck
+             * @example suppliers
+             */
+            target: string;
+            params: {
+                [key: string]: string;
+            };
+        };
+        SupplierRequestStarted: components["schemas"]["SupplierRequest"] & {
+            /** @description false: the truck had an open question, which is the one returned */
+            started: boolean;
+        };
+        SupplierRequestList: {
+            /** Format: date */
+            today: string;
+            settings: {
+                /** @description The desk asks by itself about every truck that is past its date or likely late (`ADVENT_DESK_SUPPLIER_REQUESTS`, or the simulator) */
+                autoAsk: boolean;
+                /** @description A simulator answers instead of suppliers (`ADVENT_DESK_SUPPLIER_SIMULATOR`) */
+                simulator: boolean;
+                /** @description The ways a question can leave now */
+                ways: ("email" | "telegram" | "simulator")[];
+                /** @description How long the desk waits for an answer */
+                waitMinutes: number;
+                /** @description How long the link of a supplier works */
+                linkHours: number;
+                /** @description Questions the desk may still ask today */
+                remainingToday: number;
+                /** @description The settings in a sentence */
+                note: string;
+            };
+            counts: {
+                waiting: number;
+                answered: number;
+                escalated: number;
+                closed: number;
+                failed: number;
+                /** @description Questions that wait for a call of the warehouse manager */
+                needCall: number;
+            };
+            requests: components["schemas"]["SupplierRequest"][];
+        };
+        SupplierReply: {
+            answer: components["schemas"]["SupplierAnswer"];
+            /**
+             * Format: date
+             * @description With new-date: the day the truck arrives, today or later
+             */
+            date?: string | null;
+            note?: string | null;
+        };
+        /** @description What a supplier is shown about his truck. Nothing of the plan of the warehouse is in it */
+        SupplierReplyCard: {
+            supplierName: string;
+            shipmentId: string;
+            /** Format: date */
+            committedDeliveryDate: string | null;
+            /** @description The committed date has passed */
+            pastDue: boolean;
+            daysOverdue: number;
+            /** @example the truck due Dec 16 */
+            truck: string;
+            cargo: {
+                item: string;
+                itemName: string;
+                quantity: number;
+            }[];
+            warehouse: {
+                name: string;
+                city: string;
+            };
+            /** @example Is your truck due Dec 16 on time? */
+            question: string;
+            /** @description The answers this question takes */
+            answers: components["schemas"]["SupplierAnswer"][];
+            /**
+             * Format: date
+             * @description The first day `new-date` takes: today
+             */
+            earliestDate: string;
+            /** Format: date */
+            latestDate: string;
+            /**
+             * @description open: an answer is welcome, also after `waitUntil`. answered: it has one. closed: the warehouse manager has made the call
+             * @enum {string}
+             */
+            status: "open" | "answered" | "closed";
+            canAnswer: boolean;
+            /** Format: date-time */
+            askedAt: string;
+            /**
+             * Format: date-time
+             * @description After this the warehouse manager calls
+             */
+            waitUntil: string | null;
+            /** Format: date-time */
+            linkExpiresAt: string | null;
+            answered: {
+                answer: components["schemas"]["SupplierAnswer"];
+                /** Format: date */
+                date: string | null;
+                note: string | null;
+                /** Format: date-time */
+                at: string;
+                via: string;
+            } | null;
+            /** @description The line to show: the question, or the thanks after the answer */
+            message: string;
+        };
+        SupplierWord: {
+            supplierId: string;
+            supplierName: string;
+            promises: {
+                made: number;
+                /** @description The truck was here by the promised day */
+                kept: number;
+                broken: number;
+                /** @description Not checked yet */
+                open: number;
+                /** @description Of `made`: given by the supplier himself in answer to a question of the desk */
+                bySupplier: number;
+            };
+            /** @description Kept of the decided promises, in percent; null while none is decided */
+            keptPct: number | null;
+            /** @description How many days after the committed date the promised day is, on average over the promises; null without one */
+            averageShiftDays: number | null;
+            /** @description Over the broken promises: days after the promised day */
+            averageDaysLate: number | null;
+            requests: {
+                asked: number;
+                /** @description Answered within the wait of the desk */
+                answered: number;
+                /** @description No answer within the wait of the desk */
+                silent: number;
+                /** @description Of `silent`: answered after all */
+                answeredLate: number;
+                waiting: number;
+            };
+            /** @description Minutes from the question to an answer in time */
+            averageAnswerMinutes: number | null;
+            /**
+             * @description keeps-word: at least 80% of the decided promises kept. mixed: at least 50%. breaks-word: fewer. no-record: no promise is decided yet
+             * @enum {string}
+             */
+            grade: "keeps-word" | "mixed" | "breaks-word" | "no-record";
+            /** @example Kept 3 of 4 promises. Names a day 1.5 days after the committed one on average. Answered 4 of 5 questions of the desk, silent once. */
+            verdict: string;
+        };
+        SupplierWordList: {
+            /** Format: date */
+            today: string;
+            /** @description How the figures are counted */
+            note: string;
+            suppliers: components["schemas"]["SupplierWord"][];
+        };
+        /**
          * @description open: not checked yet. kept: the truck arrived on or before the promised day. broken: the promised day passed without the truck, or it arrived later
          * @enum {string}
          */
@@ -2121,6 +2590,11 @@ export interface components {
             checkedOn: string | null;
             /** @description The issue of SCO Issue Management the promise is written into, `id` of `GET /issues` */
             issueId: string | null;
+            /**
+             * @description desk: the warehouse manager wrote down what he heard on the phone. supplier: the supplier answered a question of the desk himself (`GET /supplier-requests`). In every answer; not in `required` because the first example is older than it is
+             * @enum {string}
+             */
+            source?: "desk" | "supplier";
             /** @description What the truck carries */
             lines: {
                 item: string;
@@ -2219,6 +2693,10 @@ export interface components {
                 promise: components["schemas"]["Promise"] | null;
                 /** @description The open task to call about this truck, from a scenario analysis of SCO (`GET /tasks`); null when there is none. In every answer; not in `required` because the first example is older than it is */
                 task?: components["schemas"]["Task"] | null;
+                /** @description The newest question the desk sent the supplier about this truck (`GET /supplier-requests`): waiting, answered or given to the warehouse manager. Null when the truck was never asked about. In every answer; not in `required` because the first example is older than it is */
+                request?: components["schemas"]["SupplierRequest"] | null;
+                /** @description Who is left to call: true when the truck has an open task, or a question that ended without an answer that settles it. In every answer; not in `required` because the first example is older than it is */
+                needsCall?: boolean;
             }[];
             /** @description The promises the desk has not checked yet, newest first */
             openPromises: components["schemas"]["Promise"][];
@@ -2458,6 +2936,16 @@ export interface components {
              *     $4,554 at stake", target: suppliers, params: { supplier: SUP-0001, task:
              *     235 } }`.
              *     `task.done`: the task was answered, the title says how.
+             *     `request.sent`: the desk asked a supplier about a truck (`GET
+             *     /supplier-requests`), as `{ type: request.sent, title: "Asked Harvest
+             *     Hollow Nut Co. about the truck due Dec 16", target: suppliers, params: {
+             *     supplier: SUP-0004, shipment: feed-20261212-ss-034, request: 1 } }`.
+             *     `request.answered`: the supplier answered in time and no call is needed,
+             *     the title says what: "Harvest Hollow Nut Co. answered: the truck due Dec
+             *     16 arrives on Dec 17. No call needed."
+             *     `request.escalated`: the question settled nothing and the warehouse
+             *     manager has a task to call; followed by a `task.opened` and, the first
+             *     time for a truck, an `alert.raised`.
              *     `promise.kept`: the truck a supplier promised on the phone arrived by the
              *     promised day (`POST /suppliers/{id}/promises`), one event per promise,
              *     as `{ id: 47, at: "2026-12-13T15:30:15Z", type: promise.kept, title:
@@ -2478,7 +2966,7 @@ export interface components {
              *     with the same title.
              * @enum {string}
              */
-            type: "issue.opened" | "issue.closed" | "lots.writtenOff" | "delivery.late" | "promise.kept" | "promise.broken" | "alert.raised";
+            type: "issue.opened" | "issue.closed" | "lots.writtenOff" | "delivery.late" | "task.opened" | "task.done" | "request.sent" | "request.answered" | "request.escalated" | "promise.kept" | "promise.broken" | "alert.raised";
             /** @description One line for the person at the desk */
             title: string;
             target: components["schemas"]["Screen"];
@@ -2492,6 +2980,10 @@ export interface components {
                 shipment?: string;
                 /** @description With `alert.raised`: the id of the alert in `GET /alerts` */
                 alert?: number;
+                /** @description With `task.opened` and `task.done`: the id of the task in `GET /tasks` */
+                task?: number;
+                /** @description With the `request.` events: the id of the question in `GET /supplier-requests` */
+                request?: number;
             };
         };
         AlertList: {
@@ -2523,7 +3015,7 @@ export interface components {
              * @description Which rule raised it, see `GET /alerts`. More kinds may follow: show an unknown one by its `title` and `text`.
              * @enum {string}
              */
-            kind: "shipment.likelyLate" | "lot.tooClose" | "humidity.high" | "promise.broken";
+            kind: "shipment.likelyLate" | "lot.tooClose" | "humidity.high" | "promise.broken" | "request.unanswered";
             /**
              * @description `high`: a likely late truck that gift baskets of the plan wait for, a
              *     promise broken by a truck that is still not here, damp air today or
@@ -2547,6 +3039,8 @@ export interface components {
                 supplier?: string;
                 /** @description `shipment.likelyLate` and `promise.broken`: the truck, as in `GET /shipments/{id}/delay` */
                 shipment?: string;
+                /** @description `request.unanswered`: the question, `id` of `GET /supplier-requests` */
+                request?: number;
             };
             /** @description The price, counted as everywhere on the desk. A truck: what it costs when it is not here by the horizon (the last option of `GET /shipments/{id}/delay`). A lot: the baskets its units would add. Damp air: a safety line, without a figure. Null when there is no honest figure: a promise broken by a truck that has arrived, a lot of a part no basket of the plan uses. */
             impact: components["schemas"]["Impact"] | null;
@@ -4237,6 +4731,770 @@ export interface operations {
                      *       "error": {
                      *         "code": "sco_unavailable",
                      *         "message": "The production did not take the answer: ERROR #5001: Workflow task 324 is completed already"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    askSupplier: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description `id` of a truck of `GET /shipments/inbound`
+                 * @example feed-20261212-ss-026
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                /**
+                 * @example {
+                 *       "waitSeconds": 5,
+                 *       "hold": true
+                 *     }
+                 */
+                "application/json": components["schemas"]["NewSupplierRequest"];
+            };
+        };
+        responses: {
+            /** @description The truck has an open question already; this is it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierRequestStarted"];
+                };
+            };
+            /** @description The question, on its way */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": 2,
+                     *       "shipmentId": "feed-20261212-ss-026",
+                     *       "supplierId": "SUP-0001",
+                     *       "supplierName": "North Pole Confections",
+                     *       "status": "waiting",
+                     *       "needsCall": false,
+                     *       "summary": "Asked North Pole Confections about the truck due Dec 12; waiting for the answer until 13:32 UTC.",
+                     *       "askedOn": "2026-12-14",
+                     *       "askedAt": "2026-12-14T13:32:26Z",
+                     *       "askedBy": "sam",
+                     *       "waitUntil": "2026-12-14T13:32:31Z",
+                     *       "linkExpiresAt": "2026-12-16T13:32:26Z",
+                     *       "channels": {},
+                     *       "held": true,
+                     *       "replyUrl": "http://localhost:52773/api/advent-desk/supplier/v1/reply/5cc64a2fa2fd9486b3ac927f6b87bda2703c54af",
+                     *       "replyCode": "0B63C2",
+                     *       "answer": null,
+                     *       "promisedDate": null,
+                     *       "note": null,
+                     *       "via": null,
+                     *       "answeredAt": null,
+                     *       "answeredLate": false,
+                     *       "reason": null,
+                     *       "price": null,
+                     *       "promiseId": null,
+                     *       "taskId": null,
+                     *       "scenario": null,
+                     *       "productionSessionId": "368",
+                     *       "target": "suppliers",
+                     *       "params": {
+                     *         "supplier": "SUP-0001",
+                     *         "shipment": "feed-20261212-ss-026"
+                     *       },
+                     *       "started": true
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SupplierRequestStarted"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            /** @description No way to reach a supplier is configured and the caller does not hold the link */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "conflict",
+                     *         "message": "No way to reach a supplier is configured: no e-mail, no Telegram, no simulator. With \"hold\": true the question is made and its link is yours to answer."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The desk has asked as often as it does in a day */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "The desk has asked its suppliers as often as it does in a day."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The production of SCO did not take the question */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "sco_unavailable",
+                     *         "message": "The production did not take the question: ERROR <Ens>ErrProductionNotRunning: Production not running"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getSupplierRequests: {
+        parameters: {
+            query?: {
+                status?: "all" | "waiting" | "answered" | "escalated" | "closed" | "failed";
+                /**
+                 * @description Only the questions to this supplier
+                 * @example SUP-0001
+                 */
+                supplier?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The questions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "today": "2026-12-14",
+                     *       "settings": {
+                     *         "autoAsk": false,
+                     *         "simulator": false,
+                     *         "ways": [],
+                     *         "waitMinutes": 120,
+                     *         "linkHours": 48,
+                     *         "remainingToday": 198,
+                     *         "note": "No way to reach a supplier is configured: a question can only be answered by whoever holds its link (POST /supplier-requests/demo)."
+                     *       },
+                     *       "counts": {
+                     *         "waiting": 0,
+                     *         "answered": 1,
+                     *         "escalated": 1,
+                     *         "closed": 0,
+                     *         "failed": 0,
+                     *         "needCall": 1
+                     *       },
+                     *       "requests": [
+                     *         {
+                     *           "id": 2,
+                     *           "shipmentId": "feed-20261212-ss-026",
+                     *           "supplierId": "SUP-0001",
+                     *           "supplierName": "North Pole Confections",
+                     *           "status": "escalated",
+                     *           "needsCall": true,
+                     *           "summary": "North Pole Confections did not answer about the truck due Dec 12: the warehouse manager has to call.",
+                     *           "askedOn": "2026-12-14",
+                     *           "askedAt": "2026-12-14T13:32:26Z",
+                     *           "askedBy": "sam",
+                     *           "waitUntil": "2026-12-14T13:32:31Z",
+                     *           "linkExpiresAt": "2026-12-16T13:32:26Z",
+                     *           "channels": {
+                     *             "email": "off",
+                     *             "telegram": "off",
+                     *             "simulator": "off",
+                     *             "link": "held"
+                     *           },
+                     *           "held": true,
+                     *           "replyUrl": null,
+                     *           "replyCode": null,
+                     *           "answer": null,
+                     *           "promisedDate": null,
+                     *           "note": null,
+                     *           "via": null,
+                     *           "answeredAt": null,
+                     *           "answeredLate": false,
+                     *           "reason": "silent",
+                     *           "price": {
+                     *             "currency": "USD",
+                     *             "source": "desk",
+                     *             "baskets": 67,
+                     *             "revenue": 3814.33,
+                     *             "display": "67 baskets, $3,814",
+                     *             "summary": "67 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then."
+                     *           },
+                     *           "promiseId": null,
+                     *           "taskId": 409,
+                     *           "scenario": null,
+                     *           "productionSessionId": "368",
+                     *           "target": "suppliers",
+                     *           "params": {
+                     *             "supplier": "SUP-0001",
+                     *             "shipment": "feed-20261212-ss-026"
+                     *           }
+                     *         },
+                     *         {
+                     *           "id": 1,
+                     *           "shipmentId": "feed-20261212-ss-034",
+                     *           "supplierId": "SUP-0004",
+                     *           "supplierName": "Harvest Hollow Nut Co.",
+                     *           "status": "answered",
+                     *           "needsCall": false,
+                     *           "summary": "Harvest Hollow Nut Co. answered about the truck due Dec 16: it arrives on Dec 17. No call needed.",
+                     *           "askedOn": "2026-12-14",
+                     *           "askedAt": "2026-12-14T13:32:26Z",
+                     *           "askedBy": "sam (demo)",
+                     *           "waitUntil": "2026-12-14T15:32:26Z",
+                     *           "linkExpiresAt": "2026-12-16T13:32:26Z",
+                     *           "channels": {
+                     *             "email": "off",
+                     *             "telegram": "off",
+                     *             "simulator": "off",
+                     *             "link": "held"
+                     *           },
+                     *           "held": true,
+                     *           "replyUrl": null,
+                     *           "replyCode": null,
+                     *           "answer": "new-date",
+                     *           "promisedDate": "2026-12-17",
+                     *           "note": "The driver was held at the Ohio line.",
+                     *           "via": "link",
+                     *           "answeredAt": "2026-12-14T13:32:26Z",
+                     *           "answeredLate": false,
+                     *           "reason": null,
+                     *           "price": {
+                     *             "currency": "USD",
+                     *             "source": "desk",
+                     *             "baskets": 0,
+                     *             "revenue": 0,
+                     *             "display": "No baskets lost",
+                     *             "summary": "1 day late it arrives on Dec 17, still by Dec 24: no basket of the plan changes."
+                     *           },
+                     *           "promiseId": 1,
+                     *           "taskId": null,
+                     *           "scenario": {
+                     *             "status": "complete",
+                     *             "issueId": "ISS-1013",
+                     *             "scenarioAnalysisId": "CD15B269-F7C2-11F1-8394-7683581C23FE",
+                     *             "source": "sco-scenario-analysis",
+                     *             "days": 1,
+                     *             "baskets": 0,
+                     *             "revenue": 0,
+                     *             "display": "No baskets lost"
+                     *           },
+                     *           "productionSessionId": "364",
+                     *           "target": "suppliers",
+                     *           "params": {
+                     *             "supplier": "SUP-0004",
+                     *             "shipment": "feed-20261212-ss-034"
+                     *           }
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SupplierRequestList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+        };
+    };
+    demoSupplierRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The question, with its link */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": 1,
+                     *       "shipmentId": "feed-20261212-ss-034",
+                     *       "supplierId": "SUP-0004",
+                     *       "supplierName": "Harvest Hollow Nut Co.",
+                     *       "status": "waiting",
+                     *       "needsCall": false,
+                     *       "summary": "Asked Harvest Hollow Nut Co. about the truck due Dec 16; waiting for the answer until 15:32 UTC.",
+                     *       "askedOn": "2026-12-14",
+                     *       "askedAt": "2026-12-14T13:32:26Z",
+                     *       "askedBy": "sam (demo)",
+                     *       "waitUntil": "2026-12-14T15:32:26Z",
+                     *       "linkExpiresAt": "2026-12-16T13:32:26Z",
+                     *       "channels": {},
+                     *       "held": true,
+                     *       "replyUrl": "http://localhost:52773/api/advent-desk/supplier/v1/reply/789d8ec69d9bd70c1d25af77a7343fa3ab4fb121",
+                     *       "replyCode": "A12C6B",
+                     *       "answer": null,
+                     *       "promisedDate": null,
+                     *       "note": null,
+                     *       "via": null,
+                     *       "answeredAt": null,
+                     *       "answeredLate": false,
+                     *       "reason": null,
+                     *       "price": null,
+                     *       "promiseId": null,
+                     *       "taskId": null,
+                     *       "scenario": null,
+                     *       "productionSessionId": "364",
+                     *       "target": "suppliers",
+                     *       "params": {
+                     *         "supplier": "SUP-0004",
+                     *         "shipment": "feed-20261212-ss-034"
+                     *       },
+                     *       "started": true
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SupplierRequestStarted"];
+                };
+            };
+            /** @description Every truck on the road has something open already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "conflict",
+                     *         "message": "Every truck on the road has an open question, an open promise or an open task to call already."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Today has had its demonstration links */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "The desk hands out 30 demonstration links a day, and today has had them."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The production of SCO did not take the question */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getSupplierWord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The suppliers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "today": "2026-12-14",
+                     *       "note": "A promise is kept when the truck is here by the promised day, as the daily check decided. averageShiftDays is how far the promised day is from the committed one. A question counts as silent when no answer came within the wait of the desk.",
+                     *       "suppliers": [
+                     *         {
+                     *           "supplierId": "SUP-0004",
+                     *           "supplierName": "Harvest Hollow Nut Co.",
+                     *           "promises": {
+                     *             "made": 1,
+                     *             "kept": 0,
+                     *             "broken": 0,
+                     *             "open": 1,
+                     *             "bySupplier": 1
+                     *           },
+                     *           "keptPct": null,
+                     *           "averageShiftDays": 1,
+                     *           "averageDaysLate": null,
+                     *           "requests": {
+                     *             "asked": 1,
+                     *             "answered": 1,
+                     *             "silent": 0,
+                     *             "answeredLate": 0,
+                     *             "waiting": 0
+                     *           },
+                     *           "averageAnswerMinutes": 0,
+                     *           "grade": "no-record",
+                     *           "verdict": "1 promise is open, none checked yet. Names a day 1 day after the committed one on average. Answered 1 of 1 question of the desk."
+                     *         },
+                     *         {
+                     *           "supplierId": "SUP-0002",
+                     *           "supplierName": "Golden Oven Bakery",
+                     *           "promises": {
+                     *             "made": 0,
+                     *             "kept": 0,
+                     *             "broken": 0,
+                     *             "open": 0,
+                     *             "bySupplier": 0
+                     *           },
+                     *           "keptPct": null,
+                     *           "averageShiftDays": null,
+                     *           "averageDaysLate": null,
+                     *           "requests": {
+                     *             "asked": 0,
+                     *             "answered": 0,
+                     *             "silent": 0,
+                     *             "answeredLate": 0,
+                     *             "waiting": 0
+                     *           },
+                     *           "averageAnswerMinutes": null,
+                     *           "grade": "no-record",
+                     *           "verdict": "No record yet: nothing promised, nothing asked."
+                     *         },
+                     *         {
+                     *           "supplierId": "SUP-0001",
+                     *           "supplierName": "North Pole Confections",
+                     *           "promises": {
+                     *             "made": 0,
+                     *             "kept": 0,
+                     *             "broken": 0,
+                     *             "open": 0,
+                     *             "bySupplier": 0
+                     *           },
+                     *           "keptPct": null,
+                     *           "averageShiftDays": null,
+                     *           "averageDaysLate": null,
+                     *           "requests": {
+                     *             "asked": 1,
+                     *             "answered": 0,
+                     *             "silent": 1,
+                     *             "answeredLate": 0,
+                     *             "waiting": 0
+                     *           },
+                     *           "averageAnswerMinutes": null,
+                     *           "grade": "no-record",
+                     *           "verdict": "No promise yet. Answered 0 of 1 question of the desk, silent once."
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SupplierWordList"];
+                };
+            };
+        };
+    };
+    getSupplierReply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The token of the question: the last part of `replyUrl`
+                 * @example 789d8ec69d9bd70c1d25af77a7343fa3ab4fb121
+                 */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The question */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "supplierName": "Harvest Hollow Nut Co.",
+                     *       "shipmentId": "feed-20261212-ss-034",
+                     *       "committedDeliveryDate": "2026-12-16",
+                     *       "pastDue": false,
+                     *       "daysOverdue": 0,
+                     *       "truck": "the truck due Dec 16",
+                     *       "cargo": [
+                     *         {
+                     *           "item": "PART008",
+                     *           "itemName": "Dark Chocolate Santas",
+                     *           "quantity": 490
+                     *         },
+                     *         {
+                     *           "item": "PART001",
+                     *           "itemName": "Candy Canes (12 ct)",
+                     *           "quantity": 410
+                     *         }
+                     *       ],
+                     *       "warehouse": {
+                     *         "name": "CrunchCo Distribution Center",
+                     *         "city": "Harrisburg"
+                     *       },
+                     *       "question": "Is your truck due Dec 16 on time?",
+                     *       "answers": [
+                     *         "on-time",
+                     *         "new-date",
+                     *         "not-coming",
+                     *         "dont-know"
+                     *       ],
+                     *       "earliestDate": "2026-12-14",
+                     *       "latestDate": "2027-02-12",
+                     *       "status": "open",
+                     *       "canAnswer": true,
+                     *       "askedAt": "2026-12-14T13:32:26Z",
+                     *       "waitUntil": "2026-12-14T15:32:26Z",
+                     *       "linkExpiresAt": "2026-12-16T13:32:26Z",
+                     *       "answered": null,
+                     *       "message": "Is your truck due Dec 16 on time?"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SupplierReplyCard"];
+                };
+            };
+            /** @description The link is not valid, or it has expired */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "This link is not valid, or it has expired."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Too many requests. Try again in a minute."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    postSupplierReply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The token of the question: the last part of `replyUrl`
+                 * @example 789d8ec69d9bd70c1d25af77a7343fa3ab4fb121
+                 */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "answer": "new-date",
+                 *       "date": "2026-12-17",
+                 *       "note": "The driver was held at the Ohio line."
+                 *     }
+                 */
+                "application/json": components["schemas"]["SupplierReply"];
+            };
+        };
+        responses: {
+            /** @description The question as it is now, answered */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "supplierName": "Harvest Hollow Nut Co.",
+                     *       "shipmentId": "feed-20261212-ss-034",
+                     *       "committedDeliveryDate": "2026-12-16",
+                     *       "pastDue": false,
+                     *       "daysOverdue": 0,
+                     *       "truck": "the truck due Dec 16",
+                     *       "cargo": [
+                     *         {
+                     *           "item": "PART008",
+                     *           "itemName": "Dark Chocolate Santas",
+                     *           "quantity": 490
+                     *         },
+                     *         {
+                     *           "item": "PART001",
+                     *           "itemName": "Candy Canes (12 ct)",
+                     *           "quantity": 410
+                     *         }
+                     *       ],
+                     *       "warehouse": {
+                     *         "name": "CrunchCo Distribution Center",
+                     *         "city": "Harrisburg"
+                     *       },
+                     *       "question": "Is your truck due Dec 16 on time?",
+                     *       "answers": [
+                     *         "on-time",
+                     *         "new-date",
+                     *         "not-coming",
+                     *         "dont-know"
+                     *       ],
+                     *       "earliestDate": "2026-12-14",
+                     *       "latestDate": "2027-02-12",
+                     *       "status": "answered",
+                     *       "canAnswer": false,
+                     *       "askedAt": "2026-12-14T13:32:26Z",
+                     *       "waitUntil": "2026-12-14T15:32:26Z",
+                     *       "linkExpiresAt": "2026-12-16T13:32:26Z",
+                     *       "answered": {
+                     *         "answer": "new-date",
+                     *         "date": "2026-12-17",
+                     *         "note": "The driver was held at the Ohio line.",
+                     *         "at": "2026-12-14T13:32:26Z",
+                     *         "via": "link"
+                     *       },
+                     *       "message": "Thank you. We expect the truck on Dec 17."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SupplierReplyCard"];
+                };
+            };
+            /** @description Not an answer this question takes */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "bad_request",
+                     *         "message": "With new-date, 'date' is the day the truck arrives, as YYYY-MM-DD."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The link is not valid, or it has expired */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "This link is not valid, or it has expired."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The question is answered already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "conflict",
+                     *         "message": "This question is answered already."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "Too many requests. Try again in a minute."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The production of SCO did not take the answer */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "sco_unavailable",
+                     *         "message": "The answer could not be taken in just now. Try again in a moment."
                      *       }
                      *     }
                      */

@@ -61,6 +61,7 @@ Issue Management and checks the next day whether the truck came:
   - [What if it is late, asked of SCO](#what-if-it-is-late-asked-of-sco)
   - [The trucks on a map](#the-trucks-on-a-map)
   - [Alerts when the desk is closed](#alerts-when-the-desk-is-closed)
+  - [The supplier answers himself](#the-supplier-answers-himself)
   - [The calendar](#the-calendar)
 - [The web interface](#the-web-interface)
   - [Today](#today)
@@ -262,6 +263,10 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Data/WriteOff.cls       the write-off log
   Data/Promise.cls        the promises of the suppliers about their trucks, and how each ended
   Data/Scenario.cls       the scenario analyses the desk asked SCO for, and the task of each
+  Data/Request.cls        the questions the desk sent suppliers about their trucks, and what came of each
+  Supplier/*.cls          "the supplier answers himself": the BPL process that asks, waits and
+                          weighs the answer, the door a supplier answers at without an account,
+                          the reader of the Telegram chat, the simulator, who keeps their word
   Data/PastCase.cls       past cases with a vector each, searched by IRIS Vector Search
   Data/Event.cls          the log of events: issues opened and closed, write-offs, late deliveries,
                           promises kept and broken, alerts raised
@@ -278,8 +283,8 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
                           SCO data model, the storm scenario
   API/Dispatch.cls        REST routes of /api/advent-desk/v1
   API/*.cls               one class per screen: Meta, Today, Summary, Lots, Suppliers, Shipments,
-                          Map, Stores, Promises, Scenario, Humidity, Advent, Issues, Baskets, Report,
-                          Events, Alerts, Ask, Model, Contest
+                          Map, Stores, Promises, Scenario, Requests, Humidity, Advent, Issues, Baskets,
+                          Report, Events, Alerts, Ask, Model, Contest
   Summary/*.cls           the morning brief: template, call to a Claude model from Embedded
                           Python, check of every number against the data
   Report/Morning.cls      the morning report as a PDF file, written in Embedded Python
@@ -898,6 +903,7 @@ those are switched on.
 | `lot.tooClose` | a lot came within the ship window and can no longer reach a store | `shipWindowDays`, 21 |
 | `humidity.high` | [the forecast](#the-humidity-forecast) has days above the humidity threshold; days in a row are one alert | `humidityPct`, 80 |
 | `promise.broken` | a supplier broke what it promised on the phone ([Following a call through](#following-a-call-through)) | |
+| `request.unanswered` | the desk asked a supplier about a truck itself and that settled nothing: no answer, "I don't know", "not coming" or a day past the horizon ([The supplier answers himself](#the-supplier-answers-himself)) | |
 
 The rules need no scheduler of their own. They run at the end of the nightly feed
 (`AdventDesk.Feed.Daily`), when the SCO production stores a new weather forecast,
@@ -1011,6 +1017,167 @@ of the channel, without the token and the password, and the alert shows
 The online demo has no channel: the deploy writes none of these variables and starts
 the stack without the profile `mail`, so `GET /alerts/settings` answers
 `not configured` twice there and the alerts stay on the desk.
+
+### The supplier answers himself
+
+The call sheet tells Sam whom to call. Most of those calls ask one thing, "is your
+truck on time?", and the supplier could answer that without Sam. So the desk asks
+for him, and gives Sam the call only when the answer settles nothing.
+
+```text
+question ──> supplier ──> answer in time ──> "on time" or a day by the horizon ──> a promise, no call
+                │                        └─> "don't know", "not coming", a day past the horizon ─┐
+                └─> no answer within the wait ──────────────────────────────────────────────────┴─> a task to call, an alert
+```
+
+One question is one run of a BPL process in the SCO production,
+[`AdventDesk.Supplier.Process`](src/AdventDesk/Supplier/Process.cls) (item `Advent Desk
+supplier answers`):
+
+1. **Ask.** The operation `Advent Desk supplier request` writes the message and sends
+   it over the channels of [the alerts](#alerts-when-the-desk-is-closed) that are on.
+   The contest dataset has no addresses of suppliers, so the message goes where the
+   alerts go: the mailbox and the Telegram chat of the warehouse. It carries a link
+   with a token of 40 random hex digits and a code of six for an answer in the chat.
+2. **Wait.** The operation defers its response, and the process waits for it with a
+   timer: two hours, or `ADVENT_DESK_SUPPLIER_WAIT_MINUTES`.
+3. **Weigh.** An answer in time that is "on time", or a day up to the horizon of the
+   plan, settles it. A named day becomes [a promise](#following-a-call-through) with
+   `source: supplier`, written into the SCO issue of the truck and checked by the
+   daily feed like one Sam wrote down. The desk prices that day
+   ([The price of a decision](#the-price-of-a-decision)) and asks SCO to count the same
+   delay by its scenario analysis
+   ([What if it is late, asked of SCO](#what-if-it-is-late-asked-of-sco)).
+4. **Escalate.** No answer, "I don't know", "not coming" or a day past the horizon:
+   the process gives the role "Warehouse manager" a Workflow task ("Call North Pole
+   Confections: no answer to the question of the desk about the truck due Dec 12, 67
+   baskets, $3,814 at stake") and the desk raises the alert `request.unanswered`.
+   The task is in `GET /tasks` next to the tasks of the scenario analyses, and is
+   answered the same way; the answer closes the question.
+
+The whole way of a question is one session in Visual Trace of the IRIS portal
+(`productionSessionId` of the question): the request, the timer, the answer or the
+alarm, the task and its answer. A truck is asked once at a time, a truck with an
+open promise or an open task is left alone, and a truck has one open task at most:
+a question that ends where SCO has opened a task already adds none.
+
+```bash
+# ask about one truck; "hold": true keeps the link with the caller
+curl -u sam -X POST -H 'Content-Type: application/json' -d '{"waitSeconds":60,"hold":true}' \
+  http://localhost:52773/api/advent-desk/v1/shipments/feed-20261212-ss-026/request
+# the questions and what came of them
+curl -u sam http://localhost:52773/api/advent-desk/v1/supplier-requests
+# who keeps their word
+curl -u sam http://localhost:52773/api/advent-desk/v1/suppliers/word
+```
+
+The call sheet (`GET /suppliers/{id}/call-sheet`) carries, for every truck, the
+question about it (`request`) and `needsCall`: who is left for Sam to call.
+
+#### I am the supplier
+
+To see it from the other side without configuring anything:
+
+```bash
+curl -u sam -X POST http://localhost:52773/api/advent-desk/v1/supplier-requests/demo
+```
+
+picks the truck that would cost the most (on December 14: `feed-20261212-ss-034`
+of Harvest Hollow Nut Co., 136 baskets behind it) and answers with `replyUrl`. That
+address is the door of the suppliers. It asks for no account:
+
+```bash
+curl http://localhost:52773/api/advent-desk/supplier/v1/reply/<token>
+curl -X POST -H 'Content-Type: application/json' \
+  -d '{"answer":"new-date","date":"2026-12-17","note":"The driver was held at the Ohio line."}' \
+  http://localhost:52773/api/advent-desk/supplier/v1/reply/<token>
+```
+
+`GET` gives what a reply page shows: the supplier, the truck, its cargo, the
+question and the answers it takes (a truck past its date cannot be "on time").
+Nothing of the plan of the warehouse is in it. `POST` is the answer. A moment later
+`GET /supplier-requests` says "Harvest Hollow Nut Co. answered about the truck due
+Dec 16: it arrives on Dec 17. No call needed.", with the price ("1 day late it
+arrives on Dec 17, still by Dec 24: no basket of the plan changes"), and
+`GET /suppliers/SUP-0004/promises` has the promise with `source: supplier`. Half a
+minute to some minutes later `scenario` of the question has what SCO counted for the
+same day: "No baskets lost".
+
+The web interface has no reply page yet, so the link in a message is the address
+of the API. `ADVENT_DESK_SUPPLIER_REPLY_URL` puts a page there instead
+(`https://.../reply.html?t={token}`).
+
+#### The door
+
+`/api/advent-desk/supplier/v1` is a web application of its own
+([`AdventDesk.Supplier.PublicApi`](src/AdventDesk/Supplier/PublicApi.cls)), the only
+one of Advent Desk without a sign-in. What stands between it and the rest:
+
+- It has two routes, `GET` and `POST /reply/{token}`, and no other.
+- A token opens one question, for 48 hours. A token that opens nothing, an expired
+  one and something that is no token all get the same `404`.
+- It is rate-limited: 12 requests a minute for a token, 20 a minute for tokens that
+  open nothing (for everybody together, so guessing closes the door for a minute),
+  120 a minute in all. Over that: `429` with `Retry-After: 60`.
+- Whoever comes in is `UnknownUser` to IRIS, with no roles. The application lends
+  one role while it answers, `AdventDesk_SupplierReply`, which the installer makes
+  with read and write on the database of the namespace and nothing else: no
+  portal, no SQL service, none of the SCO APIs.
+- An answer is checked against the question (an answer it takes, a day from today
+  to 60 days ahead, a note of 500 characters at most) and is taken once.
+
+The role is the price of having no account: the code behind the door can read and
+write the data of the namespace, so the door is kept to these two routes.
+
+#### Answers in the Telegram chat
+
+With the Telegram channel on, the rounds of the production
+([`AdventDesk.Supplier.RoundsService`](src/AdventDesk/Supplier/RoundsService.cls)) ask
+the bot for new messages every quarter of a minute (Bot API `getUpdates`) and take
+the ones of the configured chat that start with the code of a question:
+`A12C6B on time`, `A12C6B 2026-12-17`, `A12C6B not coming`, `A12C6B don't know`.
+The bot confirms in the chat. A bot gives its updates to one reader, so this does
+not work for a bot that has a webhook or another program reading it.
+
+This reader is tested on recorded updates
+([`AdventDesk.Test.Supplier`](src/AdventDesk/Test/Supplier.cls)); it has not been run
+against Telegram itself. Answers by e-mail are not read: the mail has the link.
+
+#### The desk asks by itself
+
+`ADVENT_DESK_SUPPLIER_REQUESTS=1` lets the rounds ask without Sam: every truck that
+is past its committed date or likely late by the model, once a day, five trucks a
+round, 200 questions a day at most. Off by default: a stack that was not told to
+writes to nobody.
+
+#### The simulator
+
+There are no suppliers behind the contest dataset, so nobody would answer. With
+`ADVENT_DESK_SUPPLIER_SIMULATOR=1` a component of the production answers in their
+place ([`AdventDesk.Supplier.Simulator`](src/AdventDesk/Supplier/Simulator.cls)).
+**It is a simulator: no supplier writes these answers**, the note of each says so
+and `GET /supplier-requests` says so in `settings`. What it answers follows from a
+seed (`ADVENT_DESK_SUPPLIER_SIMULATOR_SEED`), the truck and the day of the question,
+so the same stack on the same day plays the same story: about 30 trucks of 100 are
+"on time", 35 name a day by the horizon, 10 a day past it, 7 do not know, 3 are not
+coming and 15 stay silent; an answer comes 5 to 34 seconds after the question. The
+simulator switches the rounds on too. On December 14 with a wait of one minute the
+13 trucks at risk were asked within half a minute: ten answers settled it (eight
+named a day, two were on time), and one "don't know" and two silences became
+tasks to call.
+
+Do not switch it on together with a real channel: the message would go out and the
+simulator would answer it.
+
+#### Who keeps their word
+
+`GET /suppliers/word`, and `word` of every supplier in `GET /suppliers`, set the
+promises of a supplier against what happened: how many were kept, how far the
+promised day is from the committed one on average, how many questions of the desk
+it answered and how often it stayed silent, and a `grade` (`keeps-word` from 80%
+kept, `mixed` from 50%, `breaks-word` below, `no-record` while no promise is
+decided). A promise is decided by the daily check, so a fresh stack has
+`no-record` everywhere; the figures fill as the days pass.
 
 ### The calendar
 
@@ -1196,14 +1363,18 @@ The API also describes itself, from its own routes: `GET /docs`, see
 - Authentication: HTTP Basic with the application account
 - Implemented: `/meta`, `/today`, `/summary`, `/items`, `/lots/next`, `/lots`, `/writeoff`
   (GET and POST), `/suppliers`, `/suppliers/{id}`, `/suppliers/{id}/call-sheet`,
-  `/suppliers/{id}/promises` (GET and POST), `/shipments/inbound`, `/shipments/map`,
-  `/shipments/{id}/delay`, `/shipments/{id}/scenario` (POST), `/tasks`,
-  `/tasks/{id}/complete` (POST), `/stores`,
+  `/suppliers/{id}/promises` (GET and POST), `/suppliers/word`, `/shipments/inbound`,
+  `/shipments/map`, `/shipments/{id}/delay`, `/shipments/{id}/scenario` (POST),
+  `/shipments/{id}/request` (POST), `/supplier-requests`, `/supplier-requests/demo` (POST),
+  `/tasks`, `/tasks/{id}/complete` (POST), `/stores`,
   `/humidity` (GET), `/humidity/threshold` (PUT), `/humidity/history`, `/advent`,
   `/issues` (GET and POST), `/issues/{id}/resolve`, `/issues/{id}/similar`, `/baskets`,
   `/baskets/{id}`, `/report.pdf`, `/events`, `/alerts`, `/alerts/read` (POST),
   `/alerts/settings` (GET and PUT), `/alerts/test` (POST), `/ask` (POST), `/ask/examples`,
   `/model/late-delivery/accuracy`, `/contest`
+- Apart from these, with no account: `/api/advent-desk/supplier/v1/reply/{token}` (GET
+  and POST), where a supplier answers a question of the desk
+  ([The supplier answers himself](#the-supplier-answers-himself))
 - A route that is put into the contract before it is built answers `501` with
   `{"error":{"code":"not_implemented", ...}}`. There is none at the moment.
 

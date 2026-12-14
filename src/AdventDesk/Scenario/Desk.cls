@@ -54,7 +54,9 @@ Parameter TIMEOUT = 1800;
 /// started is 0 when the truck has an active run already, which is returned.
 /// extra is one more delay to try, in days, next to those of the template and
 /// the first delay that carries the truck past the horizon.
-ClassMethod Ask(shipmentId As %String, extra As %String = "", by As %String = "", Output run As AdventDesk.Data.Scenario, Output started As %Boolean) As %Status
+/// quiet asks for the figures only: such a run never leads to a task, does not
+/// hold the truck, and is started whatever else is open about it.
+ClassMethod Ask(shipmentId As %String, extra As %String = "", by As %String = "", Output run As AdventDesk.Data.Scenario, Output started As %Boolean, quiet As %Boolean = 0) As %Status
 {
     set sc = $$$OK, run = "", started = 0
     try {
@@ -63,10 +65,11 @@ ClassMethod Ask(shipmentId As %String, extra As %String = "", by As %String = ""
             quit
         }
         set shipmentId = info("id")
-        set active = ##class(AdventDesk.Data.Scenario).ActiveFor(shipmentId)
+        set active = $select(quiet: 0, 1: ##class(AdventDesk.Data.Scenario).ActiveFor(shipmentId))
         if active {
             set run = ##class(AdventDesk.Data.Scenario).%OpenId(active)
-            if $isobject(run) && '..TimedOut(run) quit
+            // A task that waits for its call stands as long as it takes
+            if $isobject(run) && ((run.status '= "queued") || '..TimedOut(run)) quit
             if $isobject(run) do ..Fail(run, "SCO did not answer within "_(..#TIMEOUT \ 60)_" minutes.")
             set run = ""
         }
@@ -98,6 +101,7 @@ ClassMethod Ask(shipmentId As %String, extra As %String = "", by As %String = ""
         set run.analysisId = answer.scenarioAnalysisId, run.days = days
         set run.askedOn = ##class(AdventDesk.Core.Dates).ToISO(todayH), run.horizon = ##class(AdventDesk.Core.Dates).ToISO(horizonH)
         set run.askedAt = $zdatetime($ztimestamp, 3, 1), run.askedBy = by
+        if quiet set run.quiet = 1, run.active = 0
         $$$ThrowOnError(run.%Save())
         set started = 1
     } catch ex {
@@ -175,7 +179,11 @@ ClassMethod Look(run As AdventDesk.Data.Scenario, report As %DynamicObject) [ Pr
         }
         do ..Keep(run)
         do report.%Set("completed", report.completed + 1, "number")
-        if (run.baskets > 0) && (run.recommended '= "") {
+        // A run asked for its figures leads to no task, and neither does one whose
+        // truck has an open task to call already: the manager is asked once
+        set other = ##class(AdventDesk.Data.Scenario).OpenTaskFor(run.shipmentId)
+        set asked = other && (other '= run.%Id())
+        if (run.baskets > 0) && (run.recommended '= "") && 'run.quiet && 'asked {
             // The possibility SCO recommends is chosen: SCO starts the call action of the template
             set answer = ..Sco("CompleteWorkflow", run.issueId, {"comment": (..ChoiceComment(run)), "selectedOption": (run.recommended)})
             if $isobject(answer) && (answer.Status = "Success") {
@@ -188,7 +196,7 @@ ClassMethod Look(run As AdventDesk.Data.Scenario, report As %DynamicObject) [ Pr
         } else {
             set run.followUp = "none", run.active = 0
             $$$ThrowOnError(run.%Save())
-            do ##class(AdventDesk.Issues.Sco).Close(run.issueId, ..NoRiskComment(run))
+            do ##class(AdventDesk.Issues.Sco).Close(run.issueId, $select(run.baskets > 0: ..FiguresComment(run, asked), 1: ..NoRiskComment(run)))
             do ..CleanUp(run.analysisId)
             do report.%Set("closed", report.closed + 1, "number")
         }
@@ -296,8 +304,8 @@ ClassMethod Complete(taskId As %String, outcome As %String, date As %String = ""
 /// The open task about a truck, "" when there is none
 ClassMethod OpenTask(shipmentId As %String) As %String
 {
-    set run = ##class(AdventDesk.Data.Scenario).%OpenId(##class(AdventDesk.Data.Scenario).ActiveFor(shipmentId))
-    quit $select($isobject(run) && (run.taskId '= "") && (run.taskStatus = "open"): run.taskId, 1: "")
+    set run = ##class(AdventDesk.Data.Scenario).%OpenId(##class(AdventDesk.Data.Scenario).OpenTaskFor(shipmentId))
+    quit $select($isobject(run) && (run.taskId '= ""): run.taskId, 1: "")
 }
 
 /// Is this the issue of a run that is not over yet? Such an issue belongs to the
@@ -411,6 +419,13 @@ ClassMethod IssueStatus(uid As %String) As %String
 ClassMethod ChoiceComment(run As AdventDesk.Data.Scenario) As %String [ Private ]
 {
     quit "Advent Desk plans for option "_run.recommended_" of the scenario analysis: "_..Stake(run.baskets, run.revenue)_" at stake. The warehouse manager is asked to call the supplier."
+}
+
+/// The note of an issue whose analysis found baskets at stake and was asked for
+/// its figures only, or about a truck the manager is asked to call about already
+ClassMethod FiguresComment(run As AdventDesk.Data.Scenario, asked As %Boolean) As %String [ Private ]
+{
+    quit "SCO scenario analysis: "_..Stake(run.baskets, run.revenue)_" at stake by option "_run.recommended_". "_$select(asked || (run.kind '= "scenario"): "The warehouse manager has a task to call about this truck already.", 1: "Counted for the answer the supplier gave the desk; no call is asked for by this analysis.")
 }
 
 ClassMethod NoRiskComment(run As AdventDesk.Data.Scenario) As %String [ Private ]
