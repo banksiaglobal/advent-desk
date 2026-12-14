@@ -34,9 +34,11 @@ function matches(template: string, path: string) {
 
 /**
  * The example of the first 2xx answer of an operation. When an operation lists
- * several named examples, the first one is taken (for /lots/next it is "found").
+ * several named examples, the one asked for by name is taken (for /humidity it is
+ * "storm" when the storm week is played), else the first one (for /lots/next it
+ * is "found").
  */
-export async function contractExample(method: HttpMethod, path: string): Promise<Example | null> {
+export async function contractExample(method: HttpMethod, path: string, name?: string): Promise<Example | null> {
   const all = await loadPaths()
   const template = Object.keys(all).find((t) => matches(t, path))
   const operation = template ? all[template][method.toLowerCase()] : undefined
@@ -46,8 +48,8 @@ export async function contractExample(method: HttpMethod, path: string): Promise
     const json = response.content?.['application/json']
     if (!json) continue
     if (json.example !== undefined) return { status: Number(code), body: json.example }
-    const first = json.examples && Object.values(json.examples)[0]
-    if (first) return { status: Number(code), body: first.value }
+    const named = json.examples && ((name && json.examples[name]) || Object.values(json.examples)[0])
+    if (named) return { status: Number(code), body: named.value }
   }
   return null
 }

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { listenToEvents, useEventsLink } from '../api/events'
 import type { DeskEvent } from '../api/types'
+import { notifyIfAway } from '../lib/notify'
 import { screenPath } from '../lib/routes'
 import './LiveEvents.css'
 
@@ -14,18 +15,33 @@ const SHOW_MS = 10_000
 // More at once would cover the page: the oldest go first
 const MAX_NOTES = 3
 
+/**
+ * A broken promise comes twice in a row with one title: promise.broken, then the
+ * alert.raised it causes. One note is enough, so a title already shown is skipped.
+ */
+function withoutRepeats(old: DeskEvent[], events: DeskEvent[]) {
+  const seen = new Set(old.map((e) => e.title))
+  return events.filter((e) => (seen.has(e.title) ? false : (seen.add(e.title), true)))
+}
+
 export function LiveEvents() {
   const client = useQueryClient()
+  const navigate = useNavigate()
   const [notes, setNotes] = useState<DeskEvent[]>([])
 
   useEffect(
     () =>
       listenToEvents((events) => {
-        setNotes((old) => [...old, ...events].slice(-MAX_NOTES))
-        // Every event changes some number: whatever is on the screen is read again
+        setNotes((old) => [...old, ...withoutRepeats(old, events)].slice(-MAX_NOTES))
+        // Every event changes some number: whatever is on the screen is read again,
+        // the bell in the header too
         client.invalidateQueries()
+        // An alert while the tab is in the background: a notification of the browser
+        for (const e of events) {
+          if (e.type === 'alert.raised') notifyIfAway(e.title, 'Advent Desk', () => navigate(screenPath(e.target, e.params)))
+        }
       }),
-    [client],
+    [client, navigate],
   )
 
   const dismiss = (id: number) => setNotes((old) => old.filter((n) => n.id !== id))

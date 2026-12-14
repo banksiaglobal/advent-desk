@@ -4,8 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request, type Loaded, type Query } from './client'
 import { usePreviewDay } from '../lib/preview'
 import type {
-  Advent, BasketDetail, BasketList, Humidity, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, NewIssue, NextLot, StoreList, SupplierDetail,
-  SimilarCase, Summary, SupplierList, InboundShipmentList, Today, Writeoff, WriteoffResult,
+  Advent, AlertList, AlertSettings, BasketDetail, CallSheet, NewPromise, SupplierPromise, BasketList, Humidity, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, NewIssue, NextLot, StoreList, SupplierDetail,
+  ShipmentDelay, SimilarCase, Summary, SupplierList, InboundShipmentList, Today, Writeoff, WriteoffResult,
 } from './types'
 
 function useGet<T>(path: string, query?: Query, enabled = true) {
@@ -30,9 +30,39 @@ export const useWriteoff = () => useGet<Writeoff>('/writeoff')
 export const useSuppliers = () => useGet<SupplierList>('/suppliers')
 export const useSupplier = (id?: string) => useGet<SupplierDetail>(`/suppliers/${encodeURIComponent(id ?? '')}`, undefined, !!id)
 export const useInbound = (supplier?: string) => useGet<InboundShipmentList>('/shipments/inbound', { supplier })
+// What a truck on the road costs if it is late: the days it can lose for free and the
+// price past them. Asked when Sam opens the truck, not for every row.
+export const useShipmentDelay = (id: string, enabled: boolean) =>
+  useGet<ShipmentDelay>(`/shipments/${encodeURIComponent(id)}/delay`, undefined, enabled)
+// What Sam has in hand when calling a supplier: its trucks on the road, the dearest
+// first, what each costs if it does not come, and the promises made so far
+export const useCallSheet = (id?: string) =>
+  useGet<CallSheet>(`/suppliers/${encodeURIComponent(id ?? '')}/call-sheet`, undefined, !!id)
+
+/**
+ * POST /suppliers/{id}/promises: what the supplier promised on the phone. The desk
+ * writes it into an issue of SCO and checks it the day after. With the real API the
+ * screens are read again; a sample answer (mock mode) is only shown, as re-reading
+ * would bring back the unchanged example.
+ */
+export function useMakePromise(supplier: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: NewPromise) =>
+      request<SupplierPromise>('POST', `/suppliers/${encodeURIComponent(supplier)}/promises`, { body }),
+    onSuccess: ({ sample }) => {
+      if (!sample) client.invalidateQueries()
+    },
+  })
+}
 export const useStores = () => useGet<StoreList>('/stores')
 // The week ahead at the warehouse, the alert threshold and the goods that go soft first
 export const useHumidity = () => useGet<Humidity>('/humidity')
+// The storm week of the own dataset, played: what /humidity and /today would say if
+// it were the forecast. The server answers for the one request and stores nothing.
+const STORM = { scenario: 'storm' }
+export const useStormHumidity = (enabled: boolean) => useGet<Humidity>('/humidity', STORM, enabled)
+export const useStormToday = (enabled: boolean) => useGet<Today>('/today', STORM, enabled)
 // What the air at the warehouse was like, from the own dataset
 export const useHumidityHistory = () => useGet<HumidityHistory>('/humidity/history')
 
@@ -161,4 +191,68 @@ export function useResolveIssue() {
     },
     (answer, { issue }) => ({ ...issue, status: 'closed', closedAt: answer.closedAt ?? new Date().toISOString() }),
   )
+}
+
+// Alerts (GET /alerts): kept on the desk until read, the same whatever day Sam looks
+// at, so they are asked for without ?today=. Every event reads them again (LiveEvents).
+type AlertChannelName = 'email' | 'telegram'
+
+export const useAlerts = (query: Query = {}, enabled = true) =>
+  useQuery({
+    queryKey: ['/alerts', query],
+    queryFn: () => request<AlertList>('GET', '/alerts', { query, anyDay: true }),
+    enabled,
+  })
+
+export const useAlertSettings = () =>
+  useQuery({
+    queryKey: ['/alerts/settings'],
+    queryFn: () => request<AlertSettings>('GET', '/alerts/settings', { anyDay: true }),
+  })
+
+/** POST /alerts/read: the named alerts, or all of them. One mark for the whole desk */
+export function useMarkAlertsRead() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (which: { ids: number[] } | { all: true }) =>
+      request<{ marked: number; unread: number; total: number }>('POST', '/alerts/read', { body: which }),
+    onSuccess: ({ sample }, which) => {
+      if (!sample) {
+        client.invalidateQueries({ queryKey: ['/alerts'] })
+        return
+      }
+      // A sample answer marks nothing: the cache is marked instead, so the bell moves
+      const ids = 'ids' in which ? new Set(which.ids) : null
+      client.setQueriesData<Loaded<AlertList>>({ queryKey: ['/alerts'] }, (old) => {
+        if (!old) return old
+        const alerts = old.data.alerts.map((a) => (!ids || ids.has(a.id) ? { ...a, read: true } : a))
+        const marked = old.data.alerts.filter((a) => !a.read && (!ids || ids.has(a.id))).length
+        return { ...old, data: { ...old.data, alerts, unread: Math.max(0, old.data.unread - marked) } }
+      })
+    },
+  })
+}
+
+/** PUT /alerts/settings: a threshold, or a channel on or off. The rules look again at once */
+export function useSetAlertSettings() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { thresholds?: Partial<AlertSettings['thresholds']>; channels?: Partial<Record<AlertChannelName, { enabled: boolean }>> }) =>
+      request<AlertSettings & { raised?: number }>('PUT', '/alerts/settings', { body }),
+    onSuccess: ({ sample }) => {
+      if (!sample) client.invalidateQueries()
+    },
+  })
+}
+
+/** POST /alerts/test: one test message over a channel */
+export function useTestAlertChannel() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (channel: AlertChannelName) =>
+      request<{ channel: AlertChannelName; sent: boolean; error: string | null; state: string }>('POST', '/alerts/test', { body: { channel } }),
+    onSuccess: ({ sample }) => {
+      if (!sample) client.invalidateQueries({ queryKey: ['/alerts/settings'] })
+    },
+  })
 }
