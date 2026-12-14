@@ -940,7 +940,9 @@ out. A pair that failed is left alone for 15 minutes.
 The terms of Google Maps Platform shape three things here:
 
 - A road is kept for 29 days at most and then deleted and asked for again: the terms
-  allow coordinates of the Routes API to be cached for 30 days.
+  allow coordinates of the Routes API to be cached for 30 days. The roads that are
+  too old are deleted whenever the map is asked for, and by the daily task a few
+  minutes after midnight, so they go on a server whose map nobody opens too.
 - A way with `route.source: google-routes` is content of Google. It is drawn on a
   Google map only, where the attribution of Google is on the map itself. The arcs
   are the desk's own arithmetic and may be drawn anywhere.
