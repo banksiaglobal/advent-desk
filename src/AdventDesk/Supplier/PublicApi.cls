@@ -10,7 +10,8 @@
 /// Nothing else is served here, and nothing of the plan of the warehouse is in
 /// an answer. Requests are counted by the minute: so many in all, so many for
 /// one token, so many with a token that does not exist; past that the answer is
-/// 429. The answer itself goes into the production (AdventDesk.Supplier.DeskService).
+/// 429. A question takes one answer; a body over 8 KB is not read. The answer
+/// itself goes into the production (AdventDesk.Supplier.DeskService).
 Class AdventDesk.Supplier.PublicApi Extends %CSP.REST
 {
 
@@ -29,6 +30,9 @@ Parameter PERMINUTE = 120;
 Parameter PERTOKEN = 12;
 
 Parameter UNKNOWN = 20;
+
+/// The most an answer weighs, in bytes: three short fields, a note of 500 characters
+Parameter MAXBODY = 8192;
 
 XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 {
@@ -49,6 +53,8 @@ ClassMethod Post(token As %String) As %Status
 {
     set request = ..Open(token, .refused)
     if '$isobject(request) quit refused
+    // Nobody has an account here: what is far too large for an answer is not read
+    if ..Weight() > ..#MAXBODY quit ..Refuse("413 Payload Too Large", "bad_request", "An answer is "_..#MAXBODY_" bytes at most.")
     set body = ##class(AdventDesk.API.Base).JsonBody(.given)
     if '$isobject(body) quit ..Refuse("400 Bad Request", "bad_request", "The body must be a JSON object with answer.")
     for key = "answer", "date", "note" {
@@ -67,6 +73,13 @@ ClassMethod Post(token As %String) As %Status
     if result.Code = "conflict" quit ..Refuse("409 Conflict", "conflict", result.Message)
     if result.Code = "unknown" quit ..Refuse("404 Not Found", "not_found", result.Message)
     quit ..Refuse("503 Service Unavailable", "sco_unavailable", result.Message)
+}
+
+/// The bytes of the body of the request
+ClassMethod Weight() As %Integer
+{
+    set content = %request.Content
+    quit $select($isobject(content): +content.Size, 1: $length(content))
 }
 
 /// The question of a token, when the request may be answered; refused is the
