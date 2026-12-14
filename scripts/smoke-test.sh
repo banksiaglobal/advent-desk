@@ -1149,9 +1149,13 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
     echo "ok   POST /night/run: $MADE action(s), all prepared for a signature"
     send "/night/run" '' 200 '"run":{"made":0,"done":0,"awaiting":0,"failed":0,"closed":0}'
     if [ "$MADE" != "0" ]; then
-      check "/night" 200 '"status":"awaiting","nightOf":"'"$TODAY"'"' '"can":{"approve":true,"reject":true,"cancel":false}' '"headline":"While the desk was closed it did nothing itself and prepared '
-      check "/summary" 200 '"night":"Night shift: the desk did nothing itself, '
-      check "/events?after=$LAST_EVENT&limit=200" 200 '"type":"night.report","title":"Night shift: the desk did nothing itself, ' "\"target\":\"today\",\"params\":{\"night\":\"$TODAY\"}"
+      # On a stack whose night shift has run already (the daily task, or a run by
+      # hand before this test) the report counts what was done then as well
+      DID="nothing itself"
+      grep -qF '"counts":{"done":0,' <<<"$ANSWER" || DID=""
+      check "/night" 200 '"status":"awaiting","nightOf":"'"$TODAY"'"' '"can":{"approve":true,"reject":true,"cancel":false}' "\"headline\":\"While the desk was closed it did $DID"
+      check "/summary" 200 "\"night\":\"Night shift: the desk did $DID"
+      check "/events?after=$LAST_EVENT&limit=200" 200 "\"type\":\"night.report\",\"title\":\"Night shift: the desk did $DID" "\"target\":\"today\",\"params\":{\"night\":\"$TODAY\"}"
     fi
     NIGHT="$(curl -s -u "$AUTH" "$BASE/night")"
     action_of() { grep -o "{\"id\":[0-9]*,\"kind\":\"$1\",\"level\":\"sign\",\"status\":\"awaiting\"" <<<"$NIGHT" | sed -n '1s/{"id":\([0-9]*\),.*/\1/p'; }
