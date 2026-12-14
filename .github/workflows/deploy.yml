@@ -83,6 +83,8 @@ jobs:
         env:
           DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          TELEGRAM_TOKEN: ${{ secrets.ADVENT_DESK_TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT: ${{ vars.ADVENT_DESK_TELEGRAM_CHAT_ID }}
         run: |
           git archive --format=tar.gz --output=release.tgz HEAD
           aws s3 cp --only-show-errors release.tgz "s3://$ReleaseBucket/releases/$REF.tgz"
@@ -103,6 +105,28 @@ jobs:
           esac
           aws ssm put-parameter --name "/$STACK/anthropic-api-key" --type SecureString \
             --value "${ANTHROPIC_API_KEY:-none}" --overwrite --query Version --output text
+          # Optional: the Telegram channel of the alerts, the same way. The token of the
+          # bot (secret ADVENT_DESK_TELEGRAM_TOKEN) is stored encrypted, the chat
+          # (variable ADVENT_DESK_TELEGRAM_CHAT_ID: a number, or a channel as @name) as
+          # it is. Without them "none" replaces what was stored before and the channel
+          # is off. Neither value is printed: the command answers with a version number.
+          # A blank or a line break pasted along with a value is dropped.
+          TELEGRAM_TOKEN="$(printf '%s' "$TELEGRAM_TOKEN" | tr -d '[:space:]')"
+          TELEGRAM_CHAT="$(printf '%s' "$TELEGRAM_CHAT" | tr -d '[:space:]')"
+          case "$TELEGRAM_TOKEN" in
+            *[!A-Za-z0-9:_-]*)
+              echo "::error::the secret ADVENT_DESK_TELEGRAM_TOKEN holds characters the token of a Telegram bot does not have"
+              exit 1 ;;
+          esac
+          case "$TELEGRAM_CHAT" in
+            *[!A-Za-z0-9@_-]*)
+              echo "::error::the variable ADVENT_DESK_TELEGRAM_CHAT_ID is the number of a chat or the name of a channel as @name"
+              exit 1 ;;
+          esac
+          aws ssm put-parameter --name "/$STACK/telegram-token" --type SecureString \
+            --value="${TELEGRAM_TOKEN:-none}" --overwrite --query Version --output text
+          aws ssm put-parameter --name "/$STACK/telegram-chat" --type String \
+            --value="${TELEGRAM_CHAT:-none}" --overwrite --query Version --output text
 
       - name: Deploy on the server
         env:
@@ -111,7 +135,7 @@ jobs:
           # The server fetches the release, unpacks it and runs deploy/aws/server-deploy.sh from it
           parameters="$(jq -n \
             --arg release "s3://$ReleaseBucket/releases/$REF.tgz" \
-            --arg settings "STACK=$STACK AWS_REGION=$AWS_REGION APP_USER=$APP_USER RESET=$RESET REF=$REF" \
+            --arg settings "STACK=$STACK AWS_REGION=$AWS_REGION APP_USER=$APP_USER RESET=$RESET REF=$REF PUBLIC_URL=${DemoUrl%/}/advent-desk/" \
             '{
               executionTimeout: ["3600"],
               commands: [
