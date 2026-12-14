@@ -88,6 +88,8 @@ ClassMethod Home(id As %Integer, Output issueId As %String) As %Status
     set supplier = $list(row, 2), shipment = $list(row, 3)
     set sc = $$$OK, opened = 0
     set issueId = ##class(AdventDesk.Issues.Sco).OpenAbout("SupplyShipment", shipment)
+    // The issue of a scenario analysis that still runs is not a home: SCO closes it with the analysis
+    if (issueId '= "") && ##class(AdventDesk.Scenario.Desk).Holds(issueId) set issueId = ""
     if issueId = "" set issueId = ##class(AdventDesk.Issues.Sco).OpenAbout("Supplier", supplier, "supplier")
     if issueId = "" {
         set title = ..IssueTitle(..SupplierName(supplier), ##class(AdventDesk.Core.Dates).ToH($list(row, 5)), ##class(AdventDesk.Core.Dates).ToH($list(row, 4)))
