@@ -3585,6 +3585,12 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: conflict, message: "This question is answered already." } }
+        "413":
+          description: The body is larger than an answer can be (8,192 bytes) and was not read
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: bad_request, message: "An answer is 8192 bytes at most." } }
         "429":
           description: Too many requests
           content:

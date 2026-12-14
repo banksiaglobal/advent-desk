@@ -1136,6 +1136,9 @@ one of Advent Desk without a sign-in. What stands between it and the rest:
 - It is rate-limited: 12 requests a minute for a token, 20 a minute for tokens that
   open nothing (for everybody together, so guessing closes the door for a minute),
   120 a minute in all. Over that: `429` with `Retry-After: 60`.
+- A question takes one answer: a second one is `409`. A body over 8,192 bytes is
+  not read (`413`).
+- A token is 40 hex digits from the cryptographic random source of IRIS (160 bits).
 - Whoever comes in is `UnknownUser` to IRIS, with no roles. The application lends
   one role while it answers, `AdventDesk_SupplierReply`, which the installer makes
   with read and write on the database of the namespace and nothing else: no
