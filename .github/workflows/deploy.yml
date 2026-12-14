@@ -85,6 +85,8 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           TELEGRAM_TOKEN: ${{ secrets.ADVENT_DESK_TELEGRAM_TOKEN }}
           TELEGRAM_CHAT: ${{ vars.ADVENT_DESK_TELEGRAM_CHAT_ID }}
+          GOOGLE_SERVER_KEY: ${{ secrets.BACKEND_GOOGLE_MAPS_API_KEY }}
+          GOOGLE_BROWSER_KEY: ${{ secrets.FRONTEND_GOOGLE_MAPS_API_KEY }}
         run: |
           git archive --format=tar.gz --output=release.tgz HEAD
           aws s3 cp --only-show-errors release.tgz "s3://$ReleaseBucket/releases/$REF.tgz"
@@ -127,6 +129,28 @@ jobs:
             --value="${TELEGRAM_TOKEN:-none}" --overwrite --query Version --output text
           aws ssm put-parameter --name "/$STACK/telegram-chat" --type String \
             --value="${TELEGRAM_CHAT:-none}" --overwrite --query Version --output text
+          # Optional: the two keys of the truck map on Google Maps, the same way, both
+          # encrypted. The server asks the Routes API for the roads with the first
+          # (secret BACKEND_GOOGLE_MAPS_API_KEY) and gives it to nobody; the second
+          # (secret FRONTEND_GOOGLE_MAPS_API_KEY) is the one the desk hands to the
+          # browser for the Maps JavaScript API. Without them "none" replaces what was
+          # stored before: the ways are arcs and the screen says the map has no key.
+          GOOGLE_SERVER_KEY="$(printf '%s' "$GOOGLE_SERVER_KEY" | tr -d '[:space:]')"
+          GOOGLE_BROWSER_KEY="$(printf '%s' "$GOOGLE_BROWSER_KEY" | tr -d '[:space:]')"
+          case "$GOOGLE_SERVER_KEY$GOOGLE_BROWSER_KEY" in
+            *[!A-Za-z0-9_-]*)
+              echo "::error::the secrets BACKEND_GOOGLE_MAPS_API_KEY and FRONTEND_GOOGLE_MAPS_API_KEY hold characters a Google API key does not have"
+              exit 1 ;;
+          esac
+          # The desk never hands its server key to a browser: given the same key twice
+          # it draws the roads and tells the screen that the map has no key
+          if [ -n "$GOOGLE_SERVER_KEY" ] && [ "$GOOGLE_SERVER_KEY" = "$GOOGLE_BROWSER_KEY" ]; then
+            echo "::warning::BACKEND_GOOGLE_MAPS_API_KEY and FRONTEND_GOOGLE_MAPS_API_KEY are the same key. The browser gets none: make a second key for the Maps JavaScript API"
+          fi
+          aws ssm put-parameter --name "/$STACK/google-server-key" --type SecureString \
+            --value="${GOOGLE_SERVER_KEY:-none}" --overwrite --query Version --output text
+          aws ssm put-parameter --name "/$STACK/google-browser-key" --type SecureString \
+            --value="${GOOGLE_BROWSER_KEY:-none}" --overwrite --query Version --output text
 
       - name: Deploy on the server
         env:
