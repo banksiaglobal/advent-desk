@@ -1001,7 +1001,7 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
   else
     echo "ok   POST /supplier-requests/demo: question $REQUEST to $ASKED_SUPPLIER about $ASKED_TRUCK, the link is held"
     send "/shipments/$ASKED_TRUCK/request" '{"hold":true}' 200 "{\"id\":$REQUEST,\"shipmentId\":\"$ASKED_TRUCK\"" '"started":false'
-    check "/supplier-requests?status=waiting" 200 "{\"id\":$REQUEST,\"shipmentId\":\"$ASKED_TRUCK\",\"supplierId\":\"$ASKED_SUPPLIER\"" '"channels":{"email":"off","telegram":"off","simulator":"off","link":"held"}' '"productionSessionId":"'
+    check "/supplier-requests?status=waiting" 200 "{\"id\":$REQUEST,\"shipmentId\":\"$ASKED_TRUCK\",\"supplierId\":\"$ASKED_SUPPLIER\"" '"channels":{"email":"off","telegram":"off","link":"held","simulator":"off"}' '"productionSessionId":"'
     check "/suppliers/$ASKED_SUPPLIER/call-sheet" 200 "\"request\":{\"id\":$REQUEST,\"shipmentId\":\"$ASKED_TRUCK\""
     # What the supplier sees: his truck and the question, nothing of the plan of the warehouse
     door "/reply/$TOKEN" 200 "" "\"shipmentId\":\"$ASKED_TRUCK\"" '"cargo":[{"item":"' '"question":"' '"answers":[' '"status":"open","canAnswer":true' '"answered":null'

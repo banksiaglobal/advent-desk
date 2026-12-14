@@ -225,8 +225,6 @@ ClassMethod PromiseObject(row As %List, todayH As %Integer, name As %String, ByR
     // The day the check decided it; null while it is open, and in a look ahead that only shows what the day would bring
     do ..SetOrNull(promise, "checkedOn", $list(row, 11))
     do ..SetOrNull(promise, "issueId", $list(row, 12))
-    // desk: written down from a call; supplier: the supplier answered a question of the desk himself
-    set promise.source = $listget(row, 15, "desk")
     set promise.lines = []
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT productId, quantityShipped FROM SC_Data.SupplyShipmentLine WHERE supplyShipmentId = ? ORDER BY lineNumber", $list(row, 3))
     while (rs.%SQLCODE = 0) && rs.%Next() {
@@ -234,6 +232,8 @@ ClassMethod PromiseObject(row As %List, todayH As %Integer, name As %String, ByR
         do line.%Set("quantity", +rs.%Get("quantityShipped"), "number")
         do promise.lines.%Push(line)
     }
+    // desk: written down from a call; supplier: the supplier answered a question of the desk himself
+    set promise.source = $listget(row, 15, "desk")
     quit promise
 }
 
