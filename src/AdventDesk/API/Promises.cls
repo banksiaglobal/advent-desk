@@ -65,6 +65,9 @@ ClassMethod Create(id As %String) As %Status
 
     set sc = ##class(AdventDesk.Core.Promises).Make(supplier, info("id"), promisedH, note, $username, .promise, .issue)
     if 'promise quit ..SendError("500 Internal Server Error", "internal", $system.Status.GetOneErrorText(sc))
+    // The task to call about this truck is answered with it (AdventDesk.Scenario.Desk)
+    set task = ##class(AdventDesk.Scenario.Desk).OpenTask(info("id"))
+    if task '= "" do ##class(AdventDesk.Scenario.Desk).Complete(task, "new-date", ##class(AdventDesk.Core.Dates).ToISO(promisedH), note, $username)
     // The other screens hear of a new issue now (GET /events)
     do ##class(AdventDesk.Events.Watch).Collect(1)
     do ##class(AdventDesk.API.Shipments).Names("SC_Data.Product", .products)
@@ -113,6 +116,9 @@ ClassMethod CallSheetBody(id As %String) As %DynamicObject
         set truck.notHere = option
         // The newest promise about this truck: open, or broken and the truck still not here
         if $data(promises("truck", shipment), promise) { set truck.promise = promise } else { do truck.%Set("promise", "", "null") }
+        // The open task to call about this truck, from a scenario analysis of SCO (GET /tasks)
+        set run = ##class(AdventDesk.Data.Scenario).%OpenId(##class(AdventDesk.Data.Scenario).ActiveFor(shipment))
+        if $isobject(run) && (run.taskId '= "") && (run.taskStatus = "open") { set truck.task = ##class(AdventDesk.API.Scenario).TaskObject(run) } else { do truck.%Set("task", "", "null") }
 
         set count = count + 1, overdue = overdue + truck.pastDue
         // The truck that costs the most first, then the one promised the earliest

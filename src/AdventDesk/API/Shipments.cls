@@ -110,6 +110,8 @@ ClassMethod Delay(id As %String) As %Status
     if (days '= "") && ((days '? 1.3N) || (days < 1) || (days > ..#MAXDELAYDAYS)) quit ..BadRequest("'days' is a delay in whole days, from 1 to "_..#MAXDELAYDAYS_".")
     set body = ..DelayBody(id, days)
     if '$isobject(body) quit ..NotFound("Shipment '"_id_"' is not on the road.")
+    // Where the figures are from: SCO scenario analysis, when it has counted the same
+    do ##class(AdventDesk.API.Scenario).Mark(body)
     quit ..Send(body)
 }
 
