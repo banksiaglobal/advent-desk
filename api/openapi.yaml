@@ -123,6 +123,7 @@ tags:
   - name: Issues
   - name: Advent
   - name: Baskets
+  - name: Portfolio
   - name: Reports
   - name: Events
   - name: Alerts
@@ -2119,6 +2120,34 @@ paths:
         truck left from, and for every truck its way as a line and its expected
         position as a point, with coordinates as longitude, latitude.
 
+        **A moment ahead.** `at` also takes a moment with its date, as
+        `at=2026-12-15T12:00:00Z`, from the first second of the application date to
+        the last of `horizon`; outside of that the answer is `400` with the two
+        ends (`"'at' is a moment from 2026-12-14T00:00:00Z to 2026-12-24T23:59:59Z,
+        the day of the desk to the end of its horizon. 2026-12-25T00:00:00Z is
+        outside."`), and a date that is no moment, or one with another offset than
+        Z, is `400` too. When the moment is ahead of now, the answer is a forecast and says so:
+        `forecast` is true, `asOf` is the moment the facts are of (now), and `at`
+        the moment the positions are for. The trucks are the same, with the same
+        facts (`plannedArrival`, `expectedArrival`, `overdue`, `atRisk`, the price);
+        `progress` and `position` are moved on to `at`. `arrived.planned` says that
+        the committed arrival has passed by then, `arrived.expected` that the
+        expected arrival has: such a truck stands at the warehouse with a progress
+        of 1. A truck due by its plan and not here by the forecast has
+        `arrived: {planned: true, expected: false}`. `departed` is false for a truck
+        that leaves later than `at`. `moment` counts all of it and says it in one
+        sentence (`moment.summary`).
+
+        The forecast is arithmetic on what the desk knows, and `notes.moment` says
+        from what: the committed arrival, the chance of a late arrival from the
+        late-delivery model and the average lateness of the late deliveries of the
+        supplier. It is no promise of an hour. The trucks of a forecast are those on
+        the road now: the contest data has no shipment that is yet to leave, and
+        the nightly feed brings new ones. A moment that has passed, or a time of the
+        day without a date, gives the map with the facts of that moment, as before
+        (`forecast` false). The roads are not asked for again: a moment moves the
+        truck along the same way.
+
         **Roads.** The map is drawn on Google Maps, and `map` in every answer says
         what the screen needs for that: `provider`, the key of the browser for the
         Maps JavaScript API (`browserKey`, null when the server has none: the screen
@@ -2141,7 +2170,7 @@ paths:
         The server key is in no answer of this API.
       operationId: getShipmentMap
       parameters:
-        - { name: at, in: query, required: false, schema: { type: string, pattern: "^[0-9]{2}:[0-9]{2}(:[0-9]{2})?$" }, example: "15:30", description: "Time of the application date, UTC, as HH:MM or HH:MM:SS. Default: now" }
+        - { name: at, in: query, required: false, schema: { type: string, pattern: "^([0-9]{2}:[0-9]{2}(:[0-9]{2})?|[0-9]{4}-[0-9]{2}-[0-9]{2}([Tt][0-9]{2}:[0-9]{2}(:[0-9]{2})?)?[Zz]?)$" }, example: "15:30", description: "Time of the application date, UTC, as HH:MM or HH:MM:SS. Default: now. Or a moment with its date, UTC, as `2026-12-15T12:00:00Z`, `2026-12-15T12:00` or `2026-12-15` (its noon), from the application date to the last second of `horizon`: ahead of now it gives a forecast" }
         - { name: format, in: query, required: false, schema: { type: string, enum: [json, geojson], default: json } }
         - { $ref: "#/components/parameters/Today" }
       responses:
@@ -2445,6 +2474,120 @@ paths:
                       routesNote: "Every way is the road from the Google Maps Platform Routes API."
                       attribution: "Google Maps"
                       terms: "A way with route.source google-routes is content of Google Maps Platform: draw it on a Google map only (Maps JavaScript API), where the attribution of Google is on the map. The desk keeps it for 29 days at most and asks for it again."
+                tomorrow:
+                  summary: "Asked on December 14 at 18:04 UTC for `at=2026-12-15T12:00:00Z`, tomorrow noon: a forecast. Three of the 52 trucks are shown: one that is here by then, one due by its plan and not here by the forecast, one on the road either way"
+                  value:
+                    today: "2026-12-14"
+                    at: "2026-12-15T12:00:00Z"
+                    horizon: "2026-12-24"
+                    notes:
+                      coordinates: "The places and their coordinates are those of SC_Data.Location, from the contest dataset."
+                      route: "Illustrative: the great-circle arc between the two places, not a road. The desk has no routes and asks no routing service."
+                      position: "Illustrative: where a truck moving evenly from its ship time would be at 'at', by its committed arrival (planned) and by the forecast (expected). SCO has no tracking for these shipments."
+                      forecast: "expectedArrival is the committed arrival plus the chance of a late arrival from the late-delivery model times the average lateness of the late deliveries of the supplier. A truck past its committed date gets the committed arrival plus that average. When that moment has passed and the truck is not here, overdue is true and expectedArrival is 9:00 UTC of the next day. progress.expected is the share of the time to the forecast that has passed, and stops at 0.97: a truck on the road is not at the dock."
+                      price: "notHere is the count of GET /shipments/{id}/delay for a truck that does not arrive by the horizon."
+                      moment: "A forecast, not a fact: 'at' is ahead of asOf, the moment the facts are of. The trucks are those on the road at asOf; the data has none that are yet to leave, and the nightly feed brings new ones. By the plan a truck is at the dock from its committed arrival. By the forecast it is there from expectedArrival: the committed arrival, plus the chance of a late arrival from the late-delivery model times the average lateness of the late deliveries of the supplier. That is an average of what happened before, not the hour a truck will come."
+                    warehouse: {"locationId": "LOC-WARE-001", "name": "CrunchCo Distribution Center", "city": "Harrisburg", "region": "PA", "country": "USA", "lat": 40.26407, "lon": -76.79541}
+                    counts: {"onTheRoad": 52, "atRisk": 13, "pastDue": 7, "withoutPlace": 0}
+                    suppliers:
+                      - {"locationId": "SUP-0005", "name": "SUP-0005", "city": "Omaha", "region": "NE", "country": "USA", "lat": 41.256537, "lon": -95.934502, "supplierId": "SUP-0005", "supplierName": "Prairie Crunch Snacks", "trucks": 11, "route": {"kind": "great-circle", "distanceKm": 1612.5, "source": "arc", "durationHours": null, "encodedPolyline": null, "fetchedAt": null}}
+                      - {"locationId": "SUP-0002", "name": "SUP-0002", "city": "Pittsburgh", "region": "PA", "country": "USA", "lat": 40.440625, "lon": -79.995886, "supplierId": "SUP-0002", "supplierName": "Golden Oven Bakery", "trucks": 11, "route": {"kind": "great-circle", "distanceKm": 271.9, "source": "arc", "durationHours": null, "encodedPolyline": null, "fetchedAt": null}}
+                      - {"locationId": "SUP-0004", "name": "SUP-0004", "city": "Fresno", "region": "CA", "country": "USA", "lat": 36.737798, "lon": -119.787125, "supplierId": "SUP-0004", "supplierName": "Harvest Hollow Nut Co.", "trucks": 8, "route": {"kind": "great-circle", "distanceKm": 3725, "source": "arc", "durationHours": null, "encodedPolyline": null, "fetchedAt": null}}
+                    trucks:
+                      - id: "c6d23c7e-1f67-48b8-bba8-e670e7429d79"
+                        supplierId: "SUP-0005"
+                        supplierName: "Prairie Crunch Snacks"
+                        committedDeliveryDate: "2026-12-12"
+                        pastDue: true
+                        lateChancePct: null
+                        likelyLate: true
+                        carrier: "FedEx"
+                        cargo: [{"item": "PART015", "itemName": "Chocolate Covered Pretzels (8 oz)", "quantity": 60}]
+                        departedAt: "2026-12-11T09:00:00Z"
+                        plannedArrival: "2026-12-12T09:00:00Z"
+                        expectedArrival: "2026-12-14T19:33:36Z"
+                        expectedDelayHours: 58.6
+                        overdue: false
+                        slackDays: 10
+                        slack: "Promised for Dec 12 and not here yet: it can take 10 more days and still be here by Dec 24."
+                        origin: {"locationId": "SUP-0005", "name": "SUP-0005", "city": "Omaha", "region": "NE", "country": "USA", "lat": 41.256537, "lon": -95.934502}
+                        destination: {"locationId": "LOC-WARE-001", "name": "CrunchCo Distribution Center", "city": "Harrisburg", "region": "PA", "country": "USA", "lat": 40.26407, "lon": -76.79541}
+                        route: {"kind": "great-circle", "distanceKm": 1612.5, "points": [[41.25654, -95.9345], [41.29849, -94.18118], [41.3138, -92.42632], [41.30246, -90.67135], [41.26449, -88.91771], [41.19994, -87.16682], [41.10894, -85.42008], [40.99163, -83.67888], [40.84823, -81.94454], [40.67897, -80.21837], [40.48415, -78.5016], [40.26407, -76.79541]], "source": "arc", "durationHours": null}
+                        progress: {"planned": 1, "expected": 1}
+                        position: {"planned": [40.26407, -76.79541], "expected": [40.26407, -76.79541]}
+                        notHere: {"kind": "revenue", "currency": "USD", "display": "No baskets lost", "summary": "No basket waits for this truck: the shelf and the other trucks cover every part it brings.", "baskets": 0, "revenue": 0}
+                        atRisk: true
+                        risk: "Past its committed date by 2 days; no basket waits for it."
+                        promise: null
+                        task: null
+                        target: "suppliers"
+                        params: {"supplier": "SUP-0005", "shipment": "c6d23c7e-1f67-48b8-bba8-e670e7429d79"}
+                        departed: true
+                        arrived: {"planned": true, "expected": true}
+                      - id: "16e41dfe-ba95-45be-bf62-c17d0a4a62e5"
+                        supplierId: "SUP-0002"
+                        supplierName: "Golden Oven Bakery"
+                        committedDeliveryDate: "2026-12-13"
+                        pastDue: true
+                        lateChancePct: null
+                        likelyLate: true
+                        carrier: "UPS"
+                        cargo: [{"item": "PART011", "itemName": "Honey Roasted Cashews (8 oz)", "quantity": 100}, {"item": "PART016", "itemName": "Gift Basket & Wrap Set", "quantity": 130}]
+                        departedAt: "2026-12-10T09:00:00Z"
+                        plannedArrival: "2026-12-13T09:00:00Z"
+                        expectedArrival: "2026-12-15T18:36:00Z"
+                        expectedDelayHours: 57.6
+                        overdue: false
+                        slackDays: 10
+                        slack: "Promised for Dec 13 and not here yet: it can take 10 more days and still be here by Dec 24."
+                        origin: {"locationId": "SUP-0002", "name": "SUP-0002", "city": "Pittsburgh", "region": "PA", "country": "USA", "lat": 40.440625, "lon": -79.995886}
+                        destination: {"locationId": "LOC-WARE-001", "name": "CrunchCo Distribution Center", "city": "Harrisburg", "region": "PA", "country": "USA", "lat": 40.26407, "lon": -76.79541}
+                        route: {"kind": "great-circle", "distanceKm": 271.9, "points": [[40.44063, -79.99589], [40.36338, -78.39355], [40.26407, -76.79541]], "source": "arc", "durationHours": null}
+                        progress: {"planned": 1, "expected": 0.9491}
+                        position: {"planned": [40.26407, -76.79541], "expected": [40.27518, -76.95788]}
+                        notHere: {"kind": "revenue", "currency": "USD", "display": "No baskets lost", "summary": "No basket waits for this truck: the shelf and the other trucks cover every part it brings.", "baskets": 0, "revenue": 0}
+                        atRisk: true
+                        risk: "Past its committed date by 1 day; no basket waits for it."
+                        promise: null
+                        task: null
+                        target: "suppliers"
+                        params: {"supplier": "SUP-0002", "shipment": "16e41dfe-ba95-45be-bf62-c17d0a4a62e5"}
+                        departed: true
+                        arrived: {"planned": true, "expected": false}
+                      - id: "feed-20261212-ss-034"
+                        supplierId: "SUP-0004"
+                        supplierName: "Harvest Hollow Nut Co."
+                        committedDeliveryDate: "2026-12-16"
+                        pastDue: false
+                        lateChancePct: 24
+                        likelyLate: false
+                        carrier: "UPS"
+                        cargo: [{"item": "PART001", "itemName": "Candy Canes (12 ct)", "quantity": 410}, {"item": "PART008", "itemName": "Dark Chocolate Santas", "quantity": 490}]
+                        departedAt: "2026-12-12T09:00:00Z"
+                        plannedArrival: "2026-12-16T09:00:00Z"
+                        expectedArrival: "2026-12-17T00:26:12Z"
+                        expectedDelayHours: 15.4
+                        overdue: false
+                        slackDays: 8
+                        slack: "Promised for Dec 16: it can be 8 days late and still be here by Dec 24."
+                        origin: {"locationId": "SUP-0004", "name": "SUP-0004", "city": "Fresno", "region": "CA", "country": "USA", "lat": 36.737798, "lon": -119.787125}
+                        destination: {"locationId": "LOC-WARE-001", "name": "CrunchCo Distribution Center", "city": "Harrisburg", "region": "PA", "country": "USA", "lat": 40.26407, "lon": -76.79541}
+                        route: {"kind": "great-circle", "distanceKm": 3725, "points": [[36.7378, -119.78713], [37.17422, -118.20164], [37.58928, -116.59818], [37.98241, -114.97722], [38.35306, -113.3393], [38.7007, -111.68506], [39.0248, -110.0152], [39.32489, -108.33054], [39.6005, -106.63196], [39.85118, -104.92042], [40.07653, -103.19697], [40.27618, -101.46273], [40.44979, -99.7189], [40.59707, -97.96672], [40.71777, -96.2075], [40.81166, -94.44261], [40.8786, -92.67343], [40.91846, -90.90139], [40.93117, -89.12795], [40.91671, -87.35455], [40.8751, -85.58266], [40.80641, -83.81372], [40.71078, -82.04914], [40.58836, -80.29034], [40.43937, -78.53866], [40.26407, -76.79541]], "source": "arc", "durationHours": null}
+                        progress: {"planned": 0.7813, "expected": 0.673}
+                        position: {"planned": [40.89793, -86.41074], "expected": [40.91345, -91.21164]}
+                        notHere: {"kind": "revenue", "currency": "USD", "display": "136 baskets, $7,744", "summary": "136 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then.", "baskets": 136, "revenue": 7743.64}
+                        atRisk: false
+                        risk: null
+                        promise: null
+                        task: null
+                        target: "suppliers"
+                        params: {"supplier": "SUP-0004", "shipment": "feed-20261212-ss-034"}
+                        departed: true
+                        arrived: {"planned": false, "expected": false}
+                    map: {"provider": "google-maps", "browserKey": null, "state": "no-key", "routes": "arc", "routesReason": "no-key", "routesNote": "No server key for the Routes API (BACKEND_GOOGLE_MAPS_API_KEY): the ways are great-circle arcs.", "attribution": null, "terms": "The arcs are the desk's own arithmetic and may be drawn on any map."}
+                    asOf: "2026-12-14T18:04:29Z"
+                    forecast: true
+                    moment: {"at": "2026-12-15T12:00:00Z", "asOf": "2026-12-14T18:04:29Z", "forecast": true, "trucks": 52, "notLeft": 0, "arrived": {"planned": 22, "expected": 2}, "onTheRoad": {"planned": 30, "expected": 50}, "lateByThen": 20, "atRisk": 11, "summary": "By Dec 15, 12:00 UTC, of the 52 trucks on the road now: 22 due by their plan, 2 here by the forecast, 50 still on the road, 11 of them at risk."}
             application/geo+json:
               schema: { $ref: "#/components/schemas/TruckMapGeoJson" }
               examples:
@@ -5090,6 +5233,445 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: "bad_request", message: weeks is a whole number from 1 to 12. } }
 
+  /portfolio:
+    get:
+      tags: [Portfolio]
+      summary: What to pay for tonight under a budget
+      description: |
+        The portfolio of decisions. The desk lists the things that can be paid for
+        tonight to save baskets of the plan to the horizon (`recommended.actions`,
+        `notChosen`): a truck brought in on time (`kind: expedite`) and a rush
+        order of a part that is short (`kind: order`). For `?budget=` it answers
+        with the set of them that saves the most revenue among the sets that cost
+        no more than the budget. Without `budget` it answers with the set that
+        leaves the most after its own cost (`net`), and `budget` is `null`.
+
+        How a set is weighed. A scenario is one way the days to the horizon can
+        go: every truck on the road comes on its committed day or late (with the
+        chance the late-delivery model gives it, and then by as many days as a
+        late truck of the past), and the stores ask for a little more or less
+        than the demand plan. In a scenario the supply is the shelf and the trucks
+        that are in by the horizon, and what it builds is counted by the rule of
+        the Baskets screen (a part that several baskets use is divided between
+        them in proportion), each basket at its average price in the store orders.
+        An action adds supply where it changes something: a paid truck where it
+        would have come after the horizon, an order where it arrives by the
+        horizon. What a set saves in a scenario is the revenue built with it less
+        the revenue built without. `saved.expected` is the average over the
+        scenarios, `saved.p10` and `saved.p90` the scenario a tenth and nine tenths
+        of the way up, `saved.baskets` the average in baskets.
+
+        The scenarios follow from a seed (`scenarios.seed`): the same data and the
+        same seed give the same answer to the letter. `method.name` says how the
+        sets were found: `exact` (every set of the actions was counted; with 12
+        actions or fewer), `greedy` (too many actions: sets were built one action
+        at a time and improved by exchanges, and nothing proves that no better set
+        exists) or `none` (there is nothing to pay for).
+
+        The answer is counted once and kept: by the daily task at night, and by the
+        first question of a day that has none yet. This address reads what is kept
+        and counts nothing, so it answers at once. `computedAt` is when it was
+        counted; `stale: true` says that the demand, the shelf, a truck, a chance
+        or a price has changed since, and `POST /portfolio/run` counts it again.
+
+        What an expedite costs, the premium of a rush order and how far the demand
+        may differ from the plan are assumptions: the data of SCO does not hold
+        them. They are named with their values in `GET /portfolio/curve`
+        (`assumptions`), and `costHow` of every action says which one its cost
+        leans on. The price of a part and of a basket, the chances and the lateness
+        of the past are data.
+
+        `next` is the next step of the curve: the budget it needs and what it
+        saves, `null` when no larger budget buys anything more. `warning` is there
+        when the set goes past the point that leaves the most after its cost: the
+        extra money brings back less than it costs. `?today=` counts the portfolio
+        of the previewed day for this one answer and keeps nothing.
+      operationId: getPortfolio
+      parameters:
+        - name: budget
+          in: query
+          required: false
+          description: The money that can be spent, from 0 to 100,000,000, as `1500` or `1500.50`. Without it the answer is the set that leaves the most after its own cost.
+          schema: { type: number, minimum: 0, maximum: 100000000 }
+          example: 1200
+        - { $ref: "#/components/parameters/Today" }
+      responses:
+        "200":
+          description: The set to take, what it costs and saves, and what is left out
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PortfolioChoice" }
+              examples:
+                budget:
+                  summary: December 14 with 1,200 dollars
+                  value:
+                    today: "2026-12-14"
+                    horizon: "2026-12-24"
+                    currency: "USD"
+                    computedAt: "2026-12-14T20:18:40Z"
+                    stale: false
+                    method:
+                      name: "exact"
+                      actions: 2
+                      sets: 3
+                      note: "Every one of the 3 sets of the 2 actions was counted in every scenario: for each budget the set that saves the most is the best there is."
+                    scenarios:
+                      count: 300
+                      seed: "advent-desk"
+                      note: "In every scenario each truck on the road comes on its committed day or late: late with the chance the late-delivery model gives it (40%, the share of the 1,771 trucks of the past, when the model gives none), and then by as many days as a late truck of the past. A truck past its date comes after as many more days as the trucks that were late for longer. The stores ask for the demand plan, 10% more or less. The same seed gives the same scenarios."
+                    baseline:
+                      asked: 89381.9
+                      expected: 85289.07
+                      p10: 83804.2
+                      p90: 86743.59
+                      lost: 4092.83
+                      baskets: 1609.6
+                      note: "With nothing paid for: the revenue of the baskets the shelf and the trucks that are in by Dec 24 build, on average over the scenarios and in the scenario a tenth and nine tenths of the way up. `asked` is the revenue of everything the stores ask for, `lost` what of it is not built: no set of actions can save more."
+                    budget: 1200
+                    recommended:
+                      cost: 1090.05
+                      left: 109.95
+                      saved:
+                        expected: 3179.08
+                        p10: 1079.81
+                        p90: 4099.28
+                        baskets: 55.8
+                      net: 2089.03
+                      actions:
+                        - id: "order:PART008:1"
+                          kind: "order"
+                          title: "Rush-order 258 units of Dark Chocolate Santas (PART008)"
+                          part:
+                            id: "PART008"
+                            name: "Dark Chocolate Santas"
+                          units: 258
+                          level: "half"
+                          costHow: "258 units at $3.25, the price in the purchase orders, and 30% for the rush (the premium is an assumption)."
+                          why: "In half of the scenarios at least 258 units are missing by Dec 24. The order arrives by Dec 24 in 300 of 300 scenarios."
+                          cost: 1090.05
+                          scenarios: 300
+                          alone:
+                            expected: 3179.08
+                            p10: 1079.81
+                            p90: 4099.28
+                            baskets: 55.8
+                      summary: "Spend $1,090.05: Rush-order 258 units of Dark Chocolate Santas (PART008). It saves $3,179 of revenue on average ($1,080 to $4,099 in eight scenarios of ten), about 56 baskets, and leaves $2,089 after its own cost."
+                    rule: "A set of actions is worth the revenue of the baskets that are built with it and not without it, on average over the scenarios. Under a budget the desk takes the set that saves the most among those that cost no more; `net` is what it saves less what it costs."
+                    notChosen:
+                      - id: "order:PART008:2"
+                        title: "Rush-order 177 units of Dark Chocolate Santas (PART008)"
+                        cost: 747.83
+                        reason: "no-room"
+                        note: "It fits the budget alone, but not together with the set, and the set saves more."
+                    next:
+                      budget: 1837.88
+                      more: 637.88
+                      saved:
+                        expected: 3989.03
+                        p10: 1079.81
+                        p90: 6818.8
+                        baskets: 70.1
+                      net: 2151.15
+                      actions: ["order:PART008:1", "order:PART008:2"]
+                      note: "With $1,837.88 the set saves $3,989 on average, $810 more than this one."
+                    notes: ["Every action brings the same part, Dark Chocolate Santas (PART008): the sets differ only in how many units of it arrive by Dec 24, and what each unit is worth falls once the baskets it goes into are built.", "52 trucks are on the road. None is worth paying for: in every scenario the truck is in by Dec 24 anyway, or the parts it carries are not short without it.", "Three figures of every cost are assumptions and are named in GET /portfolio/curve: what an expedite costs, the premium of a rush order, and how far the demand may differ from the plan."]
+                noBudget:
+                  summary: December 14 without a budget, the set that leaves the most after its cost
+                  value:
+                    today: "2026-12-14"
+                    horizon: "2026-12-24"
+                    currency: "USD"
+                    computedAt: "2026-12-14T20:18:40Z"
+                    stale: false
+                    method:
+                      name: "exact"
+                      actions: 2
+                      sets: 3
+                      note: "Every one of the 3 sets of the 2 actions was counted in every scenario: for each budget the set that saves the most is the best there is."
+                    scenarios:
+                      count: 300
+                      seed: "advent-desk"
+                      note: "In every scenario each truck on the road comes on its committed day or late: late with the chance the late-delivery model gives it (40%, the share of the 1,771 trucks of the past, when the model gives none), and then by as many days as a late truck of the past. A truck past its date comes after as many more days as the trucks that were late for longer. The stores ask for the demand plan, 10% more or less. The same seed gives the same scenarios."
+                    baseline:
+                      asked: 89381.9
+                      expected: 85289.07
+                      p10: 83804.2
+                      p90: 86743.59
+                      lost: 4092.83
+                      baskets: 1609.6
+                      note: "With nothing paid for: the revenue of the baskets the shelf and the trucks that are in by Dec 24 build, on average over the scenarios and in the scenario a tenth and nine tenths of the way up. `asked` is the revenue of everything the stores ask for, `lost` what of it is not built: no set of actions can save more."
+                    budget: null
+                    recommended:
+                      cost: 1837.88
+                      left: null
+                      saved:
+                        expected: 3989.03
+                        p10: 1079.81
+                        p90: 6818.8
+                        baskets: 70.1
+                      net: 2151.15
+                      actions:
+                        - id: "order:PART008:1"
+                          kind: "order"
+                          title: "Rush-order 258 units of Dark Chocolate Santas (PART008)"
+                          part:
+                            id: "PART008"
+                            name: "Dark Chocolate Santas"
+                          units: 258
+                          level: "half"
+                          costHow: "258 units at $3.25, the price in the purchase orders, and 30% for the rush (the premium is an assumption)."
+                          why: "In half of the scenarios at least 258 units are missing by Dec 24. The order arrives by Dec 24 in 300 of 300 scenarios."
+                          cost: 1090.05
+                          scenarios: 300
+                          alone:
+                            expected: 3179.08
+                            p10: 1079.81
+                            p90: 4099.28
+                            baskets: 55.8
+                        - id: "order:PART008:2"
+                          kind: "order"
+                          title: "Rush-order 177 units of Dark Chocolate Santas (PART008)"
+                          part:
+                            id: "PART008"
+                            name: "Dark Chocolate Santas"
+                          units: 177
+                          level: "rest"
+                          costHow: "177 units at $3.25, the price in the purchase orders, and 30% for the rush (the premium is an assumption)."
+                          why: "With the order of 258 units it makes 435: in one scenario of ten that many or more are missing by Dec 24. The order arrives by Dec 24 in 298 of 300 scenarios."
+                          cost: 747.83
+                          scenarios: 298
+                          alone:
+                            expected: 2393.76
+                            p10: 1024.82
+                            p90: 2844.5
+                            baskets: 42
+                      summary: "Spend $1,837.88: Rush-order 258 units of Dark Chocolate Santas (PART008); Rush-order 177 units of Dark Chocolate Santas (PART008). It saves $3,989 of revenue on average ($1,080 to $6,819 in eight scenarios of ten), about 70 baskets, and leaves $2,151 after its own cost."
+                    rule: "No budget was given: this is the set that leaves the most after its own cost. A set of actions is worth the revenue of the baskets that are built with it and not without it, on average over the scenarios. Under a budget the desk takes the set that saves the most among those that cost no more; `net` is what it saves less what it costs."
+                    notChosen: []
+                    next: null
+                    notes: ["Every action brings the same part, Dark Chocolate Santas (PART008): the sets differ only in how many units of it arrive by Dec 24, and what each unit is worth falls once the baskets it goes into are built.", "52 trucks are on the road. None is worth paying for: in every scenario the truck is in by Dec 24 anyway, or the parts it carries are not short without it.", "Three figures of every cost are assumptions and are named in GET /portfolio/curve: what an expedite costs, the premium of a rush order, and how far the demand may differ from the plan."]
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /portfolio/curve:
+    get:
+      tags: [Portfolio]
+      summary: What every budget saves, with the actions, their interactions and the assumptions
+      description: |
+        The whole portfolio of `GET /portfolio`: every action with what it saves
+        alone (`actions`), and the curve of budget against saved revenue
+        (`points`). The first point is nothing (cost 0, saved 0). Every next point
+        is a set that costs more than the one before and saves more than every
+        cheaper set that was counted: `cost` is the budget from which the set can
+        be taken, `saved` what it saves (`expected`, `p10`, `p90`, `baskets`),
+        `net` what is left after its cost, `actions` the ids of its actions, `adds`
+        and `drops` how it differs from the point before, `step` the same in
+        words. A budget between two points buys the lower one. `best` is the index
+        of the point that leaves the most after its own cost, and that point has
+        `best: true`.
+
+        `degenerate: true` says that there is no curve to draw: nothing to pay
+        for, or one single set. `degenerateNote` says which and why. `shapeNote`
+        is there when every action brings the same part, so that the sets differ
+        only in how much of it arrives.
+
+        `interactions` are the pairs of actions that are not worth together what
+        they are worth apart, the largest difference first, four at most:
+        `kind: overlap` when one of the two is enough where both are bought (two
+        actions that bring the same part), `kind: together` when a basket needs
+        what both bring. `first` and `second` are what each saves alone,
+        `together` what the pair saves, `difference` the pair less the sum.
+
+        `assumptions` are the figures the data does not hold, each with its value,
+        its unit and what it stands for; `fromData` says where everything else
+        comes from. `trucksNote` says how many trucks are on the road and why the
+        others are not worth paying for; `leftOut` lists what could not be weighed
+        (a short part without a price in the purchase orders, or an action beyond
+        the 24 that are weighed).
+      operationId: getPortfolioCurve
+      parameters:
+        - { $ref: "#/components/parameters/Today" }
+      responses:
+        "200":
+          description: The actions, the curve and how it was counted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PortfolioCurve" }
+              examples:
+                dec14:
+                  summary: December 14, two orders of one part and three steps
+                  value:
+                    today: "2026-12-14"
+                    horizon: "2026-12-24"
+                    currency: "USD"
+                    computedAt: "2026-12-14T20:18:40Z"
+                    stale: false
+                    method:
+                      name: "exact"
+                      actions: 2
+                      sets: 3
+                      note: "Every one of the 3 sets of the 2 actions was counted in every scenario: for each budget the set that saves the most is the best there is."
+                    scenarios:
+                      count: 300
+                      seed: "advent-desk"
+                      note: "In every scenario each truck on the road comes on its committed day or late: late with the chance the late-delivery model gives it (40%, the share of the 1,771 trucks of the past, when the model gives none), and then by as many days as a late truck of the past. A truck past its date comes after as many more days as the trucks that were late for longer. The stores ask for the demand plan, 10% more or less. The same seed gives the same scenarios."
+                    baseline:
+                      asked: 89381.9
+                      expected: 85289.07
+                      p10: 83804.2
+                      p90: 86743.59
+                      lost: 4092.83
+                      baskets: 1609.6
+                      note: "With nothing paid for: the revenue of the baskets the shelf and the trucks that are in by Dec 24 build, on average over the scenarios and in the scenario a tenth and nine tenths of the way up. `asked` is the revenue of everything the stores ask for, `lost` what of it is not built: no set of actions can save more."
+                    actions:
+                      - id: "order:PART008:1"
+                        kind: "order"
+                        title: "Rush-order 258 units of Dark Chocolate Santas (PART008)"
+                        part:
+                          id: "PART008"
+                          name: "Dark Chocolate Santas"
+                        units: 258
+                        level: "half"
+                        costHow: "258 units at $3.25, the price in the purchase orders, and 30% for the rush (the premium is an assumption)."
+                        why: "In half of the scenarios at least 258 units are missing by Dec 24. The order arrives by Dec 24 in 300 of 300 scenarios."
+                        cost: 1090.05
+                        scenarios: 300
+                        alone:
+                          expected: 3179.08
+                          p10: 1079.81
+                          p90: 4099.28
+                          baskets: 55.8
+                      - id: "order:PART008:2"
+                        kind: "order"
+                        title: "Rush-order 177 units of Dark Chocolate Santas (PART008)"
+                        part:
+                          id: "PART008"
+                          name: "Dark Chocolate Santas"
+                        units: 177
+                        level: "rest"
+                        costHow: "177 units at $3.25, the price in the purchase orders, and 30% for the rush (the premium is an assumption)."
+                        why: "With the order of 258 units it makes 435: in one scenario of ten that many or more are missing by Dec 24. The order arrives by Dec 24 in 298 of 300 scenarios."
+                        cost: 747.83
+                        scenarios: 298
+                        alone:
+                          expected: 2393.76
+                          p10: 1024.82
+                          p90: 2844.5
+                          baskets: 42
+                    points:
+                      - cost: 0
+                        saved:
+                          expected: 0
+                          p10: 0
+                          p90: 0
+                          baskets: 0
+                        net: 0
+                        actions: []
+                        adds: []
+                        drops: []
+                        best: false
+                      - cost: 747.83
+                        saved:
+                          expected: 2393.76
+                          p10: 1024.82
+                          p90: 2844.5
+                          baskets: 42
+                        net: 1645.93
+                        actions: ["order:PART008:2"]
+                        adds: ["order:PART008:2"]
+                        drops: []
+                        step: "$747.83 more saves $2,394 more on average: the step pays for itself."
+                        best: false
+                      - cost: 1090.05
+                        saved:
+                          expected: 3179.08
+                          p10: 1079.81
+                          p90: 4099.28
+                          baskets: 55.8
+                        net: 2089.03
+                        actions: ["order:PART008:1"]
+                        adds: ["order:PART008:1"]
+                        drops: ["order:PART008:2"]
+                        step: "$342.22 more saves $785 more on average: the step pays for itself."
+                        best: false
+                      - cost: 1837.88
+                        saved:
+                          expected: 3989.03
+                          p10: 1079.81
+                          p90: 6818.8
+                          baskets: 70.1
+                        net: 2151.15
+                        actions: ["order:PART008:1", "order:PART008:2"]
+                        adds: ["order:PART008:2"]
+                        drops: []
+                        step: "$747.83 more saves $810 more on average: the step pays for itself."
+                        best: true
+                    best: 3
+                    bestNote: "Point 3 leaves the most after its own cost, $2,151. No larger budget buys anything more."
+                    degenerate: false
+                    shapeNote: "Every action brings the same part, Dark Chocolate Santas (PART008): the sets differ only in how many units of it arrive by Dec 24, and what each unit is worth falls once the baskets it goes into are built."
+                    interactions:
+                      - actions: ["order:PART008:1", "order:PART008:2"]
+                        kind: "overlap"
+                        first: 3179.08
+                        second: 2393.76
+                        together: 3989.03
+                        difference: -1583.81
+                        note: "\"Rush-order 258 units of Dark Chocolate Santas (PART008)\" saves $3,179 alone and \"Rush-order 177 units of Dark Chocolate Santas (PART008)\" $2,394; together they save $3,989, $1,584 less than the sum: where one of them is enough, the other brings what no basket needs any more."
+                    interactionsNote: "The two actions do not save together what they save apart."
+                    trucksNote: "52 trucks are on the road. None is worth paying for: in every scenario the truck is in by Dec 24 anyway, or the parts it carries are not short without it."
+                    leftOut: []
+                    assumptions:
+                      - name: "expediteSharePct"
+                        value: 15
+                        unit: "percent of what the load of the truck costs in the purchase orders"
+                        about: "What a carrier is paid to bring a truck in on its committed day. SCO holds no price of an expedite (SC_Data.ShippingCost is empty)."
+                      - name: "expediteMinimum"
+                        value: 150
+                        unit: "USD"
+                        about: "An expedite costs at least this much, however small the load."
+                      - name: "rushPremiumPct"
+                        value: 30
+                        unit: "percent on top of the price of the part in the purchase orders"
+                        about: "What a supplier adds for an order that has to leave at once. The price of the part itself is data."
+                      - name: "orderHandlingDays"
+                        value: 1
+                        unit: "days"
+                        about: "A rush order leaves the supplier the day after it is placed. It is then on the road for as long as a truck of the past: that is data."
+                      - name: "orderTransitDays"
+                        value: 3
+                        unit: "days"
+                        about: "Days a rush order is on the road when the data holds no truck of the past to go by."
+                      - name: "demandSpreadPct"
+                        value: 10
+                        unit: "percent either side of the demand plan"
+                        about: "How far the stores may ask for more or less than the plan, evenly, each basket on its own."
+                      - name: "paidTruckOnTime"
+                        value: 1
+                        unit: "yes"
+                        about: "A truck paid to come on time arrives on its committed day, or tomorrow when that day is past."
+                    fromData: ["The demand, the recipes, the shelf and the trucks on the road: the board of the Baskets screen (SC_Data.DemandPlan, BOM, ProductInventory, SupplyShipment).", "What a basket sells for: its average price in the store orders (SC_Data.SalesOrderLine).", "What a unit of a part costs: its average price in the purchase orders (SC_Data.PurchaseOrderLine).", "The chance that a truck is late: the late-delivery model (IntegratedML).", "By how many days a late truck is late, and how long a truck is on the road: the 1,771 delivered supply shipments of SC_Data.SupplyShipment, 707 of them late."]
+                    rule: "A set of actions is worth the revenue of the baskets that are built with it and not without it, on average over the scenarios. Under a budget the desk takes the set that saves the most among those that cost no more; `net` is what it saves less what it costs."
+                    seconds: 0.1
+
+  /portfolio/run:
+    post:
+      tags: [Portfolio]
+      summary: Counts the portfolio again from the data as it is now
+      description: |
+        Reads the board, the trucks, the chances and the prices again, counts every
+        scenario and keeps the answer in place of the one of the night. The answer
+        is the one of `GET /portfolio/curve`, with a new `computedAt` and
+        `stale: false`. With the same data and the same seed it is the same answer
+        as before. It writes nothing else: no order is placed and no truck is paid
+        for by the desk.
+      operationId: runPortfolio
+      responses:
+        "200":
+          description: The portfolio as it was just counted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PortfolioCurve" }
+
   /contest:
     get:
       tags: [Contest]
@@ -5876,6 +6458,7 @@ components:
             position: { type: string }
             forecast: { type: string }
             price: { type: string }
+            moment: { type: string, description: "What the moment of the map is: its facts, or a forecast and what the forecast is made of. In every answer; not in `required` because the first example is older than it is" }
         warehouse:
           allOf:
             - { $ref: "#/components/schemas/MapPlace" }
@@ -5913,6 +6496,37 @@ components:
           allOf:
             - { $ref: "#/components/schemas/MapProvider" }
           description: "Who draws the map, with which key, and where the ways come from. In every answer; not in `required` because the first example is older than it is"
+        asOf: { type: string, format: date-time, description: "The moment the facts of the answer are of: the same as `at`, or now when `at` is ahead of now. In every answer; not in `required` because the first example is older than it is" }
+        forecast: { type: boolean, description: "True when `at` is ahead of `asOf`: the positions and `arrived` are a forecast, not a fact. In every answer; not in `required` because the first example is older than it is" }
+        moment:
+          allOf:
+            - { $ref: "#/components/schemas/MapMoment" }
+          description: "The trucks at the moment `at`, counted. In every answer; not in `required` because the first example is older than it is"
+
+    MapMoment:
+      type: object
+      required: [at, asOf, forecast, trucks, notLeft, arrived, onTheRoad, lateByThen, atRisk, summary]
+      properties:
+        at: { type: string, format: date-time }
+        asOf: { type: string, format: date-time }
+        forecast: { type: boolean }
+        trucks: { type: integer, description: "The trucks of the answer: those on the road at `asOf`" }
+        notLeft: { type: integer, description: "Trucks that leave later than `at`" }
+        arrived:
+          type: object
+          required: [planned, expected]
+          properties:
+            planned: { type: integer, description: "Trucks whose committed arrival has passed at `at`" }
+            expected: { type: integer, description: "Trucks whose expected arrival has passed at `at`. 0 unless the answer is a forecast: a truck on the road is not here" }
+        onTheRoad:
+          type: object
+          required: [planned, expected]
+          properties:
+            planned: { type: integer, description: "Left and not due yet" }
+            expected: { type: integer, description: "Left and not here by the forecast" }
+        lateByThen: { type: integer, description: "Trucks due by their plan and not here by the forecast at `at`" }
+        atRisk: { type: integer, description: "Trucks at risk that are not here by the forecast at `at`" }
+        summary: { type: string, example: "By Dec 15, 12:00 UTC, of the 52 trucks on the road now: 22 due by their plan, 2 here by the forecast, 50 still on the road, 11 of them at risk." }
 
     MapProvider:
       type: object
@@ -6053,10 +6667,18 @@ components:
           description: The open task to call about this truck, or null
         target: { type: string, example: suppliers }
         params: { type: object, additionalProperties: { type: string } }
+        departed: { type: boolean, description: "The truck has left at `at`. In every answer; not in `required` because the first example is older than it is" }
+        arrived:
+          type: object
+          required: [planned, expected]
+          description: "Is the truck at the dock at `at`? In every answer; not in `required` because the first example is older than it is"
+          properties:
+            planned: { type: boolean, description: "By its plan: `plannedArrival` has passed" }
+            expected: { type: boolean, description: "By the forecast: `expectedArrival` has passed. Only a forecast says so; false whenever `forecast` is false" }
 
     TruckMapGeoJson:
       type: object
-      description: "A GeoJSON FeatureCollection (RFC 7946). properties.kind of a feature is warehouse, supplier, route or truck; properties.source of a route is google-routes or arc"
+      description: "A GeoJSON FeatureCollection (RFC 7946). properties.kind of a feature is warehouse, supplier, route or truck; properties.source of a route is google-routes or arc. The properties of a route and of a truck also say forecast, departed, arrivedPlanned and arrivedExpected, as the truck of the JSON answer does"
       required: [type, today, at, features]
       properties:
         type: { type: string, enum: [FeatureCollection] }
@@ -6064,6 +6686,9 @@ components:
         at: { type: string, format: date-time }
         notes: { type: object, additionalProperties: { type: string } }
         map: { $ref: "#/components/schemas/MapProvider" }
+        asOf: { type: string, format: date-time }
+        forecast: { type: boolean }
+        moment: { $ref: "#/components/schemas/MapMoment" }
         features:
           type: array
           items:
@@ -7134,6 +7759,204 @@ components:
         late: { type: integer, description: "Happened: how many of them were late" }
         latePct: { type: number, nullable: true, description: "Happened: late of shipments, percent. null for an empty band" }
 
+    PortfolioSaved:
+      type: object
+      description: What a set of actions saves over the scenarios
+      required: [expected, p10, p90, baskets]
+      properties:
+        expected: { type: number, description: Revenue saved on average over the scenarios }
+        p10: { type: number, description: "Revenue saved in the scenario a tenth of the way up, by the nearest rank" }
+        p90: { type: number, description: Revenue saved in the scenario nine tenths of the way up }
+        baskets: { type: number, description: "Baskets saved on average, one decimal" }
+    PortfolioAction:
+      type: object
+      description: One thing that can be paid for tonight
+      required: [id, kind, title, cost, costHow, why, scenarios, alone]
+      properties:
+        id: { type: string, description: "`expedite:<shipment id>` or `order:<part id>:<1 or 2>`" }
+        kind: { type: string, enum: [expedite, order] }
+        title: { type: string }
+        cost: { type: number }
+        costHow: { type: string, description: How the cost was counted and which assumption it leans on }
+        why: { type: string, description: What makes the action worth weighing }
+        scenarios: { type: integer, description: In how many scenarios the action changes the supply }
+        alone: { $ref: "#/components/schemas/PortfolioSaved" }
+        shipmentId: { type: string, description: "For `expedite`: the truck" }
+        supplier:
+          type: object
+          description: "For `expedite`: whose truck it is"
+          properties:
+            id: { type: string }
+            name: { type: string }
+        committed: { type: string, format: date, description: "For `expedite`: the committed day of the truck" }
+        pastDue: { type: boolean, description: "For `expedite`: the committed day is past" }
+        lateChancePct: { type: integer, nullable: true, description: "For `expedite`: the chance of a late arrival from the late-delivery model, `null` for a truck past its date" }
+        parts:
+          type: array
+          description: "For `expedite`: the parts of the baskets on the truck"
+          items:
+            type: object
+            required: [id, name, units]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              units: { type: integer }
+        part:
+          type: object
+          description: "For `order`: the part"
+          properties:
+            id: { type: string }
+            name: { type: string }
+        units: { type: integer, description: "For `order`: how many units" }
+        level:
+          type: string
+          enum: [half, nine, rest]
+          description: "For `order`: `half` is what is missing in half of the scenarios, `rest` what is missing on top of it in nine of ten, `nine` the whole of that when nothing is missing in half of them"
+    PortfolioPoint:
+      type: object
+      description: A set of actions on the curve
+      required: [cost, saved, net, actions, adds, drops]
+      properties:
+        cost: { type: number, description: What the set costs. It can be taken from this budget on }
+        saved: { $ref: "#/components/schemas/PortfolioSaved" }
+        net: { type: number, description: "`saved.expected` less `cost`" }
+        actions: { type: array, items: { type: string }, description: The ids of the actions of the set }
+        adds: { type: array, items: { type: string }, description: The actions the point before does not have }
+        drops: { type: array, items: { type: string }, description: The actions of the point before that are not in this one }
+        step: { type: string, description: "What the point adds to the one before, in words. Not on the first point" }
+        best: { type: boolean, description: This point leaves the most after its own cost }
+    PortfolioHead:
+      type: object
+      required: [today, horizon, currency, computedAt, stale, method, scenarios, baseline]
+      properties:
+        today: { type: string, format: date }
+        horizon: { type: string, format: date, description: The last day of the plan the baskets are counted for }
+        currency: { type: string }
+        computedAt: { type: string, format: date-time, description: When the portfolio was counted }
+        stale: { type: boolean, description: The data has changed since it was counted }
+        staleNote: { type: string, description: "With `stale: true`" }
+        method:
+          type: object
+          required: [name, actions, sets, note]
+          properties:
+            name: { type: string, enum: [exact, greedy, none] }
+            actions: { type: integer, description: How many actions were weighed }
+            sets: { type: integer, description: How many sets were counted }
+            note: { type: string }
+        scenarios:
+          type: object
+          required: [count, seed, note]
+          properties:
+            count: { type: integer }
+            seed: { type: string }
+            note: { type: string }
+        baseline:
+          type: object
+          description: With nothing paid for
+          required: [asked, expected, p10, p90, lost, baskets, note]
+          properties:
+            asked: { type: number, description: "The revenue of everything the stores ask for, on average" }
+            expected: { type: number, description: "The revenue of what is built, on average" }
+            p10: { type: number }
+            p90: { type: number }
+            lost: { type: number, description: "`asked` less `expected`: no set of actions can save more" }
+            baskets: { type: number, description: "Baskets built, on average" }
+            note: { type: string }
+    PortfolioChoice:
+      allOf:
+        - { $ref: "#/components/schemas/PortfolioHead" }
+        - type: object
+          required: [budget, recommended, rule, notChosen, next, notes]
+          properties:
+            budget: { type: number, nullable: true, description: "The budget asked about, `null` when none was given" }
+            recommended:
+              type: object
+              required: [cost, left, saved, net, actions, summary]
+              properties:
+                cost: { type: number }
+                left: { type: number, nullable: true, description: "The budget less the cost, `null` without a budget" }
+                saved: { $ref: "#/components/schemas/PortfolioSaved" }
+                net: { type: number }
+                actions: { type: array, items: { $ref: "#/components/schemas/PortfolioAction" } }
+                summary: { type: string, description: The recommendation in one or two sentences }
+            rule: { type: string, description: How the set was chosen }
+            warning: { type: string, description: "The set goes past the point that leaves the most after its cost" }
+            notChosen:
+              type: array
+              items:
+                type: object
+                required: [id, title, cost, reason, note]
+                properties:
+                  id: { type: string }
+                  title: { type: string }
+                  cost: { type: number }
+                  reason:
+                    type: string
+                    enum: [over-budget, no-room, adds-nothing, not-worth-it]
+                    description: "`over-budget`: it costs more than the budget alone. `no-room`: it fits alone, not together with the set. `adds-nothing`: it fits, and saves nothing more. `not-worth-it`: without a budget, it would cost more than it adds"
+                  note: { type: string }
+            next:
+              type: object
+              nullable: true
+              description: "The next step of the curve, `null` when there is none"
+              required: [budget, more, saved, net, actions, note]
+              properties:
+                budget: { type: number, description: The budget the next set needs }
+                more: { type: number, description: "How much more than the budget asked about (than the cost of this set, without a budget)" }
+                saved: { $ref: "#/components/schemas/PortfolioSaved" }
+                net: { type: number }
+                actions: { type: array, items: { type: string } }
+                note: { type: string }
+            notes: { type: array, items: { type: string } }
+    PortfolioCurve:
+      allOf:
+        - { $ref: "#/components/schemas/PortfolioHead" }
+        - type: object
+          required: [actions, points, best, bestNote, degenerate, interactions, interactionsNote, trucksNote, leftOut, assumptions, fromData, rule, seconds]
+          properties:
+            actions: { type: array, items: { $ref: "#/components/schemas/PortfolioAction" } }
+            points: { type: array, items: { $ref: "#/components/schemas/PortfolioPoint" } }
+            best: { type: integer, description: "The index in `points` of the set that leaves the most after its own cost, 0 when nothing pays" }
+            bestNote: { type: string }
+            degenerate: { type: boolean, description: "Fewer than two sets: there is no curve to draw" }
+            degenerateNote: { type: string }
+            shapeNote: { type: string, description: Every action brings the same part }
+            interactions:
+              type: array
+              items:
+                type: object
+                required: [actions, kind, first, second, together, difference, note]
+                properties:
+                  actions: { type: array, items: { type: string }, description: The ids of the two actions }
+                  kind: { type: string, enum: [overlap, together] }
+                  first: { type: number, description: What the first saves alone }
+                  second: { type: number }
+                  together: { type: number }
+                  difference: { type: number, description: "`together` less the sum of the two" }
+                  note: { type: string }
+            interactionsNote: { type: string }
+            trucksNote: { type: string }
+            leftOut:
+              type: array
+              items:
+                type: object
+                required: [id, note]
+                properties:
+                  id: { type: string }
+                  note: { type: string }
+            assumptions:
+              type: array
+              items:
+                type: object
+                required: [name, value, unit, about]
+                properties:
+                  name: { type: string }
+                  value: { type: number }
+                  unit: { type: string }
+                  about: { type: string }
+            fromData: { type: array, items: { type: string } }
+            rule: { type: string }
+            seconds: { type: number, description: How long the counting took }
     ContestChecklist:
       type: object
       required: [today, contest, tasks, done, total]

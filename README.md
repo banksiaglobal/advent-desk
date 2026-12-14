@@ -57,9 +57,11 @@ Issue Management and checks the next day whether the truck came:
   - [Similar past cases](#similar-past-cases)
   - [Baskets at risk](#baskets-at-risk)
   - [The price of a decision](#the-price-of-a-decision)
+  - [The portfolio of decisions](#the-portfolio-of-decisions)
   - [Following a call through](#following-a-call-through)
   - [What if it is late, asked of SCO](#what-if-it-is-late-asked-of-sco)
   - [The trucks on a map](#the-trucks-on-a-map)
+    - [Where the trucks will be tomorrow](#where-the-trucks-will-be-tomorrow)
     - [Roads from Google Maps](#roads-from-google-maps)
   - [Alerts when the desk is closed](#alerts-when-the-desk-is-closed)
   - [The supplier answers himself](#the-supplier-answers-himself)
@@ -295,6 +297,9 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Report/Morning.cls      the morning report as a PDF file, written in Embedded Python
   ML/LateDelivery.cls     late-delivery model: features in SQL, fit in Embedded Python,
                           published to IntegratedML as PMML
+  Portfolio/*.cls         the portfolio of decisions: the scenarios from a seed, the actions and
+                          their cost, the sets under a budget (Count), and the answer of the
+                          day that is counted at night and kept (Plan); API/Portfolio.cls serves it
   ML/Accuracy.cls         what the model said against what happened, on deliveries it
                           had not seen
   RealTimeML/*.cls        real-time IntegratedML utility: scoring operation, watcher
@@ -659,6 +664,86 @@ Chocolate Deluxe Baskets). The data says the same about every truck that day: of
 the 52 on the road none loses a basket by being three days late, and four lose
 baskets if they miss Christmas Eve.
 
+### The portfolio of decisions
+
+The price of a decision weighs one thing at a time. The portfolio weighs them
+together: with so much money to spend tonight, which things should Sam pay for?
+
+```bash
+curl -u sam "http://localhost:52773/api/advent-desk/v1/portfolio?budget=1200"
+curl -u sam http://localhost:52773/api/advent-desk/v1/portfolio/curve
+curl -u sam -X POST http://localhost:52773/api/advent-desk/v1/portfolio/run
+```
+
+**The actions.** Two kinds of things can be paid for, and the desk finds them in
+the data: bringing a truck in on time (`expedite`), for a truck that may come
+after the horizon while a part it carries is short without it, and a rush order of
+a part (`order`) that is short in some scenario. An order comes in two sizes that
+can be taken apart or together: the units missing in half of the scenarios, and
+the rest of what is missing in nine of ten.
+
+**The scenarios.** 300 ways the days to the horizon can go, from the seed
+`advent-desk`. In each one every truck on the road comes on its committed day or
+late: late with the chance the late-delivery model gives it, and then by as many
+days as a late truck of the past (707 of the 1,771 delivered supply shipments were
+late, by one to ten days). A truck past its date comes after as many more days as
+the trucks that were late for longer. The stores ask for the demand plan, 10% more
+or less. The same data and the same seed give the same answer to the letter; a
+test counts it twice and compares.
+
+**What a set is worth.** In a scenario the supply is the shelf and the trucks that
+are in by the horizon. What it builds is counted by
+`AdventDesk.Core.Baskets.Buildable()`, the rule of the Baskets screen and of the
+price of a decision, each basket at its average price in the store orders. A set
+of actions adds supply where it changes something, and is worth the revenue built
+with it less the revenue built without, on average over the scenarios
+(`saved.expected`), with the scenario a tenth and nine tenths of the way up beside
+it (`saved.p10`, `saved.p90`).
+
+**The choice.** With 12 actions or fewer every set is counted in every scenario,
+and the set that saves the most under a budget is the best there is
+(`method.name: exact`). With more, sets are built by taking again and again the
+action that saves the most for its cost and then exchanging one for another while
+that helps; the answer then says `greedy` and that nothing proves it best. Without
+`?budget=` the desk answers with the set that leaves the most after its own cost.
+
+**Counted at night.** The daily task counts the portfolio of the new day and keeps
+it; the first question of a day that has none counts it too. The two GETs read what
+is kept (about 20 ms on a laptop; the counting itself takes a tenth of a second on
+the contest data, more with more actions). `stale: true` says that the data has
+changed since, and `POST /portfolio/run` counts again. The desk pays for nothing
+and orders nothing: the portfolio is advice.
+
+**What is data and what is assumed.** The demand, the recipes, the shelf, the
+trucks, the price of a basket (store orders), the price of a part (purchase
+orders), the chance and the length of a delay are data. SCO holds no price of an
+expedite and no rush premium (`SC_Data.ShippingCost` and `ProductSupplier` are
+empty in the contest dataset), so three figures are assumptions, named in
+`assumptions` of the curve with their values: an expedite costs 15% of what the
+load of the truck costs in the purchase orders and at least $150; a rush order
+costs 30% on top of the price of the part and leaves the day after it is placed;
+the demand may differ from the plan by 10%. `costHow` of every action says which
+of them its cost leans on.
+
+On December 14 the answer is short, and the desk says so. Of the 52 trucks on the
+road none is worth paying for: Christmas Eve is ten days away, a late truck of the
+past was late by ten days at most, and no part waits for a truck that long. One
+part is short, Dark Chocolate Santas. So the curve has three steps, all of them
+orders of that one part: 177 units for $747.83 save $2,394 on average, 258 units
+for $1,090.05 save $3,179, and both for $1,837.88 save $3,989 ($1,080 to $6,819 in
+eight scenarios of ten) of the $4,093 that are lost with nothing paid for. With
+$1,200 the desk takes the 258 units. The two orders overlap: together they save
+$1,584 less than the sum of what each saves alone, because where one is enough
+the other brings what no basket needs any more. No truck appears among the
+actions on the contest data; paying for a truck is counted by hand in the unit
+tests (`AdventDesk.Test.Portfolio`).
+
+`degenerate: true` in the curve says that there is nothing to draw: no action at
+all, or one single set. `interactions` lists the pairs that are not worth together
+what they are worth apart: `overlap` for two actions that bring the same part,
+`together` for two that bring different parts of one basket and save it only when
+both are bought (the unit tests count such a pair by hand).
+
 ### Following a call through
 
 The to-do list says "Call North Pole Confections". The desk also holds the sheet for
@@ -895,6 +980,39 @@ line and its expected position as a point.
 
 The arithmetic is in [`AdventDesk.Core.Route`](src/AdventDesk/Core/Route.cls), the
 answer in [`AdventDesk.API.Map`](src/AdventDesk/API/Map.cls).
+
+#### Where the trucks will be tomorrow
+
+`at` also takes a moment with its date, up to the last second of the horizon, and a
+moment ahead of now gives a forecast:
+
+```bash
+curl -u sam "http://localhost:52773/api/advent-desk/v1/shipments/map?at=2026-12-15T12:00:00Z"
+curl -u sam "http://localhost:52773/api/advent-desk/v1/shipments/map?at=2026-12-17"
+```
+
+The answer says that it is one: `forecast` is true, `asOf` is the moment its facts
+are of (now) and `at` the moment the trucks are drawn for. The trucks and what is
+known about them stay the same; `progress` and `position` are moved on to the
+moment. `arrived.planned` says that the committed arrival of a truck has passed by
+then, `arrived.expected` that its expected arrival has, and such a truck stands at
+the warehouse. Asked on December 14 at 18:04 UTC for the next noon, the map of the
+contest data says in `moment.summary`: "By Dec 15, 12:00 UTC, of the 52 trucks on the
+road now: 22 due by their plan, 2 here by the forecast, 50 still on the road, 11 of
+them at risk." Twenty trucks are due by their plan and not here by the forecast
+(`moment.lateByThen`), which is the picture a planner wants of tomorrow.
+
+What the forecast is made of is in `notes.moment` of every such answer: the committed
+arrival, plus the chance of a late arrival from
+[the late-delivery model](#the-late-delivery-model) times the average lateness of the
+late deliveries of the supplier. It is an average of what happened before, not the
+hour a truck will come, and SCO has no tracking for these shipments. The trucks of a
+forecast are those on the road now: the contest data has no shipment that is yet to
+leave, and the nightly feed brings new ones. A moment outside of today to the
+horizon is `400` with the two ends. The roads of Google are not asked for again for
+another moment: the truck moves along the way the server has already.
+[`AdventDesk.Test.Map`](src/AdventDesk/Test/Map.cls) holds the moment against the
+facts truck by truck (`TestAhead`).
 
 #### Roads from Google Maps
 
@@ -2453,6 +2571,11 @@ scripts/smoke-test.sh
 
 GitHub Actions runs both on every push, once on December 11 and once three days
 later, after the feed has written three days (`.github/workflows/tests.yml`).
+A push that changes nothing but documentation (`*.md`, `docs/`) and the files of
+the deploy (`deploy/aws/`, `.github/workflows/deploy.yml`) does not start the stack
+again when the commit before it has passed: the job `what changed` says so, and
+the two backend jobs report at once with their steps skipped. A new branch, a
+rewritten branch and a run started by hand always get the whole of it.
 
 To write the missing days by hand, in an IRIS terminal:
 

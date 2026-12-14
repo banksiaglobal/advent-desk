@@ -1,7 +1,8 @@
 name: tests
 
 # Starts the real stack (SCO image, contest dataset) and runs the %UnitTest
-# classes and the API smoke test against it.
+# classes and the API smoke test against it. A push that changes only documentation
+# and files of the deploy does not start the stack (the job "what changed").
 on:
   push:
   workflow_dispatch:
@@ -15,7 +16,75 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Does this push need the stack of SCO? Starting it and running the unit tests and
+  # the smoke test takes 12 to 17 minutes. A push that changes nothing but
+  # documentation (*.md, docs/) and the files of the deploy (deploy/aws/,
+  # .github/workflows/deploy.yml) does not need it again when the commit before it
+  # has passed these tests: the two backend jobs then report at once, with every
+  # step skipped. Anything else, a new branch, a rewritten branch and a run started
+  # by hand get the whole of it. The other jobs always run.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    name: what changed
+    permissions:
+      contents: read
+      actions: read # to see whether the commit before this push passed these tests
+    outputs:
+      backend: ${{ steps.decide.outputs.backend }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Does this push need the stack of SCO?
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          FORCED: ${{ github.event.forced }}
+        run: |
+          full() {
+            echo "backend=true" >> "$GITHUB_OUTPUT"
+            echo "The stack of SCO runs: $1"
+            exit 0
+          }
+          [ "$EVENT" = "push" ] || full "the run was started by hand"
+          case "$BEFORE" in
+            ""|0000000000000000000000000000000000000000) full "the branch is new" ;;
+          esac
+          [ "$FORCED" != "true" ] || full "the branch was rewritten"
+          git cat-file -e "$BEFORE^{commit}" 2>/dev/null || full "the commit before this push is not in the repository"
+          git merge-base --is-ancestor "$BEFORE" "$GITHUB_SHA" || full "the commit before this push is not behind this one"
+          files="$(git diff --name-only "$BEFORE" "$GITHUB_SHA")" || full "the changed files could not be listed"
+          echo "Changed since $BEFORE:"
+          echo "${files:-(nothing)}" | sed 's/^/  /'
+          other="$(grep -Ev '\.md$|^docs/|^deploy/aws/|^\.github/workflows/deploy\.yml$' <<<"$files" | grep -v '^$' || true)"
+          [ -z "$other" ] || full "$(wc -l <<<"$other" | tr -d ' ') changed file(s) are neither documentation nor files of the deploy, the first: $(head -n 1 <<<"$other")"
+          passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tests.yml/runs?head_sha=$BEFORE&status=success&per_page=1" --jq '.total_count' 2>/dev/null || true)"
+          case "$passed" in
+            ""|0|*[!0-9]*) full "the commit before this push, $BEFORE, has no passed run of these tests" ;;
+          esac
+          echo "backend=false" >> "$GITHUB_OUTPUT"
+          echo "The stack of SCO does not run: only documentation and files of the deploy changed since $BEFORE, which passed these tests"
+
+      # The smoke test checks this against the running API. A push that changes only
+      # the README does not start the API, so the same is checked here from the sources.
+      - name: The README has the headings the API links to
+        run: |
+          failed=0
+          for anchor in $(grep -o '"#[a-z0-9-]*"' src/AdventDesk/API/Contest.cls | tr -d '"' | sort -u); do
+            if grep '^##* ' README.md | sed 's/^#* *//' | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9 -]//g; s/ /-/g' | grep -qx "${anchor#\#}"; then
+              echo "ok   $anchor"
+            else
+              echo "FAIL $anchor is not a heading of the README"; failed=1
+            fi
+          done
+          exit "$failed"
+
   backend:
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -38,13 +107,20 @@ jobs:
       ADVENT_DESK_SMTP_PORT: ${{ matrix.mail && '1025' || '' }}
       ADVENT_DESK_ALERT_TO: ${{ matrix.mail && 'sam@crunchco.example' || '' }}
       MAILPIT_URL: ${{ matrix.mail && 'http://localhost:8025' || '' }}
+      # false: only documentation and files of the deploy changed (the job "what changed")
+      NEEDS_STACK: ${{ needs.changes.outputs.backend }}
     steps:
       - uses: actions/checkout@v4
 
       - name: The IPM package names every package of the sources
         run: scripts/module-check.sh
 
+      - name: Nothing here changed since the tests last passed
+        if: env.NEEDS_STACK == 'false'
+        run: echo "Only documentation and files of the deploy changed since a commit that passed these tests. The stack of SCO is not started."
+
       - name: Start SCO and install Advent Desk
+        if: env.NEEDS_STACK != 'false'
         run: |
           docker compose up -d
           for attempt in $(seq 1 90); do
@@ -57,23 +133,26 @@ jobs:
           exit 1
 
       - name: Install log
-        if: always()
+        if: always() && env.NEEDS_STACK != 'false'
         run: |
           docker compose ps
           docker compose exec -T sco cat /durable/advent-desk/install.log || docker compose logs --tail 200 sco
 
       - name: Unit tests
+        if: env.NEEDS_STACK != 'false'
         run: docker compose exec -T sco /opt/advent-desk/scripts/run-tests.sh
 
       - name: API smoke test
+        if: env.NEEDS_STACK != 'false'
         run: EXPECT_TODAY="${{ matrix.today }}" SMOKE_WRITE=1 scripts/smoke-test.sh
 
       # A deploy builds the web interface again next to the running stack
       - name: Pages stay up while the web interface is rebuilt
+        if: env.NEEDS_STACK != 'false'
         run: scripts/rebuild-check.sh
 
       - name: Web gateway log
-        if: failure()
+        if: failure() && env.NEEDS_STACK != 'false'
         run: docker compose logs --tail 100 webgateway
 
   # The proxy of the online demo passes Advent Desk and nothing else (deploy/aws/nginx.conf)

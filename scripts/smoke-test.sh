@@ -240,6 +240,21 @@ fi
 check "/shipments/map" 200 "{\"today\":\"$TODAY\",\"at\":\"${TODAY}T"
 check "/shipments/map?format=geojson&at=15:30" 200 '{"type":"FeatureCollection","today":"' '"map":{"provider":"google-maps"' '"features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[-76.79541,40.26407]},"properties":{"locationId":"LOC-WARE-001"' '"kind":"warehouse"'
 check "/shipments/map?at=25:99" 400 "'at' is a time of the day"
+# A moment ahead is a forecast and says so; the facts stay those of now
+MAP_TOMORROW="$(date -u -j -v+1d -f %Y-%m-%d "$TODAY" +%Y-%m-%d 2>/dev/null || date -u -d "$TODAY + 1 day" +%Y-%m-%d)"
+MAP_HORIZON="$(curl -s -u "$AUTH" "$BASE/shipments/map?at=15:30" | sed -n 's/.*"horizon":"\([0-9-]*\)".*/\1/p')"
+check "/shipments/map?at=15:30" 200 "\"asOf\":\"${TODAY}T15:30:00Z\",\"forecast\":false,\"moment\":{\"at\":\"${TODAY}T15:30:00Z\",\"asOf\":\"${TODAY}T15:30:00Z\",\"forecast\":false,\"trucks\":" '"departed":true,"arrived":{"planned":' '"moment":"The map of '"'"'at'"'"', with the facts of that moment.'
+check "/shipments/map?at=${MAP_TOMORROW}T12:00:00Z" 200 "{\"today\":\"$TODAY\",\"at\":\"${MAP_TOMORROW}T12:00:00Z\",\"horizon\":\"" "\"asOf\":\"${TODAY}T" "\"forecast\":true,\"moment\":{\"at\":\"${MAP_TOMORROW}T12:00:00Z\",\"asOf\":\"${TODAY}T" '"notLeft":0,"arrived":{"planned":' '"onTheRoad":{"planned":' '"lateByThen":' '"summary":"By ' '"moment":"A forecast, not a fact:' '"arrived":{"planned":'
+check "/shipments/map?at=${MAP_TOMORROW}" 200 "\"at\":\"${MAP_TOMORROW}T12:00:00Z\"" '"forecast":true'
+check "/shipments/map?at=${MAP_HORIZON}T23:59:59Z&format=geojson" 200 '{"type":"FeatureCollection","today":"' "\"at\":\"${MAP_HORIZON}T23:59:59Z\"" '"forecast":true,"moment":{' '"arrivedPlanned":true,"arrivedExpected":true'
+if [ "$(count_of "/shipments/map?at=${MAP_TOMORROW}T12:00:00Z" '"departedAt":')" = "$(count_of "/shipments/map?at=15:30" '"departedAt":')" ]; then
+  echo "ok   /shipments/map: the map of tomorrow noon has the trucks of today"
+else
+  echo "FAIL /shipments/map: the map of tomorrow noon has other trucks than the map of today"; FAILED=1
+fi
+check "/shipments/map?at=${MAP_HORIZON}T24:00:00Z" 400 "'at' with a date is a moment, UTC"
+check "/shipments/map?at=2020-01-01T12:00:00Z" 400 "'at' is a moment from ${TODAY}T00:00:00Z to ${MAP_HORIZON}T23:59:59Z, the day of the desk to the end of its horizon. 2020-01-01T12:00:00Z is outside."
+check "/shipments/map?at=${MAP_TOMORROW}T12:00:00%2B04:00" 400 "'at' with a date is a moment, UTC"
 check "/shipments/map?at=noon" 400 "'at' is a time of the day"
 check "/shipments/map?format=kml" 400 'format is json or geojson.'
 # The questions the desk sends suppliers about their trucks, and who keeps their word
@@ -438,6 +453,43 @@ while IFS= read -r ANCHOR; do
     echo "FAIL /contest readme $ANCHOR is not a heading of the README"; FAILED=1
   fi
 done <<<"$(curl -s -u "$AUTH" "$BASE/contest" | grep -o '"readme":"#[^"]*"' | sed 's/"readme":"\(.*\)"/\1/' | sort -u)"
+# The portfolio of decisions: what to pay for tonight under a budget. It is counted
+# once and kept; a question about a budget reads what is kept. That the figures
+# are right is checked on a problem done by hand in AdventDesk.Test.Portfolio.
+check "/portfolio/curve" 200 "{\"today\":\"$TODAY\",\"horizon\":\"" '"computedAt":"20' '"method":{"name":"' '"scenarios":{"count":300,"seed":"advent-desk"' \
+  '"points":[{"cost":0,"saved":{"expected":0,"p10":0,"p90":0,"baskets":0},"net":0,"actions":[],"adds":[],"drops":[],"best":' \
+  '"degenerate":' '"interactionsNote":"' '"trucksNote":"' '"assumptions":[{"name":"expediteSharePct","value":15,' '"fromData":["The demand, the recipes'
+check "/portfolio" 200 '"budget":null,"recommended":{"cost":' '"left":null,' '"rule":"No budget was given: this is the set that leaves the most after its own cost.'
+check "/portfolio?budget=0" 200 '"budget":0,"recommended":{"cost":0,"left":0,"saved":{"expected":0,"p10":0,"p90":0,"baskets":0},"net":0,"actions":[],"summary":"'
+check "/portfolio?budget=100000000" 200 '"budget":100000000,"recommended":{"cost":' '"next":null'
+check "/portfolio?budget=1500.50" 200 '"budget":1500.5,"recommended":{"cost":'
+check "/portfolio?budget=abc" 400 "'budget' is an amount of money from 0 to 100,000,000"
+check "/portfolio?budget=-1" 400 "'budget' is an amount of money"
+check "/portfolio?budget=100000001" 400 "'budget' is an amount of money"
+if [ "$(curl -s -u "$AUTH" "$BASE/portfolio?budget=1500" | cksum)" = "$(curl -s -u "$AUTH" "$BASE/portfolio?budget=1500" | cksum)" ]; then
+  echo "ok   /portfolio?budget=1500: asked twice, the same answer"
+else
+  echo "FAIL /portfolio?budget=1500: two answers for one budget"; FAILED=1
+fi
+# The set under a budget never costs more than the budget, and the largest budget buys the last point of the curve
+LAST_COST="$(curl -s -u "$AUTH" "$BASE/portfolio/curve" | grep -o '{"cost":[0-9.]*,"saved":{"expected":[0-9.]*,"p10":[0-9.]*,"p90":[0-9.]*,"baskets":[0-9.]*},"net":[0-9.-]*,"actions":\[[^]]*\],"adds"' | tail -n 1 | sed 's/{"cost":\([0-9.]*\),.*/\1/')"
+if [ -n "$LAST_COST" ]; then
+  check "/portfolio?budget=100000000" 200 "\"recommended\":{\"cost\":$LAST_COST,"
+else
+  echo "FAIL /portfolio/curve: no point to read the cost of"; FAILED=1
+fi
+if [ "${SMOKE_WRITE:-}" = "1" ]; then
+  # Counted again from the same data with the same seed: the same sets and figures
+  points_of() { curl -s -u "$AUTH" -X POST "$BASE/portfolio/run" | sed 's/"computedAt":"[^"]*"//; s/"seconds":[0-9.]*//'; }
+  FIRST_RUN="$(points_of)"
+  if [ -n "$FIRST_RUN" ] && [ "$FIRST_RUN" = "$(points_of)" ] && grep -qF '"stale":false' <<<"$FIRST_RUN"; then
+    echo "ok   POST /portfolio/run: counted twice, the same answer to the letter"
+  else
+    echo "FAIL POST /portfolio/run: two counts of the same data differ"; FAILED=1
+  fi
+  check "/portfolio/curve" 200 '"stale":false'
+fi
+
 # Every coupon of /today says how its figure was computed: the formula in words,
 # the numbers behind the figure and where they come from. That the numbers give
 # the figure is checked coupon by coupon in the unit tests (AdventDesk.Test.How)
