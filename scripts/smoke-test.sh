@@ -85,7 +85,7 @@ send() {
 # The door of the suppliers (/api/advent-desk/supplier/v1), asked without an account
 door() {
   local path="$1" expected="$2" json="$3"; shift 3
-  local body status url="${BASE%/v1}/supplier/v1$path"
+  local body status url="${BASE%/v1}/supplier/v1$path" shown="${json:0:120}"
   if [ -n "$json" ]; then
     body="$(curl -s -X POST -H 'Content-Type: application/json' --data-raw "$json" -w $'\n%{http_code}' "$url")"
   else
@@ -94,14 +94,14 @@ door() {
   status="${body##*$'\n'}"
   body="${body%$'\n'*}"
   if [ "$status" != "$expected" ]; then
-    echo "FAIL supplier$path $json: status $status, expected $expected"; FAILED=1; return
+    echo "FAIL supplier$path $shown: status $status, expected $expected"; FAILED=1; return
   fi
   for text in "$@"; do
     if ! grep -qF -- "$text" <<<"$body"; then
-      echo "FAIL supplier$path $json: body does not contain $text"; FAILED=1; return
+      echo "FAIL supplier$path $shown: body does not contain $text"; FAILED=1; return
     fi
   done
-  echo "ok   supplier$path $json ($status, no account)"
+  echo "ok   supplier$path $shown ($status, no account)"
 }
 
 # count_of <path> <text>: how many times the body has the text
@@ -231,7 +231,7 @@ check "/shipments/map?at=25:99" 400 "'at' is a time of the day"
 check "/shipments/map?at=noon" 400 "'at' is a time of the day"
 check "/shipments/map?format=kml" 400 'format is json or geojson.'
 # The questions the desk sends suppliers about their trucks, and who keeps their word
-check "/supplier-requests" 200 "{\"today\":\"$TODAY\",\"settings\":{\"autoAsk\":" '"linkHours":48' '"counts":{"waiting":' '"needCall":' '"requests":['
+check "/supplier-requests" 200 "{\"today\":\"$TODAY\",\"settings\":{\"autoAsk\":" '"linkHours":48' '"alertsOnly":' '"counts":{"waiting":' '"needCall":' '"requests":['
 check "/supplier-requests?status=waiting&supplier=SUP-0001" 200 '"requests":['
 check "/supplier-requests?status=sometime" 400 'status is one of: all, waiting, answered, escalated, closed, failed.'
 check "/suppliers/word" 200 "{\"today\":\"$TODAY\",\"note\":\"A promise is kept when " '"suppliers":[{"supplierId":"' '"promises":{"made":' '"requests":{"asked":' '"grade":"' '"verdict":"'
@@ -242,6 +242,10 @@ check "/suppliers/SUP-0001/call-sheet" 200 '"needsCall":' '"request":'
 # only. (A few calls: twenty tokens that open nothing in a minute close it to everybody.)
 door "/reply/0000000000000000000000000000000000000000" 404 "" '{"error":{"code":"not_found","message":"This link is not valid, or it has expired."}}'
 door "/reply/not-a-token" 404 "" '"code":"not_found"'
+# Nothing else is served there: no documentation, no list, no other address
+door "/" 404 ""
+door "/docs" 404 ""
+door "/supplier-requests" 404 ""
 door "/reply/0000000000000000000000000000000000000000" 404 '{"answer":"on-time"}' '"code":"not_found"'
 # The Workflow tasks of the warehouse manager, from the scenario analyses of SCO
 check "/tasks" 200 "{\"today\":\"$TODAY\",\"role\":\"Warehouse manager\",\"counts\":{\"open\":" '"tasks":['
@@ -316,7 +320,7 @@ check "/alerts?since=yesterday" 400 "'since' is a moment in UTC"
 check "/alerts?limit=0" 400 "'limit' is a whole number from 1 to 500."
 # The settings: the thresholds of the rules, and for each channel whether it is
 # configured and on. No address, no token: a mask at most.
-check "/alerts/settings" 200 '"thresholds":{"lateChancePct":' '"humidityPct":' '"shipWindowDays":' '"channels":{"email":{"configured":' '"telegram":{"configured":' '"state":"' '"lastError":'
+check "/alerts/settings" 200 '"thresholds":{"lateChancePct":' '"humidityPct":' '"shipWindowDays":' '"channels":{"email":{"configured":' '"telegram":{"configured":' '"state":"' '"lastError":' '"locked":'
 # What cannot be taken is refused with the reason, and nothing changes
 SETTINGS="$(curl -s -u "$AUTH" "$BASE/alerts/settings")"
 METHOD=PUT send "/alerts/settings" '{}' 400 'Nothing to change'
@@ -1048,9 +1052,18 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
     # A question goes out over the channels of the alerts that are on: with a mailbox
     # next to the stack the e-mail is sent, without one the channel is off
     ALERT_CHANNELS="$(curl -s -u "$AUTH" "$BASE/alerts/settings")"
-    way_of() { if grep -qF "\"$1\":{\"configured\":true,\"enabled\":true" <<<"$ALERT_CHANNELS"; then echo "$2"; else echo off; fi; }
-    QUESTION_LEFT="\"channels\":{\"email\":\"$(way_of email sent)\",\"telegram\":\"off\",\"link\":\"held\",\"simulator\":\"off\"}"
-    if [ "$(way_of telegram on)" = "on" ]; then QUESTION_LEFT='"link":"held","simulator":"off"}'; fi
+    # A channel that is on and kept for the alerts (a server that keeps its channels,
+    # or a public Telegram channel) gets no question and says so
+    way_of() {
+      if ! grep -qF "\"$1\":{\"configured\":true,\"enabled\":true" <<<"$ALERT_CHANNELS"; then echo off
+      elif grep -qF '"locked":true' <<<"$ALERT_CHANNELS"; then echo alerts-only
+      elif [ "$1" = telegram ] && grep -qF '"telegram":{"configured":true,"enabled":true,"state":"on","to":"@' <<<"$ALERT_CHANNELS"; then echo alerts-only
+      else echo "$2"; fi
+    }
+    TELEGRAM_WAY="$(way_of telegram on)"
+    QUESTION_LEFT="\"channels\":{\"email\":\"$(way_of email sent)\",\"telegram\":\"$TELEGRAM_WAY\",\"link\":\"held\",\"simulator\":\"off\"}"
+    # Whether Telegram itself took the message is not for this test to say
+    if [ "$TELEGRAM_WAY" = "on" ]; then QUESTION_LEFT='"link":"held","simulator":"off"}'; fi
     settle "/supplier-requests?status=waiting" "$QUESTION_LEFT" 1 60
     check "/supplier-requests?status=waiting" 200 "{\"id\":$REQUEST,\"shipmentId\":\"$ASKED_TRUCK\",\"supplierId\":\"$ASKED_SUPPLIER\"" "$QUESTION_LEFT" '"productionSessionId":"'
     check "/suppliers/$ASKED_SUPPLIER/call-sheet" 200 "\"request\":{\"id\":$REQUEST,\"shipmentId\":\"$ASKED_TRUCK\""
@@ -1066,6 +1079,7 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
     door "/reply/$TOKEN" 400 '{"answer":"new-date"}' "With new-date, 'date' is the day the truck arrives, as YYYY-MM-DD."
     door "/reply/$TOKEN" 400 '{"answer":"new-date","date":"2020-01-01"}' "'date' is Jan 1, before today"
     door "/reply/$TOKEN" 400 'answer=on-time' 'The body must be a JSON object with answer.'
+    door "/reply/$TOKEN" 413 "{\"answer\":\"on-time\",\"note\":\"$(printf 'x%.0s' $(seq 1 9000))\"}" 'An answer is 8192 bytes at most.'
     door "/reply/$TOKEN" 200 "{\"answer\":\"new-date\",\"date\":\"$TODAY\",\"note\":\"Smoke test: the driver is an hour away\"}" '"status":"answered","canAnswer":false' "\"answered\":{\"answer\":\"new-date\",\"date\":\"$TODAY\",\"note\":\"Smoke test: the driver is an hour away\"" '"via":"link"' '"message":"Thank you. We expect the truck on '
     door "/reply/$TOKEN" 409 '{"answer":"not-coming"}' '"code":"conflict","message":"This question is answered already."'
     door "/reply/$TOKEN" 200 "" '"status":"answered","canAnswer":false'

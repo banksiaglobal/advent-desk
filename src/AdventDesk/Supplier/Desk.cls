@@ -87,12 +87,40 @@ ClassMethod WaitSeconds() As %Integer
     quit $select(seconds < ..#MINWAIT: ..#MINWAIT, seconds > ..#MAXWAIT: ..#MAXWAIT, 1: seconds)
 }
 
+/// What a channel of the alerts that keeps to the alerts says of a question
+Parameter ALERTSONLY = "alerts-only";
+
+/// May a question leave over a channel of the alerts? Over one that is on, with
+/// two exceptions. A question carries the link that answers it, and that link is
+/// for the supplier and nobody else, so it goes
+///   - nowhere on a server that keeps its channels (ADVENT_DESK_ALERTS_LOCKED):
+///     there the e-mail and the Telegram chat are for the alerts alone;
+///   - never to a public Telegram channel (a chat named as @channel), whatever
+///     else is set: anybody reads it.
+ClassMethod Over(channel As %String) As %Boolean
+{
+    if '##class(AdventDesk.Alerts.Channels).Enabled(channel) quit 0
+    if ##class(AdventDesk.Alerts.Channels).Locked() quit 0
+    if (channel = "telegram") && ($extract(##class(AdventDesk.Alerts.Channels).TelegramChat()) = "@") quit 0
+    quit 1
+}
+
+/// Is a channel of the alerts that is on kept from the questions here?
+ClassMethod AlertsOnly() As %Boolean
+{
+    set kept = 0
+    for channel = "email", "telegram" {
+        if ##class(AdventDesk.Alerts.Channels).Enabled(channel) && '..Over(channel) set kept = 1
+    }
+    quit kept
+}
+
 /// The ways a question can leave now, separated by commas: email, telegram, simulator
 ClassMethod Ways() As %String
 {
     set ways = ""
     for channel = "email", "telegram" {
-        if ##class(AdventDesk.Alerts.Channels).Enabled(channel) set ways = ways_$listbuild(channel)
+        if ..Over(channel) set ways = ways_$listbuild(channel)
     }
     if ..Simulated() set ways = ways_$listbuild("simulator")
     quit $listtostring(ways)
@@ -244,8 +272,9 @@ ClassMethod Send(requestId As %Integer, Output sent As %Boolean) As %Status
     do ..Text(request, .subject, .text)
     set channels = {}
     for channel = "email", "telegram" {
-        if '##class(AdventDesk.Alerts.Channels).Enabled(channel) {
-            do channels.%Set(channel, "off")
+        if '..Over(channel) {
+            // Off, or on and kept for the alerts: said, not passed over in silence
+            do channels.%Set(channel, $select(##class(AdventDesk.Alerts.Channels).Enabled(channel): ..#ALERTSONLY, 1: "off"))
             continue
         }
         set ok = ##class(AdventDesk.Alerts.Channels).Send(channel, subject, text, .error)

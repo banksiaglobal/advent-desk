@@ -901,6 +901,9 @@ open. The desk has rules that look at what it knows already, and what they find 
 an alert: kept on the desk until it is read, and sent by e-mail and Telegram when
 those are switched on.
 
+**Live alerts:** the online demo writes its alerts to the public Telegram channel
+[@advent_desk_alerts](https://t.me/advent_desk_alerts).
+
 | Alert | Raised when | Threshold |
 | --- | --- | --- |
 | `shipment.likelyLate` | [the late-delivery model](#the-late-delivery-model) gives a truck on the road this chance of arriving late, or more | `lateChancePct`, 50 |
@@ -1010,6 +1013,20 @@ The answer says `"sent":true`, and the bot writes "This is a test message of Adv
 Desk." into the chat. `.env` is not committed, and the API never shows the token,
 the chat id or an address: `GET /alerts/settings` has `"to":"chat ***210"` and
 `"to":"s***@crunchco.example"`.
+
+The chat can also be a public channel, by its name with the @:
+`ADVENT_DESK_TELEGRAM_CHAT_ID=@advent_desk_alerts`. The bot has to be an
+administrator of the channel with the right to post messages. The name of a public
+channel is no secret, so the settings show it as it is: `"to":"@advent_desk_alerts"`.
+
+A server whose account is public, as the online demo, keeps its channels to
+itself. With `ADVENT_DESK_ALERTS_LOCKED=1` a configured channel is on whatever was
+switched before, `PUT /alerts/settings` answers `409` to a request that switches a
+channel (the thresholds can still be moved), and `locked` is true in the state of
+each channel. A channel sends six test messages in an hour
+(`ADVENT_DESK_ALERT_TESTS_HOURLY`), then `POST /alerts/test` answers `429` with
+`Retry-After`: nobody floods a channel that other people read. The chat and the
+token come from the environment of the server only; no request changes them.
 
 `GET /alerts/settings` says for each channel whether it is `on`, `off` (configured
 and switched off with `PUT /alerts/settings`) or `not configured`, with the
@@ -1123,6 +1140,9 @@ one of Advent Desk without a sign-in. What stands between it and the rest:
 - It is rate-limited: 12 requests a minute for a token, 20 a minute for tokens that
   open nothing (for everybody together, so guessing closes the door for a minute),
   120 a minute in all. Over that: `429` with `Retry-After: 60`.
+- A question takes one answer: a second one is `409`. A body over 8,192 bytes is
+  not read (`413`).
+- A token is 40 hex digits from the cryptographic random source of IRIS (160 bits).
 - Whoever comes in is `UnknownUser` to IRIS, with no roles. The application lends
   one role while it answers, `AdventDesk_SupplierReply`, which the installer makes
   with read and write on the database of the namespace and nothing else: no
@@ -1146,6 +1166,25 @@ not work for a bot that has a webhook or another program reading it.
 This reader is tested on recorded updates
 ([`AdventDesk.Test.Supplier`](src/AdventDesk/Test/Supplier.cls)); it has not been run
 against Telegram itself. Answers by e-mail are not read: the mail has the link.
+
+#### Where a question never goes
+
+A question carries the link that answers it, and that link is for the supplier and
+nobody else. So a question does not use a channel of the alerts that other people
+read:
+
+- On a server that keeps its channels for the alerts
+  (`ADVENT_DESK_ALERTS_LOCKED=1`, as the online demo) no question goes out by
+  e-mail or into the Telegram chat, and no answer is read from the chat.
+- A public Telegram channel (`ADVENT_DESK_TELEGRAM_CHAT_ID=@channel`) never gets a
+  question, whatever else is set.
+
+The API says so instead of passing it over: such a channel is `alerts-only` in the
+`channels` of a question, `settings.alertsOnly` of `GET /supplier-requests` is true
+and `settings.note` gives the reason. The simulator and a held link
+(`POST /supplier-requests/demo`) work as before; the alerts themselves still go out
+over the channels. [`AdventDesk.Test.Supplier`](src/AdventDesk/Test/Supplier.cls)
+holds it (`TestKeptChannels`).
 
 #### The desk asks by itself
 

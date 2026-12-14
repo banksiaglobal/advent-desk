@@ -50,6 +50,9 @@ ClassMethod Settings() As %DynamicObject
     do settings.%Set("linkHours", ##class(AdventDesk.Supplier.Desk).#TOKENHOURS, "number")
     do settings.%Set("remainingToday", ##class(AdventDesk.Supplier.Desk).Remaining(), "number")
     set settings.note = $select(##class(AdventDesk.Supplier.Desk).Simulated(): "The answers come from a simulator, not from suppliers: ADVENT_DESK_SUPPLIER_SIMULATOR is set.", ways = "": "No way to reach a supplier is configured: a question can only be answered by whoever holds its link (POST /supplier-requests/demo).", 1: "Questions leave over the channels of the alerts.")
+    // A server that keeps its channels for the alerts says so: no question goes there
+    do settings.%Set("alertsOnly", ##class(AdventDesk.Supplier.Desk).AlertsOnly(), "boolean")
+    if settings.alertsOnly set settings.note = settings.note_" A channel of the alerts is kept for the alerts here (a server with ADVENT_DESK_ALERTS_LOCKED, or a public Telegram channel): no question, and no link to answer one, goes there."
     quit settings
 }
 
@@ -111,7 +114,7 @@ ClassMethod Start(shipmentId As %String, wait As %String, hold As %Boolean, mark
     set desk = "AdventDesk.Supplier.Desk"
     set active = ##class(AdventDesk.Data.Request).ActiveFor(shipmentId)
     if 'active {
-        if 'hold && ($classmethod(desk, "Ways") = "") quit ..SendError("409 Conflict", "conflict", "No way to reach a supplier is configured: no e-mail, no Telegram, no simulator. With ""hold"": true the question is made and its link is yours to answer.")
+        if 'hold && ($classmethod(desk, "Ways") = "") quit ..SendError("409 Conflict", "conflict", "No way to reach a supplier is configured: no e-mail, no Telegram, no simulator."_$select($classmethod(desk, "AlertsOnly"): " The channels of the alerts are kept for the alerts here (ADVENT_DESK_ALERTS_LOCKED, or a public Telegram channel).", 1: "")_" With ""hold"": true the question is made and its link is yours to answer.")
         if $classmethod(desk, "Remaining") = 0 quit ..SendError("429 Too Many Requests", "rate_limited", "The desk has asked its suppliers as often as it does in a day.")
     }
     set sc = $classmethod(desk, "Start", shipmentId, $username_mark, wait, hold, .request, .started)

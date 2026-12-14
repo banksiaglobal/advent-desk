@@ -1278,6 +1278,11 @@ export interface paths {
          *     `"humidityPct is a whole number from 40 to 100."`), `enabled` is not a
          *     boolean, or a channel that is not configured is switched on (the `hint` of
          *     the channel).
+         *
+         *     A server whose account is public keeps its channels
+         *     (`ADVENT_DESK_ALERTS_LOCKED=1`, `locked` in the state of a channel): a
+         *     request that switches a channel is `409` there and changes nothing, also not
+         *     a threshold it names. Thresholds alone are changed as everywhere.
          */
         put: operations["setAlertSettings"];
         post?: never;
@@ -1306,6 +1311,11 @@ export interface paths {
          *
          *     The answer is `400` when the body does not name `email` or `telegram`, or the
          *     channel is not configured (the `hint` of the channel).
+         *
+         *     A test message reaches real people, so a channel sends six of them in an
+         *     hour (`ADVENT_DESK_ALERT_TESTS_HOURLY` on the server). After that the answer
+         *     is `429` with `Retry-After`, the seconds to the next hour of the clock, and
+         *     nothing is sent.
          */
         post: operations["testAlertChannel"];
         delete?: never;
@@ -2489,7 +2499,7 @@ export interface components {
              * @description Until when the link of the supplier works
              */
             linkExpiresAt: string | null;
-            /** @description How the question left. `email` and `telegram`: `sent`, `off` or `failed`. `simulator`: `on` when the simulator may answer it, else `off`. `link`: `held` when the caller holds the link, `sent` when it went out with a message, `none` when it went nowhere (the simulator needs none). Empty for the first moment, until the production has sent it */
+            /** @description How the question left. `email` and `telegram`: `sent`, `off`, `failed`, or `alerts-only` for a channel that is on and kept for the alerts (a server with `ADVENT_DESK_ALERTS_LOCKED`, or a public Telegram channel: the link of a question never goes where others read). `simulator`: `on` when the simulator may answer it, else `off`. `link`: `held` when the caller holds the link, `sent` when it went out with a message, `none` when it went nowhere (the simulator needs none). Empty for the first moment, until the production has sent it */
             channels: {
                 [key: string]: string;
             };
@@ -2582,6 +2592,8 @@ export interface components {
                 remainingToday: number;
                 /** @description The settings in a sentence */
                 note: string;
+                /** @description A channel of the alerts is on and kept from the questions: the server keeps its channels for the alerts (`ADVENT_DESK_ALERTS_LOCKED`), or the Telegram chat is a public channel. No question, and no link to answer one, goes there; `note` says so. In every answer; not in `required` because the first example is older than it is */
+                alertsOnly?: boolean;
             };
             counts: {
                 waiting: number;
@@ -3477,7 +3489,7 @@ export interface components {
              * @enum {string}
              */
             state: "on" | "off" | "not configured";
-            /** @description Who gets the messages, masked: `s***@crunchco.example`, `chat ***210`. Null when not configured */
+            /** @description Who gets the messages, masked: `s***@crunchco.example`, `chat ***210`. The public name of a Telegram channel is shown as it is: `@advent_desk_alerts`. Null when not configured */
             to: string | null;
             /**
              * Format: date-time
@@ -3490,6 +3502,8 @@ export interface components {
             lastErrorAt: string | null;
             /** @description When not configured: which variables to set. Null otherwise */
             hint: string | null;
+            /** @description The server keeps its channels: a configured channel is on and is not switched through the API, so a switch on the screen is shown and not offered. In every answer; not in `required` because the first example is older than it is */
+            locked?: boolean;
         };
         AskAnswer: {
             /** @description The question as it was asked */
@@ -6323,6 +6337,23 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description The body is larger than an answer can be (8,192 bytes) and was not read */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "bad_request",
+                     *         "message": "An answer is 8192 bytes at most."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description Too many requests */
             429: {
                 headers: {
@@ -8001,6 +8032,23 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description The server keeps its channels; nothing was changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "conflict",
+                     *         "message": "The channels of this server are set by its operator and are not switched here (ADVENT_DESK_ALERTS_LOCKED). The thresholds can be changed."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     testAlertChannel: {
@@ -8051,6 +8099,25 @@ export interface operations {
                      *       "error": {
                      *         "code": "bad_request",
                      *         "message": "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The channel has sent its test messages of this hour */
+            429: {
+                headers: {
+                    /** @description Seconds until the next hour of the clock */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "The channel has sent its 6 test messages of this hour. Try again in 23 min."
                      *       }
                      *     }
                      */

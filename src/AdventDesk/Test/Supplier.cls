@@ -8,7 +8,7 @@ Class AdventDesk.Test.Supplier Extends %UnitTest.TestCase
 Method OnBeforeOneTest(testname As %String) As %Status
 {
     kill %AdventDeskAlertSetting
-    for name = "alertSmtpHost", "alertTo", "alertTelegramToken", "alertTelegramChat", "supplierSimulator", "supplierRequests", "supplierWaitMinutes", "supplierReplyUrl", "supplierSimulatorSeed" {
+    for name = "alertSmtpHost", "alertTo", "alertTelegramToken", "alertTelegramChat", "alertsLocked", "supplierSimulator", "supplierRequests", "supplierWaitMinutes", "supplierReplyUrl", "supplierSimulatorSeed" {
         set %AdventDeskAlertSetting(name) = ""
     }
     set %AdventDeskAlertSetting("publicUrl") = "http://desk.test/advent-desk/"
@@ -289,6 +289,113 @@ Method TestTake()
     }
     trollback
     do $$$AssertEquals(##class(AdventDesk.Data.Request).ByCode("A1B2C3"), 0, "the test leaves no question behind")
+}
+
+/// The sender of the test: writes down what would have left, and for where
+ClassMethod Send(channel As %String, subject As %String, text As %String, Output error As %String) As %Boolean
+{
+    set error = "", %AdventDeskTestSent($increment(%AdventDeskTestSent)) = $listbuild(channel, subject, text)
+    quit 1
+}
+
+/// A question carries the link that answers it. It does not go to the channels
+/// of a server that keeps them for the alerts, and never to a public Telegram
+/// channel; the API says so instead of passing it over.
+Method TestKeptChannels()
+{
+    if '..Truck(0, .info) {
+        do $$$AssertTrue(1, "no truck on the road that is not past its date")
+        quit
+    }
+    set desk = "AdventDesk.Supplier.Desk"
+    merge sent = ^AdventDesk.Alerts("channel")
+    set off("email") = ##class(AdventDesk.Config).Get("alertOff.email"), off("telegram") = ##class(AdventDesk.Config).Get("alertOff.telegram")
+    kill ^AdventDesk.Config("alertOff.email"), ^AdventDesk.Config("alertOff.telegram")
+    set %AdventDeskAlertSender = ..%ClassName(1)
+    set %AdventDeskAlertSetting("alertSmtpHost") = "smtp.test", %AdventDeskAlertSetting("alertTo") = "sam@crunchco.example"
+    set %AdventDeskAlertSetting("alertTelegramToken") = "123456:TEST-TOKEN", %AdventDeskAlertSetting("alertTelegramChat") = "-1001234567890"
+    tstart
+    try {
+        // The private chat of a desk that switches its own channels: the question goes out, with its link
+        set request = ..Question(.info)
+        do $$$AssertStatusOK(request.%Save(), "a question is saved")
+        kill %AdventDeskTestSent
+        do $$$AssertEquals($classmethod(desk, "Ways")_"|"_$classmethod(desk, "AlertsOnly"), "email,telegram|0", "an open desk with a private chat: both channels are ways")
+        do $$$AssertStatusOK($classmethod(desk, "Send", request.%Id(), .left), "the question is sent")
+        do request.%Reload()
+        set channels = {}.%FromJSON(request.channels)
+        do $$$AssertEquals(left_"|"_channels.email_"|"_channels.telegram_"|"_channels.link_"|"_$get(%AdventDeskTestSent), "1|sent|sent|sent|2", "by e-mail and into the chat")
+        do $$$AssertTrue($list(%AdventDeskTestSent(2), 3) [ request.token, "with the link that answers it")
+
+        // A public Telegram channel: never, whatever else is set
+        set %AdventDeskAlertSetting("alertTelegramChat") = "@advent_desk_alerts"
+        set request = ..Question(.info)
+        do request.%Save()
+        kill %AdventDeskTestSent
+        do $$$AssertEquals($classmethod(desk, "Over", "telegram")_"|"_$classmethod(desk, "Ways")_"|"_$classmethod(desk, "AlertsOnly"), "0|email|1", "a public channel is no way for a question")
+        do $classmethod(desk, "Send", request.%Id(), .left)
+        do request.%Reload()
+        set channels = {}.%FromJSON(request.channels)
+        do $$$AssertEquals(left_"|"_channels.email_"|"_channels.telegram_"|"_$get(%AdventDeskTestSent)_"|"_$list(%AdventDeskTestSent(1), 1), "1|sent|alerts-only|1|email", "the question goes by e-mail alone, and the channel says why it got none")
+
+        // A server that keeps its channels: nothing leaves, with a private chat too
+        set %AdventDeskAlertSetting("alertsLocked") = 1
+        for chat = "@advent_desk_alerts", "-1001234567890" {
+            set %AdventDeskAlertSetting("alertTelegramChat") = chat
+            set request = ..Question(.info)
+            do request.%Save()
+            kill %AdventDeskTestSent
+            do $$$AssertEquals($classmethod(desk, "Ways")_"|"_$classmethod(desk, "AlertsOnly"), "|1", "kept channels, chat "_chat_": no way over the alerts")
+            do $classmethod(desk, "Send", request.%Id(), .left)
+            do request.%Reload()
+            set channels = {}.%FromJSON(request.channels)
+            do $$$AssertEquals(left_"|"_channels.email_"|"_channels.telegram_"|"_channels.link_"|"_+$get(%AdventDeskTestSent), "0|alerts-only|alerts-only|none|0", "nothing is sent, and the question says that the channels are kept for the alerts")
+            // The one who holds the link is still a way, and the link stays with him
+            set request = ..Question(.info), request.held = 1
+            do request.%Save()
+            do $classmethod(desk, "Send", request.%Id(), .left)
+            do request.%Reload()
+            do $$$AssertEquals(left_"|"_{}.%FromJSON(request.channels).link_"|"_+$get(%AdventDeskTestSent), "1|held|0", "a held link goes nowhere either")
+        }
+        set settings = ##class(AdventDesk.API.Requests).Settings()
+        do $$$AssertEquals(settings.alertsOnly_"|"_settings.ways.%Size(), "1|0", "the settings say it")
+        do $$$AssertTrue(settings.note [ "kept for the alerts", settings.note)
+        set %AdventDeskAlertSetting("supplierSimulator") = 1
+        do $$$AssertEquals($classmethod(desk, "Ways"), "simulator", "the simulator stays a way")
+        // The alerts themselves still go out over the kept channels
+        do $$$AssertTrue(##class(AdventDesk.Alerts.Channels).Enabled("telegram") && ##class(AdventDesk.Alerts.Channels).Enabled("email"), "and the channels still carry the alerts")
+    } catch ex {
+        do $$$AssertStatusOK(ex.AsStatus(), "the kept channels")
+    }
+    trollback
+    kill %AdventDeskAlertSender, %AdventDeskTestSent
+    kill ^AdventDesk.Alerts("channel")
+    merge ^AdventDesk.Alerts("channel") = sent
+    for channel = "email", "telegram" {
+        if off(channel) '= "" do ##class(AdventDesk.Config).Set("alertOff."_channel, off(channel))
+    }
+}
+
+/// What the page of the answer is given says nothing of the warehouse beyond the
+/// truck, and nothing that opens another question
+Method TestCardOfThePage()
+{
+    if '..Truck(0, .info) {
+        do $$$AssertTrue(1, "no truck on the road that is not past its date")
+        quit
+    }
+    set request = ..Question(.info)
+    for answered = 0, 1 {
+        if answered set request.answer = "new-date", request.promisedDate = "2026-12-17", request.note = "The driver is ill", request.answeredAt = "2026-12-14 12:30:00", request.via = "link"
+        set card = ##class(AdventDesk.Supplier.PublicApi).Card(request), text = $zconvert(card.%ToJSON(), "L")
+        set cargo = $zconvert(card.cargo.%ToJSON(), "L")
+        // The name of a part may hold such a word ("Gift Basket & Wrap Set"): the cargo is the supplier's own
+        set rest = $replace(text, cargo, "")
+        for word = "basket", "revenue", "price", "slack", "latechance", "stock", "$", "supplierid", "token", "replycode", "replyurl", request.token, $zconvert(request.code, "L") {
+            do $$$AssertTrue(rest '[ word, $select(answered: "answered", 1: "open")_": the page is told nothing of '"_word_"'")
+        }
+        do $$$AssertEquals(card.status_"|"_card.canAnswer, $select(answered: "answered|0", 1: "open|1"), "and whether it can still be answered")
+    }
 }
 
 }
