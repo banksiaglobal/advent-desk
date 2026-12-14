@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { useSummary, useToday } from '../api/hooks'
 import type { Today as TodayData } from '../api/types'
 import { Coupon } from '../components/Coupon'
+import { WhileAway } from '../components/Alerts'
 import { ImpactExplain, ImpactFigure } from '../components/Impact'
 import { ReindeerRun } from '../components/ReindeerRun'
 import { ErrorState, Loading, SampleBadge, StatusDot } from '../components/ui'
@@ -36,6 +37,9 @@ export function TodayPage() {
           <ReportButton />
         </div>
       </div>
+
+      {/* What the desk raised since Sam was last here, above everything else */}
+      <WhileAway />
 
       <ReindeerRun />
 
