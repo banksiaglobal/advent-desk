@@ -4,9 +4,10 @@ import { Link } from 'react-router-dom'
 import { useSummary, useToday } from '../api/hooks'
 import type { Today as TodayData } from '../api/types'
 import { Coupon } from '../components/Coupon'
+import { ImpactExplain, ImpactFigure } from '../components/Impact'
 import { ReindeerRun } from '../components/ReindeerRun'
 import { ErrorState, Loading, SampleBadge, StatusDot } from '../components/ui'
-import { fmtLongDay, fmtMoney } from '../lib/format'
+import { fmtLongDay, fmtMoney, plural } from '../lib/format'
 import { screenPath } from '../lib/routes'
 import './Today.css'
 
@@ -45,7 +46,7 @@ export function TodayPage() {
       </section>
 
       <div className="today__columns">
-        <Huddle todos={data.todos} />
+        <Huddle todos={data.todos} order={data.todoOrder} />
         <Revenue baskets={data.revenueByBasket} />
       </div>
 
@@ -110,27 +111,39 @@ function Brief() {
   )
 }
 
-function Huddle({ todos }: { todos: TodayData['todos'] }) {
+function Huddle({ todos, order }: { todos: TodayData['todos']; order?: string }) {
   return (
     <section className="panel huddle">
       <div className="section-title">
         <h2>Before the 9 a.m. huddle</h2>
-        <span className="hint">{todos.length} things, most urgent first</span>
+        <span className="hint">{plural(todos.length, 'thing')}{order ? ', by what is at stake' : ', most urgent first'}</span>
       </div>
+      {/* The order is the server's: the rule comes with it, so the words cannot go stale */}
+      {order && <p className="huddle__order">{order}</p>}
       {todos.length === 0 ? (
         <p className="muted">Nothing urgent. Enjoy the coffee while it is hot.</p>
       ) : (
         <ol className="huddle__list">
           {todos.map((t) => (
-            <li key={t.rank}>
+            <li key={t.rank} className="huddle__line">
               <Link to={screenPath(t.target, t.params)} className="huddle__item">
                 <span className="huddle__rank num">{t.rank}</span>
                 <span className="huddle__text">
                   <span className="huddle__title">{t.title}</span>
                   <span className="huddle__why">{t.why}</span>
                 </span>
-                <StatusDot status={t.status} />
+                <span className="huddle__end">
+                  {t.impact && <ImpactFigure impact={t.impact} />}
+                  <StatusDot status={t.status} />
+                </span>
               </Link>
+              {/* Outside the link: a disclosure inside a link would be a link too */}
+              {t.impact && (
+                <details className="huddle__how">
+                  <summary>What depends on it</summary>
+                  <ImpactExplain impact={t.impact} />
+                </details>
+              )}
             </li>
           ))}
         </ol>
