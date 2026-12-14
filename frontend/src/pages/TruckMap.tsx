@@ -103,6 +103,14 @@ function TruckBrief({ truck: t }: { truck: MapTruck }) {
 }
 
 /** Everything about the truck chosen, beside the map */
+/** A road says its length and driving time; an arc is only as the crow flies */
+function wayText(r: NonNullable<MapTruck['route']>) {
+  const km = `${fmtInt(Math.round(r.distanceKm))} km`
+  if (r.kind !== 'road') return `${km} as the crow flies`
+  const h = r.durationHours
+  return h == null ? `${km} by road` : `${km} by road · ${h < 1 ? '< 1' : fmtInt(Math.round(h))} h driving`
+}
+
 function TruckCard({ truck: t, onClose }: { truck: MapTruck; onClose: () => void }) {
   const tone = truckTone(t)
   return (
@@ -127,7 +135,7 @@ function TruckCard({ truck: t, onClose }: { truck: MapTruck; onClose: () => void
           {t.expectedDelayHours != null && t.expectedDelayHours > 0 && <span className="truck-card__late"> +{fmtInt(Math.round(t.expectedDelayHours))} h</span>}
         </dd>
         <dt>Due</dt><dd>{fmtDay(t.committedDeliveryDate)}</dd>
-        {t.route && <><dt>Way</dt><dd>{fmtInt(Math.round(t.route.distanceKm))} km</dd></>}
+        {t.route && <><dt>Way</dt><dd>{wayText(t.route)}</dd></>}
       </dl>
 
       <h3>Carries</h3>

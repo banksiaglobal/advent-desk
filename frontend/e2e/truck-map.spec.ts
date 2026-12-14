@@ -19,6 +19,8 @@ test('the map opens from Suppliers and a truck opens its popup on the map', asyn
   await expect(popup.locator('.truck-brief__who')).toHaveText(who)
   // Everything about it beside the map, in place of the list
   await expect(page.locator('.truck-card h2')).toHaveText(who)
+  // Its way in km: by road with the driving time, or as the crow flies
+  await expect(page.locator('.truck-card__facts')).toContainText(/\d km (by road|as the crow flies)/)
   await expect(page.getByRole('link', { name: 'Open the truck →' })).toBeVisible()
 
   await popup.getByRole('button', { name: 'Close' }).click()
