@@ -13,6 +13,11 @@ Parameter UIURL = "/advent-desk";
 /// URL of the page that opens the documentation of the API in a browser (api/docs)
 Parameter DOCSURL = "/advent-desk/docs";
 
+/// The role of the one application that asks for no account, the answer page of
+/// a supplier (AdventDesk.Supplier.PublicApi): the data of the namespace, and
+/// nothing else
+Parameter REPLYROLE = "AdventDesk_SupplierReply";
+
 /// Default name of the application user
 Parameter APPUSER = "sam";
 
@@ -266,6 +271,22 @@ ClassMethod CreateWebApps(appDir As %String = "", ui As %Boolean = 1) As %Status
     set sc = ..CreateWebApp(..#APIURL, .props)
     quit:$$$ISERR(sc) sc
 
+    // Where a supplier answers a question of the desk: no account, the token of
+    // the question opens it (AdventDesk.Supplier.PublicApi). Whoever comes in is
+    // nobody to IRIS; the application lends him one role, and that role holds the
+    // database of this namespace and nothing else: no portal, no SQL, no SCO API.
+    set sc = ..EnsureReplyRole()
+    quit:$$$ISERR(sc) sc
+    kill props
+    set props("NameSpace") = ns
+    set props("DispatchClass") = "AdventDesk.Supplier.PublicApi"
+    set props("AutheEnabled") = 64
+    set props("MatchRoles") = ":"_..#REPLYROLE
+    set props("Enabled") = 1
+    set props("Description") = "Advent Desk: where a supplier answers a question of the desk, by the token of the question"
+    set sc = ..CreateWebApp(##class(AdventDesk.Supplier.PublicApi).#URL, .props)
+    quit:$$$ISERR(sc) sc
+
     // Static files of the web interface, only when the location is known
     if (appDir '= "") && ui {
         kill props
@@ -371,6 +392,19 @@ ClassMethod AllowVersionCheck(username As %String = "")
     } else {
         write !, "[installer] user ", username, " may read the SCO version (for SCO Workbench)"
     }
+}
+
+/// The role the answer page of a supplier runs with: read and write on the
+/// database of this namespace, where the questions and the queues of the
+/// production are. Created once; a role that is there is left as it is.
+ClassMethod EnsureReplyRole() As %Status
+{
+    set database = ##class(%SYS.Namespace).GetGlobalDest($namespace, "^AdventDesk.Supplier")
+    new $namespace
+    set $namespace = "%SYS"
+    if ##class(Security.Roles).Exists(..#REPLYROLE) quit $$$OK
+    set resource = ##class(SYS.Database).%OpenId($piece(database, "^", 2)).ResourceName
+    quit ##class(Security.Roles).Create(..#REPLYROLE, "Advent Desk: the answer page of a supplier, which has no account", resource_":RW")
 }
 
 /// Creates the web application or updates it when it already exists
