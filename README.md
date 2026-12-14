@@ -892,6 +892,9 @@ open. The desk has rules that look at what it knows already, and what they find 
 an alert: kept on the desk until it is read, and sent by e-mail and Telegram when
 those are switched on.
 
+**Live alerts:** the online demo writes its alerts to the public Telegram channel
+[@advent_desk_alerts](https://t.me/advent_desk_alerts).
+
 | Alert | Raised when | Threshold |
 | --- | --- | --- |
 | `shipment.likelyLate` | [the late-delivery model](#the-late-delivery-model) gives a truck on the road this chance of arriving late, or more | `lateChancePct`, 50 |
@@ -1000,6 +1003,20 @@ The answer says `"sent":true`, and the bot writes "This is a test message of Adv
 Desk." into the chat. `.env` is not committed, and the API never shows the token,
 the chat id or an address: `GET /alerts/settings` has `"to":"chat ***210"` and
 `"to":"s***@crunchco.example"`.
+
+The chat can also be a public channel, by its name with the @:
+`ADVENT_DESK_TELEGRAM_CHAT_ID=@advent_desk_alerts`. The bot has to be an
+administrator of the channel with the right to post messages. The name of a public
+channel is no secret, so the settings show it as it is: `"to":"@advent_desk_alerts"`.
+
+A server whose account is public, as the online demo, keeps its channels to
+itself. With `ADVENT_DESK_ALERTS_LOCKED=1` a configured channel is on whatever was
+switched before, `PUT /alerts/settings` answers `409` to a request that switches a
+channel (the thresholds can still be moved), and `locked` is true in the state of
+each channel. A channel sends six test messages in an hour
+(`ADVENT_DESK_ALERT_TESTS_HOURLY`), then `POST /alerts/test` answers `429` with
+`Retry-After`: nobody floods a channel that other people read. The chat and the
+token come from the environment of the server only; no request changes them.
 
 `GET /alerts/settings` says for each channel whether it is `on`, `off` (configured
 and switched off with `PUT /alerts/settings`) or `not configured`, with the

@@ -246,4 +246,55 @@ Method TestSource()
     do $$$AssertEquals(##class(AdventDesk.Data.Scenario).LatestFor(id), 0, "the row of the test is gone")
 }
 
+/// A query on a snapshot that the SQL engine fails for a moment does not fail the
+/// analysis: the rule asks again, and gives up with the error when it fails every time
+Method TestSnapshotQueryIsAskedAgain()
+{
+    set snapshot = ##class(SC.Core.Analytics.SAM.Data.Internal.Snapshot).%New()
+    do $$$AssertStatusOK(snapshot.%Save(), "a snapshot that changes nothing")
+    do ##class(AdventDesk.Scenario.Rules).Road(snapshot, .plain)
+    set trucks = 0, id = ""
+    for {
+        set id = $order(plain(id))
+        quit:id=""
+        set trucks = trucks + 1
+    }
+    do $$$AssertTrue(trucks > 0, "has the "_trucks_" trucks on the road")
+
+    set tries = ##class(AdventDesk.Scenario.Rules).#TRIES
+    set %AdventDeskScenarioFails = tries - 1, error = ""
+    try {
+        do ##class(AdventDesk.Scenario.Rules).Road(snapshot, .there)
+    } catch ex {
+        set error = ex.DisplayString()
+    }
+    set again = 0, id = ""
+    for {
+        set id = $order(there(id))
+        quit:id=""
+        set again = again + 1
+    }
+    do $$$AssertEquals(error_"|"_again_"|"_%AdventDeskScenarioFails, "|"_trucks_"|0", "after "_(tries - 1)_" failures of the engine the query is answered: the same "_trucks_" trucks")
+
+    set %AdventDeskScenarioFails = tries, error = ""
+    try {
+        do ##class(AdventDesk.Scenario.Rules).Road(snapshot, .there)
+    } catch ex {
+        set error = ex.DisplayString()
+    }
+    do $$$AssertTrue(error [ "a failure of the test", "a query that fails every time fails the rule with its error: "_error)
+    kill %AdventDeskScenarioFails
+
+    // Another error is not asked again
+    set error = "", started = $zhorolog
+    try {
+        set rs = ##class(AdventDesk.Scenario.Rules).Ask(snapshot, "SELECT nothing FROM No_Such.Table", [])
+        if rs.%SQLCODE < 0 set error = "SQLCODE "_rs.%SQLCODE
+    } catch ex {
+        set error = ex.DisplayString()
+    }
+    do $$$AssertTrue((error '= "") && (($zhorolog - started) < 1), "an error of the query itself goes on at once: "_$extract(error, 1, 120))
+    do ##class(AdventDesk.Scenario.Desk).Drop(snapshot)
+}
+
 }
