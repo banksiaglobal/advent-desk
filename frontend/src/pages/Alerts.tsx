@@ -40,7 +40,7 @@ export function AlertsPage() {
               </div>
               <button
                 type="button"
-                className="btn btn-small"
+                className="btn"
                 onClick={() => mark.mutate({ all: true })}
                 disabled={ahead || mark.isPending || !alerts.data?.data.unread}
                 title={ahead ? PREVIEW_LOCKED : undefined}
@@ -109,7 +109,7 @@ function Thresholds({ thresholds: t }: { thresholds: AlertSettings['thresholds']
           A lot alerts when it is fewer than <strong>{t.shipWindowDays} days</strong> from its date: the rule of the Lots screen.
         </p>
         <div className="thresholds__go">
-          <button type="submit" className="btn btn-small btn-primary" disabled={!changed || save.isPending || ahead} title={ahead ? PREVIEW_LOCKED : undefined}>
+          <button type="submit" className="btn btn-primary" disabled={!changed || save.isPending || ahead} title={ahead ? PREVIEW_LOCKED : undefined}>
             {save.isPending ? 'Saving…' : 'Save'}
           </button>
           {save.isSuccess && (

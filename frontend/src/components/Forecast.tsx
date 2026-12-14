@@ -235,7 +235,7 @@ function ThresholdForm({ threshold, kpiName, locked }: { threshold: number; kpiN
         <span>%</span>
         <button
           type="submit"
-          className="btn btn-small btn-primary"
+          className="btn btn-primary"
           disabled={!changed || save.isPending || ahead || !!locked}
           title={ahead ? PREVIEW_LOCKED : locked}
         >

@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
 import { useMeta } from '../api/hooks'
 import { API_MODE } from '../api/client'
 import { AlertBell } from './Alerts'
@@ -38,6 +38,16 @@ export function Header() {
               {m.clock === 'frozen' && <span className="header__frozen" title="The application date is fixed in the settings">frozen</span>}
               <EventsLinkBadge />
             </div>
+          )}
+          {/* For the judges: the four tasks of the contest, each checked now */}
+          {m && (
+            <NavLink to="/contest" className="header__contest" title="Contest checklist: the four tasks, checked now">
+              <svg viewBox="0 0 24 24" aria-hidden>
+                <rect x="4" y="3" width="16" height="18" rx="3" fill="none" stroke="currentColor" strokeWidth="2" />
+                <path d="M8 9l2 2 4-4M8 15.5h8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <span className="header__contest-label">Contest</span>
+            </NavLink>
           )}
           {/* Only once signed in, as the events: the bell is read again on every event */}
           {m && <AlertBell />}
