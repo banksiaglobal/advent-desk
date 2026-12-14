@@ -98,6 +98,16 @@ info:
       Every case has a vector in a `VECTOR` column and IRIS Vector Search ranks them
       (`VECTOR_COSINE`). The vectors are hashed word stems plus the kind of the issue,
       not the output of a language model: similar means "shares words".
+    - `/supplier-requests` are the questions the desk sends suppliers about their
+      trucks ("is it on time?"), each with a link the supplier answers at without an
+      account (the two operations under "Supplier door", at another address:
+      `/api/advent-desk/supplier/v1`). A process of the SCO production sends the
+      question, waits for the answer by a timer and weighs it: a day the supplier
+      names becomes a promise with `source: supplier`, and silence, "I do not know",
+      "not coming" or a day past the horizon become a Workflow task of the warehouse
+      manager (`GET /tasks`) and an alert. Suppliers have no addresses in the
+      dataset, so a question leaves over the channels of the alerts, or is answered
+      by a simulator when the server is told so (`settings.simulator`).
 servers:
   - url: http://localhost:52773/api/advent-desk/v1
     description: Local docker compose
@@ -119,6 +129,11 @@ tags:
   - name: Ask
   - name: Model
   - name: Contest
+  - name: Supplier door
+    description: >-
+      Where a supplier answers a question of the desk. Another web application
+      (`/api/advent-desk/supplier/v1`) that asks for no account: the token of the
+      question opens it, and nothing else does.
 
 paths:
   /meta:
@@ -3034,6 +3049,16 @@ paths:
         truck, the issue of SCO it belongs to and what SCO counted. The same tasks are
         in the Workflow Inbox of the IRIS portal for a user of that role.
         A truck has one open task at most.
+
+        A task with `kind: supplier-request` came of a question the desk sent the
+        supplier itself (`GET /supplier-requests`) and that settled nothing: no
+        answer, "I do not know", "not coming" or a day past the horizon. It has no
+        issue and no scenario analysis (`issueId` and `scenarioAnalysisId` are
+        null), `requestId` names the question, and it is answered the same way:
+        `{ id: 409, status: open, subject: "Call North Pole Confections: no answer
+        to the question of the desk about the truck due Dec 12, 67 baskets, $3,814
+        at stake", kind: supplier-request, issueId: null, source: desk, requestId:
+        2, ... }`.
       operationId: getTasks
       parameters:
         - { name: status, in: query, required: false, schema: { type: string, enum: [open, done, all], default: open } }
@@ -3147,6 +3172,512 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: sco_unavailable, message: "The production did not take the answer: ERROR #5001: Workflow task 324 is completed already" } }
+
+  /shipments/{id}/request:
+    post:
+      tags: [Suppliers]
+      summary: Ask the supplier of a truck when it arrives
+      description: |
+        Starts a question about a truck on the road: a process of the SCO production
+        sends it over the channels of the alerts that are on (e-mail, the Telegram
+        chat), waits `waitSeconds` for the answer and weighs it. The answer is
+        `201` with the question; a truck that has an open question already answers
+        `200` with that one and `started: false`: a truck is asked once at a time.
+
+        With `hold: true` nothing is sent and no simulator answers: the caller gets
+        `replyUrl` and answers as the supplier himself. Without it and with no way
+        to reach a supplier the answer is `409`.
+
+        What comes of it, read with `GET /supplier-requests`:
+        - an answer in time that is "on time", or a day up to the horizon: the
+          question is `answered`. A named day is a promise with `source: supplier`
+          (`GET /suppliers/{id}/promises`), `price` is what that day costs by the
+          count of the desk, and SCO is asked to count the same delay by its
+          scenario analysis (`scenario`, as in `POST /shipments/{id}/scenario`).
+        - no answer in time, "I do not know", "not coming", or a day past the
+          horizon: the question is `escalated`. The warehouse manager has a Workflow
+          task to call (`GET /tasks`, `kind: supplier-request`) and the desk raises
+          the alert `request.unanswered`. Answering the task closes the question.
+          A truck that has an open task already gets no second one.
+
+        The whole way is one session of the production (`productionSessionId`, for
+        Visual Trace in the IRIS portal). The desk asks 200 questions a day at most.
+        With `?today=` nothing is asked (`400`).
+      operationId: askSupplier
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string }, example: feed-20261212-ss-026, description: "`id` of a truck of `GET /shipments/inbound`" }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewSupplierRequest" }
+            example: { waitSeconds: 5, hold: true }
+      responses:
+        "201":
+          description: The question, on its way
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SupplierRequestStarted" }
+              example:
+                id: 2
+                shipmentId: "feed-20261212-ss-026"
+                supplierId: "SUP-0001"
+                supplierName: "North Pole Confections"
+                status: "waiting"
+                needsCall: false
+                summary: "Asked North Pole Confections about the truck due Dec 12; waiting for the answer until 13:32 UTC."
+                askedOn: "2026-12-14"
+                askedAt: "2026-12-14T13:32:26Z"
+                askedBy: "sam"
+                waitUntil: "2026-12-14T13:32:31Z"
+                linkExpiresAt: "2026-12-16T13:32:26Z"
+                channels: {}
+                held: true
+                replyUrl: "http://localhost:52773/api/advent-desk/supplier/v1/reply/5cc64a2fa2fd9486b3ac927f6b87bda2703c54af"
+                replyCode: "0B63C2"
+                answer: null
+                promisedDate: null
+                note: null
+                via: null
+                answeredAt: null
+                answeredLate: false
+                reason: null
+                price: null
+                promiseId: null
+                taskId: null
+                scenario: null
+                productionSessionId: "368"
+                target: "suppliers"
+                params: { supplier: "SUP-0001", shipment: "feed-20261212-ss-026" }
+                started: true
+        "200":
+          description: The truck has an open question already; this is it
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SupplierRequestStarted" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: No way to reach a supplier is configured and the caller does not hold the link
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: conflict, message: "No way to reach a supplier is configured: no e-mail, no Telegram, no simulator. With \"hold\": true the question is made and its link is yours to answer." } }
+        "429":
+          description: The desk has asked as often as it does in a day
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: rate_limited, message: "The desk has asked its suppliers as often as it does in a day." } }
+        "503":
+          description: The production of SCO did not take the question
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: sco_unavailable, message: "The production did not take the question: ERROR <Ens>ErrProductionNotRunning: Production not running" } }
+
+  /supplier-requests:
+    get:
+      tags: [Suppliers]
+      summary: The questions the desk has sent suppliers, and what came of them
+      description: |
+        Newest first, 500 at most. `counts` are of every question whatever the
+        filters; `counts.needCall` is how many wait for a call of the warehouse
+        manager. `settings` says how the desk asks on this server: by itself about
+        every truck at risk (`autoAsk`) or only when told, over which ways, and how
+        long it waits. With `settings.simulator` the answers come from a simulator
+        and not from suppliers: say so on the screen.
+      operationId: getSupplierRequests
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, enum: [all, waiting, answered, escalated, closed, failed], default: all } }
+        - { name: supplier, in: query, required: false, schema: { type: string }, example: SUP-0001, description: Only the questions to this supplier }
+      responses:
+        "200":
+          description: The questions
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SupplierRequestList" }
+              example:
+                today: "2026-12-14"
+                settings:
+                  autoAsk: false
+                  simulator: false
+                  ways: []
+                  waitMinutes: 120
+                  linkHours: 48
+                  remainingToday: 198
+                  note: "No way to reach a supplier is configured: a question can only be answered by whoever holds its link (POST /supplier-requests/demo)."
+                counts: { waiting: 0, answered: 1, escalated: 1, closed: 0, failed: 0, needCall: 1 }
+                requests:
+                  - id: 2
+                    shipmentId: "feed-20261212-ss-026"
+                    supplierId: "SUP-0001"
+                    supplierName: "North Pole Confections"
+                    status: "escalated"
+                    needsCall: true
+                    summary: "North Pole Confections did not answer about the truck due Dec 12: the warehouse manager has to call."
+                    askedOn: "2026-12-14"
+                    askedAt: "2026-12-14T13:32:26Z"
+                    askedBy: "sam"
+                    waitUntil: "2026-12-14T13:32:31Z"
+                    linkExpiresAt: "2026-12-16T13:32:26Z"
+                    channels: { email: "off", telegram: "off", simulator: "off", link: "held" }
+                    held: true
+                    replyUrl: null
+                    replyCode: null
+                    answer: null
+                    promisedDate: null
+                    note: null
+                    via: null
+                    answeredAt: null
+                    answeredLate: false
+                    reason: "silent"
+                    price:
+                      currency: "USD"
+                      source: "desk"
+                      baskets: 67
+                      revenue: 3814.33
+                      display: "67 baskets, $3,814"
+                      summary: "67 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then."
+                    promiseId: null
+                    taskId: 409
+                    scenario: null
+                    productionSessionId: "368"
+                    target: "suppliers"
+                    params: { supplier: "SUP-0001", shipment: "feed-20261212-ss-026" }
+                  - id: 1
+                    shipmentId: "feed-20261212-ss-034"
+                    supplierId: "SUP-0004"
+                    supplierName: "Harvest Hollow Nut Co."
+                    status: "answered"
+                    needsCall: false
+                    summary: "Harvest Hollow Nut Co. answered about the truck due Dec 16: it arrives on Dec 17. No call needed."
+                    askedOn: "2026-12-14"
+                    askedAt: "2026-12-14T13:32:26Z"
+                    askedBy: "sam (demo)"
+                    waitUntil: "2026-12-14T15:32:26Z"
+                    linkExpiresAt: "2026-12-16T13:32:26Z"
+                    channels: { email: "off", telegram: "off", simulator: "off", link: "held" }
+                    held: true
+                    replyUrl: null
+                    replyCode: null
+                    answer: "new-date"
+                    promisedDate: "2026-12-17"
+                    note: "The driver was held at the Ohio line."
+                    via: "link"
+                    answeredAt: "2026-12-14T13:32:26Z"
+                    answeredLate: false
+                    reason: null
+                    price:
+                      currency: "USD"
+                      source: "desk"
+                      baskets: 0
+                      revenue: 0
+                      display: "No baskets lost"
+                      summary: "1 day late it arrives on Dec 17, still by Dec 24: no basket of the plan changes."
+                    promiseId: 1
+                    taskId: null
+                    scenario:
+                      status: "complete"
+                      issueId: "ISS-1013"
+                      scenarioAnalysisId: "CD15B269-F7C2-11F1-8394-7683581C23FE"
+                      source: "sco-scenario-analysis"
+                      days: 1
+                      baskets: 0
+                      revenue: 0
+                      display: "No baskets lost"
+                    productionSessionId: "364"
+                    target: "suppliers"
+                    params: { supplier: "SUP-0004", shipment: "feed-20261212-ss-034" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /supplier-requests/demo:
+    post:
+      tags: [Suppliers]
+      summary: A fresh question whose link the caller holds, to answer as the supplier
+      description: |
+        "I am the supplier": the desk picks a truck nothing is open about (no
+        question, no promise, no task), the one that costs the most first, and
+        starts a question as `POST /shipments/{id}/request` with `hold: true`
+        does. Open `replyUrl` and answer; then watch the question, the promise or
+        the task appear. 30 links a day for an account. `409` when every truck on
+        the road has something open already.
+      operationId: demoSupplierRequest
+      responses:
+        "201":
+          description: The question, with its link
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SupplierRequestStarted" }
+              example:
+                id: 1
+                shipmentId: "feed-20261212-ss-034"
+                supplierId: "SUP-0004"
+                supplierName: "Harvest Hollow Nut Co."
+                status: "waiting"
+                needsCall: false
+                summary: "Asked Harvest Hollow Nut Co. about the truck due Dec 16; waiting for the answer until 15:32 UTC."
+                askedOn: "2026-12-14"
+                askedAt: "2026-12-14T13:32:26Z"
+                askedBy: "sam (demo)"
+                waitUntil: "2026-12-14T15:32:26Z"
+                linkExpiresAt: "2026-12-16T13:32:26Z"
+                channels: {}
+                held: true
+                replyUrl: "http://localhost:52773/api/advent-desk/supplier/v1/reply/789d8ec69d9bd70c1d25af77a7343fa3ab4fb121"
+                replyCode: "A12C6B"
+                answer: null
+                promisedDate: null
+                note: null
+                via: null
+                answeredAt: null
+                answeredLate: false
+                reason: null
+                price: null
+                promiseId: null
+                taskId: null
+                scenario: null
+                productionSessionId: "364"
+                target: "suppliers"
+                params: { supplier: "SUP-0004", shipment: "feed-20261212-ss-034" }
+                started: true
+        "409":
+          description: Every truck on the road has something open already
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: conflict, message: "Every truck on the road has an open question, an open promise or an open task to call already." } }
+        "429":
+          description: Today has had its demonstration links
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: rate_limited, message: "The desk hands out 30 demonstration links a day, and today has had them." } }
+        "503":
+          description: The production of SCO did not take the question
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /suppliers/word:
+    get:
+      tags: [Suppliers]
+      summary: Who keeps their word
+      description: |
+        Every supplier with what came of its promises and of the questions of the
+        desk: how many promises were kept, how far the promised day is from the
+        committed one on average, how often it stayed silent. The supplier that
+        keeps its word best comes first, those without a decided promise last. The
+        same object is `word` of every supplier of `GET /suppliers`.
+        A promise is decided by the daily check, so a fresh server has open
+        promises only and every `grade` is `no-record`.
+      operationId: getSupplierWord
+      responses:
+        "200":
+          description: The suppliers
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SupplierWordList" }
+              example:
+                today: "2026-12-14"
+                note: "A promise is kept when the truck is here by the promised day, as the daily check decided. averageShiftDays is how far the promised day is from the committed one. A question counts as silent when no answer came within the wait of the desk."
+                suppliers:
+                  - supplierId: "SUP-0004"
+                    supplierName: "Harvest Hollow Nut Co."
+                    promises: { made: 1, kept: 0, broken: 0, open: 1, bySupplier: 1 }
+                    keptPct: null
+                    averageShiftDays: 1
+                    averageDaysLate: null
+                    requests: { asked: 1, answered: 1, silent: 0, answeredLate: 0, waiting: 0 }
+                    averageAnswerMinutes: 0
+                    grade: "no-record"
+                    verdict: "1 promise is open, none checked yet. Names a day 1 day after the committed one on average. Answered 1 of 1 question of the desk."
+                  - supplierId: "SUP-0002"
+                    supplierName: "Golden Oven Bakery"
+                    promises: { made: 0, kept: 0, broken: 0, open: 0, bySupplier: 0 }
+                    keptPct: null
+                    averageShiftDays: null
+                    averageDaysLate: null
+                    requests: { asked: 0, answered: 0, silent: 0, answeredLate: 0, waiting: 0 }
+                    averageAnswerMinutes: null
+                    grade: "no-record"
+                    verdict: "No record yet: nothing promised, nothing asked."
+                  - supplierId: "SUP-0001"
+                    supplierName: "North Pole Confections"
+                    promises: { made: 0, kept: 0, broken: 0, open: 0, bySupplier: 0 }
+                    keptPct: null
+                    averageShiftDays: null
+                    averageDaysLate: null
+                    requests: { asked: 1, answered: 0, silent: 1, answeredLate: 0, waiting: 0 }
+                    averageAnswerMinutes: null
+                    grade: "no-record"
+                    verdict: "No promise yet. Answered 0 of 1 question of the desk, silent once."
+
+  /reply/{token}:
+    servers:
+      - url: http://localhost:52773/api/advent-desk/supplier/v1
+        description: The door of the suppliers, local docker compose
+    parameters:
+      - { name: token, in: path, required: true, schema: { type: string, pattern: "^[0-9a-f]{40}$" }, example: "789d8ec69d9bd70c1d25af77a7343fa3ab4fb121", description: "The token of the question: the last part of `replyUrl`" }
+    get:
+      tags: [Supplier door]
+      summary: What the supplier sees, the question about his truck
+      description: |
+        No account: the token is the key. It is 40 random hex digits, good for 48
+        hours after the question, and opens one question only. The answer has the
+        truck, its cargo and the question, and nothing of the plan of the warehouse:
+        no baskets, no price, no other supplier.
+
+        `404` for a token that opens nothing, has expired or is not a token; the
+        three look the same. The door is rate-limited: 12 requests a minute for a
+        token, 20 a minute for tokens that open nothing (for everybody together),
+        120 a minute in all; over that it answers `429` with `Retry-After: 60`.
+        Answers are never cached (`Cache-Control: no-store`).
+      operationId: getSupplierReply
+      security: []
+      responses:
+        "200":
+          description: The question
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SupplierReplyCard" }
+              example:
+                supplierName: "Harvest Hollow Nut Co."
+                shipmentId: "feed-20261212-ss-034"
+                committedDeliveryDate: "2026-12-16"
+                pastDue: false
+                daysOverdue: 0
+                truck: "the truck due Dec 16"
+                cargo:
+                  - item: "PART008"
+                    itemName: "Dark Chocolate Santas"
+                    quantity: 490
+                  - item: "PART001"
+                    itemName: "Candy Canes (12 ct)"
+                    quantity: 410
+                warehouse: { name: "CrunchCo Distribution Center", city: "Harrisburg" }
+                question: "Is your truck due Dec 16 on time?"
+                answers:
+                  - "on-time"
+                  - "new-date"
+                  - "not-coming"
+                  - "dont-know"
+                earliestDate: "2026-12-14"
+                latestDate: "2027-02-12"
+                status: "open"
+                canAnswer: true
+                askedAt: "2026-12-14T13:32:26Z"
+                waitUntil: "2026-12-14T15:32:26Z"
+                linkExpiresAt: "2026-12-16T13:32:26Z"
+                answered: null
+                message: "Is your truck due Dec 16 on time?"
+        "404":
+          description: The link is not valid, or it has expired
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: not_found, message: "This link is not valid, or it has expired." } }
+        "429":
+          description: Too many requests
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: rate_limited, message: "Too many requests. Try again in a minute." } }
+    post:
+      tags: [Supplier door]
+      summary: The answer of the supplier
+      description: |
+        One answer for a question. `answer` is one of `answers` of the card; with
+        `new-date`, `date` is the day the truck arrives, from `earliestDate` to
+        `latestDate`. The answer goes to the process of the production that waits
+        for it. After the desk has stopped waiting an answer is still taken: it
+        answers the task of the warehouse manager for him, unless it is "I do not
+        know".
+      operationId: postSupplierReply
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SupplierReply" }
+            example: { answer: new-date, date: "2026-12-17", note: "The driver was held at the Ohio line." }
+      responses:
+        "200":
+          description: The question as it is now, answered
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SupplierReplyCard" }
+              example:
+                supplierName: "Harvest Hollow Nut Co."
+                shipmentId: "feed-20261212-ss-034"
+                committedDeliveryDate: "2026-12-16"
+                pastDue: false
+                daysOverdue: 0
+                truck: "the truck due Dec 16"
+                cargo:
+                  - item: "PART008"
+                    itemName: "Dark Chocolate Santas"
+                    quantity: 490
+                  - item: "PART001"
+                    itemName: "Candy Canes (12 ct)"
+                    quantity: 410
+                warehouse: { name: "CrunchCo Distribution Center", city: "Harrisburg" }
+                question: "Is your truck due Dec 16 on time?"
+                answers:
+                  - "on-time"
+                  - "new-date"
+                  - "not-coming"
+                  - "dont-know"
+                earliestDate: "2026-12-14"
+                latestDate: "2027-02-12"
+                status: "answered"
+                canAnswer: false
+                askedAt: "2026-12-14T13:32:26Z"
+                waitUntil: "2026-12-14T15:32:26Z"
+                linkExpiresAt: "2026-12-16T13:32:26Z"
+                answered:
+                  answer: "new-date"
+                  date: "2026-12-17"
+                  note: "The driver was held at the Ohio line."
+                  at: "2026-12-14T13:32:26Z"
+                  via: "link"
+                message: "Thank you. We expect the truck on Dec 17."
+        "400":
+          description: Not an answer this question takes
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: bad_request, message: "With new-date, 'date' is the day the truck arrives, as YYYY-MM-DD." } }
+        "404":
+          description: The link is not valid, or it has expired
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: not_found, message: "This link is not valid, or it has expired." } }
+        "409":
+          description: The question is answered already
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: conflict, message: "This question is answered already." } }
+        "413":
+          description: The body is larger than an answer can be (8,192 bytes) and was not read
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: bad_request, message: "An answer is 8192 bytes at most." } }
+        "429":
+          description: Too many requests
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: rate_limited, message: "Too many requests. Try again in a minute." } }
+        "503":
+          description: The production of SCO did not take the answer
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: sco_unavailable, message: "The answer could not be taken in just now. Try again in a moment." } }
 
   /stores:
     get:
@@ -3717,6 +4248,11 @@ paths:
           Days in a row are one alert.
         - `promise.broken`: a supplier broke what it promised on the phone (the
           event `promise.broken` of `POST /suppliers/{id}/promises`).
+        - `request.unanswered`: the desk asked a supplier about a truck itself
+          (`GET /supplier-requests`) and that settled nothing: no answer in time, "I
+          do not know", "not coming" or a day past the horizon. The warehouse
+          manager has a task to call. `high` when baskets wait for the truck,
+          `medium` otherwise; `params.request` is the id of the question.
 
         One cause is one alert: a truck, a lot, a damp spell and a promise alert
         once, however often the rules look. Nothing is raised for a day that is only
@@ -5142,6 +5678,10 @@ components:
         likelyLate: { type: integer, nullable: true, description: "Inbound shipments that are past their committed date or that the model expects late, null until the model is trained" }
         status: { $ref: "#/components/schemas/Status" }
         verdict: { type: string, description: "One line for the row. `status` is the worse of the all-time and the this-week on-time share against the KPI thresholds." }
+        word:
+          allOf:
+            - { $ref: "#/components/schemas/SupplierWord" }
+          description: "Who keeps their word: the promises of the supplier and its answers to the questions of the desk, as in `GET /suppliers/word`. In every answer; not in `required` because the first example is older than it is"
 
     SupplierList:
       type: object
@@ -5610,9 +6150,11 @@ components:
         shipmentId: { type: string }
         supplierId: { type: string }
         supplierName: { type: string }
-        issueId: { type: string }
-        scenarioAnalysisId: { type: string }
-        source: { type: string, enum: [sco-scenario-analysis] }
+        kind: { type: string, enum: [scenario, supplier-request], description: "scenario: the call action of a scenario analysis of SCO. supplier-request: a question to the supplier that settled nothing (`GET /supplier-requests`). In every answer; not in `required` because the first example is older than it is" }
+        issueId: { type: string, nullable: true, description: "The issue of SCO the analysis belongs to; null for `kind: supplier-request`" }
+        scenarioAnalysisId: { type: string, nullable: true, description: "Null for `kind: supplier-request`" }
+        source: { type: string, enum: [sco-scenario-analysis, desk], description: "Who counted `baskets` and `revenue`: SCO for a scenario analysis, the desk for a question to the supplier" }
+        requestId: { type: integer, nullable: true, description: "`kind: supplier-request`: the question, `id` of `GET /supplier-requests`" }
         baskets: { type: integer, description: At stake by the recommended option of the analysis }
         revenue: { type: number }
         currency: { type: string, example: USD }
@@ -5663,6 +6205,235 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Task" }
 
+    SupplierAnswer:
+      type: string
+      enum: [on-time, new-date, not-coming, dont-know]
+      description: "What a supplier can say about a truck. on-time is not offered for a truck that is past its date"
+
+    NewSupplierRequest:
+      type: object
+      properties:
+        waitSeconds: { type: integer, minimum: 5, maximum: 172800, description: "How long the desk waits for the answer; `settings.waitMinutes` of `GET /supplier-requests` when left out" }
+        hold: { type: boolean, default: false, description: "true: nothing is sent and no simulator answers; the caller holds `replyUrl` and answers as the supplier" }
+
+    SupplierRequest:
+      type: object
+      required: [id, shipmentId, supplierId, supplierName, status, needsCall, summary, askedOn, askedAt, askedBy, waitUntil, linkExpiresAt, channels, held, replyUrl, replyCode, answer, promisedDate, note, via, answeredAt, answeredLate, reason, price, promiseId, taskId, scenario, productionSessionId, target, params]
+      properties:
+        id: { type: integer }
+        shipmentId: { type: string, description: The truck the question is about }
+        supplierId: { type: string }
+        supplierName: { type: string }
+        status:
+          type: string
+          enum: [waiting, answered, escalated, closed, failed]
+          description: |
+            `waiting`: sent, the desk waits until `waitUntil`.
+            `answered`: the supplier answered in time and the answer settles it.
+            `escalated`: nothing settled; the warehouse manager has a task to call (`taskId`).
+            `closed`: the call is made, the task is answered.
+            `failed`: the production did not take the question.
+        needsCall: { type: boolean, description: "true while `status` is escalated: somebody has to pick up the phone" }
+        summary: { type: string, description: "The state in a sentence, for the row", example: "North Pole Confections did not answer about the truck due Dec 12: the warehouse manager has to call." }
+        askedOn: { type: string, format: date, description: The application date of the question }
+        askedAt: { type: string, format: date-time, description: "Server time of the question, UTC" }
+        askedBy: { type: string, nullable: true, description: "The account that asked, `desk` when the desk asked by itself" }
+        waitUntil: { type: string, format: date-time, nullable: true, description: Until when the desk waits for the answer }
+        linkExpiresAt: { type: string, format: date-time, nullable: true, description: Until when the link of the supplier works }
+        channels:
+          type: object
+          description: "How the question left. `email` and `telegram`: `sent`, `off`, `failed`, or `alerts-only` for a channel that is on and kept for the alerts (a server with `ADVENT_DESK_ALERTS_LOCKED`, or a public Telegram channel: the link of a question never goes where others read). `simulator`: `on` when the simulator may answer it, else `off`. `link`: `held` when the caller holds the link, `sent` when it went out with a message, `none` when it went nowhere (the simulator needs none). Empty for the first moment, until the production has sent it"
+          additionalProperties: { type: string }
+        held: { type: boolean, description: The caller holds the link }
+        replyUrl: { type: string, nullable: true, description: "Where the supplier answers. Shown only while `held` and `waiting`: a link that went out to a supplier is his alone" }
+        replyCode: { type: string, nullable: true, description: "Six hex digits that name the question in an answer in the Telegram chat (`A12C6B on time`). Shown as `replyUrl` is" }
+        answer:
+          allOf:
+            - { $ref: "#/components/schemas/SupplierAnswer" }
+          nullable: true
+        promisedDate: { type: string, format: date, nullable: true, description: "With `new-date`: the day the supplier named" }
+        note: { type: string, nullable: true, description: What else the supplier wrote }
+        via: { type: string, nullable: true, enum: [link, telegram, simulator, desk, null], description: "How the answer came. desk: the warehouse manager wrote a promise down while the question was waiting. simulator: no supplier wrote it" }
+        answeredAt: { type: string, format: date-time, nullable: true }
+        answeredLate: { type: boolean, description: The answer came after the desk had stopped waiting }
+        reason:
+          type: string
+          nullable: true
+          enum: [silent, dont-know, not-coming, past-horizon, not-sent, null]
+          description: "Why the call went to the warehouse manager; null when it did not. past-horizon: the named day is after the horizon of the plan. not-sent: the question left by no channel"
+        price:
+          type: object
+          nullable: true
+          description: "What the answer costs the plan by the count of the desk, as `GET /shipments/{id}/delay` counts it: the named day, or the truck not being here by the horizon when the answer names none. Null while waiting"
+          required: [currency, source, baskets, revenue, display, summary]
+          properties:
+            currency: { type: string, example: USD }
+            source: { $ref: "#/components/schemas/FigureSource" }
+            baskets: { type: integer }
+            revenue: { type: number }
+            display: { type: string, example: "67 baskets, $3,814" }
+            summary: { type: string }
+        promiseId: { type: integer, nullable: true, description: "The promise the named day became, `id` of `GET /suppliers/{id}/promises`" }
+        taskId: { type: integer, nullable: true, description: "The task to call, `id` of `GET /tasks`" }
+        scenario:
+          type: object
+          nullable: true
+          description: "The scenario analysis SCO was asked for with the delay of the named day. `baskets`, `revenue` and `display` are null until `status` is complete. Null when SCO was not asked: no day was named, the day is not after the committed one, or the analyses of the day are kept for the desk"
+          required: [status, issueId, scenarioAnalysisId, source, days, baskets, revenue, display]
+          properties:
+            status: { type: string, enum: [queued, complete, failed] }
+            issueId: { type: string }
+            scenarioAnalysisId: { type: string }
+            source: { $ref: "#/components/schemas/FigureSource" }
+            days: { type: integer, nullable: true, description: The delay SCO counts }
+            baskets: { type: integer, nullable: true }
+            revenue: { type: number, nullable: true }
+            display: { type: string, nullable: true }
+        productionSessionId: { type: string, nullable: true, description: "The session of the SCO production the question runs in: its whole way in Visual Trace of the IRIS portal" }
+        target: { type: string, example: suppliers, description: The screen that shows the truck }
+        params: { type: object, additionalProperties: { type: string } }
+
+    SupplierRequestStarted:
+      allOf:
+        - { $ref: "#/components/schemas/SupplierRequest" }
+        - type: object
+          required: [started]
+          properties:
+            started: { type: boolean, description: "false: the truck had an open question, which is the one returned" }
+
+    SupplierRequestList:
+      type: object
+      required: [today, settings, counts, requests]
+      properties:
+        today: { type: string, format: date }
+        settings:
+          type: object
+          required: [autoAsk, simulator, ways, waitMinutes, linkHours, remainingToday, note]
+          properties:
+            autoAsk: { type: boolean, description: "The desk asks by itself about every truck that is past its date or likely late (`ADVENT_DESK_SUPPLIER_REQUESTS`, or the simulator)" }
+            simulator: { type: boolean, description: "A simulator answers instead of suppliers (`ADVENT_DESK_SUPPLIER_SIMULATOR`)" }
+            ways:
+              type: array
+              description: The ways a question can leave now
+              items: { type: string, enum: [email, telegram, simulator] }
+            waitMinutes: { type: number, description: How long the desk waits for an answer }
+            linkHours: { type: integer, description: How long the link of a supplier works }
+            remainingToday: { type: integer, description: Questions the desk may still ask today }
+            note: { type: string, description: The settings in a sentence }
+            alertsOnly: { type: boolean, description: "A channel of the alerts is on and kept from the questions: the server keeps its channels for the alerts (`ADVENT_DESK_ALERTS_LOCKED`), or the Telegram chat is a public channel. No question, and no link to answer one, goes there; `note` says so. In every answer; not in `required` because the first example is older than it is" }
+        counts:
+          type: object
+          required: [waiting, answered, escalated, closed, failed, needCall]
+          properties:
+            waiting: { type: integer }
+            answered: { type: integer }
+            escalated: { type: integer }
+            closed: { type: integer }
+            failed: { type: integer }
+            needCall: { type: integer, description: Questions that wait for a call of the warehouse manager }
+        requests:
+          type: array
+          items: { $ref: "#/components/schemas/SupplierRequest" }
+
+    SupplierReply:
+      type: object
+      required: [answer]
+      properties:
+        answer: { $ref: "#/components/schemas/SupplierAnswer" }
+        date: { type: string, format: date, nullable: true, description: "With new-date: the day the truck arrives, today or later" }
+        note: { type: string, nullable: true, maxLength: 500 }
+
+    SupplierReplyCard:
+      type: object
+      description: What a supplier is shown about his truck. Nothing of the plan of the warehouse is in it
+      required: [supplierName, shipmentId, committedDeliveryDate, pastDue, daysOverdue, truck, cargo, warehouse, question, answers, earliestDate, latestDate, status, canAnswer, askedAt, waitUntil, linkExpiresAt, answered, message]
+      properties:
+        supplierName: { type: string }
+        shipmentId: { type: string }
+        committedDeliveryDate: { type: string, format: date, nullable: true }
+        pastDue: { type: boolean, description: The committed date has passed }
+        daysOverdue: { type: integer }
+        truck: { type: string, example: the truck due Dec 16 }
+        cargo:
+          type: array
+          items:
+            type: object
+            required: [item, itemName, quantity]
+            properties:
+              item: { type: string }
+              itemName: { type: string }
+              quantity: { type: integer }
+        warehouse:
+          type: object
+          required: [name, city]
+          properties:
+            name: { type: string }
+            city: { type: string }
+        question: { type: string, example: "Is your truck due Dec 16 on time?" }
+        answers:
+          type: array
+          description: The answers this question takes
+          items: { $ref: "#/components/schemas/SupplierAnswer" }
+        earliestDate: { type: string, format: date, description: "The first day `new-date` takes: today" }
+        latestDate: { type: string, format: date }
+        status: { type: string, enum: [open, answered, closed], description: "open: an answer is welcome, also after `waitUntil`. answered: it has one. closed: the warehouse manager has made the call" }
+        canAnswer: { type: boolean }
+        askedAt: { type: string, format: date-time }
+        waitUntil: { type: string, format: date-time, nullable: true, description: After this the warehouse manager calls }
+        linkExpiresAt: { type: string, format: date-time, nullable: true }
+        answered:
+          type: object
+          nullable: true
+          required: [answer, date, note, at, via]
+          properties:
+            answer: { $ref: "#/components/schemas/SupplierAnswer" }
+            date: { type: string, format: date, nullable: true }
+            note: { type: string, nullable: true }
+            at: { type: string, format: date-time }
+            via: { type: string }
+        message: { type: string, description: "The line to show: the question, or the thanks after the answer" }
+
+    SupplierWord:
+      type: object
+      required: [supplierId, supplierName, promises, keptPct, averageShiftDays, averageDaysLate, requests, averageAnswerMinutes, grade, verdict]
+      properties:
+        supplierId: { type: string }
+        supplierName: { type: string }
+        promises:
+          type: object
+          required: [made, kept, broken, open, bySupplier]
+          properties:
+            made: { type: integer }
+            kept: { type: integer, description: The truck was here by the promised day }
+            broken: { type: integer }
+            open: { type: integer, description: Not checked yet }
+            bySupplier: { type: integer, description: "Of `made`: given by the supplier himself in answer to a question of the desk" }
+        keptPct: { type: number, nullable: true, description: "Kept of the decided promises, in percent; null while none is decided" }
+        averageShiftDays: { type: number, nullable: true, description: "How many days after the committed date the promised day is, on average over the promises; null without one" }
+        averageDaysLate: { type: number, nullable: true, description: "Over the broken promises: days after the promised day" }
+        requests:
+          type: object
+          required: [asked, answered, silent, answeredLate, waiting]
+          properties:
+            asked: { type: integer }
+            answered: { type: integer, description: Answered within the wait of the desk }
+            silent: { type: integer, description: No answer within the wait of the desk }
+            answeredLate: { type: integer, description: "Of `silent`: answered after all" }
+            waiting: { type: integer }
+        averageAnswerMinutes: { type: number, nullable: true, description: Minutes from the question to an answer in time }
+        grade: { type: string, enum: [keeps-word, mixed, breaks-word, no-record], description: "keeps-word: at least 80% of the decided promises kept. mixed: at least 50%. breaks-word: fewer. no-record: no promise is decided yet" }
+        verdict: { type: string, example: "Kept 3 of 4 promises. Names a day 1.5 days after the committed one on average. Answered 4 of 5 questions of the desk, silent once." }
+
+    SupplierWordList:
+      type: object
+      required: [today, note, suppliers]
+      properties:
+        today: { type: string, format: date }
+        note: { type: string, description: How the figures are counted }
+        suppliers:
+          type: array
+          items: { $ref: "#/components/schemas/SupplierWord" }
+
     PromiseStatus:
       type: string
       enum: [open, kept, broken]
@@ -5687,6 +6458,7 @@ components:
         daysLate: { type: integer, nullable: true, description: "For a broken promise: days after the promised day that the truck arrived, or has been missing so far. Null otherwise" }
         checkedOn: { type: string, format: date, nullable: true, description: The application date of the check that decided the promise; null while it is open }
         issueId: { type: string, nullable: true, description: "The issue of SCO Issue Management the promise is written into, `id` of `GET /issues`" }
+        source: { type: string, enum: [desk, supplier], description: "desk: the warehouse manager wrote down what he heard on the phone. supplier: the supplier answered a question of the desk himself (`GET /supplier-requests`). In every answer; not in `required` because the first example is older than it is" }
         lines:
           type: array
           description: What the truck carries
@@ -5792,6 +6564,12 @@ components:
                   - { $ref: "#/components/schemas/Task" }
                 nullable: true
                 description: "The open task to call about this truck, from a scenario analysis of SCO (`GET /tasks`); null when there is none. In every answer; not in `required` because the first example is older than it is"
+              request:
+                allOf:
+                  - { $ref: "#/components/schemas/SupplierRequest" }
+                nullable: true
+                description: "The newest question the desk sent the supplier about this truck (`GET /supplier-requests`): waiting, answered or given to the warehouse manager. Null when the truck was never asked about. In every answer; not in `required` because the first example is older than it is"
+              needsCall: { type: boolean, description: "Who is left to call: true when the truck has an open task, or a question that ended without an answer that settles it. In every answer; not in `required` because the first example is older than it is" }
         openPromises:
           type: array
           description: The promises the desk has not checked yet, newest first
@@ -6027,6 +6805,16 @@ components:
             $4,554 at stake", target: suppliers, params: { supplier: SUP-0001, task:
             235 } }`.
             `task.done`: the task was answered, the title says how.
+            `request.sent`: the desk asked a supplier about a truck (`GET
+            /supplier-requests`), as `{ type: request.sent, title: "Asked Harvest
+            Hollow Nut Co. about the truck due Dec 16", target: suppliers, params: {
+            supplier: SUP-0004, shipment: feed-20261212-ss-034, request: 1 } }`.
+            `request.answered`: the supplier answered in time and no call is needed,
+            the title says what: "Harvest Hollow Nut Co. answered: the truck due Dec
+            16 arrives on Dec 17. No call needed."
+            `request.escalated`: the question settled nothing and the warehouse
+            manager has a task to call; followed by a `task.opened` and, the first
+            time for a truck, an `alert.raised`.
             `promise.kept`: the truck a supplier promised on the phone arrived by the
             promised day (`POST /suppliers/{id}/promises`), one event per promise,
             as `{ id: 47, at: "2026-12-13T15:30:15Z", type: promise.kept, title:
@@ -6045,7 +6833,7 @@ components:
             SUP-0001, shipment: feed-20261212-ss-026, alert: 97 } }`. A broken promise
             is an alert too, so its `promise.broken` is followed by an `alert.raised`
             with the same title.
-          enum: [issue.opened, issue.closed, lots.writtenOff, delivery.late, promise.kept, promise.broken, alert.raised]
+          enum: [issue.opened, issue.closed, lots.writtenOff, delivery.late, task.opened, task.done, request.sent, request.answered, request.escalated, promise.kept, promise.broken, alert.raised]
         title: { type: string, description: One line for the person at the desk }
         target: { $ref: "#/components/schemas/Screen" }
         params:
@@ -6058,6 +6846,8 @@ components:
             issue: { type: string }
             shipment: { type: string, description: "With `alert.raised` about a truck: the shipment, as in `GET /shipments/{id}/delay`" }
             alert: { type: integer, description: "With `alert.raised`: the id of the alert in `GET /alerts`" }
+            task: { type: integer, description: "With `task.opened` and `task.done`: the id of the task in `GET /tasks`" }
+            request: { type: integer, description: "With the `request.` events: the id of the question in `GET /supplier-requests`" }
 
     AlertList:
       type: object
@@ -6082,7 +6872,7 @@ components:
           description: >-
             Which rule raised it, see `GET /alerts`. More kinds may follow: show an
             unknown one by its `title` and `text`.
-          enum: [shipment.likelyLate, lot.tooClose, humidity.high, promise.broken]
+          enum: [shipment.likelyLate, lot.tooClose, humidity.high, promise.broken, request.unanswered]
         severity:
           type: string
           description: |
@@ -6103,6 +6893,7 @@ components:
             item: { type: string, description: "`lot.tooClose`: the part the lot holds" }
             supplier: { type: string, description: "`shipment.likelyLate` and `promise.broken`: the supplier of the truck" }
             shipment: { type: string, description: "`shipment.likelyLate` and `promise.broken`: the truck, as in `GET /shipments/{id}/delay`" }
+            request: { type: integer, description: "`request.unanswered`: the question, `id` of `GET /supplier-requests`" }
         impact:
           nullable: true
           allOf: [ { $ref: "#/components/schemas/Impact" } ]
