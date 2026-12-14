@@ -107,7 +107,7 @@ it can spend the quota:
 | Key | API restriction | Application restriction |
 |---|---|---|
 | `BACKEND_GOOGLE_MAPS_API_KEY` | Routes API only | IP addresses: the address of the server, the output `ServerAddress` of the stack |
-| `FRONTEND_GOOGLE_MAPS_API_KEY` | Maps JavaScript API only | Websites: the address of the demo with `/*` (the output `DemoUrl`), its `cloudfront.net` name with `/*` (the output `CloudFrontDomainName`), and `http://localhost:*/*` for a local stack |
+| `FRONTEND_GOOGLE_MAPS_API_KEY` | Maps JavaScript API only | Websites: the address of the demo with `/*` (the output `DemoUrl`), its `cloudfront.net` name with `/*` (the output `CloudFrontDomainName`), and the address of a local stack with its port, as `http://localhost:52773/*` |
 
 The server key works from the server only, so a local stack with that key gets
 `403` from Google and draws arcs: use a key of your own there, or add your address
