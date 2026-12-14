@@ -35,7 +35,7 @@ test('the rules did not know the question: the answer says so and points to the 
 
   await expect(panel.locator('.ask-answer__text')).toHaveText(OTHER.answer)
   await expect(panel.locator('.ask-answer__by')).toContainText('no language model is set up on this server')
-  await expect(panel.locator('.ask-answer__hint')).toContainText('One of the ready questions above works for sure.')
+  await expect(panel.locator('.ask-answer__hint')).toContainText('One of the ready questions works for sure.')
   expect(sent).toEqual([{ question: 'What is the meaning of Christmas?' }])
 })
 

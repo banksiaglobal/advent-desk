@@ -189,3 +189,267 @@
 .ask__row .btn {
   justify-content: center;
 }
+
+/* The chat: a button at the bottom left, opposite Santa, and the talk above it */
+.chat-open {
+  position: fixed;
+  left: var(--s6);
+  bottom: var(--s6);
+  z-index: 45;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: 12px 18px 12px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--coral);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  font-size: 15px;
+  box-shadow: var(--shadow-card);
+  cursor: pointer;
+  animation: chat-in 0.9s 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  transition: background 0.15s, transform 0.15s;
+}
+
+.chat-open:hover {
+  background: var(--coral-deep);
+  transform: translateY(-2px);
+}
+
+.chat-open:focus-visible {
+  outline: 2px solid var(--peach);
+  outline-offset: 3px;
+}
+
+.chat-open--on {
+  background: var(--coral-deep);
+}
+
+.chat-open__icon {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
+@keyframes chat-in {
+  from { transform: translateY(160%); }
+  to { transform: translateY(0); }
+}
+
+.chat {
+  position: fixed;
+  left: var(--s6);
+  bottom: calc(var(--s6) + 60px);
+  z-index: 46;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  width: min(420px, calc(100vw - 2 * var(--s6)));
+  height: min(620px, calc(100vh - 160px));
+  padding: var(--s4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-l);
+  background: var(--night-800);
+  box-shadow: var(--shadow-card);
+  animation: chat-up 0.2s ease-out both;
+}
+
+.chat[hidden] {
+  display: none;
+}
+
+@keyframes chat-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.chat__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+
+.chat__title {
+  margin: 0;
+  font-size: 18px;
+}
+
+.chat__mode {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-mute);
+}
+
+.chat__close {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink-soft);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.chat__close:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.chat__log {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  padding-right: 6px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.chat__hello {
+  margin: auto 0 0;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.chat__turn {
+  display: grid;
+  gap: var(--s2);
+}
+
+/* The question: on the right, like your own message */
+.chat__q {
+  justify-self: end;
+  max-width: 85%;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 14px 14px 4px 14px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+  font-size: 14px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* The answer: on the left, the paper of the desk */
+.chat .ask-answer {
+  justify-self: start;
+  max-width: 92%;
+  padding: var(--s3);
+  border-radius: 14px 14px 14px 4px;
+}
+
+.chat .ask-answer__q {
+  display: none;
+}
+
+.chat .ask-answer__text {
+  font-size: 14.5px;
+}
+
+.chat__error,
+.chat__wait,
+.chat__note {
+  margin: 0;
+  font-size: 14px;
+}
+
+.chat__error {
+  color: #ff8b96;
+}
+
+.chat__wait {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  color: var(--ink-soft);
+}
+
+.chat__note {
+  color: var(--ink-mute);
+}
+
+.chat__examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.chat__more summary {
+  width: max-content;
+  font-size: 13px;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.chat__more summary:focus-visible {
+  outline: 2px solid var(--ice-deep);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.chat__more summary:hover {
+  color: var(--ink);
+}
+
+.chat__more[open] summary {
+  margin-bottom: var(--s2);
+}
+
+.chat__form {
+  display: grid;
+  gap: var(--s1);
+}
+
+.chat__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.chat__row {
+  display: flex;
+  gap: var(--s2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-open,
+  .chat {
+    animation: none;
+  }
+}
+
+/* On a phone: a round button, and the talk takes the whole screen */
+@media (max-width: 720px) {
+  .chat-open {
+    left: var(--s4);
+    bottom: var(--s4);
+    padding: 14px;
+  }
+  .chat-open__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .chat {
+    inset: 0;
+    width: auto;
+    height: auto;
+    border-radius: 0;
+    border: 0;
+    z-index: 70;
+  }
+}
