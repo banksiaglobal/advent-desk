@@ -182,32 +182,55 @@
 
 .coupon-how {
   position: absolute;
-  top: calc(100% + 8px);
   left: 0;
   right: 0;
   display: grid;
   gap: var(--s3);
   padding: var(--s4) var(--s5);
   border-radius: var(--radius);
-  background: var(--paper);
-  color: var(--paper-ink);
-  box-shadow: 0 18px 40px rgba(3, 6, 24, 0.6);
+  /* See-through coral on a blur of the page, as the button Ask the desk */
+  background: linear-gradient(rgba(255, 122, 92, 0.16), rgba(255, 122, 92, 0.16)), rgba(14, 20, 48, 0.78);
+  box-shadow: inset 0 0 0 1px rgba(255, 122, 92, 0.5), var(--shadow-card);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  color: var(--ink);
   font-size: 14px;
   line-height: 1.45;
 }
 
-.coupon-how[hidden] {
-  display: none;
+/* Beside the coupon, as wide as it */
+.coupon-how--right {
+  left: calc(100% + 12px);
+  right: auto;
+  width: 100%;
 }
 
-.coupon-how::before {
-  content: '';
-  position: absolute;
-  top: -7px;
-  right: 22px;
-  border: 7px solid transparent;
-  border-bottom-color: var(--paper);
-  border-top: 0;
+.coupon-how--left {
+  left: auto;
+  right: calc(100% + 12px);
+  width: 100%;
+}
+
+/* Down from the top of the coupon, or up from its bottom */
+.coupon-how--top {
+  top: 0;
+}
+
+.coupon-how--bottom {
+  bottom: 0;
+}
+
+/* A phone: no room beside */
+.coupon-how--below {
+  top: calc(100% + 8px);
+}
+
+.coupon-how--above {
+  bottom: calc(100% + 8px);
+}
+
+.coupon-how[hidden] {
+  display: none;
 }
 
 .coupon-how p {
@@ -221,7 +244,7 @@
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--paper-ink-soft);
+  color: var(--peach);
 }
 
 .coupon-how__share {
@@ -231,7 +254,7 @@
   column-gap: var(--s4);
   padding: var(--s3);
   border-radius: var(--radius-s);
-  background: var(--paper-2);
+  background: rgba(255, 255, 255, 0.06);
 }
 
 .coupon-how__part {
@@ -246,7 +269,7 @@
   grid-column: 1;
   height: 1.5px;
   margin: 4px 0;
-  background: var(--paper-ink);
+  background: var(--ink-soft);
 }
 
 .coupon-how__pct {
@@ -256,6 +279,7 @@
   font-size: 24px;
   font-weight: 700;
   white-space: nowrap;
+  color: var(--peach);
 }
 
 .coupon-how__terms {
@@ -266,14 +290,14 @@
 .coupon-how__terms caption {
   text-align: left;
   font-size: 12.5px;
-  color: var(--paper-ink-soft);
+  color: var(--ink-mute);
   padding-bottom: 2px;
 }
 
 .coupon-how__terms th,
 .coupon-how__terms td {
   padding: 4px 0;
-  border-bottom: 1px solid var(--paper-line);
+  border-bottom: 1px solid rgba(255, 210, 179, 0.18);
   font-weight: 400;
   text-align: left;
 }
@@ -292,7 +316,7 @@
 }
 
 .coupon-how__terms tr.is-top td {
-  color: var(--red-deep);
+  color: var(--coral);
 }
 
 .coupon-how__terms tfoot th,
@@ -302,12 +326,12 @@
 
 .coupon-how__note {
   font-size: 12.5px;
-  color: var(--paper-ink-soft);
+  color: var(--ink-mute);
 }
 
 .coupon-how__source {
   display: grid;
   gap: 2px;
   font-size: 12.5px;
-  color: var(--paper-ink-soft);
+  color: var(--ink-mute);
 }
