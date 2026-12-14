@@ -33,4 +33,41 @@ test.describe('Ask the desk', () => {
     await ask.getByRole('button', { name: 'Ask', exact: true }).click()
     await expect(ask.locator('.ask-answer')).toBeVisible()
   })
+
+  test('the chat at the bottom left: asked on one screen, still there on another', async ({ page }) => {
+    await page.goto('/#/suppliers')
+    const open = page.getByRole('button', { name: 'Ask the desk' })
+    const chat = page.getByRole('dialog', { name: 'Ask the desk' })
+    await expect(chat).toBeHidden()
+    await open.click()
+    await expect(open).toHaveAttribute('aria-expanded', 'true')
+    await expect(chat.getByPlaceholder('Your question, in plain words')).toBeFocused()
+
+    await chat.getByRole('group', { name: 'Ready questions' }).getByRole('button', { name: 'Who should I call first?' }).click()
+    await expect(chat.locator('.chat__q')).toHaveText('Who should I call first?')
+    await expect(chat.locator('.ask-answer__text')).toContainText('Call North Pole Confections first.')
+
+    // The ready ones fold away once the talk has started
+    await expect(chat.getByRole('group', { name: 'Ready questions' })).toBeHidden()
+    await chat.getByText('Ready questions').click()
+    await expect(chat.getByRole('group', { name: 'Ready questions' }).getByRole('button')).toHaveCount(4)
+
+    // A second question goes under the first
+    await chat.getByPlaceholder('Your question, in plain words').fill('Who is late?')
+    await chat.getByRole('button', { name: 'Ask', exact: true }).click()
+    await expect(chat.locator('.chat__turn')).toHaveCount(2)
+    await expect(chat.locator('.ask-answer')).toHaveCount(2)
+    // The ready ones folded away when it went, the new question in sight
+    await expect(chat.getByRole('group', { name: 'Ready questions' })).toBeHidden()
+    await expect(chat.locator('.chat__q').nth(1)).toBeInViewport()
+
+    // A link of the answer leads away; the talk waits behind the button
+    await chat.getByRole('link', { name: 'North Pole Confections →' }).first().click()
+    await expect(page).toHaveURL(/#\/suppliers\/SUP-0001$/)
+    await page.keyboard.press('Escape')
+    await expect(chat).toBeHidden()
+    await expect(open).toBeFocused()
+    await open.click()
+    await expect(chat.locator('.chat__turn')).toHaveCount(2)
+  })
 })

@@ -259,9 +259,11 @@ export function useTestAlertChannel() {
 
 // A question in plain words (POST /ask). Who would answer and the ready questions come
 // from GET /ask/examples, the same whatever day Sam looks at.
-export const useAskExamples = () =>
+/** Asked for once the chat opens: no call on a screen where nobody asks */
+export const useAskExamples = (enabled = true) =>
   useQuery({
     queryKey: ['/ask/examples'],
+    enabled,
     queryFn: () => request<AskExamples>('GET', '/ask/examples', { anyDay: true }),
   })
 

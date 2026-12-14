@@ -7,7 +7,7 @@ import { PreviewNote } from './components/DayPicker'
 import { SignIn } from './components/SignIn'
 import './components/ui.css'
 import { Santa } from './components/Santa'
-import { Gift } from './components/Gift'
+import { AskChat } from './components/Ask'
 import { Tour, TourStart } from './components/Tour'
 import { LiveEvents } from './components/LiveEvents'
 import { AdventPage } from './pages/Advent'
@@ -33,7 +33,7 @@ function Layout() {
   // Every screen starts with /meta: a 401 there means nobody signed in yet
   const meta = useMeta()
   const ahead = usePreviewDay()
-  // The screens of the warehouse floor are for a phone in one hand: no gift, no Santa
+  // The screens of the warehouse floor are for a phone in one hand: no chat, no Santa
   const floor = /^\/(pick|labels)\b/.test(useLocation().pathname)
   // A day the API no longer takes (it has passed overnight): back to today
   const refused = ahead && meta.error instanceof ApiError && meta.error.status === 400
@@ -53,7 +53,8 @@ function Layout() {
       {meta.data && <LiveEvents />}
       {/* The tour "Monday, 7:45" plays over whatever screen it has opened */}
       {meta.data && <Tour />}
-      {!floor && <Gift />}
+      {/* Bottom left, opposite Santa: ask the desk from any screen */}
+      {meta.data && !floor && <AskChat />}
       {!floor && <Santa />}
       <ScrollRestoration />
     </>
