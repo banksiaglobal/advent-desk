@@ -70,6 +70,7 @@
   background: #fff;
   color: var(--paper-ink);
   font: inherit;
+  font-size: 15px;
 }
 
 .day-picker__quick {

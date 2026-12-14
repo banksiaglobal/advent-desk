@@ -58,8 +58,8 @@
 
 .live-event__close {
   grid-area: close;
-  width: var(--control-h-chip);
-  height: var(--control-h-chip);
+  width: var(--control-h-small);
+  height: var(--control-h-small);
   border: 0;
   border-radius: 50%;
   background: transparent;
