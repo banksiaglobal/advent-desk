@@ -83,7 +83,16 @@ zpm "list"
 IRIS
 grep -E "^\[installer\]|^\[dataset\] loading|^\[own dataset\]|Activate SUCCESS|^advent-desk|ERROR" "$WORK/install.log" || true
 grep -q "Activate SUCCESS" "$WORK/install.log" || { tail -40 "$WORK/install.log"; echo "IPM_CHECK=FAILED"; exit 1; }
-if grep -q "ERROR" "$WORK/install.log"; then echo "IPM_CHECK=FAILED"; exit 1; fi
+# SCO holds the lock of a cube while it synchronises it, every minute, and the loader
+# of the dataset builds again when it meets that (AdventDesk.Setup.Dataset.BuildCubes).
+# A build that was tried again and went through is no error; one that gave up is.
+lock_met="$(grep -c '^\[dataset\] cube build failed: .*Unable to obtain the lock on cube' "$WORK/install.log" || true)"
+builds="$(grep -c '^\[dataset\] building SCO analytics cubes' "$WORK/install.log" || true)"
+if [ "$lock_met" -gt 0 ] && [ "$builds" -le "$lock_met" ]; then
+  echo "the cubes of SCO were not built: the lock was met $lock_met time(s) in $builds build(s)"; echo "IPM_CHECK=FAILED"; exit 1
+fi
+[ "$lock_met" -eq 0 ] || echo "the cube build met the lock of SCO $lock_met time(s) and went through on the next try"
+if grep -v "Unable to obtain the lock on cube" "$WORK/install.log" | grep -q "ERROR"; then echo "IPM_CHECK=FAILED"; exit 1; fi
 
 echo "== 5/5 unit tests on the installed package"
 session "$NAME" SC <<'IRIS' >"$WORK/tests.log"
