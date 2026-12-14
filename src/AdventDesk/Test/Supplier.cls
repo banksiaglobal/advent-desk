@@ -289,6 +289,48 @@ Method TestTake()
     do $$$AssertEquals(##class(AdventDesk.Data.Request).ByCode("A1B2C3"), 0, "the test leaves no question behind")
 }
 
+/// The API that asked, the operation that sent and the process that waits write
+/// to the row of a question within the same moment, each from its own process and
+/// each with the row as it read it. Nothing one of them wrote is lost to another.
+Method TestWriters()
+{
+    if '..Truck(0, .info) {
+        do $$$AssertTrue(1, "no truck on the road that is not past its date")
+        quit
+    }
+    set desk = "AdventDesk.Supplier.Desk"
+    tstart
+    try {
+        // The operation has read the row and is sending
+        set request = ..Question(.info)
+        do $$$AssertStatusOK(request.%Save(), "a question is saved")
+        set id = request.%Id()
+        // Meanwhile the API writes the session of the production down, from another
+        // process: SQL here, which this object knows nothing of
+        &sql(UPDATE AdventDesk_Data.Request SET sessionId = '4711' WHERE %ID = :id)
+        do $$$AssertEquals(SQLCODE_"|"_request.sessionId, "0|", "another process wrote the session; the object of this one still has none")
+        set put("channels") = "{""email"":""off"",""telegram"":""off"",""link"":""held"",""simulator"":""off""}"
+        do $$$AssertStatusOK($classmethod(desk, "Put", request, .put), "the operation writes how the question left")
+        &sql(SELECT sessionId, channels INTO :session, :channels FROM AdventDesk_Data.Request WHERE %ID = :id)
+        do $$$AssertEquals(session_"|"_(channels [ """link"":""held"""), "4711|1", "the row has both: the session is not lost to the channels")
+
+        // And the process, which waits now, against the API
+        &sql(UPDATE AdventDesk_Data.Request SET deferToken = '7|Advent Desk supplier request', sessionId = NULL WHERE %ID = :id)
+        kill put
+        set put("sessionId") = "4712"
+        do $$$AssertStatusOK($classmethod(desk, "Put", request, .put), "the API writes the session")
+        &sql(SELECT sessionId, deferToken, channels INTO :session, :defer, :channels FROM AdventDesk_Data.Request WHERE %ID = :id)
+        do $$$AssertEquals(session_"|"_defer_"|"_(channels [ """link"":""held"""), "4712|7|Advent Desk supplier request|1", "the token of the waiting process and the channels stay")
+
+        do $$$AssertStatusOK($classmethod(desk, "Deferred", id, "8|Advent Desk supplier request"), "the process writes its token")
+        &sql(SELECT sessionId, deferToken INTO :session, :defer FROM AdventDesk_Data.Request WHERE %ID = :id)
+        do $$$AssertEquals(session_"|"_defer, "4712|8|Advent Desk supplier request", "and the session stays")
+    } catch ex {
+        do $$$AssertStatusOK(ex.AsStatus(), "the writers of a question")
+    }
+    trollback
+}
+
 /// The sender of the test: writes down what would have left, and for where
 ClassMethod Send(channel As %String, subject As %String, text As %String, Output error As %String) As %Boolean
 {
