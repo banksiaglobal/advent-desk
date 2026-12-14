@@ -8,7 +8,31 @@
       <Keywords>supply chain,SCO,Supply Chain Orchestrator,KPI,analytics,REST</Keywords>
       <Packaging>module</Packaging>
       <SourcesRoot>src</SourcesRoot>
-      <Resource Name="AdventDesk.PKG"/>
+      <!-- The packages one by one, and not AdventDesk.PKG: a package resource takes every
+           class the server has in that package when the package is built, and the
+           installer makes the SQL views of AdventDesk_BI, which are classes of
+           AdventDesk.BI. They read objects the installer adds to the SCO data model, so
+           they would not compile on the next server before the installer has run.
+           scripts/module-check.sh compares this list with src/. -->
+      <Resource Name="AdventDesk.API.PKG"/>
+      <Resource Name="AdventDesk.Alerts.PKG"/>
+      <Resource Name="AdventDesk.Analytics.PKG"/>
+      <Resource Name="AdventDesk.Ask.PKG"/>
+      <Resource Name="AdventDesk.BI.Views.CLS"/>
+      <Resource Name="AdventDesk.Config.CLS"/>
+      <Resource Name="AdventDesk.Core.PKG"/>
+      <Resource Name="AdventDesk.Data.PKG"/>
+      <Resource Name="AdventDesk.Events.PKG"/>
+      <Resource Name="AdventDesk.Feed.PKG"/>
+      <Resource Name="AdventDesk.Issues.PKG"/>
+      <Resource Name="AdventDesk.ML.PKG"/>
+      <Resource Name="AdventDesk.RealTimeML.PKG"/>
+      <Resource Name="AdventDesk.Report.PKG"/>
+      <Resource Name="AdventDesk.Setup.PKG"/>
+      <Resource Name="AdventDesk.Summary.PKG"/>
+      <Resource Name="AdventDesk.Tasks.PKG"/>
+      <Resource Name="AdventDesk.Test.PKG"/>
+      <Resource Name="AdventDesk.Weather.PKG"/>
       <!-- The own dataset travels with the package -->
       <FileCopy Name="own-dataset/" Target="${mgrdir}advent-desk/own-dataset/"/>
       <!-- Web application of the REST API, production items, own dataset, cubes and

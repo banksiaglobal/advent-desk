@@ -32,6 +32,25 @@ Parameter SUPPLIERCUBE = "AdventDeskSuppliers";
 
 Parameter BASKETCUBE = "AdventDeskBaskets";
 
+/// The cube over the closed purchase orders: on time or late by the supply
+/// shipments that carried them. SC.Data.PurchaseOrder keeps no record of changes
+/// for cube synchronisation, so the cube is built again when the orders or the
+/// deliveries have changed.
+Parameter ORDERCUBE = "AdventDeskPurchaseOrders";
+
+/// The KPI of the purchase orders, the second half of contest task 1
+Parameter ORDERKPI = "PurchaseOrdersOnTime";
+
+/// The SCO cube over the lines of the store orders, which the revenue KPI stands
+/// on. SCO synchronises it every minute; we also do it right after the feed has
+/// written a day.
+Parameter REVENUECUBE = "SalesOrderLineCube";
+
+/// The KPI of the revenue, and its dimension by basket
+Parameter REVENUEKPI = "RevenueByBasket";
+
+Parameter REVENUEDIMENSION = "basket";
+
 /// The KPIs that raise SCO issues, each with the kind of issue it raises
 /// (the IssueSource of the Advent Desk API). SCO raises one issue per record that
 /// meets the conditions of the KPI and closes it when the record no longer does.
@@ -57,6 +76,23 @@ XData Definitions [ MimeType = application/json ]
         {"name": "supplier", "label": "Supplier", "cubeDimension": "[Supplier].[H1].[Supplier]"},
         {"name": "supplierName", "label": "Supplier name", "cubeDimension": "[SupplierName].[H1].[Name]"},
         {"name": "week", "label": "Week of delivery", "cubeDimension": "[DeliveryWeek].[H1].[Week]"}
+      ]
+    }
+  },
+  {
+    "name": "PurchaseOrdersOnTime",
+    "label": "Purchase orders on time",
+    "description": "Share of the closed purchase orders whose every supply shipment arrived on or before its committed day. Break it down with expandDimension=supplier or expandDimension=week.",
+    "type": "DeepSee", "baseObject": "PurchaseOrder", "status": "Active",
+    "watchingThreshold": 75, "warningThreshold": 50, "issueKpi": false,
+    "deepseeKpiSpec": {
+      "namespace": "SC", "cube": "AdventDeskPurchaseOrders", "kpiMeasure": "%COUNT", "valueType": "percentage",
+      "baseConditions": ["[Status].[H1].[Status].&[Delivered]"],
+      "kpiConditions": ["[Punctuality].[H1].[Punctuality].&[On time]"],
+      "kpiDimensions": [
+        {"name": "supplier", "label": "Supplier", "cubeDimension": "[Supplier].[H1].[Supplier]"},
+        {"name": "supplierName", "label": "Supplier name", "cubeDimension": "[SupplierName].[H1].[Name]"},
+        {"name": "week", "label": "Week of the last delivery", "cubeDimension": "[CompletionWeek].[H1].[Week]"}
       ]
     }
   },
@@ -104,6 +140,18 @@ XData Definitions [ MimeType = application/json ]
       "kpiConditions": ["[actualVsCommittedDelivery].[H1].[status].&[Late]"],
       "kpiDimensions": [
         {"name": "store", "label": "Store", "cubeDimension": "[customer].[H1].[name]"}
+      ]
+    }
+  },
+  {
+    "name": "RevenueByBasket",
+    "label": "Revenue of the store orders",
+    "description": "Value of the lines of the store orders, in the currency of the orders. Break it down with expandDimension=basket for the revenue of each basket. On the SCO cube SalesOrderLineCube.",
+    "type": "DeepSee", "baseObject": "SalesOrderLine", "status": "Active", "issueKpi": false,
+    "deepseeKpiSpec": {
+      "namespace": "SC", "cube": "SalesOrderLineCube", "kpiMeasure": "lineValue", "valueType": "raw",
+      "kpiDimensions": [
+        {"name": "basket", "label": "Basket", "cubeDimension": "[productBrand].[H1].[productName]"}
       ]
     }
   },
@@ -211,11 +259,42 @@ ClassMethod Build() As %Status
     if $$$ISERR(sc) quit sc
     set sc = ..SynchronizeCube(..#STORECUBE)
     if $$$ISERR(sc) quit sc
+    set sc = ..SynchronizeCube(..#REVENUECUBE)
+    if $$$ISERR(sc) quit sc
+    set sc = ..BuildOrders()
+    if $$$ISERR(sc) quit sc
     set sc = ..BuildCube(..#SUPPLIERCUBE)
     if $$$ISERR(sc) quit sc
     set sc = ..BuildCube(..#BASKETCUBE)
     // The humidity cube stands apart: without it the other KPIs still work
     quit $system.Status.AppendStatus(sc, ..BuildHumidity())
+}
+
+/// Builds the cube of the purchase orders, and remembers what it was built for
+ClassMethod BuildOrders() As %Status
+{
+    set key = ..OrdersKey()
+    set sc = ..BuildCube(..#ORDERCUBE)
+    if $$$ISOK(sc) do ##class(AdventDesk.Config).Set("orderCubeKey", key)
+    quit sc
+}
+
+/// True when the cube of the purchase orders was built for the closed orders and
+/// the deliveries of this moment
+ClassMethod OrdersAreCurrent() As %Boolean
+{
+    quit ##class(AdventDesk.Config).Get("orderCubeKey") = ..OrdersKey()
+}
+
+/// What the cube of the purchase orders depends on: an order enters it when it is
+/// closed, and its verdict is settled by then, because every shipment of a closed
+/// order has arrived
+ClassMethod OrdersKey() As %String [ Private ]
+{
+    set (orders, deliveries) = 0
+    &sql(SELECT COUNT(*) INTO :orders FROM SC_Data.PurchaseOrder WHERE orderStatus = 'Closed')
+    &sql(SELECT COUNT(*) INTO :deliveries FROM SC_Data.SupplyShipment WHERE status = 'Delivered')
+    quit orders_"|"_deliveries
 }
 
 ClassMethod BuildLots() As %Status
@@ -228,6 +307,8 @@ ClassMethod BuildLots() As %Status
 
 /// Brings our cubes up to date with the records that changed since they were built.
 /// When the application date has moved on, the lot cube is built again instead.
+/// The cube of the purchase orders cannot be synchronised (see ORDERCUBE): it is
+/// built again when an order was closed or a shipment delivered since its build.
 /// The supplier cube, the basket cube and the humidity cube are small and are always built again,
 /// the humidity cube after the days of the storm scenario have been moved to the
 /// new date.
@@ -236,6 +317,8 @@ ClassMethod Synchronize() As %Status
     set sc = ..SynchronizeCube(..#DELIVERYCUBE)
     set sc = $system.Status.AppendStatus(sc, $select(..LotsAreCurrent(): ..SynchronizeCube(..#LOTCUBE), 1: ..BuildLots()))
     set sc = $system.Status.AppendStatus(sc, ..SynchronizeCube(..#STORECUBE))
+    set sc = $system.Status.AppendStatus(sc, ..SynchronizeCube(..#REVENUECUBE))
+    if '..OrdersAreCurrent() set sc = $system.Status.AppendStatus(sc, ..BuildOrders())
     set sc = $system.Status.AppendStatus(sc, ..BuildCube(..#SUPPLIERCUBE))
     set sc = $system.Status.AppendStatus(sc, ..BuildCube(..#BASKETCUBE))
     quit $system.Status.AppendStatus(sc, ##class(AdventDesk.Weather.Forecast).Roll())
@@ -525,7 +608,8 @@ ClassMethod Read(entry As %DynamicObject, Output value As %Numeric, Output raw A
 
 /// True when the cube a KPI of ours stands on is up to date: the lot cube and the
 /// humidity cube are built for a date, and a number read from yesterday's cube
-/// would be yesterday's
+/// would be yesterday's; the cube of the purchase orders is built for the orders
+/// that were closed by then
 ClassMethod IsCurrent(name As %String) As %Boolean
 {
     set cube = ""
@@ -535,6 +619,7 @@ ClassMethod IsCurrent(name As %String) As %Boolean
     }
     if cube = ..#LOTCUBE quit ..LotsAreCurrent()
     if cube = ..#HUMIDITYCUBE quit ..HumidityIsCurrent()
+    if cube = ..#ORDERCUBE quit ..OrdersAreCurrent()
     quit 1
 }
 

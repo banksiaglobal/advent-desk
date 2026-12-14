@@ -75,6 +75,20 @@
         "selection": { "source": "kpi", "kpi": "SuppliersOnNaughtyList", "chartType": "bullet" }
       },
       {
+        "id": "advent-desk-orders-on-time",
+        "kind": "chart",
+        "title": "Purchase orders on time",
+        "layout": { "w": 1, "h": 1 },
+        "selection": { "source": "kpi", "kpi": "PurchaseOrdersOnTime", "chartType": "bullet" }
+      },
+      {
+        "id": "advent-desk-revenue-by-basket",
+        "kind": "chart",
+        "title": "Revenue by basket",
+        "layout": { "w": 2, "h": 1 },
+        "selection": { "source": "kpi", "kpi": "RevenueByBasket", "expandDimension": "basket", "chartType": "bar" }
+      },
+      {
         "id": "advent-desk-units-by-product",
         "kind": "chart",
         "title": "Units on the shelves by product and lot status",

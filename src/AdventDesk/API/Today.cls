@@ -48,7 +48,10 @@ ClassMethod Body() As %DynamicObject
     set body.todos = ##class(AdventDesk.API.Impact).Sort(todos)
     set body.todoOrder = ##class(AdventDesk.API.Impact).#ORDER
 
-    set body.revenueByBasket = ..Revenue()
+    set body.revenueByBasket = ..Revenue(.source)
+    // Where the revenue comes from, as `source` and `kpi` say it for a coupon
+    set body.revenueSource = {"source": (source)}
+    if source = "sco-kpi" set body.revenueSource.kpi = ##class(AdventDesk.Analytics.Kpi).#REVENUEKPI
     quit body
 }
 
@@ -416,8 +419,66 @@ ClassMethod DeliveryDay(table As %String, which As %String) As %Integer [ Privat
     quit ##class(AdventDesk.Core.Dates).ToH(rs.%Get("arrival"))
 }
 
-/// Revenue of the sales order lines by basket, largest first
-ClassMethod Revenue() As %DynamicArray
+/// Revenue of the store orders by basket, largest first. It is the SCO Business KPI
+/// RevenueByBasket (the measure lineValue of the SCO cube SalesOrderLineCube),
+/// expanded by basket; the SQL figure stands in while SCO has no answer.
+/// source: "sco-kpi" or "sql".
+ClassMethod Revenue(Output source As %String) As %DynamicArray
+{
+    set source = "sco-kpi"
+    set list = ..RevenueKpi()
+    if '$isobject(list) set list = ..RevenueSql(), source = "sql"
+    quit list
+}
+
+/// Revenue by basket as SCO answers for the KPI, "" when it has no answer or the
+/// answer cannot be told basket by basket: SCO names a member of the breakdown by
+/// the name of the product, and the cube adds the values up whatever their
+/// currency, so every name has to be one product and the lines one currency.
+ClassMethod RevenueKpi() As %DynamicArray
+{
+    // A test switches the KPI off for its process, to see the SQL figure stand in
+    if $get(%AdventDeskNoRevenueKpi) quit ""
+    if '##class(AdventDesk.Analytics.Kpi).Breakdown(##class(AdventDesk.Analytics.Kpi).#REVENUEKPI, ##class(AdventDesk.Analytics.Kpi).#REVENUEDIMENSION, .byName) quit ""
+    if '$data(byName) quit ""
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, name FROM SC_Data.Product")
+    while rs.%Next() {
+        continue:rs.%Get("name")=""
+        if $data(ids(rs.%Get("name"))) set twice(rs.%Get("name")) = 1
+        set ids(rs.%Get("name")) = rs.%Get("uid")
+    }
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT MIN(valueCurrency) AS low, MAX(valueCurrency) AS high FROM SC_Data.SalesOrderLine")
+    if (rs.%SQLCODE < 0) || 'rs.%Next() || (rs.%Get("low") '= rs.%Get("high")) quit ""
+    set currency = $select(rs.%Get("low") = "": "USD", 1: rs.%Get("low"))
+
+    set name = ""
+    for {
+        set name = $order(byName(name), 1, entry)
+        quit:name=""
+        if '$data(ids(name)) || $data(twice(name)) return ""
+        set revenue = +$fnumber($list(entry, 1), "", 0)
+        // Largest first, and by name among equals
+        set sorted(-revenue, name) = ""
+    }
+    set list = [], revenue = ""
+    for {
+        set revenue = $order(sorted(revenue))
+        quit:revenue=""
+        set name = ""
+        for {
+            set name = $order(sorted(revenue, name))
+            quit:name=""
+            set row = {"productId": (ids(name)), "name": (name)}
+            do row.%Set("revenue", -revenue, "number")
+            set row.currency = currency
+            do list.%Push(row)
+        }
+    }
+    quit list
+}
+
+/// The same by SQL: the sum of the sales order lines of SC_Data by product
+ClassMethod RevenueSql() As %DynamicArray
 {
     set list = []
     // Names are read separately: GROUP BY would return them in upper case

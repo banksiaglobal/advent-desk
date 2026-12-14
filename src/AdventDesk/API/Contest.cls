@@ -45,15 +45,49 @@ ClassMethod Body() As %DynamicObject
     quit body
 }
 
-/// Task 1: on-time delivery by supplier as an SCO Business KPI
+/// Task 1: on-time delivery by supplier as SCO Business KPIs, over the supply
+/// shipments and over the purchase orders they carried
 ClassMethod Suppliers() As %DynamicObject
 {
-    set kpi = "SupplierOnTimeDelivery"
+    set kpi = "SupplierOnTimeDelivery", orderKpi = ##class(AdventDesk.Analytics.Kpi).#ORDERKPI
     set suppliers = ##class(AdventDesk.API.Suppliers).ListBody()
     set onTime = suppliers.totals.onTime, deliveries = suppliers.totals.deliveries, pct = suppliers.totals.onTimePct
     // The figure of the Today coupon: the KPI when SCO answers, SQL otherwise
     set answered = ##class(AdventDesk.Analytics.Kpi).Value(kpi, .value, .raw, .base)
     if answered set pct = value, onTime = raw, deliveries = base
+    set members = ..Members(kpi)
+    // The purchase orders, as the Suppliers screen has them
+    set orders = suppliers.totals.orders, ordersOnTime = suppliers.totals.ordersOnTime
+    set ordersAnswered = (suppliers.orderKpi.source = "sco-kpi"), orderMembers = $select(ordersAnswered: ..Members(orderKpi), 1: 0)
+    // The supplier that is late most often, as the Suppliers screen has it
+    set worst = ""
+    set iterator = suppliers.suppliers.%GetIterator()
+    while iterator.%GetNext(.index, .supplier) {
+        if supplier.deliveries = 0 continue
+        if '$isobject(worst) || (supplier.onTimePct < worst.onTimePct) set worst = supplier
+    }
+
+    set ok = answered && (deliveries > 0) && (members > 0) && ordersAnswered && (orders > 0) && (orderMembers > 0)
+    set value = $select(deliveries = 0: "No deliveries yet", 1: ..Percent(pct)_" of "_..Count(deliveries)_" deliveries on time")
+    if orders > 0 set value = value_", "_..Percent(suppliers.totals.ordersOnTimePct)_" of "_..Count(orders)_" purchase orders"
+    if $isobject(worst) set value = value_"; late most often: "_worst.name_", "_..Percent(worst.onTimePct)_" on time"
+    if answered {
+        set evidence = "SCO Business KPI "_kpi_" on the cube AdventDeskDeliveries: "_..Count(onTime)_" of "_..Count(deliveries)_" delivered supply shipments arrived by the committed day."
+    } else {
+        set evidence = "SCO has no answer for the Business KPI "_kpi_" right now. The figure is counted by SQL over the supply shipments of SC_Data, the way the KPI counts it."
+    }
+    if ordersAnswered {
+        set evidence = evidence_" SCO Business KPI "_orderKpi_" on the cube AdventDeskPurchaseOrders: "_..Count(ordersOnTime)_" of "_..Count(orders)_" closed purchase orders had every supply shipment arrive by its committed day. The purchase orders of SC_Data carry no committed date of their own, so the promise is the one of each shipment."
+    } else {
+        set evidence = evidence_" SCO has no answer for the Business KPI "_orderKpi_" right now. The purchase orders are counted by SQL over SC_Data, the way the KPI counts them."
+    }
+    if answered && ordersAnswered set evidence = evidence_" SCO expands both by supplier ("_members_" of them) and by week."
+    quit ..Task("supplier-kpi", 1, "Supplier Performance KPI", "A KPI for on-time delivery by supplier, using purchase orders and supply shipments, so Sam knows who delivers late and how often.", ok, value, evidence, "suppliers", {}, "#cubes-and-business-kpis")
+}
+
+/// How many suppliers SCO has a value for when it expands a KPI by supplier
+ClassMethod Members(kpi As %String) As %Integer [ Private ]
+{
     set members = 0
     if ##class(AdventDesk.Analytics.Kpi).Breakdown(kpi, "supplier", .bySupplier) {
         set label = ""
@@ -63,23 +97,7 @@ ClassMethod Suppliers() As %DynamicObject
             set members = members + 1
         }
     }
-    // The supplier that is late most often, as the Suppliers screen has it
-    set worst = ""
-    set iterator = suppliers.suppliers.%GetIterator()
-    while iterator.%GetNext(.index, .supplier) {
-        if supplier.deliveries = 0 continue
-        if '$isobject(worst) || (supplier.onTimePct < worst.onTimePct) set worst = supplier
-    }
-
-    set ok = answered && (deliveries > 0) && (members > 0)
-    set value = $select(deliveries = 0: "No deliveries yet", 1: ..Percent(pct)_" of "_..Count(deliveries)_" deliveries on time")
-    if $isobject(worst) set value = value_"; late most often: "_worst.name_", "_..Percent(worst.onTimePct)_" on time"
-    if ok {
-        set evidence = "SCO Business KPI "_kpi_" on the cube AdventDeskDeliveries: "_..Count(onTime)_" of "_..Count(deliveries)_" delivered supply shipments arrived by the committed day. SCO expands it by supplier ("_members_" of them) and by week. It counts supply shipments only: purchase orders are not part of it, the open ones are a column of the Suppliers screen."
-    } else {
-        set evidence = "SCO has no answer for the Business KPI "_kpi_" right now. The figure is counted by SQL over the supply shipments of SC_Data, the way the KPI counts it."
-    }
-    quit ..Task("supplier-kpi", 1, "Supplier Performance KPI", "A KPI for on-time delivery by supplier, so Sam knows who delivers late and how often.", ok, value, evidence, "suppliers", {}, "#cubes-and-business-kpis")
+    quit members
 }
 
 /// Task 2: the API that returns the lot of an item to pack next
@@ -167,7 +185,12 @@ ClassMethod Dashboard(today As %DynamicObject, ByRef coupons) As %DynamicObject
     set ok = (lots > 0) && (delivered > 0) && (products > 0)
     set value = ..Count(expiring)_" of "_..Count(lots)_" lots expiring"_$select(lots = 0: "", 1: " ("_..Percent(expiring / lots * 100)_")")_", "_..Count(late)_" late store deliveries, $"_..Count(revenue)_" revenue over "_products_" basket"_$select(products = 1: "", 1: "s")
     set evidence = "The Today screen (GET /today) shows "_figures_" figures on one page, and "_fromSco_" of them are SCO Business KPIs right now"_$select(names = "": "", 1: " ("_names_")")_"."
-    set evidence = evidence_" Revenue by basket is summed by SQL over the sales order lines of SC_Data, it is not a KPI. The same cubes and KPIs are on a dashboard in SCO Workbench (scripts/workbench.sh), which runs beside the desk and is not looked at here."
+    if today.revenueSource.source = "sco-kpi" {
+        set evidence = evidence_" Revenue by basket, below them, is one more: the SCO Business KPI "_today.revenueSource.kpi_" on the SCO cube SalesOrderLineCube, expanded by basket."
+    } else {
+        set evidence = evidence_" SCO has no answer for the Business KPI "_##class(AdventDesk.Analytics.Kpi).#REVENUEKPI_" right now: revenue by basket is summed by SQL over the sales order lines of SC_Data."
+    }
+    set evidence = evidence_" The same cubes and KPIs are on a dashboard in SCO Workbench (scripts/workbench.sh), which runs beside the desk and is not looked at here."
     quit ..Task("dashboard", 4, "Warehouse Dashboard", "One screen with the KPIs Sam cares about most, such as expiring inventory, late sales orders and revenue by product, together with the three tasks above.", ok, value, evidence, "today", {}, "#today")
 }
 
