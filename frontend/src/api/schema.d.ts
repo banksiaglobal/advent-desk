@@ -372,6 +372,27 @@ export interface paths {
          *     (`application/geo+json`): a point for the warehouse and for every place a
          *     truck left from, and for every truck its way as a line and its expected
          *     position as a point, with coordinates as longitude, latitude.
+         *
+         *     **Roads.** The map is drawn on Google Maps, and `map` in every answer says
+         *     what the screen needs for that: `provider`, the key of the browser for the
+         *     Maps JavaScript API (`browserKey`, null when the server has none: the screen
+         *     then says that the map has no key), and where the ways come from. With a
+         *     server key for the Routes API (`BACKEND_GOOGLE_MAPS_API_KEY`) the way of a
+         *     truck is the road: `route.kind` is `road`, `route.source` is
+         *     `google-routes`, `route.distanceKm` and `route.durationHours` are those of
+         *     the road, and the position is the share of the time along it. The whole line
+         *     of a road is given once, with the place the trucks leave from
+         *     (`suppliers[].route.encodedPolyline`, an encoded polyline); a truck carries
+         *     at most 48 points of it in `route.points`. Without that key, past the limit
+         *     of requests of a day, or when Google does not answer, the way is the arc as
+         *     before (`route.source: arc`), `map.routes` and `map.routesReason` say so,
+         *     and nothing else in the answer changes. One answer can hold both.
+         *
+         *     A way with `route.source: google-routes` is content of Google Maps Platform:
+         *     draw it on a Google map only, where the attribution of Google is on the map
+         *     itself. The server asks for a road once for a pair of places, keeps it for
+         *     29 days at most (the terms of Google allow 30) and asks again after that.
+         *     The server key is in no answer of this API.
          */
         get: operations["getShipmentMap"];
         put?: never;
@@ -1805,10 +1826,69 @@ export interface components {
                 supplierName: string;
                 /** @description How many trucks from here are on the road */
                 trucks: number;
+                /** @description The way from here to the warehouse, once for all trucks of the place: with the whole line when it is a road. In every answer; not in `required` because the first example is older than it is */
+                route?: components["schemas"]["MapWay"];
             })[];
             /** @description Every shipment on the road, the one due first on top */
             trucks: components["schemas"]["MapTruck"][];
+            /** @description Who draws the map, with which key, and where the ways come from. In every answer; not in `required` because the first example is older than it is */
+            map?: components["schemas"]["MapProvider"];
         };
+        MapProvider: {
+            /**
+             * @description The map the screen draws on
+             * @enum {string}
+             */
+            provider: "google-maps";
+            /** @description The key for the Maps JavaScript API in the browser (`FRONTEND_GOOGLE_MAPS_API_KEY` of the server). Null when the server has none, or when it was given the server key in that setting too. Never the server key */
+            browserKey: string | null;
+            /**
+             * @description no-key: the screen says that the map has no key, and can still list the trucks
+             * @enum {string}
+             */
+            state: "ready" | "no-key";
+            /**
+             * @description google-routes when at least one way of this answer is a road
+             * @enum {string}
+             */
+            routes: "google-routes" | "arc";
+            /**
+             * @description Why a way of this answer is an arc: `no-key`, `daily-limit`, `not-fetched` (an earlier way failed and this map asked no more), `busy`, or what the Routes API answered, as `google: 403 PERMISSION_DENIED: ...` with any key struck out. Null when every way is a road
+             * @example no-key
+             */
+            routesReason: string | null;
+            /** @description The same as a sentence a screen can show */
+            routesNote: string;
+            /**
+             * @description The attribution content of Google needs: Google Maps. A Google map carries it by itself. Null when every way is an arc
+             * @example Google Maps
+             */
+            attribution: string | null;
+            /** @description Where the ways of this answer may be drawn */
+            terms: string;
+        };
+        /** @description The way between a place and the warehouse */
+        MapWay: {
+            /** @enum {string} */
+            kind: "great-circle" | "road";
+            /** @description Of the road when kind is road, of the arc otherwise */
+            distanceKm: number;
+            source: components["schemas"]["RouteSource"];
+            /** @description Driving time of the road without traffic; null for an arc */
+            durationHours: number | null;
+            /** @description The whole line of the road in the encoded polyline format of Google (`google.maps.geometry.encoding.decodePath` reads it). Null for an arc: its points are with every truck */
+            encodedPolyline: string | null;
+            /**
+             * Format: date-time
+             * @description When the Routes API gave the road. The server deletes it before it is 30 days old and asks again
+             */
+            fetchedAt: string | null;
+        };
+        /**
+         * @description google-routes: the road from the Google Maps Platform Routes API, to be drawn on a Google map only. arc: the great-circle arc, the desk's own arithmetic
+         * @enum {string}
+         */
+        RouteSource: "google-routes" | "arc";
         MapTruck: {
             /** @description The shipment, `id` of `GET /shipments/inbound` */
             id: string;
@@ -1850,13 +1930,18 @@ export interface components {
             slack: string;
             origin: components["schemas"]["MapPlace"] | null;
             destination: components["schemas"]["MapPlace"] | null;
-            /** @description Illustrative: the great-circle arc, not a road */
+            /** @description The way: the great-circle arc (illustrative, not a road), or the road when the server has one */
             route: {
                 /** @enum {string} */
-                kind: "great-circle";
+                kind: "great-circle" | "road";
+                /** @description Of the road when kind is road, of the arc otherwise */
                 distanceKm: number;
-                /** @description The arc from origin to destination, a point about every 150 km */
+                /** @description From origin to destination. An arc: a point about every 150 km. A road: at most 48 points evenly along it, enough for a small map; its whole line is `suppliers[].route.encodedPolyline` */
                 points: components["schemas"]["MapPoint"][];
+                /** @description In every answer; not in `required` because the first example is older than it is */
+                source?: components["schemas"]["RouteSource"];
+                /** @description Driving time of the road without traffic; null for an arc. In every answer; not in `required` because the first example is older than it is */
+                durationHours?: number | null;
             } | null;
             /** @description The share of the way done at `at`, 0 to 1 */
             progress: {
@@ -1865,7 +1950,7 @@ export interface components {
                 /** @description By departedAt and the forecast; at most 0.97 */
                 expected: number | null;
             } | null;
-            /** @description Illustrative: the point of the arc at that share */
+            /** @description Illustrative: the point of the way at that share, along the road when the way is one */
             position: {
                 planned: components["schemas"]["MapPoint"] | null;
                 expected: components["schemas"]["MapPoint"] | null;
@@ -1894,7 +1979,7 @@ export interface components {
                 [key: string]: string;
             };
         };
-        /** @description A GeoJSON FeatureCollection (RFC 7946). properties.kind of a feature is warehouse, supplier, route or truck */
+        /** @description A GeoJSON FeatureCollection (RFC 7946). properties.kind of a feature is warehouse, supplier, route or truck; properties.source of a route is google-routes or arc */
         TruckMapGeoJson: {
             /** @enum {string} */
             type: "FeatureCollection";
@@ -1905,6 +1990,7 @@ export interface components {
             notes?: {
                 [key: string]: string;
             };
+            map?: components["schemas"]["MapProvider"];
             features: {
                 /** @enum {string} */
                 type: "Feature";

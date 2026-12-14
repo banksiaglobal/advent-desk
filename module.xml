@@ -26,6 +26,7 @@
       <Resource Name="AdventDesk.Feed.PKG"/>
       <Resource Name="AdventDesk.Issues.PKG"/>
       <Resource Name="AdventDesk.ML.PKG"/>
+      <Resource Name="AdventDesk.Maps.PKG"/>
       <Resource Name="AdventDesk.RealTimeML.PKG"/>
       <Resource Name="AdventDesk.Report.PKG"/>
       <Resource Name="AdventDesk.Scenario.PKG"/>

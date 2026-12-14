@@ -126,4 +126,100 @@ ClassMethod Atan2(y As %Numeric, x As %Numeric) As %Numeric
     quit $select(y > 0: $zpi / 2, y < 0: -$zpi / 2, 1: 0)
 }
 
+/// The points of an encoded polyline (the algorithm Google publishes for its
+/// maps): point(n) = $listbuild(lat, lon), in the order of the line. A text that
+/// is no polyline gives the points it had up to where it broke.
+ClassMethod Decode(encoded As %String, Output point)
+{
+    kill point
+    set (lat, lon, n) = 0, index = 1, length = $length(encoded)
+    while index <= length {
+        for axis = 1, 2 {
+            set (result, shift) = 0
+            for {
+                quit:index>length
+                set byte = $ascii(encoded, index) - 63, index = index + 1
+                quit:byte<0
+                set result = result + ((byte # 32) * (2 ** shift)), shift = shift + 5
+                quit:byte<32
+            }
+            // The lowest bit is the sign
+            set delta = $select(result # 2: -((result + 1) \ 2), 1: result \ 2)
+            if axis = 1 { set lat = lat + delta } else { set lon = lon + delta }
+        }
+        set point($increment(n)) = $listbuild(lat / 100000, lon / 100000)
+    }
+    set point = n
+}
+
+/// A line of points with its length: point(n, "km") = the way from the first
+/// point to this one. Returns the whole length, km.
+ClassMethod Measure(ByRef point) As %Numeric
+{
+    set km = 0
+    for n = 1:1:+$get(point) {
+        // Not rounded: a road is thousands of short steps
+        if n > 1 set km = km + (..Angle($list(point(n - 1), 1), $list(point(n - 1), 2), $list(point(n), 1), $list(point(n), 2)) * ..#RADIUSKM)
+        set point(n, "km") = km
+    }
+    quit km
+}
+
+/// The point a fraction of the way along a measured line (Measure): 0 is its
+/// first point, 1 its last. A fraction outside 0 to 1 is taken as the nearer end.
+ClassMethod Along(ByRef point, fraction As %Numeric, Output lat As %Numeric, Output lon As %Numeric)
+{
+    set count = +$get(point), (lat, lon) = ""
+    if count = 0 quit
+    set fraction = $select(fraction < 0: 0, fraction > 1: 1, 1: fraction)
+    set target = fraction * $get(point(count, "km"))
+    // The first point that is at least that far: found by halving
+    set low = 1, high = count
+    while low < high {
+        set middle = (low + high) \ 2
+        if point(middle, "km") < target { set low = middle + 1 } else { set high = middle }
+    }
+    if low = 1 set lat = $list(point(1), 1), lon = $list(point(1), 2) quit
+    set before = point(low - 1, "km"), step = point(low, "km") - before
+    set share = $select(step > 0: (target - before) / step, 1: 0)
+    set lat = $normalize($list(point(low - 1), 1) + (($list(point(low), 1) - $list(point(low - 1), 1)) * share), ..#DIGITS)
+    set lon = $normalize($list(point(low - 1), 2) + (($list(point(low), 2) - $list(point(low - 1), 2)) * share), ..#DIGITS)
+}
+
+/// A measured line as at most so many points, evenly along its length, both ends
+/// included: [[lat, lon], ...]
+ClassMethod Thin(ByRef point, most As %Integer = 48) As %DynamicArray
+{
+    set line = [], count = +$get(point)
+    if count <= most {
+        for n = 1:1:count {
+            do line.%Push(..Pair($list(point(n), 1), $list(point(n), 2)))
+        }
+        quit line
+    }
+    for n = 0:1:(most - 1) {
+        do ..Along(.point, n / (most - 1), .lat, .lon)
+        do line.%Push(..Pair(lat, lon))
+    }
+    quit line
+}
+
+/// A line of points as an encoded polyline: the reverse of Decode
+ClassMethod Encode(ByRef point) As %String
+{
+    set text = "", (lastLat, lastLon) = 0
+    for n = 1:1:+$get(point) {
+        set lat = $normalize($list(point(n), 1) * 100000, 0), lon = $normalize($list(point(n), 2) * 100000, 0)
+        for delta = lat - lastLat, lon - lastLon {
+            set value = $select(delta < 0: (-delta * 2) - 1, 1: delta * 2)
+            while value >= 32 {
+                set text = text_$char((value # 32) + 32 + 63), value = value \ 32
+            }
+            set text = text_$char(value + 63)
+        }
+        set lastLat = lat, lastLon = lon
+    }
+    quit text
+}
+
 }
