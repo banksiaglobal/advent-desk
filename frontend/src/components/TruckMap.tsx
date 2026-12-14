@@ -1,0 +1,361 @@
+// The trucks on the road on a map (GET /shipments/map): the warehouse, the suppliers they
+// left from, their ways and where each one is by the forecast. With the key of Google Maps
+// handed by the server (map.browserKey) it is a Google map; without it, or when Google
+// refuses the key, a plain chart of the same coordinates.
+
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { useShipmentMap } from '../api/hooks'
+import type { MapPlace, MapTruck, TruckMap } from '../api/types'
+import { plural } from '../lib/format'
+import { ErrorState, Loading } from './ui'
+import { loadGoogleMaps, NIGHT_STYLE, onMapsAuthFailure } from '../lib/googleMaps'
+import './TruckMap.css'
+
+export type Tone = 'late' | 'risk' | 'ok'
+
+/** Past due or past its forecast is late; a model chance over the line is at risk */
+export const truckTone = (t: MapTruck): Tone => (t.pastDue || t.overdue ? 'late' : t.likelyLate ? 'risk' : 'ok')
+
+export const TONE_LABEL: Record<Tone, string> = { late: 'Past due', risk: 'Likely late', ok: 'On time' }
+
+const COLOR: Record<Tone, string> = { late: '#ff4d5e', risk: '#ffc861', ok: '#7fe0b5' }
+const WAREHOUSE = '#ff7a5c'
+const SUPPLIER = '#8fd3ff'
+
+type Point = [number, number]
+
+/** The way of a truck: the road when the server gave one, else the arc */
+function wayOf(t: MapTruck): Point[] {
+  if (t.route?.encodedPolyline && window.google?.maps?.geometry) {
+    return google.maps.geometry.encoding.decodePath(t.route.encodedPolyline).map((p) => [p.lat(), p.lng()])
+  }
+  return (t.route?.points ?? []) as Point[]
+}
+
+const whereNow = (t: MapTruck) => (t.position?.expected ?? t.position?.planned ?? null) as Point | null
+
+type Select = (id: string | null) => void
+type Anchor = (at: Point | null) => void
+
+export function TruckMapView({ data, selected, onSelect, compact = false, popup }: {
+  data: TruckMap
+  selected?: string | null
+  /** A truck clicked, or null when the popup is closed */
+  onSelect?: Select
+  /** A preview: no controls, nothing to click on the map itself */
+  compact?: boolean
+  /** What the popup beside the chosen truck shows */
+  popup?: (truck: MapTruck) => ReactNode
+}) {
+  // Where the chosen truck is, in pixels of the map, for the popup beside it
+  const [anchor, setAnchor] = useState<Point | null>(null)
+  const truck = selected ? data.trucks.find((t) => t.id === selected) ?? null : null
+  // Until the server hands the key (branch google-routes): a local key of frontend/.env.local,
+  // ignored by git. Remove once map.browserKey is in main
+  const key = data.map?.state === 'ready' ? data.map.browserKey : (import.meta.env.VITE_GOOGLE_MAPS_KEY as string | undefined) || null
+  const [failed, setFailed] = useState(false)
+  const onGoogle = !!key && !failed
+  return (
+    <div className="truck-map-wrap">
+      {onGoogle
+        ? <GoogleTruckMap data={data} mapsKey={key} selected={selected} onSelect={onSelect} onAnchor={setAnchor} compact={compact} onFail={() => setFailed(true)} />
+        : <SchemeMap data={data} selected={selected} onSelect={onSelect} onAnchor={setAnchor} compact={compact} />}
+      {truck && anchor && popup && (
+        <MapPopup key={truck.id} at={anchor} onClose={() => onSelect?.(null)}>{popup(truck)}</MapPopup>
+      )}
+    </div>
+  )
+}
+
+const GAP = 16
+const EDGE = 8
+
+/** Beside the truck where the map has room, as the popup of a coupon; Esc closes it */
+function MapPopup({ at, onClose, children }: { at: Point; onClose: () => void; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [place, setPlace] = useState<{ left: number; top: number } | null>(null)
+  const close = useRef(onClose)
+  close.current = onClose
+
+  useLayoutEffect(() => {
+    const el = box.current
+    const wrap = el?.parentElement
+    if (!el || !wrap) return
+    const [x, y] = at
+    const W = wrap.clientWidth
+    const H = wrap.clientHeight
+    const w = el.offsetWidth
+    const h = el.offsetHeight
+    const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(v, hi))
+    if (x + GAP + w <= W - EDGE) setPlace({ left: x + GAP, top: clamp(y - 28, EDGE, H - h - EDGE) })
+    else if (x - GAP - w >= EDGE) setPlace({ left: x - GAP - w, top: clamp(y - 28, EDGE, H - h - EDGE) })
+    // A narrow map: under the truck, across
+    else setPlace({ left: clamp(x - w / 2, EDGE, W - w - EDGE), top: y + GAP })
+  }, [at])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close.current()
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
+
+  return (
+    <div ref={box} className="map-popup" role="dialog" aria-label="Truck"
+      style={place ? { left: place.left, top: place.top } : { visibility: 'hidden', left: 0, top: 0 }}>
+      <button type="button" className="map-popup__close" aria-label="Close" onClick={onClose}>×</button>
+      {children}
+    </div>
+  )
+}
+
+/* ---------------- Google ---------------- */
+
+function GoogleTruckMap({ data, mapsKey, selected, onSelect, onAnchor, compact, onFail }: {
+  data: TruckMap
+  mapsKey: string
+  selected?: string | null
+  onSelect?: Select
+  onAnchor: Anchor
+  compact: boolean
+  onFail: () => void
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  const [map, setMap] = useState<google.maps.Map | null>(null)
+  const pick = useRef(onSelect)
+  pick.current = onSelect
+  // Pixels of the chosen truck, again whenever the map moves
+  const overlay = useRef<google.maps.OverlayView | null>(null)
+  const place = useRef(() => {})
+  place.current = () => {
+    const t = selected ? data.trucks.find((x) => x.id === selected) : null
+    const at = t && whereNow(t)
+    const px = at && overlay.current?.getProjection()?.fromLatLngToContainerPixel(new google.maps.LatLng(at[0], at[1]))
+    onAnchor(px ? [px.x, px.y] : null)
+  }
+
+  useEffect(() => {
+    let gone = false
+    const stop = onMapsAuthFailure(onFail)
+    loadGoogleMaps(mapsKey)
+      .then(() => {
+        if (gone || !box.current) return
+        const m = new google.maps.Map(box.current, {
+          styles: NIGHT_STYLE,
+          backgroundColor: '#0a0f26',
+          disableDefaultUI: true,
+          zoomControl: !compact,
+          gestureHandling: compact ? 'none' : 'cooperative',
+          keyboardShortcuts: !compact,
+          clickableIcons: false,
+        })
+        const o = new google.maps.OverlayView()
+        o.onAdd = () => {}
+        o.onRemove = () => {}
+        o.draw = () => place.current()
+        o.setMap(m)
+        overlay.current = o
+        m.addListener('bounds_changed', () => place.current())
+        // A click on the map itself closes the popup
+        if (!compact) m.addListener('click', () => pick.current?.(null))
+        setMap(m)
+      })
+      .catch(onFail)
+    return () => { gone = true; stop() }
+  }, [mapsKey, compact])
+
+  // The bounds only when the answer changes, so a click does not move the map
+  useEffect(() => {
+    if (!map) return
+    const bounds = new google.maps.LatLngBounds()
+    const add = (p: MapPlace | null) => p && bounds.extend({ lat: p.lat, lng: p.lon })
+    add(data.warehouse)
+    data.suppliers.forEach(add)
+    if (!bounds.isEmpty()) map.fitBounds(bounds, compact ? 24 : 48)
+  }, [map, data, compact])
+
+  useEffect(() => {
+    if (!map) return
+    const drawn: { setMap(m: google.maps.Map | null): void }[] = []
+    const dot = (color: string, scale: number, stroke = '#0a0f26') => ({
+      path: google.maps.SymbolPath.CIRCLE, scale, fillColor: color, fillOpacity: 1, strokeColor: stroke, strokeWeight: 2,
+    })
+
+    for (const t of data.trucks) {
+      const tone = truckTone(t)
+      const on = t.id === selected
+      const way = wayOf(t)
+      if (way.length > 1) {
+        drawn.push(new google.maps.Polyline({
+          map, path: way.map(([lat, lng]) => ({ lat, lng })), clickable: false,
+          strokeColor: COLOR[tone], strokeOpacity: on ? 0.95 : selected ? 0.18 : 0.45, strokeWeight: on ? 4 : 2, zIndex: on ? 5 : 1,
+        }))
+      }
+      const at = whereNow(t)
+      if (at) {
+        const marker = new google.maps.Marker({
+          map, position: { lat: at[0], lng: at[1] }, title: `${t.supplierName}: ${TONE_LABEL[tone]}`,
+          icon: dot(COLOR[tone], on ? 9 : 6, on ? '#f4f1ff' : '#0a0f26'), zIndex: on ? 50 : tone === 'ok' ? 10 : 20,
+          clickable: !compact,
+        })
+        if (!compact) marker.addListener('click', () => pick.current?.(t.id))
+        drawn.push(marker)
+      }
+    }
+    for (const s of data.suppliers) {
+      drawn.push(new google.maps.Marker({ map, position: { lat: s.lat, lng: s.lon }, title: `${s.supplierName}, ${s.city}`, icon: dot(SUPPLIER, 5), clickable: false }))
+    }
+    if (data.warehouse) {
+      const w = data.warehouse
+      drawn.push(new google.maps.Marker({ map, position: { lat: w.lat, lng: w.lon }, title: `${w.name}, ${w.city}`, icon: dot(WAREHOUSE, 8, '#fff7ee'), zIndex: 100, clickable: false }))
+    }
+    return () => drawn.forEach((d) => d.setMap(null))
+  }, [map, data, selected, compact])
+
+  // The truck chosen in the list comes into view
+  useEffect(() => {
+    const t = map && selected ? data.trucks.find((x) => x.id === selected) : null
+    const at = t && whereNow(t)
+    if (map && at && !map.getBounds()?.contains({ lat: at[0], lng: at[1] })) map.panTo({ lat: at[0], lng: at[1] })
+    place.current()
+  }, [map, selected, data])
+
+  return <div ref={box} className={`truck-map truck-map--google${compact ? ' truck-map--compact' : ''}`} role="region" aria-label="Map of the trucks on the road" />
+}
+
+/* ---------------- Plain chart of the coordinates ---------------- */
+
+const W = 1000
+
+function SchemeMap({ data, selected, onSelect, onAnchor, compact }: {
+  data: TruckMap
+  selected?: string | null
+  onSelect?: Select
+  onAnchor: Anchor
+  compact: boolean
+}) {
+  const svg = useRef<SVGSVGElement>(null)
+  // Longitude shrunk by the middle latitude, so the country keeps its shape
+  const frame = useMemo(() => {
+    const pts: Point[] = []
+    if (data.warehouse) pts.push([data.warehouse.lat, data.warehouse.lon])
+    data.suppliers.forEach((s) => pts.push([s.lat, s.lon]))
+    data.trucks.forEach((t) => pts.push(...wayOf(t)))
+    if (!pts.length) return null
+    const lats = pts.map((p) => p[0])
+    const lons = pts.map((p) => p[1])
+    const [south, north, west, east] = [Math.min(...lats), Math.max(...lats), Math.min(...lons), Math.max(...lons)]
+    const k = Math.cos((((south + north) / 2) * Math.PI) / 180)
+    const pad = 40
+    const spanX = Math.max((east - west) * k, 1e-6)
+    const spanY = Math.max(north - south, 1e-6)
+    const scale = (W - 2 * pad) / spanX
+    const h = Math.min(Math.max(spanY * scale + 2 * pad, 320), 640)
+    const scaleY = Math.min(scale, (h - 2 * pad) / spanY)
+    const s = Math.min(scale, scaleY)
+    const offX = (W - spanX * s) / 2
+    const offY = (h - spanY * s) / 2
+    return { h, xy: ([lat, lon]: Point): Point => [offX + (lon - west) * k * s, offY + (north - lat) * s] }
+  }, [data])
+
+  // Pixels of the chosen truck in the drawing as it is shown, again on resize
+  useLayoutEffect(() => {
+    const t = selected ? data.trucks.find((x) => x.id === selected) : null
+    const at = t && whereNow(t)
+    const el = svg.current
+    if (!frame || !at || !el) return onAnchor(null)
+    const measure = () => {
+      const m = el.getScreenCTM()
+      const wrap = el.parentElement?.getBoundingClientRect()
+      if (!m || !wrap) return
+      const p = new DOMPoint(...frame.xy(at)).matrixTransform(m)
+      onAnchor([p.x - wrap.left, p.y - wrap.top])
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [selected, data, frame, onAnchor])
+
+  if (!frame) return <div className="truck-map truck-map--empty muted">No truck on the road has a place on the map.</div>
+  const { h, xy } = frame
+  const line = (pts: Point[]) => pts.map((p) => xy(p).map((n) => n.toFixed(1)).join(',')).join(' ')
+  // The chosen one is drawn last, on top
+  const trucks = [...data.trucks].sort((a, b) => Number(a.id === selected) - Number(b.id === selected))
+
+  return (
+    <svg ref={svg} onClick={compact || !onSelect ? undefined : () => onSelect(null)} className={`truck-map truck-map--scheme${compact ? ' truck-map--compact' : ''}`} viewBox={`0 0 ${W} ${h}`} role="img" aria-label="Map of the trucks on the road">
+      {trucks.map((t) => {
+        const way = wayOf(t)
+        return way.length > 1 && (
+          <polyline key={`w-${t.id}`} points={line(way)}
+            className={`truck-map__way truck-map__way--${truckTone(t)}${t.id === selected ? ' is-on' : selected ? ' is-dim' : ''}`} />
+        )
+      })}
+      {data.suppliers.map((s) => {
+        const [x, y] = xy([s.lat, s.lon])
+        return (
+          <g key={s.supplierId + s.locationId} className="truck-map__supplier">
+            <circle cx={x} cy={y} r={7}><title>{`${s.supplierName}, ${s.city}: ${s.trucks} on the road`}</title></circle>
+            {!compact && <text x={x} y={y - 14}>{s.city}</text>}
+          </g>
+        )
+      })}
+      {trucks.map((t) => {
+        const at = whereNow(t)
+        if (!at) return null
+        const [x, y] = xy(at)
+        const tone = truckTone(t)
+        const on = t.id === selected
+        return (
+          <circle key={`t-${t.id}`} cx={x} cy={y} r={on ? 11 : 7}
+            className={`truck-map__truck truck-map__truck--${tone}${on ? ' is-on' : ''}`}
+            onClick={compact || !onSelect ? undefined : (e) => { e.stopPropagation(); onSelect(t.id) }}>
+            <title>{`${t.supplierName}: ${TONE_LABEL[tone]}`}</title>
+          </circle>
+        )
+      })}
+      {data.warehouse && (() => {
+        const [x, y] = xy([data.warehouse.lat, data.warehouse.lon])
+        return (
+          <g className="truck-map__warehouse">
+            <circle cx={x} cy={y} r={11}><title>{`${data.warehouse.name}, ${data.warehouse.city}`}</title></circle>
+            {!compact && <text x={x} y={y + 30}>{data.warehouse.city}</text>}
+          </g>
+        )
+      })()}
+    </svg>
+  )
+}
+
+/** What the colours mean */
+export function MapLegend() {
+  return (
+    <ul className="truck-map-legend">
+      <li><i className="is-warehouse" />Warehouse</li>
+      <li><i className="is-supplier" />Supplier</li>
+      {(['late', 'risk', 'ok'] as Tone[]).map((t) => <li key={t}><i className={`is-${t}`} />{TONE_LABEL[t]}</li>)}
+    </ul>
+  )
+}
+
+/** The map small, on Suppliers: the whole of it opens the big one */
+export function MapPreview() {
+  const map = useShipmentMap()
+  if (map.isPending) return <Loading what="Finding the trucks" />
+  if (map.isError) return <ErrorState error={map.error} />
+  const m = map.data.data
+  const watch = m.counts.pastDue + m.trucks.filter((t) => !t.pastDue && !t.overdue && t.likelyLate).length
+  return (
+    <>
+      <Link to="/map" className="map-preview" aria-label="Open the map of the trucks">
+        <TruckMapView data={m} compact />
+      </Link>
+      <div className="map-preview__foot">
+        <span className="muted">
+          {plural(m.counts.onTheRoad, 'truck')} on the road, {plural(watch, 'truck')} past due or likely late
+        </span>
+        <Link to="/map" className="btn btn-small">Open the map →</Link>
+      </div>
+    </>
+  )
+}

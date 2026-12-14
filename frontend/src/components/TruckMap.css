@@ -1,0 +1,172 @@
+/* The trucks on the road on a map */
+.truck-map {
+  display: block;
+  width: 100%;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: radial-gradient(ellipse at 50% 40%, rgba(61, 63, 138, 0.35), transparent 70%), var(--night-900);
+}
+
+.truck-map--google {
+  height: 560px;
+  overflow: hidden;
+}
+
+.truck-map--google.truck-map--compact {
+  height: 260px;
+}
+
+.truck-map--scheme {
+  height: auto;
+  max-height: 560px;
+}
+
+.truck-map--scheme.truck-map--compact {
+  max-height: 260px;
+}
+
+.truck-map--empty {
+  display: grid;
+  place-items: center;
+  min-height: 200px;
+  padding: var(--s6);
+}
+
+.truck-map__way {
+  fill: none;
+  stroke-width: 2;
+  stroke-opacity: 0.45;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.truck-map__way--late { stroke: var(--red); }
+.truck-map__way--risk { stroke: var(--amber); }
+.truck-map__way--ok { stroke: var(--mint); }
+.truck-map__way.is-dim { stroke-opacity: 0.15; }
+.truck-map__way.is-on { stroke-opacity: 0.95; stroke-width: 4; }
+
+.truck-map__supplier circle {
+  fill: var(--ice);
+  stroke: var(--night-900);
+  stroke-width: 2;
+  filter: drop-shadow(0 0 6px rgba(143, 211, 255, 0.7));
+}
+
+.truck-map__warehouse circle {
+  fill: var(--coral);
+  stroke: var(--paper);
+  stroke-width: 2;
+  filter: drop-shadow(0 0 10px rgba(255, 122, 92, 0.8));
+}
+
+.truck-map text {
+  fill: var(--ink-soft);
+  font: 500 15px var(--font-sans);
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: var(--night-900);
+  stroke-width: 4px;
+}
+
+.truck-map__truck {
+  stroke: var(--night-900);
+  stroke-width: 2;
+}
+
+.truck-map__truck--late { fill: var(--red); filter: drop-shadow(0 0 6px rgba(255, 77, 94, 0.8)); }
+.truck-map__truck--risk { fill: var(--amber); filter: drop-shadow(0 0 6px rgba(255, 200, 97, 0.7)); }
+.truck-map__truck--ok { fill: var(--mint); }
+.truck-map__truck.is-on { stroke: var(--ink); stroke-width: 3; }
+.truck-map--scheme:not(.truck-map--compact) .truck-map__truck { cursor: pointer; }
+
+/* What the colours mean */
+.truck-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s5);
+  margin: var(--s3) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.truck-map-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.truck-map-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.truck-map-legend .is-warehouse { background: var(--coral); }
+.truck-map-legend .is-supplier { background: var(--ice); }
+.truck-map-legend .is-late { background: var(--red); }
+.truck-map-legend .is-risk { background: var(--amber); }
+.truck-map-legend .is-ok { background: var(--mint); }
+
+/* The preview on Suppliers */
+.map-preview {
+  position: relative;
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+.map-preview:hover .truck-map {
+  border-color: var(--line-strong);
+}
+
+.map-preview__foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s3);
+  margin-top: var(--s3);
+}
+
+/* The popup beside the chosen truck: see-through coral, as the popup of a coupon */
+.truck-map-wrap {
+  position: relative;
+}
+
+.map-popup {
+  position: absolute;
+  z-index: 5;
+  width: min(240px, calc(100% - 16px));
+  padding: var(--s3) var(--s4);
+  border-radius: var(--radius);
+  background: linear-gradient(rgba(255, 122, 92, 0.16), rgba(255, 122, 92, 0.16)), rgba(14, 20, 48, 0.78);
+  box-shadow: inset 0 0 0 1px rgba(255, 122, 92, 0.5), var(--shadow-card);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.map-popup__close {
+  position: absolute;
+  top: var(--s2);
+  right: var(--s2);
+  width: var(--control-h-small);
+  height: var(--control-h-small);
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink-soft);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.map-popup__close:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.12);
+}

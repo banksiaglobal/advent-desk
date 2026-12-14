@@ -1,0 +1,28 @@
+import { expect, test } from '@playwright/test'
+
+// The map of the trucks: small on Suppliers, big on its own page. Google is not asked
+// here: without map.browserKey the screen draws the coordinates itself
+test('the map opens from Suppliers and a truck opens its popup on the map', async ({ page }) => {
+  await page.route('https://maps.googleapis.com/**', (route) => route.abort())
+  await page.goto('/#/suppliers')
+  await expect(page.locator('.sup-map .truck-map')).toBeVisible()
+
+  await page.getByRole('link', { name: 'Open the map →' }).click()
+  await expect(page).toHaveURL(/#\/map$/)
+  await expect(page.getByRole('heading', { name: 'Trucks on the road' })).toBeVisible()
+
+  const first = page.locator('.map-list__item').first()
+  const who = await first.locator('strong').innerText()
+  await first.click()
+  await expect(page).toHaveURL(/truck=/)
+  const popup = page.getByRole('dialog', { name: 'Truck' })
+  await expect(popup.locator('.truck-brief__who')).toHaveText(who)
+  // Everything about it beside the map, in place of the list
+  await expect(page.locator('.truck-card h2')).toHaveText(who)
+  await expect(page.getByRole('link', { name: 'Open the truck →' })).toBeVisible()
+
+  await popup.getByRole('button', { name: 'Close' }).click()
+  await expect(popup).toHaveCount(0)
+  await expect(page).not.toHaveURL(/truck=/)
+  await expect(page.locator('.map-list')).toBeVisible()
+})

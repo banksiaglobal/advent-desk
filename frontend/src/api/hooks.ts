@@ -5,7 +5,7 @@ import { request, type Loaded, type Query } from './client'
 import { usePreviewDay } from '../lib/preview'
 import type {
   Advent, AlertList, AlertSettings, AskAnswer, AskExamples, BasketDetail, CallSheet, NewPromise, SupplierPromise, BasketList, Humidity, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, ModelAccuracy, ContestChecklist, NewIssue, NextLot, StoreList, SupplierDetail,
-  ShipmentDelay, SimilarCase, Summary, SupplierList, InboundShipmentList, Today, Writeoff, WriteoffResult,
+  ShipmentDelay, SimilarCase, Summary, SupplierList, InboundShipmentList, Today, TruckMap, Writeoff, WriteoffResult,
 } from './types'
 
 function useGet<T>(path: string, query?: Query, enabled = true) {
@@ -30,6 +30,15 @@ export const useWriteoff = () => useGet<Writeoff>('/writeoff')
 export const useSuppliers = () => useGet<SupplierList>('/suppliers')
 export const useSupplier = (id?: string) => useGet<SupplierDetail>(`/suppliers/${encodeURIComponent(id ?? '')}`, undefined, !!id)
 export const useInbound = (supplier?: string) => useGet<InboundShipmentList>('/shipments/inbound', { supplier })
+/** The trucks on the road for the map, asked again every five minutes: they move */
+export function useShipmentMap() {
+  const day = usePreviewDay()
+  return useQuery({
+    queryKey: ['/shipments/map', day],
+    queryFn: () => request<TruckMap>('GET', '/shipments/map'),
+    refetchInterval: 5 * 60_000,
+  })
+}
 // What a truck on the road costs if it is late: the days it can lose for free and the
 // price past them. Asked when Sam opens the truck, not for every row.
 export const useShipmentDelay = (id: string, enabled: boolean) =>
