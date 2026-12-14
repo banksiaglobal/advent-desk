@@ -31,12 +31,15 @@ export const useSuppliers = () => useGet<SupplierList>('/suppliers')
 export const useSupplier = (id?: string) => useGet<SupplierDetail>(`/suppliers/${encodeURIComponent(id ?? '')}`, undefined, !!id)
 export const useInbound = (supplier?: string) => useGet<InboundShipmentList>('/shipments/inbound', { supplier })
 /** The trucks on the road for the map, asked again every five minutes: they move */
-export function useShipmentMap() {
+// at: a moment ahead (ISO, UTC) gives a forecast of where the trucks will be; none is now
+export function useShipmentMap(at?: string | null) {
   const day = usePreviewDay()
   return useQuery({
-    queryKey: ['/shipments/map', day],
-    queryFn: () => request<TruckMap>('GET', '/shipments/map'),
+    queryKey: ['/shipments/map', day, at ?? null],
+    queryFn: () => request<TruckMap>('GET', '/shipments/map', at ? { query: { at } } : undefined),
     refetchInterval: 5 * 60_000,
+    // The map stays while the next moment comes
+    placeholderData: keepPreviousData,
   })
 }
 // What a truck on the road costs if it is late: the days it can lose for free and the

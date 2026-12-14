@@ -1,7 +1,7 @@
 // The trucks on the road, big (GET /shipments/map): the map, the trucks to watch first
 // beside it and the card of the one chosen. ?truck=<id> chooses one, so a link can.
 
-import { useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useShipmentMap } from '../api/hooks'
 import type { MapTruck, TruckMap } from '../api/types'
@@ -20,13 +20,32 @@ export const watchOrder = (trucks: MapTruck[]) =>
     ORDER[truckTone(a)] - ORDER[truckTone(b)] || (a.expectedArrival ?? '').localeCompare(b.expectedArrival ?? ''))
 
 export function TruckMapPage() {
-  const map = useShipmentMap()
+  // A moment ahead, as the server takes it; null is now
+  const [at, setAt] = useState<string | null>(null)
+  const map = useShipmentMap(at)
+  // A moment the server refused: the map goes back to now and the slider says why
+  const [refused, setRefused] = useState<string | null>(null)
+  const refusedNow = at && map.isError ? (map.error instanceof Error ? map.error.message : String(map.error)) : null
+  useEffect(() => {
+    if (!refusedNow) return
+    setRefused(refusedNow)
+    setAt(null)
+  }, [refusedNow])
+  const ask = useCallback((next: string | null) => { setRefused(null); setAt(next) }, [])
   const [params, setParams] = useSearchParams()
   const chosen = params.get('truck')
   const [layers, setLayers] = useState<Layers>(START_LAYERS)
+  const answer = map.data?.data
+  // Another day of the desk has another range of moments: back to now
+  const today = answer?.today
+  useEffect(() => setAt(null), [today])
+  // A truck at the dock by then is not drawn on the map: they would all lie on the warehouse
+  const onMap = useMemo(
+    () => answer && (answer.forecast ? { ...answer, trucks: answer.trucks.filter((t) => !t.arrived?.expected) } : answer),
+    [answer])
 
-  if (map.isPending) return <div className="page"><Loading what="Finding the trucks" /></div>
-  if (map.isError) return <div className="page"><PageHeader code="MAP" title="Trucks on the road" /><ErrorState error={map.error} /></div>
+  if (map.isError && !at) return <div className="page"><PageHeader code="MAP" title="Trucks on the road" /><ErrorState error={map.error} /></div>
+  if (!map.data) return <div className="page"><Loading what="Finding the trucks" /></div>
 
   const { data: m, sample } = map.data
   // The page stays where it is scrolled: only the address remembers the truck
@@ -48,8 +67,9 @@ export function TruckMapPage() {
 
       <div className="map-page__body">
         <section className="panel map-page__map">
+          <MomentSlider map={m} at={at} onChange={ask} busy={map.isFetching && map.isPlaceholderData} refused={refused} />
           <LayerToggles data={m} layers={layers} onChange={setLayers} />
-          <TruckMapView data={m} layers={layers} selected={chosen} onSelect={(id) => choose(id === chosen ? null : id)} popup={(t) => <TruckBrief truck={t} />} />
+          <TruckMapView data={onMap ?? m} layers={layers} selected={chosen} onSelect={(id) => choose(id === chosen ? null : id)} popup={(t) => <TruckBrief truck={t} />} />
           {m.map?.state === 'no-key' && (
             <p className="map-page__nokey muted">The server has no key of Google Maps, so this is a plain chart of the coordinates.</p>
           )}
@@ -73,7 +93,10 @@ export function TruckMapPage() {
                         <strong>{t.supplierName}</strong>
                         <span className="muted">{t.origin?.city ?? 'No place'} · due {fmtDay(t.committedDeliveryDate)}</span>
                       </span>
-                      <span className="map-list__tone">{TONE_LABEL[truckTone(t)]}</span>
+                      <span className="map-list__tone">
+                        {TONE_LABEL[truckTone(t)]}
+                        {m.forecast && <ByThen truck={t} />}
+                      </span>
                     </button>
                   </li>
                 ))}
@@ -84,6 +107,71 @@ export function TruckMapPage() {
       </div>
     </div>
   )
+}
+
+const STEP = 6 * 3600_000
+
+/** The moments a map can be asked for: now, then every 6 hours of the clock to the end of the horizon */
+function momentsOf(asOf: string, horizon: string): (string | null)[] {
+  const now = new Date(asOf).getTime()
+  const end = new Date(`${horizon}T23:59:59Z`).getTime()
+  const first = new Date(now)
+  first.setMinutes(0, 0, 0)
+  first.setHours(Math.floor(first.getHours() / 6) * 6 + 6)
+  const out: (string | null)[] = [null]
+  for (let t = first.getTime(); t <= end; t += STEP) out.push(new Date(t).toISOString().replace('.000Z', 'Z'))
+  return out
+}
+
+/** Now to the end of the horizon: ahead of now the map is a forecast and says so */
+function MomentSlider({ map: m, at, onChange, busy, refused }: {
+  map: TruckMap
+  at: string | null
+  onChange: (at: string | null) => void
+  busy: boolean
+  /** Why the server did not give the last moment asked for */
+  refused: string | null
+}) {
+  const asOf = m.asOf ?? m.at
+  const moments = useMemo(() => momentsOf(asOf, m.horizon), [asOf, m.horizon])
+  const index = Math.max(0, moments.indexOf(at))
+  // The slider moves at once; the server is asked when it rests
+  const [draft, setDraft] = useState(index)
+  useEffect(() => setDraft(index), [index])
+  useEffect(() => {
+    if (draft === index) return
+    const wait = setTimeout(() => onChange(moments[draft] ?? null), 250)
+    return () => clearTimeout(wait)
+  }, [draft, index, moments, onChange])
+  const shown = moments[draft]
+  const forecast = !!m.forecast && !!at
+  return (
+    <div className={`map-moment${forecast ? ' is-forecast' : ''}`}>
+      <div className="map-moment__head">
+        <span className="map-moment__when">
+          {shown ? fmtMoment(shown) : 'Now'}
+          {shown && <span className="map-moment__tag">Forecast</span>}
+          {busy && <span className="muted"> · counting…</span>}
+        </span>
+        {at && <button type="button" className="btn btn-small" onClick={() => onChange(null)}>Back to now</button>}
+      </div>
+      <input type="range" className="map-moment__range" aria-label="Moment of the map"
+        aria-valuetext={shown ? fmtMoment(shown) : 'Now'}
+        min={0} max={moments.length - 1} step={1} value={draft}
+        onChange={(e) => setDraft(Number(e.target.value))} />
+      <div className="map-moment__ends muted"><span>Now</span><span>{fmtDay(m.horizon)}</span></div>
+      {forecast && m.moment && <p className="map-moment__summary">{m.moment.summary}</p>}
+      {refused && <p className="map-moment__refused" role="alert">The server did not give that moment: {refused}</p>}
+    </div>
+  )
+}
+
+/** Where a truck is by then, when the map is a forecast */
+function ByThen({ truck: t }: { truck: MapTruck }) {
+  if (t.departed === false) return <span className="map-list__then">Not left yet</span>
+  if (t.arrived?.expected) return <span className="map-list__then is-here">At the dock</span>
+  if (t.arrived?.planned) return <span className="map-list__then is-late">Due, still on the road</span>
+  return null
 }
 
 /** The popup beside a truck on the map: who, where to, when; the rest is beside the map */
@@ -166,6 +254,7 @@ function MapNotes({ map: m }: { map: TruckMap }) {
         <li>{n.position}</li>
         <li>{n.forecast}</li>
         <li>{n.price}</li>
+        {m.forecast && n.moment && <li>{n.moment}</li>}
         {m.counts.withoutPlace > 0 && <li>{plural(m.counts.withoutPlace, 'truck')} without a place: in the list, not on the map.</li>}
         <li>Positions for {fmtMoment(m.at)}.{m.map?.attribution && ` ${m.map.attribution}`}</li>
       </ul>
