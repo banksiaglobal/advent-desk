@@ -2118,6 +2118,27 @@ paths:
         (`application/geo+json`): a point for the warehouse and for every place a
         truck left from, and for every truck its way as a line and its expected
         position as a point, with coordinates as longitude, latitude.
+
+        **Roads.** The map is drawn on Google Maps, and `map` in every answer says
+        what the screen needs for that: `provider`, the key of the browser for the
+        Maps JavaScript API (`browserKey`, null when the server has none: the screen
+        then says that the map has no key), and where the ways come from. With a
+        server key for the Routes API (`BACKEND_GOOGLE_MAPS_API_KEY`) the way of a
+        truck is the road: `route.kind` is `road`, `route.source` is
+        `google-routes`, `route.distanceKm` and `route.durationHours` are those of
+        the road, and the position is the share of the time along it. The whole line
+        of a road is given once, with the place the trucks leave from
+        (`suppliers[].route.encodedPolyline`, an encoded polyline); a truck carries
+        at most 48 points of it in `route.points`. Without that key, past the limit
+        of requests of a day, or when Google does not answer, the way is the arc as
+        before (`route.source: arc`), `map.routes` and `map.routesReason` say so,
+        and nothing else in the answer changes. One answer can hold both.
+
+        A way with `route.source: google-routes` is content of Google Maps Platform:
+        draw it on a Google map only, where the attribution of Google is on the map
+        itself. The server asks for a road once for a pair of places, keeps it for
+        29 days at most (the terms of Google allow 30) and asks again after that.
+        The server key is in no answer of this API.
       operationId: getShipmentMap
       parameters:
         - { name: at, in: query, required: false, schema: { type: string, pattern: "^[0-9]{2}:[0-9]{2}(:[0-9]{2})?$" }, example: "15:30", description: "Time of the application date, UTC, as HH:MM or HH:MM:SS. Default: now" }
@@ -2370,6 +2391,60 @@ paths:
                         task: null
                         target: "suppliers"
                         params: { supplier: "SUP-0004", shipment: "feed-20261212-ss-034" }
+                roads:
+                  summary: "The same moment on a server with a key for the Routes API. One place and one truck of the 52 are shown. The road of this example is invented (the arc pushed north in a zigzag), it is not a line of Google, and so is the key"
+                  value:
+                    today: "2026-12-14"
+                    at: "2026-12-14T15:30:00Z"
+                    horizon: "2026-12-24"
+                    notes:
+                      coordinates: "The places and their coordinates are those of SC_Data.Location, from the contest dataset."
+                      route: "The road between the two places from the Google Maps Platform Routes API, without traffic. It is content of Google: draw it on a Google map only."
+                      position: "Illustrative: where a truck moving evenly along its way from its ship time would be at 'at', by its committed arrival (planned) and by the forecast (expected). SCO has no tracking for these shipments."
+                      forecast: "expectedArrival is the committed arrival plus the chance of a late arrival from the late-delivery model times the average lateness of the late deliveries of the supplier. A truck past its committed date gets the committed arrival plus that average. When that moment has passed and the truck is not here, overdue is true and expectedArrival is 9:00 UTC of the next day. progress.expected is the share of the time to the forecast that has passed, and stops at 0.97: a truck on the road is not at the dock."
+                      price: "notHere is the count of GET /shipments/{id}/delay for a truck that does not arrive by the horizon."
+                    warehouse: {"locationId": "LOC-WARE-001", "name": "CrunchCo Distribution Center", "city": "Harrisburg", "region": "PA", "country": "USA", "lat": 40.26407, "lon": -76.79541}
+                    counts: {"onTheRoad": 52, "atRisk": 13, "pastDue": 7, "withoutPlace": 0}
+                    suppliers:
+                      - {"locationId": "SUP-0004", "name": "SUP-0004", "city": "Fresno", "region": "CA", "country": "USA", "lat": 36.737798, "lon": -119.787125, "supplierId": "SUP-0004", "supplierName": "Harvest Hollow Nut Co.", "trucks": 8, "route": {"kind": "road", "distanceKm": 3757.7, "source": "google-routes", "durationHours": 47, "encodedPolyline": "gjf_Fp|bzUy_wDisbKyg{@sahK}rbC_jmKqom@_krKwmtBmcwK_~^{q{KypeBeu_LkvOalcLk_vAkufLm\\cpiL_~eAg{kLfiN_vmLqqu@{_oLby^exoLs_e@{~oLpko@wsoLanT}vnLvz_AyhmLubD{ikL|bwBuzhL", "fetchedAt": "2026-12-14T14:19:59Z"}}
+                    trucks:
+                      - id: "feed-20261212-ss-034"
+                        supplierId: "SUP-0004"
+                        supplierName: "Harvest Hollow Nut Co."
+                        committedDeliveryDate: "2026-12-16"
+                        pastDue: false
+                        lateChancePct: 24
+                        likelyLate: false
+                        carrier: "UPS"
+                        cargo: [{"item": "PART001", "itemName": "Candy Canes (12 ct)", "quantity": 410}, {"item": "PART008", "itemName": "Dark Chocolate Santas", "quantity": 490}]
+                        departedAt: "2026-12-12T09:00:00Z"
+                        plannedArrival: "2026-12-16T09:00:00Z"
+                        expectedArrival: "2026-12-17T00:26:12Z"
+                        expectedDelayHours: 15.4
+                        overdue: false
+                        slackDays: 8
+                        slack: "Promised for Dec 16: it can be 8 days late and still be here by Dec 24."
+                        origin: {"locationId": "SUP-0004", "name": "SUP-0004", "city": "Fresno", "region": "CA", "country": "USA", "lat": 36.737798, "lon": -119.787125}
+                        destination: {"locationId": "LOC-WARE-001", "name": "CrunchCo Distribution Center", "city": "Harrisburg", "region": "PA", "country": "USA", "lat": 40.26407, "lon": -76.79541}
+                        route: {"kind": "road", "distanceKm": 3757.7, "points": [[36.7378, -119.78713], [37.68001, -117.80244], [37.98862, -115.78986], [38.66253, -113.75034], [38.9007, -111.68506], [39.5021, -109.59539], [39.66578, -107.48293], [40.19087, -105.34946], [40.27653, -103.19697], [40.72203, -101.02763], [40.72674, -98.84377], [41.0901, -96.64789], [41.01166, -94.44261], [41.29111, -92.23063], [41.12821, -90.01476], [41.32287, -87.79782], [41.0751, -85.58266], [41.18503, -83.37211], [40.85291, -81.16894], [40.8791, -78.97584], [40.26407, -76.79541]], "source": "google-routes", "durationHours": 47}
+                        progress: {"planned": 0.5677, "expected": 0.4891}
+                        position: {"planned": [41.06314, -95.8899], "expected": [40.72564, -99.35197]}
+                        notHere: {"kind": "revenue", "currency": "USD", "display": "136 baskets, $7,744", "summary": "136 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then.", "baskets": 136, "revenue": 7743.64}
+                        atRisk: false
+                        risk: null
+                        promise: null
+                        task: null
+                        target: "suppliers"
+                        params: {"supplier": "SUP-0004", "shipment": "feed-20261212-ss-034"}
+                    map:
+                      provider: "google-maps"
+                      browserKey: "your-browser-key"
+                      state: "ready"
+                      routes: "google-routes"
+                      routesReason: null
+                      routesNote: "Every way is the road from the Google Maps Platform Routes API."
+                      attribution: "Google Maps"
+                      terms: "A way with route.source google-routes is content of Google Maps Platform: draw it on a Google map only (Maps JavaScript API), where the attribution of Google is on the map. The desk keeps it for 29 days at most and asks for it again."
             application/geo+json:
               schema: { $ref: "#/components/schemas/TruckMapGeoJson" }
               examples:
@@ -5826,10 +5901,58 @@ components:
                   supplierId: { type: string }
                   supplierName: { type: string }
                   trucks: { type: integer, description: How many trucks from here are on the road }
+                  route:
+                    allOf:
+                      - { $ref: "#/components/schemas/MapWay" }
+                    description: "The way from here to the warehouse, once for all trucks of the place: with the whole line when it is a road. In every answer; not in `required` because the first example is older than it is"
         trucks:
           type: array
           description: "Every shipment on the road, the one due first on top"
           items: { $ref: "#/components/schemas/MapTruck" }
+        map:
+          allOf:
+            - { $ref: "#/components/schemas/MapProvider" }
+          description: "Who draws the map, with which key, and where the ways come from. In every answer; not in `required` because the first example is older than it is"
+
+    MapProvider:
+      type: object
+      required: [provider, browserKey, state, routes, routesReason, routesNote, attribution, terms]
+      properties:
+        provider: { type: string, enum: [google-maps], description: The map the screen draws on }
+        browserKey:
+          type: string
+          nullable: true
+          description: "The key for the Maps JavaScript API in the browser (`FRONTEND_GOOGLE_MAPS_API_KEY` of the server). Null when the server has none, or when it was given the server key in that setting too. Never the server key"
+        state: { type: string, enum: [ready, no-key], description: "no-key: the screen says that the map has no key, and can still list the trucks" }
+        routes: { type: string, enum: [google-routes, arc], description: "google-routes when at least one way of this answer is a road" }
+        routesReason:
+          type: string
+          nullable: true
+          description: "Why a way of this answer is an arc: `no-key`, `daily-limit`, `not-fetched` (an earlier way failed and this map asked no more), `busy`, or what the Routes API answered, as `google: 403 PERMISSION_DENIED: ...` with any key struck out. Null when every way is a road"
+          example: "no-key"
+        routesNote: { type: string, description: The same as a sentence a screen can show }
+        attribution: { type: string, nullable: true, description: "The attribution content of Google needs: Google Maps. A Google map carries it by itself. Null when every way is an arc", example: "Google Maps" }
+        terms: { type: string, description: Where the ways of this answer may be drawn }
+
+    MapWay:
+      type: object
+      description: The way between a place and the warehouse
+      required: [kind, distanceKm, source, durationHours, encodedPolyline, fetchedAt]
+      properties:
+        kind: { type: string, enum: [great-circle, road] }
+        distanceKm: { type: number, description: "Of the road when kind is road, of the arc otherwise" }
+        source: { $ref: "#/components/schemas/RouteSource" }
+        durationHours: { type: number, nullable: true, description: "Driving time of the road without traffic; null for an arc" }
+        encodedPolyline:
+          type: string
+          nullable: true
+          description: "The whole line of the road in the encoded polyline format of Google (`google.maps.geometry.encoding.decodePath` reads it). Null for an arc: its points are with every truck"
+        fetchedAt: { type: string, format: date-time, nullable: true, description: "When the Routes API gave the road. The server deletes it before it is 30 days old and asks again" }
+
+    RouteSource:
+      type: string
+      enum: [google-routes, arc]
+      description: "google-routes: the road from the Google Maps Platform Routes API, to be drawn on a Google map only. arc: the great-circle arc, the desk's own arithmetic"
 
     MapTruck:
       type: object
@@ -5870,15 +5993,20 @@ components:
         route:
           type: object
           nullable: true
-          description: "Illustrative: the great-circle arc, not a road"
+          description: "The way: the great-circle arc (illustrative, not a road), or the road when the server has one"
           required: [kind, distanceKm, points]
           properties:
-            kind: { type: string, enum: [great-circle] }
-            distanceKm: { type: number }
+            kind: { type: string, enum: [great-circle, road] }
+            distanceKm: { type: number, description: "Of the road when kind is road, of the arc otherwise" }
             points:
               type: array
-              description: "The arc from origin to destination, a point about every 150 km"
+              description: "From origin to destination. An arc: a point about every 150 km. A road: at most 48 points evenly along it, enough for a small map; its whole line is `suppliers[].route.encodedPolyline`"
               items: { $ref: "#/components/schemas/MapPoint" }
+            source:
+              allOf:
+                - { $ref: "#/components/schemas/RouteSource" }
+              description: "In every answer; not in `required` because the first example is older than it is"
+            durationHours: { type: number, nullable: true, description: "Driving time of the road without traffic; null for an arc. In every answer; not in `required` because the first example is older than it is" }
         progress:
           type: object
           nullable: true
@@ -5890,7 +6018,7 @@ components:
         position:
           type: object
           nullable: true
-          description: "Illustrative: the point of the arc at that share"
+          description: "Illustrative: the point of the way at that share, along the road when the way is one"
           required: [planned, expected]
           properties:
             planned:
@@ -5928,13 +6056,14 @@ components:
 
     TruckMapGeoJson:
       type: object
-      description: "A GeoJSON FeatureCollection (RFC 7946). properties.kind of a feature is warehouse, supplier, route or truck"
+      description: "A GeoJSON FeatureCollection (RFC 7946). properties.kind of a feature is warehouse, supplier, route or truck; properties.source of a route is google-routes or arc"
       required: [type, today, at, features]
       properties:
         type: { type: string, enum: [FeatureCollection] }
         today: { type: string, format: date }
         at: { type: string, format: date-time }
         notes: { type: object, additionalProperties: { type: string } }
+        map: { $ref: "#/components/schemas/MapProvider" }
         features:
           type: array
           items:
