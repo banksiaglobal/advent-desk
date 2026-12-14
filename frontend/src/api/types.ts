@@ -55,3 +55,6 @@ export type BasketDetail = S['BasketDetail']
 export interface ItemList {
   items: Item[]
 }
+export type ModelAccuracy = S['ModelAccuracy']
+export type ModelAccuracyBand = S['ModelAccuracyBand']
+export type ModelAccuracyShare = S['ModelAccuracyShare']

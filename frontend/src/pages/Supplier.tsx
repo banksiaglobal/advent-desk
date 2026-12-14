@@ -70,7 +70,7 @@ export function SupplierPage() {
         {inbound.isPending ? <Loading /> : inbound.isError ? <ErrorState error={inbound.error} /> : (
           <>
             <InboundTable key={shipment} shipments={inbound.data.data.shipments.filter((x) => x.supplierId === s.id)} showSupplier={false} opened={shipment} />
-            <ModelNote model={inbound.data.data.model} />
+            <ModelNote model={inbound.data.data.model} accuracy />
           </>
         )}
       </section>

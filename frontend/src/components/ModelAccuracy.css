@@ -1,0 +1,238 @@
+/* Was the model right? */
+.acc {
+  margin-top: var(--s5);
+}
+
+.acc .section-title {
+  flex-wrap: wrap;
+  gap: var(--s3);
+}
+
+.acc__body {
+  display: grid;
+  gap: var(--s5);
+  transition: opacity 0.15s;
+}
+
+.acc__body--stale {
+  opacity: 0.55;
+}
+
+.acc__summary,
+.acc__none {
+  margin: 0;
+  max-width: 72ch;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.acc__none {
+  color: var(--ink-soft);
+}
+
+.acc__hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Three shares of late trucks on one scale */
+.acc__shares {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--s4);
+}
+
+.acc-share {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s4);
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.acc-share__title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.acc-share__pct {
+  font-family: var(--font-display);
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.acc-share__bar {
+  display: block;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  overflow: hidden;
+}
+
+.acc-share__bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: currentColor;
+}
+
+.acc-share__sub {
+  font-size: 13px;
+  color: var(--ink-mute);
+}
+
+.acc-share--called { color: var(--coral); }
+.acc-share--quiet { color: var(--ice); }
+.acc-share--all { color: var(--ink-soft); }
+
+.acc-share .acc-share__title,
+.acc-share .acc-share__sub {
+  color: var(--ink-mute);
+}
+
+/* The bands: the chance given as a mark, the share late as a bar */
+.acc-bands {
+  margin: 0;
+  display: grid;
+  gap: var(--s3);
+}
+
+.acc-bands figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s2) var(--s4);
+}
+
+.acc-bands__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s4);
+  font-size: 12.5px;
+  color: var(--ink-mute);
+}
+
+.acc-bands__legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.acc-bands__key {
+  display: inline-block;
+}
+
+.acc-bands__key--said {
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--peach);
+}
+
+.acc-bands__key--was {
+  width: 18px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--ice-deep);
+}
+
+.acc-bands__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.acc-bands__table th,
+.acc-bands__table td {
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  font-weight: 400;
+}
+
+.acc-bands__table thead th {
+  font-size: 12px;
+  color: var(--ink-mute);
+}
+
+.acc-bands__table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.acc-bands__table tbody th {
+  white-space: nowrap;
+  color: var(--ink-soft);
+}
+
+.acc-bands__track-cell {
+  width: 55%;
+}
+
+.acc-bands__track {
+  position: relative;
+  display: block;
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.acc-bands__was {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--ice-deep);
+}
+
+.acc-bands__said {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--peach);
+  box-shadow: 0 0 0 2px var(--night-700);
+}
+
+.acc-bands__hint {
+  margin: 0;
+  font-size: 13px;
+}
+
+.acc__how summary {
+  width: max-content;
+  font-size: 14px;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.acc__how p {
+  max-width: 80ch;
+  margin: var(--s2) 0 0;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+@media (max-width: 720px) {
+  .acc__shares {
+    grid-template-columns: 1fr;
+  }
+  .acc-share__pct {
+    font-size: 30px;
+  }
+  .acc-bands__track-cell {
+    width: 40%;
+  }
+}

@@ -149,7 +149,7 @@ function DelayAnswer({ data, sample }: { data: ShipmentDelay; sample: boolean })
 }
 
 /** One line about the model, so the judges see where the chance comes from */
-export function ModelNote({ model }: { model: InboundShipmentList['model'] }) {
+export function ModelNote({ model, accuracy = false }: { model: InboundShipmentList['model']; accuracy?: boolean }) {
   if (!model) return <p className="model-note muted">The late-delivery model is not trained yet.</p>
   const m: Model = model
   return (
@@ -159,6 +159,8 @@ export function ModelNote({ model }: { model: InboundShipmentList['model'] }) {
       {m.holdout?.accuracyPct != null && (
         <> Right on {m.holdout.accuracyPct}% of held-out shipments, against {m.holdout.baselineAccuracyPct}% for always guessing “on time”{m.holdout.auc != null && <> (AUC {m.holdout.auc})</>}.</>
       )}
+      {/* On a supplier: the trucks of every supplier show how right the chances were */}
+      {accuracy && <> <Link to="/suppliers" state={{ show: 'model-accuracy' }}>Was it right last week? →</Link></>}
     </p>
   )
 }
