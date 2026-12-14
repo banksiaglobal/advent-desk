@@ -67,7 +67,8 @@ You need an AWS account and a user that may create IAM roles (an administrator).
 No AWS keys are stored in GitHub. AWS trusts a short-lived token that GitHub signs
 for workflows of this repository on `main`, and the role behind it can do four
 things: read the outputs of this stack, upload a release, store the settings of
-the demo (its account, the key of the AI summary), run a command on this one server.
+the demo (its account, the key of the AI summary, the Telegram channel of the
+alerts, the keys of the truck map), run a command on this one server.
 
 Optional settings in GitHub (Settings, Secrets and variables, Actions):
 
@@ -76,7 +77,43 @@ Optional settings in GitHub (Settings, Secrets and variables, Actions):
 | `DEMO_PASSWORD` | secret | password of the application account on the demo. Letters, digits, `.`, `-`, `_`. Without it the demo uses the account of `.env.example` |
 | `DEMO_USER` | variable | name of the application account, `sam` by default |
 | `ANTHROPIC_API_KEY` | secret | key of the Anthropic API for the AI summary. Without it the summary is written from a template |
+| `ADVENT_DESK_TELEGRAM_TOKEN` | secret | token of the Telegram bot that writes the alerts of the demo. Without it, or without the chat, the channel is off |
+| `ADVENT_DESK_TELEGRAM_CHAT_ID` | variable | where the bot writes: the number of a chat, or a public channel as `@name`. The bot has to be an administrator of the channel with the right to post |
+| `BACKEND_GOOGLE_MAPS_API_KEY` | secret | key of the Google Maps Platform for the server: it asks the Routes API for the roads of the truck map. Without it the ways are great-circle arcs |
+| `FRONTEND_GOOGLE_MAPS_API_KEY` | secret | key for the Maps JavaScript API in the browser. The desk hands it to its screen, so it is public by design and never the same key as the server one. Without it the screen says that the map has no key |
 | `AWS_STACK_NAME` | variable | if the stack is not called `advent-desk-demo` |
+
+Each of them travels as the password does: the deploy stores it in Parameter Store
+under `/<stack>/` (the secrets encrypted), the server reads it with its own role and
+writes it into its `.env`, which is rewritten on every deploy. A value that is not
+set is stored as `none` and leaves its feature off; no secret is in a command sent
+to the server or in a log. To change one, change it in GitHub and deploy again.
+
+### The alerts of the demo in Telegram
+
+With the token and the chat the demo writes its alerts to that chat (README,
+"Telegram"). The server always sets `ADVENT_DESK_ALERTS_LOCKED=1`: the account of
+the demo is public, so no visitor switches a channel off, and a channel sends six
+test messages in an hour at most. The links in a message lead to the address of the
+demo (`ADVENT_DESK_PUBLIC_URL`, from the output `DemoUrl`). After a deploy, sign in
+to the demo, open Alerts and press "Send a test" on the Telegram card.
+
+### The keys of the truck map
+
+Two keys of one Google Cloud project (README, "Roads from Google Maps"). Restrict
+each in the Google Cloud console (APIs & Services, Credentials), or anyone who finds
+it can spend the quota:
+
+| Key | API restriction | Application restriction |
+|---|---|---|
+| `BACKEND_GOOGLE_MAPS_API_KEY` | Routes API only | IP addresses: the address of the server, the output `ServerAddress` of the stack |
+| `FRONTEND_GOOGLE_MAPS_API_KEY` | Maps JavaScript API only | Websites: the address of the demo with `/*` (the output `DemoUrl`), its `cloudfront.net` name with `/*` (the output `CloudFrontDomainName`), and the address of a local stack with its port, as `http://localhost:52773/*` |
+
+The server key works from the server only, so a local stack with that key gets
+`403` from Google and draws arcs: use a key of your own there, or add your address
+to the restriction for the time of a test. The desk asks for a road once for a pair
+of places and keeps it for 29 days, 30 requests a day at most
+(`ADVENT_DESK_GOOGLE_ROUTES_DAILY`), so the demo stays far inside the free quota.
 
 ## Own domain
 
