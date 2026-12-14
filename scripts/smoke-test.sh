@@ -1023,8 +1023,14 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
     echo "ok   POST /supplier-requests/demo: question $REQUEST to $ASKED_SUPPLIER about $ASKED_TRUCK, the link is held"
     send "/shipments/$ASKED_TRUCK/request" '{"hold":true}' 200 "{\"id\":$REQUEST,\"shipmentId\":\"$ASKED_TRUCK\"" '"started":false'
     # The production writes down how the question left a moment after it was asked
-    settle "/supplier-requests?status=waiting" '"channels":{"email":"off","telegram":"off","link":"held","simulator":"off"}' 1 60
-    check "/supplier-requests?status=waiting" 200 "{\"id\":$REQUEST,\"shipmentId\":\"$ASKED_TRUCK\",\"supplierId\":\"$ASKED_SUPPLIER\"" '"channels":{"email":"off","telegram":"off","link":"held","simulator":"off"}' '"productionSessionId":"'
+    # A question goes out over the channels of the alerts that are on: with a mailbox
+    # next to the stack the e-mail is sent, without one the channel is off
+    ALERT_CHANNELS="$(curl -s -u "$AUTH" "$BASE/alerts/settings")"
+    way_of() { if grep -qF "\"$1\":{\"configured\":true,\"enabled\":true" <<<"$ALERT_CHANNELS"; then echo "$2"; else echo off; fi; }
+    QUESTION_LEFT="\"channels\":{\"email\":\"$(way_of email sent)\",\"telegram\":\"off\",\"link\":\"held\",\"simulator\":\"off\"}"
+    if [ "$(way_of telegram on)" = "on" ]; then QUESTION_LEFT='"link":"held","simulator":"off"}'; fi
+    settle "/supplier-requests?status=waiting" "$QUESTION_LEFT" 1 60
+    check "/supplier-requests?status=waiting" 200 "{\"id\":$REQUEST,\"shipmentId\":\"$ASKED_TRUCK\",\"supplierId\":\"$ASKED_SUPPLIER\"" "$QUESTION_LEFT" '"productionSessionId":"'
     check "/suppliers/$ASKED_SUPPLIER/call-sheet" 200 "\"request\":{\"id\":$REQUEST,\"shipmentId\":\"$ASKED_TRUCK\""
     # What the supplier sees: his truck and the question, nothing of the plan of the warehouse
     door "/reply/$TOKEN" 200 "" "\"shipmentId\":\"$ASKED_TRUCK\"" '"cargo":[{"item":"' '"question":"' '"answers":[' '"status":"open","canAnswer":true' '"answered":null'
