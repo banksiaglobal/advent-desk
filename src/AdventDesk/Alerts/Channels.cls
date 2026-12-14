@@ -75,9 +75,53 @@ ClassMethod TelegramToken() As %String [ CodeMode = expression ]
 ..Setting("ADVENT_DESK_TELEGRAM_TOKEN", "alertTelegramToken")
 }
 
+/// Where the bot writes: the number of a chat (-1001234567890), or the public
+/// name of a channel with its @ (@advent_desk_alerts). It goes to Telegram as it
+/// is, a text in both cases.
 ClassMethod TelegramChat() As %String [ CodeMode = expression ]
 {
-..Setting("ADVENT_DESK_TELEGRAM_CHAT_ID", "alertTelegramChat")
+$zstrip(..Setting("ADVENT_DESK_TELEGRAM_CHAT_ID", "alertTelegramChat"), "<>W")
+}
+
+/// Are the channels the server's alone? With ADVENT_DESK_ALERTS_LOCKED=1 a
+/// configured channel is on and the API switches none off or on: what the
+/// operator set in the environment stands, whatever was switched before. For a
+/// server whose account is public, as the online demo, where anyone could
+/// otherwise switch the alerts off.
+ClassMethod Locked() As %Boolean
+{
+    set value = $zconvert($zstrip(..Setting("ADVENT_DESK_ALERTS_LOCKED", "alertsLocked"), "<>W"), "L")
+    quit (value '= "") && '$listfind($listbuild("0", "false", "no", "off"), value)
+}
+
+/// Test messages a channel sends in an hour at most (POST /alerts/test), unless
+/// ADVENT_DESK_ALERT_TESTS_HOURLY says otherwise
+Parameter TESTSHOURLY = 6;
+
+ClassMethod TestsHourly() As %Integer
+{
+    set limit = $zstrip(..Setting("ADVENT_DESK_ALERT_TESTS_HOURLY", "alertTestsHourly", ..#TESTSHOURLY), "<>W")
+    quit $select((limit ? 1.4N): +limit, 1: ..#TESTSHOURLY)
+}
+
+/// The hour of the clock, UTC, as one number
+ClassMethod Hour() As %Integer [ CodeMode = expression ]
+{
+(+$ztimestamp * 24) + ($piece($ztimestamp, ",", 2) \ 3600)
+}
+
+/// May the channel send one more test message this hour? When it may, the
+/// message is counted. When not, wait is the seconds until the next hour.
+ClassMethod TakeTest(channel As %String, Output wait As %Integer) As %Boolean
+{
+    set wait = 0, hour = ..Hour()
+    lock +^AdventDesk.Alerts("tests", channel):5
+    set sent = +$get(^AdventDesk.Alerts("tests", channel, hour)), may = sent < ..TestsHourly()
+    kill ^AdventDesk.Alerts("tests", channel)
+    set ^AdventDesk.Alerts("tests", channel, hour) = sent + may
+    lock -^AdventDesk.Alerts("tests", channel)
+    if 'may set wait = 3600 - ($piece($ztimestamp, ",", 2) # 3600) \ 1
+    quit may
 }
 
 /// Where the Bot API is: only a test of the request has a reason to set it
@@ -110,7 +154,7 @@ ClassMethod Configured(channel As %String) As %Boolean
 /// Is the switch of the desk on? It is, until somebody switches the channel off.
 ClassMethod SwitchedOn(channel As %String) As %Boolean [ CodeMode = expression ]
 {
-'##class(AdventDesk.Config).Get("alertOff."_channel, 0)
+..Locked() || '##class(AdventDesk.Config).Get("alertOff."_channel, 0)
 }
 
 /// Does the channel send: is it configured and not switched off?
@@ -123,9 +167,13 @@ ClassMethod Enabled(channel As %String) As %Boolean [ CodeMode = expression ]
 ClassMethod Switch(channel As %String, on As %Boolean) As %Status
 {
     if '..Known(channel) quit $$$ERROR($$$GeneralError, "No channel '"_channel_"'")
+    if ..Locked() quit $$$ERROR($$$GeneralError, ..#LOCKED)
     if on && '..Configured(channel) quit $$$ERROR($$$GeneralError, ..Needs(channel))
     quit ##class(AdventDesk.Config).Set("alertOff."_channel, 'on)
 }
+
+/// What a request to switch a channel is told on a server that keeps its channels
+Parameter LOCKED = "The channels of this server are set by its operator and are not switched here (ADVENT_DESK_ALERTS_LOCKED). The thresholds can be changed.";
 
 /// What to do about a channel that is not configured
 ClassMethod Needs(channel As %String) As %String
@@ -150,6 +198,7 @@ ClassMethod State(channel As %String) As %DynamicObject
         do state.%Set(name, value, $select(value = "": "null", 1: "string"))
     }
     do state.%Set("hint", $select(configured: "", 1: ..Needs(channel)), $select(configured: "null", 1: "string"))
+    do state.%Set("locked", ..Locked(), "boolean")
     quit state
 }
 
@@ -165,10 +214,11 @@ ClassMethod MaskAddresses(addresses As %String) As %String
     quit masked
 }
 
-/// "chat ***789": the last three characters of the chat id
+/// "chat ***789": the last three characters of the chat id. The public name of a
+/// channel, "@advent_desk_alerts", is no secret and is shown as it is.
 ClassMethod MaskChat(chat As %String) As %String [ CodeMode = expression ]
 {
-"chat ***"_$select($length(chat) > 5: $extract(chat, *-2, *), 1: "")
+$select($extract(chat) = "@": chat, 1: "chat ***"_$select($length(chat) > 5: $extract(chat, *-2, *), 1: ""))
 }
 
 /// Sends the alerts that have not had their turn over every channel that is on:

@@ -278,7 +278,7 @@ check "/alerts?since=yesterday" 400 "'since' is a moment in UTC"
 check "/alerts?limit=0" 400 "'limit' is a whole number from 1 to 500."
 # The settings: the thresholds of the rules, and for each channel whether it is
 # configured and on. No address, no token: a mask at most.
-check "/alerts/settings" 200 '"thresholds":{"lateChancePct":' '"humidityPct":' '"shipWindowDays":' '"channels":{"email":{"configured":' '"telegram":{"configured":' '"state":"' '"lastError":'
+check "/alerts/settings" 200 '"thresholds":{"lateChancePct":' '"humidityPct":' '"shipWindowDays":' '"channels":{"email":{"configured":' '"telegram":{"configured":' '"state":"' '"lastError":' '"locked":'
 # What cannot be taken is refused with the reason, and nothing changes
 SETTINGS="$(curl -s -u "$AUTH" "$BASE/alerts/settings")"
 METHOD=PUT send "/alerts/settings" '{}' 400 'Nothing to change'

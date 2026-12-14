@@ -156,6 +156,8 @@ ClassMethod SetSettings() As %Status
     set request = ..JsonBody()
     set message = ..SettingsRequest(request, .change)
     if message '= "" quit ..BadRequest(message)
+    // On a server that keeps its channels nothing of the request is applied
+    if $data(change("channel")) && ##class(AdventDesk.Alerts.Channels).Locked() quit ..SendError("409 Conflict", "conflict", ##class(AdventDesk.Alerts.Channels).#LOCKED)
 
     if $data(change("lateChancePct")) do ##class(AdventDesk.Config).Set("alertLateChancePct", change("lateChancePct"))
     if $data(change("humidityPct")) {
@@ -219,13 +221,19 @@ ClassMethod SettingsRequest(request As %DynamicObject, Output change) As %String
 }
 
 /// POST /alerts/test with {"channel": "email"}: sends one test message over a
-/// configured channel, switched on or not, and says how it went
+/// configured channel, switched on or not, and says how it went. A channel sends
+/// a few of them in an hour (AdventDesk.Alerts.Channels.TestsHourly()), then 429.
 ClassMethod Test() As %Status
 {
     set request = ..JsonBody()
     set channel = $select($isobject(request) && (request.%GetTypeOf("channel") = "string"): request.channel, 1: "")
     if '##class(AdventDesk.Alerts.Channels).Known(channel) quit ..BadRequest("The body is {""channel"": ""email""} or {""channel"": ""telegram""}.")
     if '##class(AdventDesk.Alerts.Channels).Configured(channel) quit ..BadRequest(##class(AdventDesk.Alerts.Channels).Needs(channel))
+    // A test message reaches real people: a channel sends a few in an hour, not more
+    if '##class(AdventDesk.Alerts.Channels).TakeTest(channel, .wait) {
+        do %response.SetHeader("Retry-After", wait)
+        quit ..SendError("429 Too Many Requests", "rate_limited", "The channel has sent its "_##class(AdventDesk.Alerts.Channels).TestsHourly()_" test messages of this hour. Try again in "_((wait + 59) \ 60)_" min.")
+    }
     set nl = $char(10)
     set text = "This is a test message of Advent Desk."_nl_nl_"Alerts of the desk arrive here: a truck that is likely late, a lot that can no longer ship, damp days ahead, a broken promise."
     set link = ##class(AdventDesk.Alerts.Channels).Link("today", "{}")
