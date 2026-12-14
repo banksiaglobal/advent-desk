@@ -1332,6 +1332,147 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portfolio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What to pay for tonight under a budget
+         * @description The portfolio of decisions. The desk lists the things that can be paid for
+         *     tonight to save baskets of the plan to the horizon (`recommended.actions`,
+         *     `notChosen`): a truck brought in on time (`kind: expedite`) and a rush
+         *     order of a part that is short (`kind: order`). For `?budget=` it answers
+         *     with the set of them that saves the most revenue among the sets that cost
+         *     no more than the budget. Without `budget` it answers with the set that
+         *     leaves the most after its own cost (`net`), and `budget` is `null`.
+         *
+         *     How a set is weighed. A scenario is one way the days to the horizon can
+         *     go: every truck on the road comes on its committed day or late (with the
+         *     chance the late-delivery model gives it, and then by as many days as a
+         *     late truck of the past), and the stores ask for a little more or less
+         *     than the demand plan. In a scenario the supply is the shelf and the trucks
+         *     that are in by the horizon, and what it builds is counted by the rule of
+         *     the Baskets screen (a part that several baskets use is divided between
+         *     them in proportion), each basket at its average price in the store orders.
+         *     An action adds supply where it changes something: a paid truck where it
+         *     would have come after the horizon, an order where it arrives by the
+         *     horizon. What a set saves in a scenario is the revenue built with it less
+         *     the revenue built without. `saved.expected` is the average over the
+         *     scenarios, `saved.p10` and `saved.p90` the scenario a tenth and nine tenths
+         *     of the way up, `saved.baskets` the average in baskets.
+         *
+         *     The scenarios follow from a seed (`scenarios.seed`): the same data and the
+         *     same seed give the same answer to the letter. `method.name` says how the
+         *     sets were found: `exact` (every set of the actions was counted; with 12
+         *     actions or fewer), `greedy` (too many actions: sets were built one action
+         *     at a time and improved by exchanges, and nothing proves that no better set
+         *     exists) or `none` (there is nothing to pay for).
+         *
+         *     The answer is counted once and kept: by the daily task at night, and by the
+         *     first question of a day that has none yet. This address reads what is kept
+         *     and counts nothing, so it answers at once. `computedAt` is when it was
+         *     counted; `stale: true` says that the demand, the shelf, a truck, a chance
+         *     or a price has changed since, and `POST /portfolio/run` counts it again.
+         *
+         *     What an expedite costs, the premium of a rush order and how far the demand
+         *     may differ from the plan are assumptions: the data of SCO does not hold
+         *     them. They are named with their values in `GET /portfolio/curve`
+         *     (`assumptions`), and `costHow` of every action says which one its cost
+         *     leans on. The price of a part and of a basket, the chances and the lateness
+         *     of the past are data.
+         *
+         *     `next` is the next step of the curve: the budget it needs and what it
+         *     saves, `null` when no larger budget buys anything more. `warning` is there
+         *     when the set goes past the point that leaves the most after its cost: the
+         *     extra money brings back less than it costs. `?today=` counts the portfolio
+         *     of the previewed day for this one answer and keeps nothing.
+         */
+        get: operations["getPortfolio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portfolio/curve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What every budget saves, with the actions, their interactions and the assumptions
+         * @description The whole portfolio of `GET /portfolio`: every action with what it saves
+         *     alone (`actions`), and the curve of budget against saved revenue
+         *     (`points`). The first point is nothing (cost 0, saved 0). Every next point
+         *     is a set that costs more than the one before and saves more than every
+         *     cheaper set that was counted: `cost` is the budget from which the set can
+         *     be taken, `saved` what it saves (`expected`, `p10`, `p90`, `baskets`),
+         *     `net` what is left after its cost, `actions` the ids of its actions, `adds`
+         *     and `drops` how it differs from the point before, `step` the same in
+         *     words. A budget between two points buys the lower one. `best` is the index
+         *     of the point that leaves the most after its own cost, and that point has
+         *     `best: true`.
+         *
+         *     `degenerate: true` says that there is no curve to draw: nothing to pay
+         *     for, or one single set. `degenerateNote` says which and why. `shapeNote`
+         *     is there when every action brings the same part, so that the sets differ
+         *     only in how much of it arrives.
+         *
+         *     `interactions` are the pairs of actions that are not worth together what
+         *     they are worth apart, the largest difference first, four at most:
+         *     `kind: overlap` when one of the two is enough where both are bought (two
+         *     actions that bring the same part), `kind: together` when a basket needs
+         *     what both bring. `first` and `second` are what each saves alone,
+         *     `together` what the pair saves, `difference` the pair less the sum.
+         *
+         *     `assumptions` are the figures the data does not hold, each with its value,
+         *     its unit and what it stands for; `fromData` says where everything else
+         *     comes from. `trucksNote` says how many trucks are on the road and why the
+         *     others are not worth paying for; `leftOut` lists what could not be weighed
+         *     (a short part without a price in the purchase orders, or an action beyond
+         *     the 24 that are weighed).
+         */
+        get: operations["getPortfolioCurve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portfolio/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Counts the portfolio again from the data as it is now
+         * @description Reads the board, the trucks, the chances and the prices again, counts every
+         *     scenario and keeps the answer in place of the one of the night. The answer
+         *     is the one of `GET /portfolio/curve`, with a new `computedAt` and
+         *     `stale: false`. With the same data and the same seed it is the same answer
+         *     as before. It writes nothing else: no order is placed and no truck is paid
+         *     for by the desk.
+         */
+        post: operations["runPortfolio"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/contest": {
         parameters: {
             query?: never;
@@ -3387,6 +3528,214 @@ export interface components {
             late: number;
             /** @description Happened: late of shipments, percent. null for an empty band */
             latePct: number | null;
+        };
+        /** @description What a set of actions saves over the scenarios */
+        PortfolioSaved: {
+            /** @description Revenue saved on average over the scenarios */
+            expected: number;
+            /** @description Revenue saved in the scenario a tenth of the way up, by the nearest rank */
+            p10: number;
+            /** @description Revenue saved in the scenario nine tenths of the way up */
+            p90: number;
+            /** @description Baskets saved on average, one decimal */
+            baskets: number;
+        };
+        /** @description One thing that can be paid for tonight */
+        PortfolioAction: {
+            /** @description `expedite:<shipment id>` or `order:<part id>:<1 or 2>` */
+            id: string;
+            /** @enum {string} */
+            kind: "expedite" | "order";
+            title: string;
+            cost: number;
+            /** @description How the cost was counted and which assumption it leans on */
+            costHow: string;
+            /** @description What makes the action worth weighing */
+            why: string;
+            /** @description In how many scenarios the action changes the supply */
+            scenarios: number;
+            alone: components["schemas"]["PortfolioSaved"];
+            /** @description For `expedite`: the truck */
+            shipmentId?: string;
+            /** @description For `expedite`: whose truck it is */
+            supplier?: {
+                id?: string;
+                name?: string;
+            };
+            /**
+             * Format: date
+             * @description For `expedite`: the committed day of the truck
+             */
+            committed?: string;
+            /** @description For `expedite`: the committed day is past */
+            pastDue?: boolean;
+            /** @description For `expedite`: the chance of a late arrival from the late-delivery model, `null` for a truck past its date */
+            lateChancePct?: number | null;
+            /** @description For `expedite`: the parts of the baskets on the truck */
+            parts?: {
+                id: string;
+                name: string;
+                units: number;
+            }[];
+            /** @description For `order`: the part */
+            part?: {
+                id?: string;
+                name?: string;
+            };
+            /** @description For `order`: how many units */
+            units?: number;
+            /**
+             * @description For `order`: `half` is what is missing in half of the scenarios, `rest` what is missing on top of it in nine of ten, `nine` the whole of that when nothing is missing in half of them
+             * @enum {string}
+             */
+            level?: "half" | "nine" | "rest";
+        };
+        /** @description A set of actions on the curve */
+        PortfolioPoint: {
+            /** @description What the set costs. It can be taken from this budget on */
+            cost: number;
+            saved: components["schemas"]["PortfolioSaved"];
+            /** @description `saved.expected` less `cost` */
+            net: number;
+            /** @description The ids of the actions of the set */
+            actions: string[];
+            /** @description The actions the point before does not have */
+            adds: string[];
+            /** @description The actions of the point before that are not in this one */
+            drops: string[];
+            /** @description What the point adds to the one before, in words. Not on the first point */
+            step?: string;
+            /** @description This point leaves the most after its own cost */
+            best?: boolean;
+        };
+        PortfolioHead: {
+            /** Format: date */
+            today: string;
+            /**
+             * Format: date
+             * @description The last day of the plan the baskets are counted for
+             */
+            horizon: string;
+            currency: string;
+            /**
+             * Format: date-time
+             * @description When the portfolio was counted
+             */
+            computedAt: string;
+            /** @description The data has changed since it was counted */
+            stale: boolean;
+            /** @description With `stale: true` */
+            staleNote?: string;
+            method: {
+                /** @enum {string} */
+                name: "exact" | "greedy" | "none";
+                /** @description How many actions were weighed */
+                actions: number;
+                /** @description How many sets were counted */
+                sets: number;
+                note: string;
+            };
+            scenarios: {
+                count: number;
+                seed: string;
+                note: string;
+            };
+            /** @description With nothing paid for */
+            baseline: {
+                /** @description The revenue of everything the stores ask for, on average */
+                asked: number;
+                /** @description The revenue of what is built, on average */
+                expected: number;
+                p10: number;
+                p90: number;
+                /** @description `asked` less `expected`: no set of actions can save more */
+                lost: number;
+                /** @description Baskets built, on average */
+                baskets: number;
+                note: string;
+            };
+        };
+        PortfolioChoice: components["schemas"]["PortfolioHead"] & {
+            /** @description The budget asked about, `null` when none was given */
+            budget: number | null;
+            recommended: {
+                cost: number;
+                /** @description The budget less the cost, `null` without a budget */
+                left: number | null;
+                saved: components["schemas"]["PortfolioSaved"];
+                net: number;
+                actions: components["schemas"]["PortfolioAction"][];
+                /** @description The recommendation in one or two sentences */
+                summary: string;
+            };
+            /** @description How the set was chosen */
+            rule: string;
+            /** @description The set goes past the point that leaves the most after its cost */
+            warning?: string;
+            notChosen: {
+                id: string;
+                title: string;
+                cost: number;
+                /**
+                 * @description `over-budget`: it costs more than the budget alone. `no-room`: it fits alone, not together with the set. `adds-nothing`: it fits, and saves nothing more. `not-worth-it`: without a budget, it would cost more than it adds
+                 * @enum {string}
+                 */
+                reason: "over-budget" | "no-room" | "adds-nothing" | "not-worth-it";
+                note: string;
+            }[];
+            /** @description The next step of the curve, `null` when there is none */
+            next: {
+                /** @description The budget the next set needs */
+                budget: number;
+                /** @description How much more than the budget asked about (than the cost of this set, without a budget) */
+                more: number;
+                saved: components["schemas"]["PortfolioSaved"];
+                net: number;
+                actions: string[];
+                note: string;
+            } | null;
+            notes: string[];
+        };
+        PortfolioCurve: components["schemas"]["PortfolioHead"] & {
+            actions: components["schemas"]["PortfolioAction"][];
+            points: components["schemas"]["PortfolioPoint"][];
+            /** @description The index in `points` of the set that leaves the most after its own cost, 0 when nothing pays */
+            best: number;
+            bestNote: string;
+            /** @description Fewer than two sets: there is no curve to draw */
+            degenerate: boolean;
+            degenerateNote?: string;
+            /** @description Every action brings the same part */
+            shapeNote?: string;
+            interactions: {
+                /** @description The ids of the two actions */
+                actions: string[];
+                /** @enum {string} */
+                kind: "overlap" | "together";
+                /** @description What the first saves alone */
+                first: number;
+                second: number;
+                together: number;
+                /** @description `together` less the sum of the two */
+                difference: number;
+                note: string;
+            }[];
+            interactionsNote: string;
+            trucksNote: string;
+            leftOut: {
+                id: string;
+                note: string;
+            }[];
+            assumptions: {
+                name: string;
+                value: number;
+                unit: string;
+                about: string;
+            }[];
+            fromData: string[];
+            rule: string;
+            /** @description How long the counting took */
+            seconds: number;
         };
         ContestChecklist: {
             /** Format: date */
@@ -7483,6 +7832,88 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPortfolio: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The money that can be spent, from 0 to 100,000,000, as `1500` or `1500.50`. Without it the answer is the set that leaves the most after its own cost.
+                 * @example 1200
+                 */
+                budget?: number;
+                /**
+                 * @description Look ahead: answer for this day instead of the application date, with the
+                 *     data as it is now. From `applicationDate` to `previewUntil` of `/meta`;
+                 *     anything else is a 400. Nothing is stored.
+                 * @example 2026-12-18
+                 */
+                today?: components["parameters"]["Today"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The set to take, what it costs and saves, and what is left out */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioChoice"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+        };
+    };
+    getPortfolioCurve: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Look ahead: answer for this day instead of the application date, with the
+                 *     data as it is now. From `applicationDate` to `previewUntil` of `/meta`;
+                 *     anything else is a 400. Nothing is stored.
+                 * @example 2026-12-18
+                 */
+                today?: components["parameters"]["Today"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The actions, the curve and how it was counted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioCurve"];
+                };
+            };
+        };
+    };
+    runPortfolio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The portfolio as it was just counted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioCurve"];
                 };
             };
         };
