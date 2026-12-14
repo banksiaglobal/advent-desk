@@ -47,6 +47,14 @@ Property issueId As %String(MAXLEN = 256);
 /// 1 when that issue was opened for this promise, 0 when it was open already
 Property issueOpened As %Boolean [ InitialExpression = 0 ];
 
+/// Who said it: desk when the warehouse manager wrote down what he heard on the
+/// phone, supplier when the supplier answered a question of the desk himself
+/// (AdventDesk.Supplier.Desk)
+/// (A new property goes after the others, as this one does: the storage of the
+/// class is generated from their order, and the rows of an installation that is
+/// upgraded keep their places only then.)
+Property source As %String(MAXLEN = 10) [ InitialExpression = "desk" ];
+
 Index SupplierIndex On supplierId;
 
 Index ShipmentIndex On shipmentId;
@@ -67,15 +75,15 @@ ClassMethod Add(supplierId As %String, shipmentId As %String, promisedDate As %S
 
 /// One promise: row = $listbuild(id, supplierId, shipmentId, promisedDate,
 /// committedDate, note, madeOn, madeAt, madeBy, status, checkedOn, issueId,
-/// issueOpened, awaiting). 0 when there is no such promise.
+/// issueOpened, awaiting, source). 0 when there is no such promise.
 ClassMethod Row(id As %Integer, Output row As %List) As %Boolean
 {
     set row = ""
-    &sql(SELECT supplierId, shipmentId, promisedDate, committedDate, note, madeOn, madeAt, madeBy, status, checkedOn, issueId, issueOpened, awaiting
-           INTO :supplier, :shipment, :promised, :committed, :note, :madeOn, :madeAt, :madeBy, :status, :checkedOn, :issue, :opened, :awaiting
+    &sql(SELECT supplierId, shipmentId, promisedDate, committedDate, note, madeOn, madeAt, madeBy, status, checkedOn, issueId, issueOpened, awaiting, source
+           INTO :supplier, :shipment, :promised, :committed, :note, :madeOn, :madeAt, :madeBy, :status, :checkedOn, :issue, :opened, :awaiting, :source
            FROM AdventDesk_Data.Promise WHERE %ID = :id)
     if SQLCODE '= 0 quit 0
-    set row = $listbuild(+id, supplier, shipment, promised, committed, note, madeOn, madeAt, madeBy, status, checkedOn, issue, +opened, +awaiting)
+    set row = $listbuild(+id, supplier, shipment, promised, committed, note, madeOn, madeAt, madeBy, status, checkedOn, issue, +opened, +awaiting, $select(source = "": "desk", 1: source))
     quit 1
 }
 
@@ -138,6 +146,15 @@ ClassMethod SetIssue(id As %Integer, issueId As %String, opened As %Boolean) As 
     set promise = ..%OpenId(id)
     if '$isobject(promise) quit $$$ERROR($$$GeneralError, "No promise "_id)
     set promise.issueId = issueId, promise.issueOpened = ''opened
+    quit promise.%Save()
+}
+
+/// Writes down who said it: desk or supplier
+ClassMethod SetSource(id As %Integer, source As %String) As %Status
+{
+    set promise = ..%OpenId(id)
+    if '$isobject(promise) quit $$$ERROR($$$GeneralError, "No promise "_id)
+    set promise.source = source
     quit promise.%Save()
 }
 

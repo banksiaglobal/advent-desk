@@ -1,0 +1,292 @@
+/// Tests of "the supplier answers himself": the settings, the question a supplier
+/// reads, what he may answer, the simulator, the reader of the Telegram chat, who
+/// keeps their word, and how an answer is taken in. The rows they make live in a
+/// transaction that is rolled back; nothing is sent and the production is not used.
+Class AdventDesk.Test.Supplier Extends %UnitTest.TestCase
+{
+
+Method OnBeforeOneTest(testname As %String) As %Status
+{
+    kill %AdventDeskAlertSetting
+    for name = "alertSmtpHost", "alertTo", "alertTelegramToken", "alertTelegramChat", "supplierSimulator", "supplierRequests", "supplierWaitMinutes", "supplierReplyUrl", "supplierSimulatorSeed" {
+        set %AdventDeskAlertSetting(name) = ""
+    }
+    set %AdventDeskAlertSetting("publicUrl") = "http://desk.test/advent-desk/"
+    quit $$$OK
+}
+
+Method OnAfterOneTest(testname As %String) As %Status
+{
+    kill %AdventDeskAlertSetting
+    quit $$$OK
+}
+
+/// A truck on the road: the first by its day, past its date when pastDue is 1
+ClassMethod Truck(pastDue As %Boolean, Output info) As %Boolean
+{
+    kill info
+    set todayH = ##class(AdventDesk.Config).TodayH()
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, committedTimeOfArrival FROM SC_Data.SupplyShipment WHERE actualTimeOfArrival IS NULL AND committedTimeOfArrival IS NOT NULL ORDER BY committedTimeOfArrival, uid")
+    while (rs.%SQLCODE = 0) && rs.%Next() {
+        set committedH = ##class(AdventDesk.Core.Dates).ToH(rs.%Get("committedTimeOfArrival"))
+        continue:(committedH<todayH)'=pastDue
+        if ##class(AdventDesk.Core.Promises).Shipment(rs.%Get("uid"), .info) && info("onTheRoad") return 1
+    }
+    quit 0
+}
+
+/// A question about a truck, not saved
+ClassMethod Question(ByRef info) As AdventDesk.Data.Request
+{
+    set request = ##class(AdventDesk.Data.Request).%New()
+    set request.shipmentId = info("id"), request.supplierId = info("supplier")
+    set request.token = ##class(AdventDesk.Supplier.Desk).NewToken(), request.code = "A1B2C3"
+    set request.askedOn = ##class(AdventDesk.Config).Today(), request.askedAt = "2026-12-14 12:05:00", request.waitSeconds = 7200
+    set request.expiresAt = "2099-01-01 00:00:00"
+    set request.card = ##class(AdventDesk.Supplier.Desk).Card(.info, ##class(AdventDesk.Config).TodayH()).%ToJSON()
+    quit request
+}
+
+Method TestSettings()
+{
+    set desk = "AdventDesk.Supplier.Desk"
+    do $$$AssertEquals($classmethod(desk, "Simulated")_$classmethod(desk, "AutoAsk"), "00", "the desk asks nobody by itself and no simulator answers until it is told to")
+    do $$$AssertEquals($classmethod(desk, "Ways"), "", "and with no channel there is no way to reach a supplier")
+    do $$$AssertEquals($classmethod(desk, "WaitSeconds"), 7200, "it waits two hours for an answer")
+
+    set %AdventDeskAlertSetting("supplierWaitMinutes") = 3
+    do $$$AssertEquals($classmethod(desk, "WaitSeconds"), 180, "or the minutes it is given")
+    set %AdventDeskAlertSetting("supplierWaitMinutes") = 0.01
+    do $$$AssertEquals($classmethod(desk, "WaitSeconds"), 5, "never less than 5 seconds")
+    set %AdventDeskAlertSetting("supplierWaitMinutes") = 999999
+    do $$$AssertEquals($classmethod(desk, "WaitSeconds"), 172800, "never more than two days")
+    set %AdventDeskAlertSetting("supplierWaitMinutes") = "soon"
+    do $$$AssertEquals($classmethod(desk, "WaitSeconds"), 7200, "and two hours again for what is no number")
+
+    set %AdventDeskAlertSetting("supplierRequests") = "yes"
+    do $$$AssertEquals($classmethod(desk, "Simulated")_$classmethod(desk, "AutoAsk"), "01", "told to ask, it asks; that makes no simulator")
+    set %AdventDeskAlertSetting("supplierRequests") = "", %AdventDeskAlertSetting("supplierSimulator") = "1"
+    do $$$AssertEquals($classmethod(desk, "Simulated")_$classmethod(desk, "AutoAsk"), "11", "with the simulator it asks too")
+    do $$$AssertEquals($classmethod(desk, "Ways"), "simulator", "and the simulator is a way")
+    set %AdventDeskAlertSetting("alertTelegramToken") = "123456:TEST-TOKEN", %AdventDeskAlertSetting("alertTelegramChat") = "-1001234567890"
+    do $$$AssertEquals($classmethod(desk, "Ways"), "telegram,simulator", "the Telegram chat of the alerts is another")
+
+    set token = $classmethod(desk, "NewToken")
+    do $$$AssertTrue(token ? 40(1N,1"a",1"b",1"c",1"d",1"e",1"f"), "a token is 40 hex digits: "_token)
+    do $$$AssertNotEquals(token, $classmethod(desk, "NewToken"), "and the next one is another")
+    do $$$AssertEquals($classmethod(desk, "ReplyUrl", "abc"), "http://desk.test/api/advent-desk/supplier/v1/reply/abc", "the link is the API on the public address of the desk")
+    set %AdventDeskAlertSetting("supplierReplyUrl") = "https://desk.test/advent-desk/reply.html?t={token}"
+    do $$$AssertEquals($classmethod(desk, "ReplyUrl", "abc"), "https://desk.test/advent-desk/reply.html?t=abc", "or the page it is given")
+}
+
+Method TestQuestion()
+{
+    if '..Truck(1, .info) {
+        do $$$AssertTrue(1, "no truck past its date on the road: nothing to ask")
+    } else {
+        set request = ..Question(.info), card = {}.%FromJSON(request.card)
+        do $$$AssertEquals(card.pastDue_"|"_card.answers.%ToJSON(), "1|[""new-date"",""not-coming"",""dont-know""]", "a truck past its date cannot be said to be on time")
+        do $$$AssertTrue(card.daysOverdue > 0, "it is "_card.daysOverdue_" day(s) late")
+        do $$$AssertTrue(card.question [ "is not here yet", card.question)
+        do $$$AssertEquals(##class(AdventDesk.Supplier.Desk).Check(request, "on-time", "", ""), "'answer' is one of: new-date, not-coming, dont-know.", "and such an answer is refused")
+    }
+    if '..Truck(0, .info) {
+        do $$$AssertTrue(1, "no truck on the road that is not past its date")
+        quit
+    }
+    set request = ..Question(.info), card = {}.%FromJSON(request.card)
+    do $$$AssertEquals(card.answers.%ToJSON(), "[""on-time"",""new-date"",""not-coming"",""dont-know""]", "a truck that is not late yet has four answers")
+    do $$$AssertTrue(card.cargo.%Size() > 0, "the card names the cargo: "_card.cargo.%ToJSON())
+    do $$$AssertEquals(card.earliestDate, ##class(AdventDesk.Config).Today(), "the earliest day to name is today")
+    // The supplier is shown his own truck and nothing of the plan of the warehouse
+    set text = $zconvert(request.card, "L")
+    for word = "basket", "revenue", "price", "slack", "lateChance", "stock", "$" {
+        do $$$AssertTrue(text '[ $zconvert(word, "L"), "the card says nothing of '"_word_"'")
+    }
+
+    do ##class(AdventDesk.Supplier.Desk).Text(request, .subject, .text)
+    do $$$AssertTrue(subject [ card.warehouse.name, "the subject names the warehouse: "_subject)
+    do $$$AssertTrue(text [ ("http://desk.test/api/advent-desk/supplier/v1/reply/"_request.token), "the message has the link")
+    do $$$AssertTrue(text [ "A1B2C3 on time", "and the code for an answer in the chat")
+    do $$$AssertTrue(text [ "until 14:05 UTC on Dec 14", "and until when the desk waits")
+    do $$$AssertTrue(text [ card.shipmentId, "and which shipment it is about")
+
+    set today = ##class(AdventDesk.Config).ActualTodayH()
+    set iso = ##class(AdventDesk.Core.Dates).ToISO(today + 2)
+    for case = $listbuild("on-time", "", ""), $listbuild("dont-know", "", ""), $listbuild("not-coming", "", ""), $listbuild("new-date", iso, "") {
+        set date = $list(case, 2)
+        do $$$AssertEquals(##class(AdventDesk.Supplier.Desk).Check(request, $list(case, 1), .date, ""), "", $list(case, 1)_" "_date_" is an answer")
+    }
+    for case = $listbuild("maybe", ""), $listbuild("", ""), $listbuild("on-time", iso), $listbuild("new-date", ""), $listbuild("new-date", "tomorrow"), $listbuild("new-date", "2026-13-45"), $listbuild("new-date", ##class(AdventDesk.Core.Dates).ToISO(today - 1)), $listbuild("new-date", ##class(AdventDesk.Core.Dates).ToISO(today + 400)) {
+        set date = $list(case, 2)
+        do $$$AssertNotEquals(##class(AdventDesk.Supplier.Desk).Check(request, $list(case, 1), .date, ""), "", "'"_$list(case, 1)_"' '"_date_"' is refused")
+    }
+    do $$$AssertNotEquals(##class(AdventDesk.Supplier.Desk).Check(request, "dont-know", "", $justify("", 501)), "", "and so is a note of 501 characters")
+}
+
+Method TestSimulator()
+{
+    set simulator = "AdventDesk.Supplier.Simulator"
+    set today = $zdateh("2026-12-14", 3), horizon = $zdateh("2026-12-24", 3)
+    set all = $listbuild("on-time", "new-date", "not-coming", "dont-know"), late = $listbuild("new-date", "not-coming", "dont-know")
+    set same = 1
+    for i = 1:1:1000 {
+        set id = "truck-"_i, committed = today + (i # 7)
+        set seconds = $classmethod(simulator, "Says", "advent", id, "2026-12-14", all, committed, today, horizon, .answer, .date)
+        if ($classmethod(simulator, "Says", "advent", id, "2026-12-14", all, committed, today, horizon, .again, .dateAgain) '= seconds) || (again '= answer) || (dateAgain '= date) set same = 0
+        set count($select(answer = "": "silent", 1: answer)) = $get(count($select(answer = "": "silent", 1: answer))) + 1
+        if (seconds < 5) || (seconds > 34) set bad("seconds") = seconds
+        if (answer = "new-date") {
+            set dateH = $zdateh(date, 3)
+            if dateH <= committed set bad("not later") = id_" "_date
+            set count($select(dateH > horizon: "past", 1: "within")) = $get(count($select(dateH > horizon: "past", 1: "within"))) + 1
+        } elseif date '= "" {
+            set bad("date") = id_" "_answer_" "_date
+        }
+        // The same truck asked on another day, or with another seed
+        set other = $classmethod(simulator, "Says", "another", id, "2026-12-14", all, committed, today, horizon, .answer2, .date2)
+        if (answer2 '= answer) || (date2 '= date) set differs = $get(differs) + 1
+    }
+    do $$$AssertTrue(same, "the same seed, truck and day give the same answer after the same seconds")
+    do $$$AssertTrue('$data(bad), "an answer comes after 5 to 34 seconds, a new day is after the committed one, and only a new day has a date"_$select($data(bad): ": "_$order(bad("")), 1: ""))
+    do $$$AssertTrue($get(differs) > 300, "another seed gives other answers: "_$get(differs)_" of 1000 differ")
+    set shares = "on time "_$get(count("on-time"))_", new day "_$get(count("new-date"))_" ("_$get(count("past"))_" past the horizon), does not know "_$get(count("dont-know"))_", not coming "_$get(count("not-coming"))_", silent "_$get(count("silent"))
+    do $$$AssertTrue(($zabs($get(count("on-time")) - 300) < 60) && ($zabs($get(count("within")) - 350) < 60) && ($zabs($get(count("past")) - 100) < 40) && ($zabs($get(count("silent")) - 150) < 50) && ($get(count("dont-know")) > 30) && ($get(count("not-coming")) > 5), "of 1000 trucks: "_shares)
+
+    set never = 1
+    for i = 1:1:300 {
+        do $classmethod(simulator, "Says", "advent", "late-"_i, "2026-12-14", late, today - 2, today, horizon, .answer, .date)
+        if (answer = "on-time") || ((answer = "new-date") && ($zdateh(date, 3) <= today)) set never = 0
+    }
+    do $$$AssertTrue(never, "a truck past its date is never said to be on time, and its new day is after today")
+}
+
+Method TestTelegram()
+{
+    set telegram = "AdventDesk.Supplier.Telegram"
+    for case = $listbuild("A1B2C3 on time", "A1B2C3|on-time|"), $listbuild("a1b2c3  On Time.", "A1B2C3|on-time|"), $listbuild("0F0F0F ok", "0F0F0F|on-time|"), $listbuild("A1B2C3 2026-12-17", "A1B2C3|new-date|2026-12-17"), $listbuild("A1B2C3 not coming", "A1B2C3|not-coming|"), $listbuild("A1B2C3 don't know", "A1B2C3|dont-know|"), $listbuild(" A1B2C3"_$char(10)_"dont know ", "A1B2C3|dont-know|") {
+        set is = $classmethod(telegram, "Parse", $list(case, 1), .code, .answer, .date)
+        do $$$AssertEquals(is_"|"_code_"|"_answer_"|"_date, "1|"_$list(case, 2), "'"_$translate($list(case, 1), $char(10), " ")_"' is an answer")
+    }
+    for text = "", "A1B2C3", "on time", "A1B2C on time", "A1B2G3 on time", "A1B2C3 tomorrow", "A1B2C3 17.12.2026", "Advent Desk: the truck due Dec 12 is late" {
+        do $$$AssertEquals($classmethod(telegram, "Parse", text, .code, .answer, .date)_"|"_answer, "0|", "'"_text_"' is no answer")
+    }
+
+    set updates = {"ok": true, "result": [
+        {"update_id": 700, "message": {"chat": {"id": -1001234567890}, "text": "A1B2C3 2026-12-17"}},
+        {"update_id": 701, "message": {"chat": {"id": -1001234567890}, "text": "good morning"}},
+        {"update_id": 702, "message": {"chat": {"id": 42}, "text": "B2C3D4 on time"}},
+        {"update_id": 703, "edited_message": {"chat": {"id": -1001234567890}, "text": "C3D4E5 on time"}},
+        {"update_id": 704, "message": {"chat": {"id": -1001234567890}, "text": "D4E5F6 not coming"}}]}
+    do $classmethod(telegram, "Replies", updates, "-1001234567890", .replies, .next)
+    do $$$AssertEquals($get(replies)_"|"_next, "2|705", "two answers of the chat that counts, and the next update to ask for is 705")
+    do $$$AssertEquals(replies(1).Code_" "_replies(1).Answer_" "_replies(1).Date_" "_replies(1).Via, "A1B2C3 new-date 2026-12-17 telegram", "the first names a day")
+    do $$$AssertEquals(replies(2).Code_" "_replies(2).Answer, "D4E5F6 not-coming", "the second says it is not coming; another chat and an edited message do not count")
+    do $classmethod(telegram, "Replies", {"ok": false}, "-1001234567890", .replies, .next)
+    do $$$AssertEquals($get(replies)_"|"_next, "|", "an answer of the bot without updates gives nothing")
+}
+
+Method TestWord()
+{
+    set word = "AdventDesk.Supplier.Word"
+    do $$$AssertEquals($classmethod(word, "Grade", 0, 0), "no-record", "no decided promise is no record")
+    do $$$AssertEquals($classmethod(word, "Grade", 4, 1), "keeps-word", "4 of 5 kept keeps its word")
+    do $$$AssertEquals($classmethod(word, "Grade", 3, 2), "mixed", "3 of 5 is mixed")
+    do $$$AssertEquals($classmethod(word, "Grade", 1, 2), "breaks-word", "1 of 3 breaks its word")
+    do $$$AssertEquals($classmethod(word, "Verdict", 0, 0, 0, 0, 0, ""), "No record yet: nothing promised, nothing asked.", "nothing promised, nothing asked")
+    do $$$AssertEquals($classmethod(word, "Verdict", 3, 1, 0, 4, 1, 1.5), "Kept 3 of 4 promises. Names a day 1.5 days after the committed one on average. Answered 4 of 5 questions of the desk, silent once.", "the verdict in words")
+    do $$$AssertEquals($classmethod(word, "Verdict", 0, 0, 1, 0, 2, ""), "1 promise is open, none checked yet. Answered 0 of 2 questions of the desk, silent 2 times.", "an open promise and two questions without an answer")
+
+    set list = $classmethod(word, "ListBody")
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS suppliers FROM SC_Data.Supplier")
+    do rs.%Next()
+    do $$$AssertEquals(list.suppliers.%Size(), rs.%Get("suppliers"), "every supplier has a line: "_list.suppliers.%Size())
+    set ok = 1, noRecord = 0, iterator = list.suppliers.%GetIterator()
+    while iterator.%GetNext(.index, .each) {
+        set decided = each.promises.kept + each.promises.broken
+        if each.promises.made '= (decided + each.promises.open) set ok = 0
+        if (decided = 0) '= (each.keptPct = "") set ok = 0
+        if each.requests.asked < (each.requests.answered + each.requests.silent) set ok = 0
+        // Those without a decided promise come after those with one
+        if decided = 0 { set noRecord = 1 } elseif noRecord { set ok = 0 }
+        if each.verdict = "" set ok = 0
+    }
+    do $$$AssertTrue(ok, "made is kept, broken and open; no share without a decided promise; those with a record come first")
+}
+
+Method TestRate()
+{
+    set api = "AdventDesk.Supplier.PublicApi", key = "unit-test-"_$job
+    set allowed = ""
+    for i = 1:1:5 {
+        set allowed = allowed_$classmethod(api, "Allow", key, 3)
+    }
+    set minute = (+$ztimestamp * 1440) + ($piece($ztimestamp, ",", 2) \ 60)
+    kill ^AdventDesk.Supplier("rate", minute, key), ^AdventDesk.Supplier("rate", minute - 1, key)
+    // A minute may turn between two of the five: then the count starts again
+    do $$$AssertTrue((allowed = "11100") || (allowed ? 1"1".1"1".1"1"1"111".e), "the first three of a minute pass, the others do not: "_allowed)
+}
+
+/// How an answer is taken in, without the production: the rows are in a
+/// transaction that is rolled back
+Method TestTake()
+{
+    if '..Truck(0, .info) {
+        do $$$AssertTrue(1, "no truck on the road that is not past its date")
+        quit
+    }
+    set desk = "AdventDesk.Supplier.Desk"
+    set day = ##class(AdventDesk.Core.Dates).ToISO(##class(AdventDesk.Config).ActualTodayH() + 1)
+    tstart
+    try {
+        set request = ..Question(.info)
+        set request.deferToken = "7|Advent Desk supplier request"
+        do $$$AssertStatusOK(request.%Save(), "a question is saved")
+        set id = request.%Id(), token = request.token
+        do $$$AssertEquals(##class(AdventDesk.Data.Request).ByToken(token)_"|"_##class(AdventDesk.Data.Request).ByCode("a1b2c3"), id_"|"_id, "and found by its token and by its code")
+        do $$$AssertEquals(##class(AdventDesk.Data.Request).ActiveFor(info("id")), id, "the truck has an open question")
+
+        set reply = ##class(AdventDesk.Supplier.ReplyRequest).%New()
+        set reply.Token = $translate(token, "0123456789abcdef", "123456789abcdef0"), reply.Answer = "on-time", reply.Via = "link"
+        do $classmethod(desk, "Take", reply, .defer, .answer, .task, .result)
+        do $$$AssertEquals(result.Code_"|"_defer, "unknown|", "another token opens nothing")
+
+        set reply.Token = token, reply.Answer = "new-date", reply.Date = "soon"
+        do $classmethod(desk, "Take", reply, .defer, .answer, .task, .result)
+        do $$$AssertEquals(result.Code_"|"_defer, "invalid|", "a day that is no day is refused: "_result.Message)
+        do $$$AssertEquals(##class(AdventDesk.Data.Request).%OpenId(id).answer, "", "and nothing is written down")
+
+        set request.expiresAt = "2020-01-01 00:00:00"
+        do request.%Save()
+        set reply.Date = day
+        do $classmethod(desk, "Take", reply, .defer, .answer, .task, .result)
+        do $$$AssertEquals(result.Code_"|"_defer, "unknown|", "a link that has expired opens nothing")
+        set reply.Via = "desk"
+        do $classmethod(desk, "Take", reply, .defer, .answer, .task, .result)
+        do $$$AssertEquals(result.Code, "ok", "but the warehouse manager needs no link")
+        do $$$AssertEquals(defer_"|"_answer.RequestId_"|"_answer.Answer_"|"_answer.Date_"|"_answer.Via, "7|Advent Desk supplier request|"_id_"|new-date|"_day_"|desk", "the answer goes to the process that waits")
+        do $$$AssertEquals(result.Message, "Thank you. We expect the truck on "_##class(AdventDesk.Supplier.Desk).Day(day)_".", "and the supplier is thanked")
+        do request.%Reload()
+        do $$$AssertEquals(request.answer_"|"_request.promisedDate_"|"_request.status, "new-date|"_day_"|waiting", "the answer is written down; the process decides the rest")
+
+        set reply.Via = "link", reply.Answer = "on-time", reply.Date = ""
+        set request.expiresAt = "2099-01-01 00:00:00"
+        do request.%Save()
+        do $classmethod(desk, "Take", reply, .defer, .answer, .task, .result)
+        do $$$AssertEquals(result.Code_"|"_defer, "conflict|", "a second answer is refused: "_result.Message)
+
+        // The desk has stopped waiting: a later answer is kept, and with no task open nothing else happens
+        set request.answer = "", request.promisedDate = "", request.status = "escalated", request.reason = "silent"
+        do request.%Save()
+        set reply.Answer = "dont-know"
+        do $classmethod(desk, "Take", reply, .defer, .answer, .task, .result)
+        do request.%Reload()
+        do $$$AssertEquals(result.Code_"|"_defer_"|"_$isobject(task)_"|"_request.late_"|"_request.status, "ok||0|1|escalated", "an answer after the wait is kept as a late one and the call stays with the warehouse manager")
+    } catch ex {
+        do $$$AssertStatusOK(ex.AsStatus(), "taking an answer in")
+    }
+    trollback
+    do $$$AssertEquals(##class(AdventDesk.Data.Request).ByCode("A1B2C3"), 0, "the test leaves no question behind")
+}
+
+}
