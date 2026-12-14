@@ -16,6 +16,17 @@
   height: 260px;
 }
 
+/* On a phone the country is wide and low: so is the map */
+@media (max-width: 720px) {
+  .truck-map--google {
+    height: 340px;
+  }
+
+  .truck-map--google.truck-map--compact {
+    height: 220px;
+  }
+}
+
 .truck-map--scheme {
   height: auto;
   max-height: 560px;

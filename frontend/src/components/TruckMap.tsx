@@ -221,7 +221,9 @@ function GoogleTruckMap({ data, layers, mapsKey, selected, focus, onSelect, onSu
     const add = (p: MapPlace | null) => p && bounds.extend({ lat: p.lat, lng: p.lon })
     add(data.warehouse)
     data.suppliers.forEach(add)
-    if (!bounds.isEmpty()) map.fitBounds(bounds, compact ? 24 : 48)
+    // A phone has no width to spare around the country
+    const narrow = (box.current?.clientWidth ?? 0) < 520
+    if (!bounds.isEmpty()) map.fitBounds(bounds, compact || narrow ? 16 : 48)
   }, [map, data, compact])
 
   useEffect(() => {
@@ -271,7 +273,8 @@ function GoogleTruckMap({ data, layers, mapsKey, selected, focus, onSelect, onSu
         const marker = new google.maps.Marker({
           map, position: { lat: s.lat, lng: s.lon }, title: `${s.supplierName}, ${s.city}: ${s.trucks} on the road`, clickable: !compact, zIndex: 30,
           icon: { ...dot(SUPPLIER, 5), labelOrigin: new google.maps.Point(0, 3.6) },
-          label: compact ? undefined : { text: `${s.city} · ${s.trucks}`, color: '#bcc1e6', fontSize: '12px', fontWeight: '500' },
+          // No names on a phone: they lie on each other; a tap on the dot says it
+          label: compact || (box.current?.clientWidth ?? 0) < 520 ? undefined : { text: `${s.city} · ${s.trucks}`, color: '#bcc1e6', fontSize: '12px', fontWeight: '500' },
         })
         if (!compact) marker.addListener('click', () => pickSupplier.current(placeKey(s)))
         drawn.push(marker)
