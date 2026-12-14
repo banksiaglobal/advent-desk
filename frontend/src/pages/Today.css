@@ -140,6 +140,54 @@
   font-weight: 600;
 }
 
+.huddle__end {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.huddle__order {
+  margin: calc(-1 * var(--s2)) 0 var(--s3);
+  font-size: 13px;
+  color: var(--ink-mute);
+}
+
+.huddle__how {
+  margin: var(--s1) 0 0 calc(34px + var(--s4) + var(--s3));
+}
+
+.huddle__how summary {
+  cursor: pointer;
+  width: fit-content;
+  font-size: 13px;
+  color: var(--ink-mute);
+}
+
+.huddle__how summary:hover,
+.huddle__how[open] summary {
+  color: var(--peach);
+}
+
+.huddle__how[open] summary {
+  margin-bottom: var(--s3);
+}
+
+@media (max-width: 560px) {
+  .huddle__how {
+    margin-left: var(--s3);
+  }
+
+  /* On a phone the price goes under the words, so they keep the width */
+  .huddle__item {
+    grid-template-columns: 34px 1fr;
+    row-gap: var(--s2);
+  }
+
+  .huddle__end {
+    grid-column: 2;
+  }
+}
+
 .huddle__why {
   font-size: 13.5px;
   color: var(--ink-soft);
