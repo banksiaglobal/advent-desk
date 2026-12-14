@@ -2071,6 +2071,345 @@ paths:
                   - { id: a9666c60-74c4-42e7-b14b-50ac26084815, supplierId: SUP-0002, supplierName: Golden Oven Bakery, carrier: DHL, shipDate: "2026-12-01", eta: "2026-12-04", committedDeliveryDate: "2026-12-07", pastDue: true, lateChancePct: null, likelyLate: true, scoredAt: "2026-12-11T06:00:04Z", lines: [ { item: PART005, itemName: Gingerbread House Kit, quantity: 300 } ] }
                   - { id: 12071144-abe7-454d-af11-00c8880ed942, supplierId: SUP-0005, supplierName: Prairie Crunch Snacks, carrier: FedEx, shipDate: "2026-12-11", eta: "2026-12-12", committedDeliveryDate: "2026-12-14", pastDue: false, lateChancePct: 63, likelyLate: true, scoredAt: "2026-12-11T06:00:04Z", lines: [ { item: PART002, itemName: Peppermint Bark (8 oz), quantity: 340 } ] }
 
+  /shipments/map:
+    get:
+      tags: [Suppliers]
+      summary: The trucks on the road for a map, with where each would be now
+      description: |
+        The warehouse, and for every shipment on the road: the place it left from,
+        the way between the two, when it left and when it is due, when it is expected
+        with the forecast of the late-delivery model, where on the way it would be at
+        the moment `at` (by its plan and by the forecast), what it carries, whether
+        it is at risk and why, and what the plan loses when it is not here by the
+        horizon (the count of `GET /shipments/{id}/delay`).
+
+        What is data and what is drawn, said by `notes` in every answer. The places
+        and their coordinates are those of `SC_Data.Location`, the times those of
+        `SC_Data.SupplyShipment`, the chance of a late arrival is the model's and
+        the price is counted. The way is the great-circle arc between the two places,
+        not a road, and the position is where a truck moving evenly from its ship
+        time would be: SCO has no tracking for these shipments.
+
+        `progress` is a share of the way, 0 to 1, and `position` the point at that
+        share. A screen that asks every few minutes can move a truck between two
+        answers itself: by the plan it covers the way between `departedAt` and
+        `plannedArrival`. `progress.expected` uses the forecast instead and stops at
+        0.97, because a truck on the road is not at the dock; `overdue` says that
+        the forecast has passed too. The same `today` and `at` give the same answer
+        to the last digit.
+
+        `at` is a time of the application date, UTC; without it the answer is for
+        now. `format=geojson` gives the same as a GeoJSON feature collection
+        (`application/geo+json`): a point for the warehouse and for every place a
+        truck left from, and for every truck its way as a line and its expected
+        position as a point, with coordinates as longitude, latitude.
+      operationId: getShipmentMap
+      parameters:
+        - { name: at, in: query, required: false, schema: { type: string, pattern: "^[0-9]{2}:[0-9]{2}(:[0-9]{2})?$" }, example: "15:30", description: "Time of the application date, UTC, as HH:MM or HH:MM:SS. Default: now" }
+        - { name: format, in: query, required: false, schema: { type: string, enum: [json, geojson], default: json } }
+        - { $ref: "#/components/parameters/Today" }
+      responses:
+        "200":
+          description: The map
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TruckMap" }
+              examples:
+                afternoon:
+                  summary: "December 14 at 15:30 UTC. Three of the 52 trucks are shown here: one past its date, one likely late, one from California that baskets wait for"
+                  value:
+                    today: "2026-12-14"
+                    at: "2026-12-14T15:30:00Z"
+                    horizon: "2026-12-24"
+                    notes:
+                      coordinates: "The places and their coordinates are those of SC_Data.Location, from the contest dataset."
+                      route: "Illustrative: the great-circle arc between the two places, not a road. The desk has no routes and asks no routing service."
+                      position: "Illustrative: where a truck moving evenly from its ship time would be at 'at', by its committed arrival (planned) and by the forecast (expected). SCO has no tracking for these shipments."
+                      forecast: "expectedArrival is the committed arrival plus the chance of a late arrival from the late-delivery model times the average lateness of the late deliveries of the supplier. A truck past its committed date gets the committed arrival plus that average. When that moment has passed and the truck is not here, overdue is true and expectedArrival is 9:00 UTC of the next day. progress.expected is the share of the time to the forecast that has passed, and stops at 0.97: a truck on the road is not at the dock."
+                      price: "notHere is the count of GET /shipments/{id}/delay for a truck that does not arrive by the horizon."
+                    warehouse:
+                      locationId: "LOC-WARE-001"
+                      name: "CrunchCo Distribution Center"
+                      city: "Harrisburg"
+                      region: "PA"
+                      country: "USA"
+                      lat: 40.26407
+                      lon: -76.79541
+                    counts: { onTheRoad: 52, atRisk: 13, pastDue: 7, withoutPlace: 0 }
+                    suppliers:
+                      - locationId: "SUP-0005"
+                        name: "SUP-0005"
+                        city: "Omaha"
+                        region: "NE"
+                        country: "USA"
+                        lat: 41.256537
+                        lon: -95.934502
+                        supplierId: "SUP-0005"
+                        supplierName: "Prairie Crunch Snacks"
+                        trucks: 11
+                      - locationId: "SUP-0001"
+                        name: "SUP-0001"
+                        city: "Hershey"
+                        region: "PA"
+                        country: "USA"
+                        lat: 40.285918
+                        lon: -76.650246
+                        supplierId: "SUP-0001"
+                        supplierName: "North Pole Confections"
+                        trucks: 10
+                      - locationId: "SUP-0002"
+                        name: "SUP-0002"
+                        city: "Pittsburgh"
+                        region: "PA"
+                        country: "USA"
+                        lat: 40.440625
+                        lon: -79.995886
+                        supplierId: "SUP-0002"
+                        supplierName: "Golden Oven Bakery"
+                        trucks: 11
+                      - locationId: "SUP-0003"
+                        name: "SUP-0003"
+                        city: "Burlington"
+                        region: "VT"
+                        country: "USA"
+                        lat: 44.475882
+                        lon: -73.212072
+                        supplierId: "SUP-0003"
+                        supplierName: "Cocoa Ridge Chocolatiers"
+                        trucks: 9
+                      - locationId: "SUP-0004"
+                        name: "SUP-0004"
+                        city: "Fresno"
+                        region: "CA"
+                        country: "USA"
+                        lat: 36.737798
+                        lon: -119.787125
+                        supplierId: "SUP-0004"
+                        supplierName: "Harvest Hollow Nut Co."
+                        trucks: 8
+                      - locationId: "SUP-0006"
+                        name: "SUP-0006"
+                        city: "Columbus"
+                        region: "OH"
+                        country: "USA"
+                        lat: 39.961176
+                        lon: -82.998794
+                        supplierId: "SUP-0006"
+                        supplierName: "Ribbon & Box Packaging"
+                        trucks: 3
+                    trucks:
+                      - id: "feed-20261212-ss-026"
+                        supplierId: "SUP-0001"
+                        supplierName: "North Pole Confections"
+                        committedDeliveryDate: "2026-12-12"
+                        pastDue: true
+                        lateChancePct: null
+                        likelyLate: true
+                        carrier: "DHL"
+                        cargo:
+                          - { item: "PART007", itemName: "Milk Chocolate Truffles (12 ct)", quantity: 50 }
+                          - { item: "PART008", itemName: "Dark Chocolate Santas", quantity: 240 }
+                          - { item: "PART010", itemName: "Roasted Cinnamon Almonds (8 oz)", quantity: 340 }
+                        departedAt: "2026-12-12T09:00:00Z"
+                        plannedArrival: "2026-12-12T09:00:00Z"
+                        expectedArrival: "2026-12-14T21:00:00Z"
+                        expectedDelayHours: 60
+                        overdue: false
+                        slackDays: 10
+                        slack: "Promised for Dec 12 and not here yet: it can take 10 more days and still be here by Dec 24."
+                        origin:
+                          locationId: "SUP-0001"
+                          name: "SUP-0001"
+                          city: "Hershey"
+                          region: "PA"
+                          country: "USA"
+                          lat: 40.285918
+                          lon: -76.650246
+                        destination:
+                          locationId: "LOC-WARE-001"
+                          name: "CrunchCo Distribution Center"
+                          city: "Harrisburg"
+                          region: "PA"
+                          country: "USA"
+                          lat: 40.26407
+                          lon: -76.79541
+                        route: { kind: "great-circle", distanceKm: 12.6, points: [ [ 40.28592, -76.65025 ], [ 40.26407, -76.79541 ] ] }
+                        progress: { planned: 1, expected: 0.9083 }
+                        position: { planned: [ 40.26407, -76.79541 ], expected: [ 40.26608, -76.7821 ] }
+                        notHere:
+                          kind: "revenue"
+                          currency: "USD"
+                          display: "67 baskets, $3,814"
+                          summary: "67 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then."
+                          baskets: 67
+                          revenue: 3814.33
+                        atRisk: true
+                        risk: "Past its committed date by 2 days: 67 baskets, $3,814 wait for it."
+                        promise: null
+                        task: null
+                        target: "suppliers"
+                        params: { supplier: "SUP-0001", shipment: "feed-20261212-ss-026" }
+                      - id: "feed-20261214-ss-003"
+                        supplierId: "SUP-0003"
+                        supplierName: "Cocoa Ridge Chocolatiers"
+                        committedDeliveryDate: "2026-12-15"
+                        pastDue: false
+                        lateChancePct: 92
+                        likelyLate: true
+                        carrier: "DHL"
+                        cargo:
+                          - { item: "PART001", itemName: "Candy Canes (12 ct)", quantity: 160 }
+                          - { item: "PART002", itemName: "Peppermint Bark (8 oz)", quantity: 140 }
+                        departedAt: "2026-12-14T09:00:00Z"
+                        plannedArrival: "2026-12-15T09:00:00Z"
+                        expectedArrival: "2026-12-17T11:07:17Z"
+                        expectedDelayHours: 50.1
+                        overdue: false
+                        slackDays: 9
+                        slack: "Promised for Dec 15: it can be 9 days late and still be here by Dec 24."
+                        origin:
+                          locationId: "SUP-0003"
+                          name: "SUP-0003"
+                          city: "Burlington"
+                          region: "VT"
+                          country: "USA"
+                          lat: 44.475882
+                          lon: -73.212072
+                        destination:
+                          locationId: "LOC-WARE-001"
+                          name: "CrunchCo Distribution Center"
+                          city: "Harrisburg"
+                          region: "PA"
+                          country: "USA"
+                          lat: 40.26407
+                          lon: -76.79541
+                        route:
+                          kind: "great-circle"
+                          distanceKm: 553
+                          points: [ [ 44.47588, -73.21207 ], [ 43.43363, -74.15397 ], [ 42.38391, -75.06386 ], [ 41.32723, -75.94372 ], [ 40.26407, -76.79541 ] ]
+                        progress: { planned: 0.2708, expected: 0.0877 }
+                        position: { planned: [ 43.34657, -74.23086 ], expected: [ 44.11114, -73.54626 ] }
+                        notHere:
+                          kind: "revenue"
+                          currency: "USD"
+                          display: "No baskets lost"
+                          summary: "No basket waits for this truck: the shelf and the other trucks cover every part it brings."
+                          baskets: 0
+                          revenue: 0
+                        atRisk: true
+                        risk: "92% chance of a late arrival; no basket waits for it."
+                        promise: null
+                        task: null
+                        target: "suppliers"
+                        params: { supplier: "SUP-0003", shipment: "feed-20261214-ss-003" }
+                      - id: "feed-20261212-ss-034"
+                        supplierId: "SUP-0004"
+                        supplierName: "Harvest Hollow Nut Co."
+                        committedDeliveryDate: "2026-12-16"
+                        pastDue: false
+                        lateChancePct: 24
+                        likelyLate: false
+                        carrier: "UPS"
+                        cargo:
+                          - { item: "PART001", itemName: "Candy Canes (12 ct)", quantity: 410 }
+                          - { item: "PART008", itemName: "Dark Chocolate Santas", quantity: 490 }
+                        departedAt: "2026-12-12T09:00:00Z"
+                        plannedArrival: "2026-12-16T09:00:00Z"
+                        expectedArrival: "2026-12-17T00:26:12Z"
+                        expectedDelayHours: 15.4
+                        overdue: false
+                        slackDays: 8
+                        slack: "Promised for Dec 16: it can be 8 days late and still be here by Dec 24."
+                        origin:
+                          locationId: "SUP-0004"
+                          name: "SUP-0004"
+                          city: "Fresno"
+                          region: "CA"
+                          country: "USA"
+                          lat: 36.737798
+                          lon: -119.787125
+                        destination:
+                          locationId: "LOC-WARE-001"
+                          name: "CrunchCo Distribution Center"
+                          city: "Harrisburg"
+                          region: "PA"
+                          country: "USA"
+                          lat: 40.26407
+                          lon: -76.79541
+                        route:
+                          kind: "great-circle"
+                          distanceKm: 3725
+                          points: [ [ 36.7378, -119.78713 ], [ 37.17422, -118.20164 ], [ 37.58928, -116.59818 ], [ 37.98241, -114.97722 ], [ 38.35306, -113.3393 ], [ 38.7007, -111.68506 ], [ 39.0248, -110.0152 ], [ 39.32489, -108.33054 ], [ 39.6005, -106.63196 ], [ 39.85118, -104.92042 ], [ 40.07653, -103.19697 ], [ 40.27618, -101.46273 ], [ 40.44979, -99.7189 ], [ 40.59707, -97.96672 ], [ 40.71777, -96.2075 ], [ 40.81166, -94.44261 ], [ 40.8786, -92.67343 ], [ 40.91846, -90.90139 ], [ 40.93117, -89.12795 ], [ 40.91671, -87.35455 ], [ 40.8751, -85.58266 ], [ 40.80641, -83.81372 ], [ 40.71078, -82.04914 ], [ 40.58836, -80.29034 ], [ 40.43937, -78.53866 ], [ 40.26407, -76.79541 ] ]
+                        progress: { planned: 0.5677, expected: 0.4891 }
+                        position: { planned: [ 40.73793, -95.86816 ], expected: [ 40.48562, -99.32096 ] }
+                        notHere:
+                          kind: "revenue"
+                          currency: "USD"
+                          display: "136 baskets, $7,744"
+                          summary: "136 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then."
+                          baskets: 136
+                          revenue: 7743.64
+                        atRisk: false
+                        risk: null
+                        promise: null
+                        task: null
+                        target: "suppliers"
+                        params: { supplier: "SUP-0004", shipment: "feed-20261212-ss-034" }
+            application/geo+json:
+              schema: { $ref: "#/components/schemas/TruckMapGeoJson" }
+              examples:
+                afternoon:
+                  summary: "The same moment with format=geojson. The warehouse, one place and one truck of the 52 are shown here"
+                  value:
+                    type: "FeatureCollection"
+                    today: "2026-12-14"
+                    at: "2026-12-14T15:30:00Z"
+                    features:
+                      - type: "Feature"
+                        geometry: { type: "Point", coordinates: [ -76.79541, 40.26407 ] }
+                        properties: { locationId: "LOC-WARE-001", name: "CrunchCo Distribution Center", city: "Harrisburg", kind: "warehouse" }
+                      - type: "Feature"
+                        geometry: { type: "Point", coordinates: [ -73.212072, 44.475882 ] }
+                        properties:
+                          locationId: "SUP-0003"
+                          supplierId: "SUP-0003"
+                          supplierName: "Cocoa Ridge Chocolatiers"
+                          city: "Burlington"
+                          trucks: 9
+                          kind: "supplier"
+                      - type: "Feature"
+                        id: "route:feed-20261214-ss-003"
+                        geometry:
+                          type: "LineString"
+                          coordinates: [ [ -73.21207, 44.47588 ], [ -74.15397, 43.43363 ], [ -75.06386, 42.38391 ], [ -75.94372, 41.32723 ], [ -76.79541, 40.26407 ] ]
+                        properties:
+                          shipmentId: "feed-20261214-ss-003"
+                          supplierId: "SUP-0003"
+                          supplierName: "Cocoa Ridge Chocolatiers"
+                          display: "No baskets lost"
+                          atRisk: true
+                          risk: "92% chance of a late arrival; no basket waits for it."
+                          plannedArrival: "2026-12-15T09:00:00Z"
+                          expectedArrival: "2026-12-17T11:07:17Z"
+                          distanceKm: 553
+                          kind: "route"
+                      - type: "Feature"
+                        geometry: { type: "Point", coordinates: [ -73.54626, 44.11114 ] }
+                        properties:
+                          shipmentId: "feed-20261214-ss-003"
+                          supplierId: "SUP-0003"
+                          supplierName: "Cocoa Ridge Chocolatiers"
+                          display: "No baskets lost"
+                          atRisk: true
+                          risk: "92% chance of a late arrival; no basket waits for it."
+                          plannedArrival: "2026-12-15T09:00:00Z"
+                          expectedArrival: "2026-12-17T11:07:17Z"
+                          distanceKm: 553
+                          kind: "truck"
+                          progress: 0.0877
+                        id: "truck:feed-20261214-ss-003"
+        "400": { $ref: "#/components/responses/BadRequest" }
+
   /shipments/{id}/delay:
     get:
       tags: [Suppliers]
@@ -4859,6 +5198,192 @@ components:
             - { $ref: "#/components/schemas/ShipmentScenario" }
           nullable: true
           description: "The newest scenario analysis SCO made of this truck, null when it was never asked. `source`, `scenario` and their counterparts in `options` are in every answer; they are not in `required` because the first example is older than they are"
+
+    MapPlace:
+      type: object
+      required: [locationId, name, city, region, country, lat, lon]
+      properties:
+        locationId: { type: string, description: "uid of the location in SC_Data.Location" }
+        name: { type: string }
+        city: { type: string }
+        region: { type: string }
+        country: { type: string }
+        lat: { type: number }
+        lon: { type: number }
+
+    MapPoint:
+      type: array
+      description: "[latitude, longitude]"
+      minItems: 2
+      maxItems: 2
+      items: { type: number }
+
+    TruckMap:
+      type: object
+      required: [today, at, horizon, notes, warehouse, counts, suppliers, trucks]
+      properties:
+        today: { type: string, format: date }
+        at: { type: string, format: date-time, description: The moment the positions are for }
+        horizon: { type: string, format: date }
+        notes:
+          type: object
+          description: What in the answer is data and what is drawn, in sentences a screen can show
+          required: [coordinates, route, position, forecast, price]
+          properties:
+            coordinates: { type: string }
+            route: { type: string }
+            position: { type: string }
+            forecast: { type: string }
+            price: { type: string }
+        warehouse:
+          allOf:
+            - { $ref: "#/components/schemas/MapPlace" }
+          nullable: true
+          description: Where the trucks go. Null when no truck on the road has a destination with coordinates
+        counts:
+          type: object
+          required: [onTheRoad, atRisk, pastDue, withoutPlace]
+          properties:
+            onTheRoad: { type: integer }
+            atRisk: { type: integer }
+            pastDue: { type: integer }
+            withoutPlace: { type: integer, description: "Trucks whose origin or destination has no coordinates in SC_Data.Location: listed, without a way" }
+        suppliers:
+          type: array
+          description: The places the trucks on the road left from, one per place
+          items:
+            allOf:
+              - { $ref: "#/components/schemas/MapPlace" }
+              - type: object
+                required: [supplierId, supplierName, trucks]
+                properties:
+                  supplierId: { type: string }
+                  supplierName: { type: string }
+                  trucks: { type: integer, description: How many trucks from here are on the road }
+        trucks:
+          type: array
+          description: "Every shipment on the road, the one due first on top"
+          items: { $ref: "#/components/schemas/MapTruck" }
+
+    MapTruck:
+      type: object
+      required: [id, supplierId, supplierName, committedDeliveryDate, pastDue, lateChancePct, likelyLate, carrier, cargo, departedAt, plannedArrival, expectedArrival, expectedDelayHours, overdue, slackDays, slack, origin, destination, route, progress, position, notHere, atRisk, risk, promise, task, target, params]
+      properties:
+        id: { type: string, description: "The shipment, `id` of `GET /shipments/inbound`" }
+        supplierId: { type: string }
+        supplierName: { type: string }
+        committedDeliveryDate: { type: string, format: date, nullable: true }
+        pastDue: { type: boolean }
+        lateChancePct: { type: integer, nullable: true, description: "From the late-delivery model; null when pastDue or when the model is not trained" }
+        likelyLate: { type: boolean, nullable: true }
+        carrier: { type: string, nullable: true }
+        cargo:
+          type: array
+          items:
+            type: object
+            required: [item, itemName, quantity]
+            properties:
+              item: { type: string }
+              itemName: { type: string }
+              quantity: { type: integer }
+        departedAt: { type: string, format: date-time, nullable: true, description: "actualShipDate of SC_Data.SupplyShipment" }
+        plannedArrival: { type: string, format: date-time, nullable: true, description: "committedTimeOfArrival of SC_Data.SupplyShipment" }
+        expectedArrival: { type: string, format: date-time, nullable: true, description: "With the forecast of the model, see notes.forecast; never before `at`" }
+        expectedDelayHours: { type: number, nullable: true, description: expectedArrival less plannedArrival }
+        overdue: { type: boolean, description: "The forecast has passed and the truck is not here: expectedArrival is the next morning" }
+        slackDays: { type: integer, nullable: true, description: "As in GET /shipments/{id}/delay" }
+        slack: { type: string }
+        origin:
+          allOf:
+            - { $ref: "#/components/schemas/MapPlace" }
+          nullable: true
+        destination:
+          allOf:
+            - { $ref: "#/components/schemas/MapPlace" }
+          nullable: true
+        route:
+          type: object
+          nullable: true
+          description: "Illustrative: the great-circle arc, not a road"
+          required: [kind, distanceKm, points]
+          properties:
+            kind: { type: string, enum: [great-circle] }
+            distanceKm: { type: number }
+            points:
+              type: array
+              description: "The arc from origin to destination, a point about every 150 km"
+              items: { $ref: "#/components/schemas/MapPoint" }
+        progress:
+          type: object
+          nullable: true
+          description: "The share of the way done at `at`, 0 to 1"
+          required: [planned, expected]
+          properties:
+            planned: { type: number, nullable: true, description: "By departedAt and plannedArrival; 1 when the truck should be here" }
+            expected: { type: number, nullable: true, description: "By departedAt and the forecast; at most 0.97" }
+        position:
+          type: object
+          nullable: true
+          description: "Illustrative: the point of the arc at that share"
+          required: [planned, expected]
+          properties:
+            planned:
+              allOf:
+                - { $ref: "#/components/schemas/MapPoint" }
+              nullable: true
+            expected:
+              allOf:
+                - { $ref: "#/components/schemas/MapPoint" }
+              nullable: true
+        notHere:
+          type: object
+          description: "What the plan loses when the truck is not here by the horizon: the last option of GET /shipments/{id}/delay, without its explanation"
+          required: [baskets, revenue, currency, display, summary]
+          properties:
+            kind: { type: string }
+            baskets: { type: integer }
+            revenue: { type: number }
+            currency: { type: string }
+            display: { type: string, example: "67 baskets, $3,814" }
+            summary: { type: string }
+        atRisk: { type: boolean, description: Past its committed date, or likely late by the model }
+        risk: { type: string, nullable: true, description: "Why, in words, with what waits for it; null when not at risk" }
+        promise:
+          type: object
+          nullable: true
+          description: "The open promise of the supplier about this truck (a Promise of GET /suppliers/{id}/promises without its lines), or null"
+        task:
+          allOf:
+            - { $ref: "#/components/schemas/Task" }
+          nullable: true
+          description: The open task to call about this truck, or null
+        target: { type: string, example: suppliers }
+        params: { type: object, additionalProperties: { type: string } }
+
+    TruckMapGeoJson:
+      type: object
+      description: "A GeoJSON FeatureCollection (RFC 7946). properties.kind of a feature is warehouse, supplier, route or truck"
+      required: [type, today, at, features]
+      properties:
+        type: { type: string, enum: [FeatureCollection] }
+        today: { type: string, format: date }
+        at: { type: string, format: date-time }
+        notes: { type: object, additionalProperties: { type: string } }
+        features:
+          type: array
+          items:
+            type: object
+            required: [type, geometry, properties]
+            properties:
+              type: { type: string, enum: [Feature] }
+              id: { type: string }
+              geometry:
+                type: object
+                required: [type, coordinates]
+                properties:
+                  type: { type: string, enum: [Point, LineString] }
+                  coordinates: { type: array, items: {}, description: "[longitude, latitude], or a list of them for a line" }
+              properties: { type: object, additionalProperties: true }
 
     FigureSource:
       type: string

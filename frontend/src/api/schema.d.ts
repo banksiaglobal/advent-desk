@@ -336,6 +336,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/shipments/map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The trucks on the road for a map, with where each would be now
+         * @description The warehouse, and for every shipment on the road: the place it left from,
+         *     the way between the two, when it left and when it is due, when it is expected
+         *     with the forecast of the late-delivery model, where on the way it would be at
+         *     the moment `at` (by its plan and by the forecast), what it carries, whether
+         *     it is at risk and why, and what the plan loses when it is not here by the
+         *     horizon (the count of `GET /shipments/{id}/delay`).
+         *
+         *     What is data and what is drawn, said by `notes` in every answer. The places
+         *     and their coordinates are those of `SC_Data.Location`, the times those of
+         *     `SC_Data.SupplyShipment`, the chance of a late arrival is the model's and
+         *     the price is counted. The way is the great-circle arc between the two places,
+         *     not a road, and the position is where a truck moving evenly from its ship
+         *     time would be: SCO has no tracking for these shipments.
+         *
+         *     `progress` is a share of the way, 0 to 1, and `position` the point at that
+         *     share. A screen that asks every few minutes can move a truck between two
+         *     answers itself: by the plan it covers the way between `departedAt` and
+         *     `plannedArrival`. `progress.expected` uses the forecast instead and stops at
+         *     0.97, because a truck on the road is not at the dock; `overdue` says that
+         *     the forecast has passed too. The same `today` and `at` give the same answer
+         *     to the last digit.
+         *
+         *     `at` is a time of the application date, UTC; without it the answer is for
+         *     now. `format=geojson` gives the same as a GeoJSON feature collection
+         *     (`application/geo+json`): a point for the warehouse and for every place a
+         *     truck left from, and for every truck its way as a line and its expected
+         *     position as a point, with coordinates as longitude, latitude.
+         */
+        get: operations["getShipmentMap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/shipments/{id}/delay": {
         parameters: {
             query?: never;
@@ -1703,6 +1749,166 @@ export interface components {
             source?: components["schemas"]["FigureSource"];
             /** @description The newest scenario analysis SCO made of this truck, null when it was never asked. `source`, `scenario` and their counterparts in `options` are in every answer; they are not in `required` because the first example is older than they are */
             scenario?: components["schemas"]["ShipmentScenario"] | null;
+        };
+        MapPlace: {
+            /** @description uid of the location in SC_Data.Location */
+            locationId: string;
+            name: string;
+            city: string;
+            region: string;
+            country: string;
+            lat: number;
+            lon: number;
+        };
+        /** @description [latitude, longitude] */
+        MapPoint: number[];
+        TruckMap: {
+            /** Format: date */
+            today: string;
+            /**
+             * Format: date-time
+             * @description The moment the positions are for
+             */
+            at: string;
+            /** Format: date */
+            horizon: string;
+            /** @description What in the answer is data and what is drawn, in sentences a screen can show */
+            notes: {
+                coordinates: string;
+                route: string;
+                position: string;
+                forecast: string;
+                price: string;
+            };
+            /** @description Where the trucks go. Null when no truck on the road has a destination with coordinates */
+            warehouse: components["schemas"]["MapPlace"] | null;
+            counts: {
+                onTheRoad: number;
+                atRisk: number;
+                pastDue: number;
+                /** @description Trucks whose origin or destination has no coordinates in SC_Data.Location: listed, without a way */
+                withoutPlace: number;
+            };
+            /** @description The places the trucks on the road left from, one per place */
+            suppliers: (components["schemas"]["MapPlace"] & {
+                supplierId: string;
+                supplierName: string;
+                /** @description How many trucks from here are on the road */
+                trucks: number;
+            })[];
+            /** @description Every shipment on the road, the one due first on top */
+            trucks: components["schemas"]["MapTruck"][];
+        };
+        MapTruck: {
+            /** @description The shipment, `id` of `GET /shipments/inbound` */
+            id: string;
+            supplierId: string;
+            supplierName: string;
+            /** Format: date */
+            committedDeliveryDate: string | null;
+            pastDue: boolean;
+            /** @description From the late-delivery model; null when pastDue or when the model is not trained */
+            lateChancePct: number | null;
+            likelyLate: boolean | null;
+            carrier: string | null;
+            cargo: {
+                item: string;
+                itemName: string;
+                quantity: number;
+            }[];
+            /**
+             * Format: date-time
+             * @description actualShipDate of SC_Data.SupplyShipment
+             */
+            departedAt: string | null;
+            /**
+             * Format: date-time
+             * @description committedTimeOfArrival of SC_Data.SupplyShipment
+             */
+            plannedArrival: string | null;
+            /**
+             * Format: date-time
+             * @description With the forecast of the model, see notes.forecast; never before `at`
+             */
+            expectedArrival: string | null;
+            /** @description expectedArrival less plannedArrival */
+            expectedDelayHours: number | null;
+            /** @description The forecast has passed and the truck is not here: expectedArrival is the next morning */
+            overdue: boolean;
+            /** @description As in GET /shipments/{id}/delay */
+            slackDays: number | null;
+            slack: string;
+            origin: components["schemas"]["MapPlace"] | null;
+            destination: components["schemas"]["MapPlace"] | null;
+            /** @description Illustrative: the great-circle arc, not a road */
+            route: {
+                /** @enum {string} */
+                kind: "great-circle";
+                distanceKm: number;
+                /** @description The arc from origin to destination, a point about every 150 km */
+                points: components["schemas"]["MapPoint"][];
+            } | null;
+            /** @description The share of the way done at `at`, 0 to 1 */
+            progress: {
+                /** @description By departedAt and plannedArrival; 1 when the truck should be here */
+                planned: number | null;
+                /** @description By departedAt and the forecast; at most 0.97 */
+                expected: number | null;
+            } | null;
+            /** @description Illustrative: the point of the arc at that share */
+            position: {
+                planned: components["schemas"]["MapPoint"] | null;
+                expected: components["schemas"]["MapPoint"] | null;
+            } | null;
+            /** @description What the plan loses when the truck is not here by the horizon: the last option of GET /shipments/{id}/delay, without its explanation */
+            notHere: {
+                kind?: string;
+                baskets: number;
+                revenue: number;
+                currency: string;
+                /** @example 67 baskets, $3,814 */
+                display: string;
+                summary: string;
+            };
+            /** @description Past its committed date */
+            atRisk: boolean;
+            /** @description Why, in words, with what waits for it; null when not at risk */
+            risk: string | null;
+            /** @description The open promise of the supplier about this truck (a Promise of GET /suppliers/{id}/promises without its lines), or null */
+            promise: Record<string, never> | null;
+            /** @description The open task to call about this truck, or null */
+            task: components["schemas"]["Task"] | null;
+            /** @example suppliers */
+            target: string;
+            params: {
+                [key: string]: string;
+            };
+        };
+        /** @description A GeoJSON FeatureCollection (RFC 7946). properties.kind of a feature is warehouse, supplier, route or truck */
+        TruckMapGeoJson: {
+            /** @enum {string} */
+            type: "FeatureCollection";
+            /** Format: date */
+            today: string;
+            /** Format: date-time */
+            at: string;
+            notes?: {
+                [key: string]: string;
+            };
+            features: {
+                /** @enum {string} */
+                type: "Feature";
+                id?: string;
+                geometry: {
+                    /** @enum {string} */
+                    type: "Point" | "LineString";
+                    /** @description [longitude, latitude], or a list of them for a line */
+                    coordinates: unknown[];
+                };
+                properties: {
+                    [key: string]: unknown;
+                };
+            }[];
         };
         /**
          * @description sco-scenario-analysis: counted by SCO on a snapshot of its scenario analysis module, and the same as the count of the desk. desk: counted by the desk itself
@@ -3556,6 +3762,42 @@ export interface operations {
                     "application/json": components["schemas"]["InboundShipmentList"];
                 };
             };
+        };
+    };
+    getShipmentMap: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Time of the application date, UTC, as HH:MM or HH:MM:SS. Default: now
+                 * @example 15:30
+                 */
+                at?: string;
+                format?: "json" | "geojson";
+                /**
+                 * @description Look ahead: answer for this day instead of the application date, with the
+                 *     data as it is now. From `applicationDate` to `previewUntil` of `/meta`;
+                 *     anything else is a 400. Nothing is stored.
+                 * @example 2026-12-18
+                 */
+                today?: components["parameters"]["Today"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The map */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TruckMap"];
+                    "application/geo+json": components["schemas"]["TruckMapGeoJson"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
         };
     };
     getShipmentDelay: {
