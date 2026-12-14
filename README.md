@@ -2383,6 +2383,11 @@ scripts/smoke-test.sh
 
 GitHub Actions runs both on every push, once on December 11 and once three days
 later, after the feed has written three days (`.github/workflows/tests.yml`).
+A push that changes nothing but documentation (`*.md`, `docs/`) and the files of
+the deploy (`deploy/aws/`, `.github/workflows/deploy.yml`) does not start the stack
+again when the commit before it has passed: the job `what changed` says so, and
+the two backend jobs report at once with their steps skipped. A new branch, a
+rewritten branch and a run started by hand always get the whole of it.
 
 To write the missing days by hand, in an IRIS terminal:
 
