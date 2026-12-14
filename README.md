@@ -1160,6 +1160,25 @@ This reader is tested on recorded updates
 ([`AdventDesk.Test.Supplier`](src/AdventDesk/Test/Supplier.cls)); it has not been run
 against Telegram itself. Answers by e-mail are not read: the mail has the link.
 
+#### Where a question never goes
+
+A question carries the link that answers it, and that link is for the supplier and
+nobody else. So a question does not use a channel of the alerts that other people
+read:
+
+- On a server that keeps its channels for the alerts
+  (`ADVENT_DESK_ALERTS_LOCKED=1`, as the online demo) no question goes out by
+  e-mail or into the Telegram chat, and no answer is read from the chat.
+- A public Telegram channel (`ADVENT_DESK_TELEGRAM_CHAT_ID=@channel`) never gets a
+  question, whatever else is set.
+
+The API says so instead of passing it over: such a channel is `alerts-only` in the
+`channels` of a question, `settings.alertsOnly` of `GET /supplier-requests` is true
+and `settings.note` gives the reason. The simulator and a held link
+(`POST /supplier-requests/demo`) work as before; the alerts themselves still go out
+over the channels. [`AdventDesk.Test.Supplier`](src/AdventDesk/Test/Supplier.cls)
+holds it (`TestKeptChannels`).
+
 #### The desk asks by itself
 
 `ADVENT_DESK_SUPPLIER_REQUESTS=1` lets the rounds ask without Sam: every truck that

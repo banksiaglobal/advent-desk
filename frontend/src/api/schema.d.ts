@@ -2329,7 +2329,7 @@ export interface components {
              * @description Until when the link of the supplier works
              */
             linkExpiresAt: string | null;
-            /** @description How the question left. `email` and `telegram`: `sent`, `off` or `failed`. `simulator`: `on` when the simulator may answer it, else `off`. `link`: `held` when the caller holds the link, `sent` when it went out with a message, `none` when it went nowhere (the simulator needs none). Empty for the first moment, until the production has sent it */
+            /** @description How the question left. `email` and `telegram`: `sent`, `off`, `failed`, or `alerts-only` for a channel that is on and kept for the alerts (a server with `ADVENT_DESK_ALERTS_LOCKED`, or a public Telegram channel: the link of a question never goes where others read). `simulator`: `on` when the simulator may answer it, else `off`. `link`: `held` when the caller holds the link, `sent` when it went out with a message, `none` when it went nowhere (the simulator needs none). Empty for the first moment, until the production has sent it */
             channels: {
                 [key: string]: string;
             };
@@ -2422,6 +2422,8 @@ export interface components {
                 remainingToday: number;
                 /** @description The settings in a sentence */
                 note: string;
+                /** @description A channel of the alerts is on and kept from the questions: the server keeps its channels for the alerts (`ADVENT_DESK_ALERTS_LOCKED`), or the Telegram chat is a public channel. No question, and no link to answer one, goes there; `note` says so. In every answer; not in `required` because the first example is older than it is */
+                alertsOnly?: boolean;
             };
             counts: {
                 waiting: number;
