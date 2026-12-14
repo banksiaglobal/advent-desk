@@ -244,8 +244,8 @@ ClassMethod Body(second As %Integer, moment As %String = "") As %DynamicObject
         } else {
             do truck.%Set("promise", "", "null")
         }
-        set run = ##class(AdventDesk.Data.Scenario).%OpenId(##class(AdventDesk.Data.Scenario).ActiveFor(id))
-        if $isobject(run) && (run.taskId '= "") && (run.taskStatus = "open") {
+        set run = ##class(AdventDesk.Data.Scenario).%OpenId(##class(AdventDesk.Data.Scenario).OpenTaskFor(id))
+        if $isobject(run) && (run.taskId '= "") {
             set truck.task = ##class(AdventDesk.API.Scenario).TaskObject(run)
         } else {
             do truck.%Set("task", "", "null")
