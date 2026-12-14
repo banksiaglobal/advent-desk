@@ -156,7 +156,17 @@ ClassMethod TaskObject(run As AdventDesk.Data.Scenario) As %DynamicObject
     set task.status = $select(run.taskStatus = "open": "open", 1: "done"), task.role = ##class(AdventDesk.Scenario.Desk).#ROLE
     set task.subject = run.taskSubject, task.message = run.taskMessage
     set task.shipmentId = run.shipmentId, task.supplierId = run.supplierId, task.supplierName = ##class(AdventDesk.Core.Promises).SupplierName(run.supplierId)
-    set task.issueId = run.issueId, task.scenarioAnalysisId = run.analysisId, task.source = ..#SCO
+    // A task that came of a question to the supplier has no analysis of SCO behind it
+    set own = (run.kind = "supplier-request")
+    set task.kind = $select(own: "supplier-request", 1: "scenario")
+    do ..SetOrNull(task, "issueId", run.issueId)
+    do ..SetOrNull(task, "scenarioAnalysisId", $select(own: "", 1: run.analysisId))
+    set task.source = $select(own: ..#DESK, 1: ..#SCO)
+    if own {
+        do task.%Set("requestId", +$piece(run.analysisId, ":", 2), "number")
+    } else {
+        do task.%Set("requestId", "", "null")
+    }
     do task.%Set("baskets", +run.baskets, "number")
     do task.%Set("revenue", +run.revenue, "number")
     set task.currency = "USD", task.display = ..Display(run.baskets, run.revenue)

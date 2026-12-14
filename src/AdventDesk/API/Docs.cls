@@ -218,6 +218,21 @@ ClassMethod DocsSpec(base As %String = "") As %DynamicObject
     set it = contractPaths.%GetIterator()
     while it.%GetNext(.path, .item) {
         if '$isobject(item) continue
+        // A path with servers of its own is answered by another application: it is
+        // shown as the contract has it, at the address of that application on this
+        // server, and no route of this class is looked for
+        if $isobject(item.servers) && (item.servers.%Size() > 0) {
+            set servers = item.servers.%GetIterator()
+            while servers.%GetNext(, .server) {
+                if $isobject(server) && (server.url [ "://") set server.url = "/"_$piece(server.url, "/", 4, *), server.description = "The server this page came from"
+            }
+            for i = 1:1:$listlength(verbs) {
+                set operation = item.%Get($list(verbs, i))
+                if $isobject(operation) do operation.%Set("x-docs", {"route": null, "contract": true, "elsewhere": true})
+            }
+            do paths.%Set(path, item)
+            continue
+        }
         for i = 1:1:$listlength(verbs) {
             set verb = $list(verbs, i), operation = item.%Get(verb)
             if '$isobject(operation) || $data(done(verb, ..DocsShape(path))) continue
