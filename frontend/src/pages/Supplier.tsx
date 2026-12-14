@@ -28,7 +28,11 @@ export function SupplierPage() {
   return (
     <div className="page">
       <PageHeader code="SUP" title={s.name} sample={sample}>
-        <Link to="/suppliers" className="back-link">← All suppliers</Link>
+        <div className="sup-head__actions">
+          <Link to="/suppliers" className="back-link">← All suppliers</Link>
+          {/* The sheet to call with: the trucks, their price and the promises */}
+          <Link to={`/suppliers/${encodeURIComponent(s.id)}/call`} className="btn btn-primary btn-small">☎ Call</Link>
+        </div>
       </PageHeader>
 
       <div className="card-layout">

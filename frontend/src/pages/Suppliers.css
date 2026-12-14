@@ -47,3 +47,10 @@
 .sup-more {
   margin-top: var(--s3);
 }
+
+.sup-head__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s4);
+}

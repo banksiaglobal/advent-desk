@@ -152,8 +152,27 @@
   color: var(--ink-mute);
 }
 
-.huddle__how {
+.huddle__more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s1) var(--s4);
   margin: var(--s1) 0 0 calc(34px + var(--s4) + var(--s3));
+}
+
+.huddle__how[open] {
+  flex-basis: 100%;
+}
+
+.huddle__call {
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--coral);
+}
+
+.huddle__call:hover {
+  color: var(--peach);
 }
 
 .huddle__how summary {
@@ -173,7 +192,7 @@
 }
 
 @media (max-width: 560px) {
-  .huddle__how {
+  .huddle__more {
     margin-left: var(--s3);
   }
 

@@ -11,6 +11,7 @@ import { Gift } from './components/Gift'
 import { Tour, TourStart } from './components/Tour'
 import { LiveEvents } from './components/LiveEvents'
 import { AdventPage } from './pages/Advent'
+import { CallSheetPage } from './pages/CallSheet'
 import { BasketPage, BasketsPage } from './pages/Baskets'
 import { HumidityPage } from './pages/Humidity'
 import { LotsPage } from './pages/Lots'
@@ -85,6 +86,7 @@ const router = createHashRouter([
       { path: 'writeoff', element: <WriteoffPage /> },
       { path: 'suppliers', element: <SuppliersPage /> },
       { path: 'suppliers/:id', element: <SupplierPage /> },
+      { path: 'suppliers/:id/call', element: <CallSheetPage /> },
       { path: 'stores', element: <StoresPage /> },
       { path: 'humidity', element: <HumidityPage /> },
       { path: 'issues', element: <Issues /> },
