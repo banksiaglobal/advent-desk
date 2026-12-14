@@ -92,17 +92,36 @@ Property promiseId As %Integer [ InitialExpression = 0 ];
 /// 1 while SCO has not answered or the task waits: no second run for the truck
 Property active As %Boolean [ InitialExpression = 1 ];
 
+/// What the row is: scenario for an analysis the desk asked SCO for, and
+/// supplier-request for the task to call a supplier who did not settle a question
+/// of the desk (AdventDesk.Supplier.Desk): such a row has no analysis of SCO, its
+/// figures are the count of the desk, and analysisId is the command of its task
+Property kind As %String(MAXLEN = 20) [ InitialExpression = "scenario" ];
+
+/// 1 for an analysis that is asked for its figures only: it never leads to a
+/// task and does not hold its truck (active is 0 from the start)
+Property quiet As %Boolean [ InitialExpression = 0 ];
+
 Index ShipmentIndex On shipmentId;
 
 Index AnalysisIndex On analysisId;
 
 Index ActiveIndex On active;
 
-/// The active run of a truck, 0 when it has none
+/// The active analysis of a truck, 0 when it has none
 ClassMethod ActiveFor(shipmentId As %String) As %Integer
 {
     set id = 0
-    &sql(SELECT MAX(%ID) INTO :id FROM AdventDesk_Data.Scenario WHERE shipmentId = :shipmentId AND active = 1)
+    &sql(SELECT MAX(%ID) INTO :id FROM AdventDesk_Data.Scenario WHERE shipmentId = :shipmentId AND active = 1 AND (kind = 'scenario' OR kind IS NULL))
+    quit +id
+}
+
+/// The row of the open task to call about a truck, whatever it came of; 0 when
+/// there is none
+ClassMethod OpenTaskFor(shipmentId As %String) As %Integer
+{
+    set id = 0
+    &sql(SELECT MAX(%ID) INTO :id FROM AdventDesk_Data.Scenario WHERE shipmentId = :shipmentId AND active = 1 AND followUp = 'task' AND taskStatus = 'open')
     quit +id
 }
 
@@ -110,7 +129,7 @@ ClassMethod ActiveFor(shipmentId As %String) As %Integer
 ClassMethod AskedSince(stamp As %String) As %Integer
 {
     set count = 0
-    &sql(SELECT COUNT(*) INTO :count FROM AdventDesk_Data.Scenario WHERE askedAt >= :stamp)
+    &sql(SELECT COUNT(*) INTO :count FROM AdventDesk_Data.Scenario WHERE askedAt >= :stamp AND (kind = 'scenario' OR kind IS NULL))
     quit +count
 }
 
@@ -118,15 +137,15 @@ ClassMethod AskedSince(stamp As %String) As %Integer
 ClassMethod ActiveIssue(issueId As %String) As %Integer
 {
     set id = 0
-    &sql(SELECT MAX(%ID) INTO :id FROM AdventDesk_Data.Scenario WHERE issueId = :issueId AND active = 1)
+    &sql(SELECT MAX(%ID) INTO :id FROM AdventDesk_Data.Scenario WHERE issueId = :issueId AND (active = 1 OR status = 'queued'))
     quit +id
 }
 
-/// The newest run of a truck, 0 when it has none
+/// The newest analysis of a truck, 0 when it has none
 ClassMethod LatestFor(shipmentId As %String) As %Integer
 {
     set id = 0
-    &sql(SELECT MAX(%ID) INTO :id FROM AdventDesk_Data.Scenario WHERE shipmentId = :shipmentId)
+    &sql(SELECT MAX(%ID) INTO :id FROM AdventDesk_Data.Scenario WHERE shipmentId = :shipmentId AND (kind = 'scenario' OR kind IS NULL))
     quit +id
 }
 
@@ -153,7 +172,7 @@ ClassMethod ByTask(taskId As %String) As %Integer
 ClassMethod Pending(Output ids)
 {
     kill ids
-    &sql(DECLARE pending CURSOR FOR SELECT %ID FROM AdventDesk_Data.Scenario WHERE active = 1 AND (status = 'queued' OR (followUp = 'task' AND (taskId IS NULL OR taskId = ''))) ORDER BY %ID)
+    &sql(DECLARE pending CURSOR FOR SELECT %ID FROM AdventDesk_Data.Scenario WHERE status = 'queued' OR (active = 1 AND followUp = 'task' AND (taskId IS NULL OR taskId = '')) ORDER BY %ID)
     &sql(OPEN pending)
     for {
         &sql(FETCH pending INTO :id)
