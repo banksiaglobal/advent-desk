@@ -99,6 +99,14 @@ services:
       # 1: a SIMULATOR answers the questions instead of suppliers, by a seed
       ADVENT_DESK_SUPPLIER_SIMULATOR: ${ADVENT_DESK_SUPPLIER_SIMULATOR:-}
       ADVENT_DESK_SUPPLIER_SIMULATOR_SEED: ${ADVENT_DESK_SUPPLIER_SIMULATOR_SEED:-}
+      # The truck map on Google Maps. Two keys, never the same one: the server asks
+      # the Routes API for the roads with the first and gives it to nobody; the
+      # second is handed to the browser for the Maps JavaScript API. Both empty:
+      # the ways are arcs, and the screen says that the map has no key.
+      BACKEND_GOOGLE_MAPS_API_KEY: ${BACKEND_GOOGLE_MAPS_API_KEY:-}
+      FRONTEND_GOOGLE_MAPS_API_KEY: ${FRONTEND_GOOGLE_MAPS_API_KEY:-}
+      # Requests to the Routes API in a day at most. Empty: 30
+      ADVENT_DESK_GOOGLE_ROUTES_DAILY: ${ADVENT_DESK_GOOGLE_ROUTES_DAILY:-}
       # The night shift: 1 lets a letter to a store that a person approved leave by
       # the e-mail channel of the alerts. Empty: letters stay drafts.
       ADVENT_DESK_NIGHT_LETTERS: ${ADVENT_DESK_NIGHT_LETTERS:-}

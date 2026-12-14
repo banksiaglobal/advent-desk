@@ -20,6 +20,9 @@ Method OnTask() As %Status
     set sc = $system.Status.AppendStatus(sc, ##class(AdventDesk.Night.Shift).Run("desk"))
     // and the desk tells its screens: new issues, the late deliveries of the day
     do ##class(AdventDesk.Events.Watch).Collect(1)
+    // The roads a routing service gave are deleted before they are 30 days old,
+    // also on a server whose map nobody opens
+    try { do ##class(AdventDesk.Maps.Google).Purge() } catch ex { }
     quit sc
 }
 
