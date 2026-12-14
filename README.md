@@ -59,6 +59,7 @@ Issue Management and checks the next day whether the truck came:
   - [The price of a decision](#the-price-of-a-decision)
   - [Following a call through](#following-a-call-through)
   - [What if it is late, asked of SCO](#what-if-it-is-late-asked-of-sco)
+  - [The trucks on a map](#the-trucks-on-a-map)
   - [Alerts when the desk is closed](#alerts-when-the-desk-is-closed)
   - [The calendar](#the-calendar)
 - [The web interface](#the-web-interface)
@@ -254,6 +255,7 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Core/Lots.cls           lot statuses, the next-lot rule (contest task 2), write-off
   Core/Baskets.cls        baskets at risk: demand plan, recipes, usable stock, trucks on the road
   Core/Promises.cls       what a supplier promised on the phone: kept or broken, checked with the daily feed
+  Core/Route.cls          the way of a truck on a map: great-circle arc, distance, position at a moment
   Scenario/*.cls          "what if it is late?" on the scenario analysis module of SCO: the
                           template, its rules, the BPL impact rule and call action, the
                           Workflow task, the services that follow a run through
@@ -276,7 +278,7 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
                           SCO data model, the storm scenario
   API/Dispatch.cls        REST routes of /api/advent-desk/v1
   API/*.cls               one class per screen: Meta, Today, Summary, Lots, Suppliers, Shipments,
-                          Stores, Promises, Scenario, Humidity, Advent, Issues, Baskets, Report,
+                          Map, Stores, Promises, Scenario, Humidity, Advent, Issues, Baskets, Report,
                           Events, Alerts, Ask, Model, Contest
   Summary/*.cls           the morning brief: template, call to a Claude model from Embedded
                           Python, check of every number against the data
@@ -808,6 +810,81 @@ answers 429 and the delay is counted by the desk as before. And the task is
 answered through the API or the Workflow Inbox; the web interface does not show it
 yet.
 
+### The trucks on a map
+
+`GET /shipments/map` gives a screen what it needs to draw the trucks on the road: the
+warehouse, the place each truck left from, the way between them, and where the
+truck would be at this minute. The web interface does not draw it yet; the endpoint
+is ready for it.
+
+```bash
+curl -u sam "http://localhost:52773/api/advent-desk/v1/shipments/map?at=15:30"
+curl -u sam "http://localhost:52773/api/advent-desk/v1/shipments/map?format=geojson"
+```
+
+On December 14 at 15:30 UTC there are 52 trucks on the road from six places: Hershey
+(13 km from the warehouse in Harrisburg), Pittsburgh (272 km), Columbus (529 km),
+Burlington in Vermont (553 km), Omaha (1,613 km) and Fresno in California (3,725 km).
+13 of them are at risk: 7 are past their committed date and 6 are likely late by the
+model. One of the 13 holds baskets back: `feed-20261212-ss-026` from Hershey, two days
+past its date, with "67 baskets, $3,814" waiting for it.
+
+One truck of the answer, shortened:
+
+```json
+{
+  "id": "feed-20261212-ss-034",
+  "supplierName": "Harvest Hollow Nut Co.",
+  "origin": { "locationId": "SUP-0004", "city": "Fresno", "region": "CA", "lat": 36.737798, "lon": -119.787125 },
+  "departedAt": "2026-12-12T09:00:00Z",
+  "plannedArrival": "2026-12-16T09:00:00Z",
+  "expectedArrival": "2026-12-17T00:26:12Z",
+  "expectedDelayHours": 15.4,
+  "lateChancePct": 24,
+  "route": { "kind": "great-circle", "distanceKm": 3725, "points": [[36.7378, -119.78713], [37.17422, -118.20164], "..."] },
+  "progress": { "planned": 0.5677, "expected": 0.4891 },
+  "position": { "planned": [40.73793, -95.86816], "expected": [40.48562, -99.32096] },
+  "notHere": { "baskets": 136, "revenue": 7743.64, "display": "136 baskets, $7,744" },
+  "slackDays": 8,
+  "atRisk": false
+}
+```
+
+What is data and what is drawn. The answer says it itself, in `notes`, so that a
+screen can print it under the map.
+
+| In the answer | Where it comes from |
+| --- | --- |
+| The places and their coordinates | `SC_Data.Location`, loaded from `locations.csv` of the contest dataset. Every truck goes from the location of its supplier to `LOC-WARE-001` |
+| `departedAt`, `plannedArrival` | `actualShipDate` and `committedTimeOfArrival` of `SC_Data.SupplyShipment` |
+| `lateChancePct` | [the late-delivery model](#the-late-delivery-model) |
+| `expectedArrival` | counted: the committed arrival plus the chance of a late arrival times the average lateness of the late deliveries of that supplier (2.3 to 2.7 days in the dataset). A truck past its date gets the committed arrival plus that average; when that has passed too, `overdue` is true and the truck is expected the next morning |
+| `notHere`, `slackDays`, `cargo` | [the price of a decision](#the-price-of-a-decision): the last option of `GET /shipments/{id}/delay` |
+| `route` | drawn: the great-circle arc between the two places, a point about every 150 km. It is not a road. The desk has no routes and asks no routing service |
+| `progress`, `position` | drawn: where a truck moving evenly from its ship time would be. SCO has no tracking for these shipments (`latestCoordinate` is empty) |
+
+`progress.planned` is the share of the time between leaving and the committed arrival
+that has passed, and `position.planned` is the point of the arc at that share; a
+truck that should be here already has 1 and stands at the warehouse on the map, which
+is how a late truck looks by its plan. `progress.expected` uses the forecast and
+stops at 0.97: a truck on the road is not at the dock. A screen that asks every few
+minutes can move the trucks between two answers by the same rule. The position is
+arithmetic on the application date and `at`: the same moment gives the same answer to
+the last digit, and a later moment never moves a truck back
+([`AdventDesk.Test.Map`](src/AdventDesk/Test/Map.cls) holds both).
+
+`atRisk` is true for a truck past its committed date or likely late by the model, and
+`risk` says why in a sentence: "Past its committed date by 2 days: 67 baskets, $3,814
+wait for it." A truck carries its open promise and its open task to call, when it
+has one, and `target` and `params` open its supplier in the web interface.
+`?today=` works as on the other read endpoints. `?format=geojson` gives the same as a
+GeoJSON feature collection (`application/geo+json`) for a map library that takes
+one: a point for the warehouse and for every place, and for every truck its way as a
+line and its expected position as a point.
+
+The arithmetic is in [`AdventDesk.Core.Route`](src/AdventDesk/Core/Route.cls), the
+answer in [`AdventDesk.API.Map`](src/AdventDesk/API/Map.cls).
+
 ### Alerts when the desk is closed
 
 Sam should hear of a problem before it costs something, and also when no screen is
@@ -1119,7 +1196,7 @@ The API also describes itself, from its own routes: `GET /docs`, see
 - Authentication: HTTP Basic with the application account
 - Implemented: `/meta`, `/today`, `/summary`, `/items`, `/lots/next`, `/lots`, `/writeoff`
   (GET and POST), `/suppliers`, `/suppliers/{id}`, `/suppliers/{id}/call-sheet`,
-  `/suppliers/{id}/promises` (GET and POST), `/shipments/inbound`,
+  `/suppliers/{id}/promises` (GET and POST), `/shipments/inbound`, `/shipments/map`,
   `/shipments/{id}/delay`, `/shipments/{id}/scenario` (POST), `/tasks`,
   `/tasks/{id}/complete` (POST), `/stores`,
   `/humidity` (GET), `/humidity/threshold` (PUT), `/humidity/history`, `/advent`,

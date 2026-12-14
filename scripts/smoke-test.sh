@@ -183,6 +183,28 @@ else
   echo "skip /shipments/{id}/delay: no shipment is on the road"
 fi
 check "/shipments/no-such-shipment/delay" 404 'is not on the road'
+# The trucks on a map: the places of SC_Data.Location, an arc for the way, a position by the clock
+check "/shipments/map?at=15:30" 200 "{\"today\":\"$TODAY\",\"at\":\"${TODAY}T15:30:00Z\",\"horizon\":\"" '"notes":{"coordinates":"The places and their coordinates are those of SC_Data.Location' '"route":"Illustrative: the great-circle arc' '"warehouse":{"locationId":"LOC-WARE-001","name":"CrunchCo Distribution Center","city":"Harrisburg","region":"PA","country":"USA","lat":40.26407,"lon":-76.79541}' '"counts":{"onTheRoad":' '"suppliers":[{"locationId":"' '"trucks":['
+if [ -n "$SHIPMENT" ]; then
+  check "/shipments/map?at=15:30" 200 '"departedAt":"20' '"plannedArrival":"20' '"expectedArrival":"20' '"route":{"kind":"great-circle","distanceKm":' '"points":[[' '"progress":{"planned":' '"position":{"planned":[' '"notHere":{' '"atRisk":' '"target":"suppliers","params":{"supplier":"SUP-'
+  # The same moment, the same map
+  if [ "$(curl -s -u "$AUTH" "$BASE/shipments/map?at=15:30" | cksum)" = "$(curl -s -u "$AUTH" "$BASE/shipments/map?at=15:30" | cksum)" ]; then
+    echo "ok   /shipments/map?at=15:30: asked twice, the same answer"
+  else
+    echo "FAIL /shipments/map?at=15:30: two answers for one moment"; FAILED=1
+  fi
+  # As many trucks as the inbound list has
+  if [ "$(count_of "/shipments/map?at=15:30" '"departedAt":')" = "$(count_of "/shipments/inbound" '"shipDate":')" ]; then
+    echo "ok   /shipments/map: every shipment of /shipments/inbound is on the map"
+  else
+    echo "FAIL /shipments/map: $(count_of "/shipments/map?at=15:30" '"departedAt":') trucks, /shipments/inbound has $(count_of "/shipments/inbound" '"shipDate":')"; FAILED=1
+  fi
+fi
+check "/shipments/map" 200 "{\"today\":\"$TODAY\",\"at\":\"${TODAY}T"
+check "/shipments/map?format=geojson&at=15:30" 200 '{"type":"FeatureCollection","today":"' '"features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[-76.79541,40.26407]},"properties":{"locationId":"LOC-WARE-001"' '"kind":"warehouse"'
+check "/shipments/map?at=25:99" 400 "'at' is a time of the day"
+check "/shipments/map?at=noon" 400 "'at' is a time of the day"
+check "/shipments/map?format=kml" 400 'format is json or geojson.'
 # The Workflow tasks of the warehouse manager, from the scenario analyses of SCO
 check "/tasks" 200 "{\"today\":\"$TODAY\",\"role\":\"Warehouse manager\",\"counts\":{\"open\":" '"tasks":['
 check "/tasks?status=all" 200 '"counts":{"open":'
@@ -507,6 +529,7 @@ check "/today?today=$AHEAD" 200 "{\"today\":\"$AHEAD\"" '"coupons":[' '"code":"E
 how_on_every_coupon "?today=$AHEAD"
 check "/today?today=$AHEAD" 200 '"source":"Core/Lots (SQL over SC_Data.ProductInventory)","asOf":"'"$AHEAD"'","period":{"from":"'"$AHEAD"'","to":"' '"source":"Core/Lots (SQL over SC_Data.ProductInventory)","asOf":"'"$AHEAD"'","period":null}'
 [ -n "$SHIPMENT" ] && check "/shipments/$SHIPMENT/delay?today=$AHEAD" 200 "{\"today\":\"$AHEAD\"" '"options":['
+check "/shipments/map?today=$AHEAD&at=10:00" 200 "{\"today\":\"$AHEAD\",\"at\":\"${AHEAD}T10:00:00Z\""
 check "/suppliers/SUP-0001/call-sheet?today=$AHEAD" 200 "{\"today\":\"$AHEAD\"" '"trucks":[' '"history":{"kept":'
 check "/suppliers/SUP-0001/promises?today=$AHEAD" 200 "{\"today\":\"$AHEAD\"" '"counts":{"open":'
 check "/writeoff?today=$AHEAD" 200 "\"today\":\"$AHEAD\"" '"lotCount":'
