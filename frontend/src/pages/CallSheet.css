@@ -1,0 +1,347 @@
+/* The call sheet of a supplier */
+.call {
+  display: grid;
+  gap: var(--s5);
+}
+
+.call__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s4);
+}
+
+.call__head {
+  display: grid;
+  gap: var(--s3);
+}
+
+.call__head p {
+  margin: 0;
+}
+
+.call__headline {
+  font-size: 17px;
+  color: var(--ink);
+}
+
+.call__total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--ink-soft);
+}
+
+.call__record {
+  font-size: 14px;
+  color: var(--ink-mute);
+}
+
+.call__how summary {
+  cursor: pointer;
+  width: fit-content;
+  font-size: 13px;
+  color: var(--ink-mute);
+}
+
+.call__how summary:hover,
+.call__how[open] summary {
+  color: var(--peach);
+}
+
+.call__how[open] summary {
+  margin-bottom: var(--s3);
+}
+
+/* One truck */
+.call__trucks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s3);
+}
+
+.call-truck {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s2) var(--s4);
+  padding: var(--s3) var(--s4);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--line);
+  break-inside: avoid;
+}
+
+.call-truck--past {
+  border-color: rgba(255, 77, 94, 0.45);
+  background: rgba(255, 77, 94, 0.06);
+}
+
+.call-truck p {
+  margin: 0;
+}
+
+.call-truck__main {
+  display: grid;
+  gap: 2px;
+}
+
+.call-truck__when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s1) var(--s3);
+}
+
+.call-truck__overdue {
+  font-size: 13px;
+  font-weight: 600;
+  color: #ff8b96;
+}
+
+.call-truck__chance {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.call-truck__chance--likely {
+  color: var(--amber);
+  font-weight: 600;
+}
+
+.call-truck__lines {
+  font-size: 14px;
+}
+
+.call-truck__meta,
+.call-truck__slack {
+  font-size: 13px;
+  color: var(--ink-mute);
+}
+
+.call-truck__meta .mono {
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.call-truck__price {
+  display: grid;
+  justify-items: end;
+  align-content: start;
+  gap: var(--s1);
+}
+
+.call-truck__label {
+  font-size: 12px;
+  color: var(--ink-mute);
+}
+
+.call-truck__promise-btn {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+/* A promise */
+.call-promise {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s3);
+  align-items: start;
+  padding: var(--s2) var(--s3);
+  border-radius: var(--radius-s);
+  background: rgba(63, 167, 230, 0.08);
+}
+
+.call-promise p {
+  margin: 0;
+}
+
+.call-promise__status {
+  padding: 1px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ice);
+  box-shadow: inset 0 0 0 1px var(--ice-deep);
+}
+
+.call-promise--kept {
+  background: rgba(127, 224, 181, 0.08);
+}
+
+.call-promise--kept .call-promise__status {
+  color: var(--mint);
+  box-shadow: inset 0 0 0 1px rgba(127, 224, 181, 0.6);
+}
+
+.call-promise--broken {
+  background: rgba(255, 77, 94, 0.08);
+}
+
+.call-promise--broken .call-promise__status {
+  color: #ff8b96;
+  box-shadow: inset 0 0 0 1px rgba(255, 77, 94, 0.6);
+}
+
+.call-promise__text {
+  display: grid;
+  gap: 2px;
+  font-size: 14px;
+}
+
+.call-promise__verdict {
+  color: var(--ink);
+}
+
+.call-promise__truck,
+.call-promise__note,
+.call-promise__meta {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.call-promise__meta {
+  color: var(--ink-mute);
+}
+
+.call-promise__meta a {
+  color: var(--ink-soft);
+}
+
+.call__promise-list {
+  display: grid;
+  gap: var(--s2);
+  margin-bottom: var(--s4);
+}
+
+/* The form to write a promise down */
+.call-promise-form {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s3);
+  align-items: end;
+  padding: var(--s3);
+  border-radius: var(--radius-s);
+  border: 1px dashed var(--line-strong);
+}
+
+.call-promise-form label {
+  display: grid;
+  gap: var(--s1);
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.call-promise-form label small {
+  color: var(--ink-mute);
+}
+
+.call-promise-form input,
+.call-promise-form textarea {
+  font: inherit;
+  font-size: 15px;
+  padding: 6px 10px;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--line-strong);
+  background: var(--night-800);
+  color: var(--ink);
+  color-scheme: dark;
+}
+
+.call-promise-form input {
+  box-sizing: border-box;
+  height: var(--control-h);
+}
+
+.call-promise-form textarea {
+  resize: vertical;
+}
+
+.call-promise-form__go {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: var(--s2);
+}
+
+.call-promise-form__error {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 13px;
+  color: #ff8b96;
+}
+
+@media (max-width: 560px) {
+  .call-truck,
+  .call-promise-form {
+    grid-template-columns: 1fr;
+  }
+
+  .call-truck__price {
+    justify-items: start;
+  }
+}
+
+/* On paper: the sheet in black on white, without the buttons and forms */
+@media print {
+  .call {
+    color: #000;
+  }
+
+  .call .panel {
+    background: none;
+    box-shadow: none;
+    border: none;
+    padding: 0;
+  }
+
+  .call .page-header__back,
+  .call__actions,
+  .call-truck__promise-btn,
+  .call-promise-form,
+  .call__how,
+  .call .back-link {
+    display: none !important;
+  }
+
+  .call__headline,
+  .call-truck__lines,
+  .call-promise__verdict,
+  .call h1,
+  .call h2 {
+    color: #000;
+  }
+
+  .call-truck {
+    border: 1px solid #999;
+    background: none;
+  }
+
+  /* Colours fade on paper: the figures and the chances print in black */
+  .call .impact-figure {
+    color: #000;
+    background: none;
+    box-shadow: inset 0 0 0 1px #000;
+  }
+
+  .call__total,
+  .call-truck__chance,
+  .call-truck__chance--likely,
+  .call-truck__overdue,
+  .call .section-title .hint {
+    color: #000;
+  }
+
+  .call-truck__meta,
+  .call-truck__slack,
+  .call-truck__label,
+  .call-promise__meta,
+  .call-promise__note,
+  .call-promise__truck,
+  .call__record {
+    color: #333;
+  }
+}

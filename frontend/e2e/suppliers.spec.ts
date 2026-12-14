@@ -29,6 +29,36 @@ test.describe('Suppliers', () => {
     await expect(page).toHaveURL(/#\/suppliers\/SUP-0002$/)
   })
 
+  test('a truck opens to what it costs if it is late: free up to its slack, the price past it', async ({ page }) => {
+    await page.goto('/#/suppliers')
+    const truck = page.locator('[data-shipment]').first()
+    const toggle = truck.getByRole('button', { name: /If late/ })
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+
+    // The example of the contract: promised for Dec 15, 9 days to spare
+    const delay = page.locator('.delay')
+    await expect(delay.locator('.delay__slack')).toContainText('Promised for Dec 15: it can be 9 days late and still be here by Dec 24.')
+    const slider = delay.getByLabel('If it is')
+    await expect(delay.locator('.delay__days')).toHaveText('1 day late')
+    await expect(delay.locator('.delay__then')).toHaveText('still here by Dec 24: no baskets lost')
+    await slider.fill('9')
+    await expect(delay.locator('.delay__then')).toHaveText('still here by Dec 24: no baskets lost')
+    await slider.fill('10')
+    await expect(delay.locator('.delay__days')).toHaveText('10 days late')
+    await expect(delay.locator('.delay__then')).toHaveText('not here by Dec 24: 81 baskets, $4,629')
+
+    // The count behind the price, with the same rows as a to-do of Today
+    await delay.locator('.delay__how summary').click()
+    await expect(delay.locator('.delay__how summary')).toHaveText('Not here by Dec 24: 81 baskets, $4,629')
+    await expect(delay.locator('.impact__summary')).toBeVisible()
+    await expect(delay.locator('.impact__how')).toContainText('How it is counted.')
+
+    await toggle.click()
+    await expect(delay).toHaveCount(0)
+  })
+
   test('logs a late-delivery issue with a suggested title', async ({ page }) => {
     await page.goto('/#/suppliers/SUP-0001')
     // The example list has an open issue about this supplier

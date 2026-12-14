@@ -17,8 +17,10 @@
 
 .lots__picker select {
   min-width: 320px;
-  padding: 10px 14px;
-  border-radius: var(--radius);
+  box-sizing: border-box;
+  height: var(--control-h);
+  padding: 0 14px;
+  border-radius: var(--radius-s);
   border: 1px solid var(--line-strong);
   background: var(--night-700);
   color: var(--ink);

@@ -1,0 +1,187 @@
+/* The contest checklist */
+.contest-score {
+  display: flex;
+  align-items: center;
+  gap: var(--s5);
+  padding: var(--s5) var(--s6);
+  margin-bottom: var(--s6);
+  border-radius: var(--radius-l);
+  border: 1px solid var(--line);
+  background: rgba(127, 224, 181, 0.06);
+}
+
+.contest-score--short {
+  background: rgba(255, 200, 97, 0.07);
+}
+
+.contest-score__num {
+  font-family: var(--font-display);
+  font-size: 52px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--mint);
+}
+
+.contest-score--short .contest-score__num {
+  color: var(--amber);
+}
+
+.contest-score__of {
+  font-size: 28px;
+  color: var(--ink-mute);
+}
+
+.contest-score__text {
+  display: grid;
+  gap: 2px;
+  font-size: 15px;
+}
+
+.contest-score__text .muted {
+  font-size: 13px;
+}
+
+.contest-score__lights {
+  display: flex;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.contest-score__lights i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+
+.contest-score__lights .is-ok {
+  background: var(--mint);
+  box-shadow: 0 0 12px rgba(127, 224, 181, 0.8);
+}
+
+.contest-score__lights .is-off {
+  background: var(--night-600);
+  box-shadow: inset 0 0 0 2px var(--amber);
+}
+
+.contest-tasks {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--s5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.contest-task {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  border-top: 3px solid var(--mint);
+}
+
+.contest-task--off {
+  border-top-color: var(--amber);
+}
+
+.contest-task p {
+  margin: 0;
+}
+
+.contest-task__head {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.contest-task__head h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.contest-task__number {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(255, 122, 92, 0.14);
+  color: var(--coral);
+  font-weight: 700;
+}
+
+.contest-task__check {
+  margin-left: auto;
+  flex: none;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.contest-task__check--ok {
+  background: rgba(127, 224, 181, 0.14);
+  color: var(--mint);
+}
+
+.contest-task__check--off {
+  background: rgba(255, 200, 97, 0.14);
+  color: var(--amber);
+}
+
+.contest-task__asks {
+  font-size: 14px;
+  color: var(--ink-mute);
+}
+
+.contest-task__value {
+  font-size: 18px;
+  line-height: 1.4;
+  font-weight: 600;
+}
+
+.contest-task__how summary {
+  width: max-content;
+  font-size: 14px;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.contest-task__how p {
+  margin-top: var(--s2);
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+.contest-task__go {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-top: auto;
+  padding-top: var(--s2);
+}
+
+@media (max-width: 860px) {
+  .contest-tasks {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .contest-score {
+    flex-wrap: wrap;
+    gap: var(--s3) var(--s4);
+    padding: var(--s4);
+  }
+  .contest-score__lights {
+    display: none;
+  }
+  .contest-task__head {
+    flex-wrap: wrap;
+  }
+  .contest-task__check {
+    margin-left: 0;
+  }
+}

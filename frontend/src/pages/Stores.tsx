@@ -62,7 +62,7 @@ function Conclusion({ list }: { list: StoreList }) {
           route and carrier before blaming the suppliers.
         </p>
       )}
-      {even && <Link to="/suppliers" className="btn btn-small">See the suppliers →</Link>}
+      {even && <Link to="/suppliers" className="btn">See the suppliers →</Link>}
     </div>
   )
 }
