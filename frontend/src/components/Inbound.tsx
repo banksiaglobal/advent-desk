@@ -2,7 +2,7 @@
 // The chance comes from the IntegratedML model LateDelivery. A row opens to what the
 // truck costs if it is late (GET /shipments/{id}/delay).
 
-import { Fragment, useId, useState } from 'react'
+import { Fragment, useEffect, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useShipmentDelay } from '../api/hooks'
 import type { InboundShipmentList, ShipmentDelay } from '../api/types'
@@ -26,14 +26,20 @@ function Chance({ s }: { s: Shipment }) {
   )
 }
 
-export function InboundTable({ shipments, showSupplier = true, limit }: {
+export function InboundTable({ shipments, showSupplier = true, limit, opened }: {
   shipments: Shipment[]
   showSupplier?: boolean
   limit?: number
+  /** A truck to open at once, with its price if late: the one an alert is about */
+  opened?: string
 }) {
   const rows = limit ? shipments.slice(0, limit) : shipments
   // One truck open at a time: its answer is asked for when it opens
-  const [open, setOpen] = useState<string | null>(null)
+  const [open, setOpen] = useState<string | null>(opened ?? null)
+  // The truck an alert is about is brought into view
+  useEffect(() => {
+    if (opened) document.querySelector(`[data-shipment="${CSS.escape(opened)}"]`)?.scrollIntoView({ block: 'center' })
+  }, [opened])
   const cols = {
     ['--cols' as string]: showSupplier
       ? '1.6fr 0.8fr 0.7fr 0.7fr 1.6fr 1.3fr 96px'

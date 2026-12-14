@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request, type Loaded, type Query } from './client'
 import { usePreviewDay } from '../lib/preview'
 import type {
-  Advent, BasketDetail, CallSheet, NewPromise, SupplierPromise, BasketList, Humidity, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, NewIssue, NextLot, StoreList, SupplierDetail,
+  Advent, AlertList, AlertSettings, BasketDetail, CallSheet, NewPromise, SupplierPromise, BasketList, Humidity, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, NewIssue, NextLot, StoreList, SupplierDetail,
   ShipmentDelay, SimilarCase, Summary, SupplierList, InboundShipmentList, Today, Writeoff, WriteoffResult,
 } from './types'
 
@@ -191,4 +191,68 @@ export function useResolveIssue() {
     },
     (answer, { issue }) => ({ ...issue, status: 'closed', closedAt: answer.closedAt ?? new Date().toISOString() }),
   )
+}
+
+// Alerts (GET /alerts): kept on the desk until read, the same whatever day Sam looks
+// at, so they are asked for without ?today=. Every event reads them again (LiveEvents).
+type AlertChannelName = 'email' | 'telegram'
+
+export const useAlerts = (query: Query = {}, enabled = true) =>
+  useQuery({
+    queryKey: ['/alerts', query],
+    queryFn: () => request<AlertList>('GET', '/alerts', { query, anyDay: true }),
+    enabled,
+  })
+
+export const useAlertSettings = () =>
+  useQuery({
+    queryKey: ['/alerts/settings'],
+    queryFn: () => request<AlertSettings>('GET', '/alerts/settings', { anyDay: true }),
+  })
+
+/** POST /alerts/read: the named alerts, or all of them. One mark for the whole desk */
+export function useMarkAlertsRead() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (which: { ids: number[] } | { all: true }) =>
+      request<{ marked: number; unread: number; total: number }>('POST', '/alerts/read', { body: which }),
+    onSuccess: ({ sample }, which) => {
+      if (!sample) {
+        client.invalidateQueries({ queryKey: ['/alerts'] })
+        return
+      }
+      // A sample answer marks nothing: the cache is marked instead, so the bell moves
+      const ids = 'ids' in which ? new Set(which.ids) : null
+      client.setQueriesData<Loaded<AlertList>>({ queryKey: ['/alerts'] }, (old) => {
+        if (!old) return old
+        const alerts = old.data.alerts.map((a) => (!ids || ids.has(a.id) ? { ...a, read: true } : a))
+        const marked = old.data.alerts.filter((a) => !a.read && (!ids || ids.has(a.id))).length
+        return { ...old, data: { ...old.data, alerts, unread: Math.max(0, old.data.unread - marked) } }
+      })
+    },
+  })
+}
+
+/** PUT /alerts/settings: a threshold, or a channel on or off. The rules look again at once */
+export function useSetAlertSettings() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { thresholds?: Partial<AlertSettings['thresholds']>; channels?: Partial<Record<AlertChannelName, { enabled: boolean }>> }) =>
+      request<AlertSettings & { raised?: number }>('PUT', '/alerts/settings', { body }),
+    onSuccess: ({ sample }) => {
+      if (!sample) client.invalidateQueries()
+    },
+  })
+}
+
+/** POST /alerts/test: one test message over a channel */
+export function useTestAlertChannel() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (channel: AlertChannelName) =>
+      request<{ channel: AlertChannelName; sent: boolean; error: string | null; state: string }>('POST', '/alerts/test', { body: { channel } }),
+    onSuccess: ({ sample }) => {
+      if (!sample) client.invalidateQueries({ queryKey: ['/alerts/settings'] })
+    },
+  })
 }

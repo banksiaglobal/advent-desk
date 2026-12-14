@@ -11,7 +11,11 @@ export function screenPath(target: Screen, params: DeskEvent['params'] = {}): st
     case 'lots':
       return params.item ? `/lots?item=${encodeURIComponent(params.item)}` : '/lots'
     case 'suppliers':
-      return params.supplier ? `/suppliers/${encodeURIComponent(params.supplier)}` : '/suppliers'
+      // An alert about a truck opens the truck on the supplier card, with its price if late
+      if (!params.supplier) return '/suppliers'
+      return params.shipment
+        ? `/suppliers/${encodeURIComponent(params.supplier)}?shipment=${encodeURIComponent(params.shipment)}`
+        : `/suppliers/${encodeURIComponent(params.supplier)}`
     case 'issues':
       // Among all issues: one that was just closed is not among the open ones
       return params.issue ? `/issues?status=all&issue=${encodeURIComponent(params.issue)}` : '/issues'

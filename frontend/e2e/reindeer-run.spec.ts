@@ -33,10 +33,13 @@ test.describe('Reindeer Run on Today', () => {
 
   test('space starts a run without scrolling the page', async ({ page }) => {
     const game = page.getByRole('application', { name: /Help Dasher deliver the gifts/ })
+    // Focus may bring the game into view (the unread alerts stand above it): the
+    // page must not move after that
     await game.focus()
+    const before = await page.evaluate(() => window.scrollY)
     await page.keyboard.press('Space')
     await expect(game).toHaveAttribute('data-state', 'running')
-    expect(await page.evaluate(() => window.scrollY)).toBe(0)
+    expect(await page.evaluate(() => window.scrollY)).toBe(before)
   })
 
   test('Dasher leaves Santa for the field, Santa stays, and Dasher comes back on another page', async ({ page }) => {
