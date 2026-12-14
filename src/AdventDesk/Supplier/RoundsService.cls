@@ -15,7 +15,8 @@ Method OnProcessInput(pInput As %RegisteredObject, Output pOutput As %Registered
     if $isobject(report) && (report.asked > 0) $$$LOGINFO("Asked the suppliers of "_report.asked_" truck(s) at risk")
     if $$$ISERR(sc) $$$LOGSTATUS(sc)
     // Answers in the chat: "A1B2C3 2026-12-17"
-    if ##class(AdventDesk.Alerts.Channels).Enabled("telegram") {
+    // No question goes to a chat that is kept for the alerts, so no answer is read there
+    if ##class(AdventDesk.Supplier.Desk).Over("telegram") {
         do ##class(AdventDesk.Supplier.Telegram).Read(.replies)
         for n = 1:1:+$get(replies) {
             do ..Hand(replies(n), .result)
