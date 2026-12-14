@@ -1,10 +1,11 @@
 // The trucks on the road, big (GET /shipments/map): the map, the trucks to watch first
 // beside it and the card of the one chosen. ?truck=<id> chooses one, so a link can.
 
+import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useShipmentMap } from '../api/hooks'
 import type { MapTruck, TruckMap } from '../api/types'
-import { MapLegend, TONE_LABEL, TruckMapView, truckTone } from '../components/TruckMap'
+import { LayerToggles, START_LAYERS, TONE_LABEL, TruckMapView, truckTone, type Layers } from '../components/TruckMap'
 import { ErrorState, Loading, PageHeader, Stat } from '../components/ui'
 import { fmtDay, fmtInt, fmtMoment, plural } from '../lib/format'
 import { screenPath } from '../lib/routes'
@@ -22,6 +23,7 @@ export function TruckMapPage() {
   const map = useShipmentMap()
   const [params, setParams] = useSearchParams()
   const chosen = params.get('truck')
+  const [layers, setLayers] = useState<Layers>(START_LAYERS)
 
   if (map.isPending) return <div className="page"><Loading what="Finding the trucks" /></div>
   if (map.isError) return <div className="page"><PageHeader code="MAP" title="Trucks on the road" /><ErrorState error={map.error} /></div>
@@ -46,8 +48,8 @@ export function TruckMapPage() {
 
       <div className="map-page__body">
         <section className="panel map-page__map">
-          <TruckMapView data={m} selected={chosen} onSelect={(id) => choose(id === chosen ? null : id)} popup={(t) => <TruckBrief truck={t} />} />
-          <MapLegend />
+          <LayerToggles data={m} layers={layers} onChange={setLayers} />
+          <TruckMapView data={m} layers={layers} selected={chosen} onSelect={(id) => choose(id === chosen ? null : id)} popup={(t) => <TruckBrief truck={t} />} />
           <MapNotes map={m} />
         </section>
 
@@ -58,7 +60,7 @@ export function TruckMapPage() {
             <>
           <div className="section-title"><h2>Watch first</h2><span className="hint">Late first</span></div>
               <ul className="map-list">
-                {watchOrder(m.trucks).map((t) => (
+                {watchOrder(m.trucks.filter((t) => layers[truckTone(t)])).map((t) => (
                   <li key={t.id}>
                     <button type="button" aria-pressed={t.id === chosen}
                       className={`map-list__item map-list__item--${truckTone(t)}${t.id === chosen ? ' is-on' : ''}`}

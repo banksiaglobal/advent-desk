@@ -26,3 +26,33 @@ test('the map opens from Suppliers and a truck opens its popup on the map', asyn
   await expect(page).not.toHaveURL(/truck=/)
   await expect(page.locator('.map-list')).toBeVisible()
 })
+
+test('the layers of the map switch trucks, plan and suppliers on and off', async ({ page }) => {
+  await page.route('https://maps.googleapis.com/**', (route) => route.abort())
+  await page.goto('/#/map')
+  const layers = page.getByRole('group', { name: 'Layers' })
+  const onTime = page.locator('.truck-map__truck--ok')
+  await expect(onTime.first()).toBeVisible()
+
+  await layers.getByRole('button', { name: /On time/ }).click()
+  await expect(onTime).toHaveCount(0)
+  await expect(layers.getByRole('button', { name: /On time/ })).toHaveAttribute('aria-pressed', 'false')
+
+  await expect(page.locator('.truck-map__plan')).toHaveCount(0)
+  await layers.getByRole('button', { name: 'Plan vs forecast' }).click()
+  await expect(page.locator('.truck-map__plan').first()).toBeVisible()
+
+  await layers.getByRole('button', { name: /Suppliers/ }).click()
+  await expect(page.locator('.truck-map__supplier')).toHaveCount(0)
+})
+
+test('a supplier on the map opens its popup with its trucks', async ({ page }) => {
+  await page.route('https://maps.googleapis.com/**', (route) => route.abort())
+  await page.goto('/#/map')
+  await page.locator('.truck-map__supplier').first().click()
+  const popup = page.getByRole('dialog', { name: 'Supplier' })
+  await expect(popup.locator('.supplier-brief__who')).not.toBeEmpty()
+  await expect(popup.getByRole('link', { name: 'Open the supplier →' })).toHaveAttribute('href', /#\/suppliers\/.+/)
+  await page.keyboard.press('Escape')
+  await expect(popup).toHaveCount(0)
+})
