@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { Coupon as CouponData } from '../api/types'
 import { fmtDay, fmtInt, fmtPct } from '../lib/format'
@@ -39,14 +39,48 @@ const SOURCE_LABEL: Record<CouponData['source'], string> = {
 
 type How = NonNullable<CouponData['how']>
 
+/** Where the card stands against its coupon */
+type Place = 'right top' | 'right bottom' | 'left top' | 'left bottom' | 'below' | 'above'
+
+/** Room between the coupon and its card, and to the edge of the screen */
+const GAP = 12
+
 /** A coupon of the Today screen: stub with barcode and code, body with the number.
  *  The whole coupon leads to its screen; the "i" beside the link opens how it is counted */
 export function Coupon({ coupon, sample }: { coupon: CouponData; sample?: boolean }) {
   const source = SOURCE_LABEL[coupon.source]
   const [open, setOpen] = useState(false)
+  const [place, setPlace] = useState<Place>('right top')
   const panelId = useId()
   const box = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
+  const panel = useRef<HTMLElement>(null)
+
+  // Beside the coupon, on the side with room. Down from its top when that fits on the
+  // screen, up from its bottom otherwise. A phone has no room beside: under or above
+  useLayoutEffect(() => {
+    if (!open) return
+    const choose = () => {
+      const coupon = box.current?.getBoundingClientRect()
+      if (!coupon) return
+      const width = coupon.width + GAP
+      const height = (panel.current?.offsetHeight ?? 0) + GAP
+      const side = window.innerWidth - coupon.right >= width ? 'right' : coupon.left >= width ? 'left' : null
+      if (side) {
+        const down = window.innerHeight - coupon.top >= height || window.innerHeight - coupon.top >= coupon.bottom
+        setPlace(`${side} ${down ? 'top' : 'bottom'}`)
+      } else {
+        setPlace(window.innerHeight - coupon.bottom >= height || window.innerHeight - coupon.bottom >= coupon.top ? 'below' : 'above')
+      }
+    }
+    choose()
+    window.addEventListener('scroll', choose, { passive: true })
+    window.addEventListener('resize', choose)
+    return () => {
+      window.removeEventListener('scroll', choose)
+      window.removeEventListener('resize', choose)
+    }
+  }, [open])
 
   // Closes on a click elsewhere and on Escape
   useEffect(() => {
@@ -99,7 +133,7 @@ export function Coupon({ coupon, sample }: { coupon: CouponData; sample?: boolea
           >
             i
           </button>
-          <section id={panelId} className="coupon-how" hidden={!open} aria-label={`How “${coupon.label}” is counted`}>
+          <section ref={panel} id={panelId} className={`coupon-how ${place.split(' ').map((p) => `coupon-how--${p}`).join(' ')}`} hidden={!open} aria-label={`How “${coupon.label}” is counted`}>
             <HowCounted how={coupon.how} unit={coupon.unit} />
           </section>
         </>
