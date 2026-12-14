@@ -353,6 +353,16 @@ export interface paths {
          *     build without this truck. It only reads: nothing is stored and nothing is
          *     written to SCO.
          *
+         *     `source` says where the figures are from. The options are always counted by
+         *     the desk, at once. When SCO has analysed the same truck in its scenario
+         *     analysis module on the same application date (`POST /shipments/{id}/scenario`),
+         *     an option SCO counted too and that came out the same there has the source
+         *     `sco-scenario-analysis` and names its snapshot; the answer as a whole has it
+         *     when every option does. Anything else is `desk`: no analysis yet, one that
+         *     waits or failed, a look ahead with `today`, a delay SCO was not asked about,
+         *     or data that has moved since. `scenario` is the newest analysis of the truck,
+         *     whatever its state, or null.
+         *
          *     The board counts what can be built by the horizon, not day by day, so a delay
          *     costs nothing while the truck is still here by then, and from the first day
          *     past it costs what not arriving costs. `slackDays` is that edge: the number of
@@ -368,6 +378,103 @@ export interface paths {
         get: operations["getShipmentDelay"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shipments/{id}/scenario": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Have SCO analyse what a late truck costs, in its scenario analysis module
+         * @description Opens an issue of SCO Issue Management about the shipment ("What if the truck
+         *     due Dec 18 from Cocoa Ridge Chocolatiers is late?") and has SCO analyse it with
+         *     the template `ShipmentDelay` of its scenario analysis module. SCO builds one
+         *     snapshot of its data per possibility, changes the shipment there and only
+         *     there (its arrival moves by 1, 2 and 3 days and by the first delay that carries
+         *     it past the horizon; in the last snapshot the shipment is gone), and counts in
+         *     each what the plan loses. The count is the one of `GET /shipments/{id}/delay`,
+         *     run on the snapshot.
+         *
+         *     SCO does this in its production: the answer here says `status: queued` and
+         *     comes at once (202). SCO starts an analysis within half a minute, behind
+         *     the issues it was asked about before, and takes a few seconds. Then
+         *     `GET /shipments/{id}/delay` carries the result in `scenario` and names SCO as
+         *     the `source` of its figures, and the issue in SCO lists the scenarios.
+         *
+         *     What follows depends on the figures. When no possibility loses a basket the
+         *     desk closes the issue with a note. When one does, the desk chooses the
+         *     possibility SCO recommends (the shortest delay that loses baskets) and SCO
+         *     starts the call action of the template: a Workflow task for the warehouse
+         *     manager to call the supplier, `GET /tasks`. Answering the task closes the issue.
+         *
+         *     A truck has one such analysis at a time: asked again while it runs or while
+         *     its task is open, the same one comes back with 200 and `started: false`.
+         *     `days` adds one more delay to try. It does not go with `today`.
+         */
+        post: operations["askShipmentScenario"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Workflow tasks of the warehouse manager
+         * @description The tasks SCO Workflow holds for the role "Warehouse manager". A task is made
+         *     by the call action of a scenario analysis (`POST /shipments/{id}/scenario`)
+         *     that found baskets at stake: call the supplier about the truck. It names the
+         *     truck, the issue of SCO it belongs to and what SCO counted. The same tasks are
+         *     in the Workflow Inbox of the IRIS portal for a user of that role.
+         *     A truck has one open task at most.
+         */
+        get: operations["getTasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer a task with what the supplier said
+         * @description Completes the Workflow task in SCO. The process of the production that
+         *     waits for it goes on: it writes the answer down and tells SCO, and SCO closes
+         *     the issue of the scenario analysis with the answer as its resolution note.
+         *     With `new-date` the day the supplier named becomes a promise
+         *     (`GET /suppliers/{id}/promises`), which the desk checks with the daily feed;
+         *     a truck that has an open promise already keeps that one.
+         *
+         *     `POST /suppliers/{id}/promises` for a truck with an open task answers the
+         *     task the same way, so a promise written down on the call sheet needs no
+         *     second step here.
+         */
+        post: operations["completeTask"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1017,7 +1124,7 @@ export interface components {
         Error: {
             error: {
                 /** @enum {string} */
-                code: "bad_request" | "not_found" | "not_implemented" | "sco_unavailable" | "internal";
+                code: "bad_request" | "not_found" | "conflict" | "rate_limited" | "not_implemented" | "sco_unavailable" | "internal";
                 message: string;
             };
         };
@@ -1584,7 +1691,176 @@ export interface components {
                 /** @example 1 day late */
                 label: string;
                 impact: components["schemas"]["Impact"];
+                source?: components["schemas"]["FigureSource"];
+                /** @description The possibility of the scenario analysis of SCO that has this figure; null when the source is desk */
+                scenario?: {
+                    /** @description The snapshot SCO counted it on, `snapshotId` of the report of `GET /api/SC/scsam/v1/scenarioanalysis/{id}` */
+                    snapshotId: string;
+                    /** @description Its number among the scenarios of the issue in SCO */
+                    option: number;
+                } | null;
             }[];
+            source?: components["schemas"]["FigureSource"];
+            /** @description The newest scenario analysis SCO made of this truck, null when it was never asked. `source`, `scenario` and their counterparts in `options` are in every answer; they are not in `required` because the first example is older than they are */
+            scenario?: components["schemas"]["ShipmentScenario"] | null;
+        };
+        /**
+         * @description sco-scenario-analysis: counted by SCO on a snapshot of its scenario analysis module, and the same as the count of the desk. desk: counted by the desk itself
+         * @enum {string}
+         */
+        FigureSource: "sco-scenario-analysis" | "desk";
+        ShipmentScenario: {
+            shipmentId: string;
+            supplierId: string;
+            supplierName: string;
+            /**
+             * @description queued: SCO has not answered yet. complete: the figures are there. failed: SCO did not answer, see message
+             * @enum {string}
+             */
+            status: "queued" | "complete" | "failed";
+            /** @description Why it failed */
+            message: string | null;
+            /** @enum {string} */
+            source: "sco-scenario-analysis";
+            /**
+             * @description The template of the scenario analysis module, `GET /api/SC/scsam/v1/templates/ShipmentDelay`
+             * @example ShipmentDelay
+             */
+            template: string;
+            /**
+             * @description The issue of SCO Issue Management the analysis belongs to; it lists the scenarios
+             * @example ISS-1011
+             */
+            issueId: string;
+            /** @description `GET /api/SC/scsam/v1/scenarioanalysis/{id}` is the report of SCO */
+            scenarioAnalysisId: string;
+            /**
+             * Format: date
+             * @description The application date it was counted on
+             */
+            askedOn: string;
+            /** Format: date */
+            horizon: string;
+            /** Format: date-time */
+            askedAt: string;
+            /** Format: date-time */
+            completedAt: string | null;
+            /** @description Complete and counted on today's application date: only then can a figure of GET /shipments/{id}/delay have SCO as its source */
+            fresh: boolean;
+            /** @description One per possibility, as SCO numbered them; empty until the analysis is complete */
+            options: components["schemas"]["ScenarioOption"][];
+            /** @description The option SCO recommends by the comparison rule of the template: the shortest delay that loses baskets. Null when none does */
+            recommendedOption: number | null;
+            /** @description What the recommended option loses; zero when none loses anything. Null until the analysis is complete */
+            atStake: {
+                /** @example USD */
+                currency: string;
+                baskets: number;
+                revenue: number;
+                /** @example 44 baskets, $2,505 */
+                display: string;
+            } | null;
+            /**
+             * @description none: nothing at stake, the issue is closed. task: the warehouse manager is asked to call. Null until the analysis is complete
+             * @enum {string|null}
+             */
+            followUp: "none" | "task" | null;
+            task: components["schemas"]["Task"] | null;
+            /** @description In the answer of POST /shipments/{id}/scenario only: true when this call started the analysis */
+            started?: boolean;
+        };
+        ScenarioOption: {
+            option: number;
+            /** @description Days late; null for the truck that does not arrive */
+            days: number | null;
+            /**
+             * @description The transformation rule of the template that made the snapshot
+             * @enum {string}
+             */
+            rule: "ShipmentArrivesLate" | "ShipmentDoesNotArrive";
+            snapshotId: string;
+            /** @description Gift baskets of the plan that cannot be built by the horizon */
+            baskets: number;
+            revenue: number;
+            /** @example 44 baskets, $2,505 */
+            display: string;
+            recommended: boolean;
+        };
+        Task: {
+            /** @description The id of the task in SCO Workflow */
+            id: number;
+            /** @enum {string} */
+            status: "open" | "done";
+            /**
+             * @description The Workflow role the task is for
+             * @example Warehouse manager
+             */
+            role: string;
+            /** @example Call Cocoa Ridge Chocolatiers about the truck due Dec 18: 44 baskets, $2,505 at stake */
+            subject: string;
+            /** @description What SCO counted for each delay, and what to ask */
+            message: string;
+            shipmentId: string;
+            supplierId: string;
+            supplierName: string;
+            issueId: string;
+            scenarioAnalysisId: string;
+            /** @enum {string} */
+            source: "sco-scenario-analysis";
+            /** @description At stake by the recommended option of the analysis */
+            baskets: number;
+            revenue: number;
+            /** @example USD */
+            currency: string;
+            display: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description The answers the task takes */
+            outcomes: components["schemas"]["TaskOutcome"][];
+            outcome: components["schemas"]["TaskOutcome"] | null;
+            /**
+             * Format: date
+             * @description The day the supplier named
+             */
+            promisedDate: string | null;
+            note: string | null;
+            /** @description The answer in a sentence; the resolution note of the issue in SCO */
+            answer: string | null;
+            answeredBy: string | null;
+            /** Format: date-time */
+            answeredAt: string | null;
+            /** @description The promise the named day became, `id` of `GET /suppliers/{id}/promises` */
+            promiseId: number | null;
+            /**
+             * @description The screen that shows what the task is about
+             * @example suppliers
+             */
+            target: string;
+            params: {
+                [key: string]: string;
+            };
+        };
+        /** @enum {string} */
+        TaskOutcome: "on-time" | "new-date" | "not-coming" | "no-answer";
+        TaskAnswer: {
+            outcome: components["schemas"]["TaskOutcome"];
+            /**
+             * Format: date
+             * @description With new-date: the day the supplier named, today or later
+             */
+            date?: string | null;
+            note?: string | null;
+        };
+        TaskList: {
+            /** Format: date */
+            today: string;
+            /** @example Warehouse manager */
+            role: string;
+            counts: {
+                open: number;
+                done: number;
+            };
+            tasks: components["schemas"]["Task"][];
         };
         /**
          * @description open: not checked yet. kept: the truck arrived on or before the promised day. broken: the promised day passed without the truck, or it arrived later
@@ -1735,6 +2011,8 @@ export interface components {
                 };
                 /** @description The newest promise about this truck: open, or broken with the truck still not here. Null when nothing was promised */
                 promise: components["schemas"]["Promise"] | null;
+                /** @description The open task to call about this truck, from a scenario analysis of SCO (`GET /tasks`); null when there is none. In every answer; not in `required` because the first example is older than it is */
+                task?: components["schemas"]["Task"] | null;
             }[];
             /** @description The promises the desk has not checked yet, newest first */
             openPromises: components["schemas"]["Promise"][];
@@ -1967,6 +2245,13 @@ export interface components {
              *     `lots.writtenOff`: expired lots were written off.
              *     `delivery.late`: supply deliveries of a supplier arrived after their
              *     committed day, one event per supplier and day.
+             *     `task.opened`: a scenario analysis of SCO found baskets at stake and the
+             *     warehouse manager has a Workflow task to call the supplier (`GET /tasks`),
+             *     as `{ id: 9, at: "2026-12-14T12:19:23Z", type: task.opened, title: "New
+             *     task: Call North Pole Confections about the truck due Dec 15: 80 baskets,
+             *     $4,554 at stake", target: suppliers, params: { supplier: SUP-0001, task:
+             *     235 } }`.
+             *     `task.done`: the task was answered, the title says how.
              *     `promise.kept`: the truck a supplier promised on the phone arrived by the
              *     promised day (`POST /suppliers/{id}/promises`), one event per promise,
              *     as `{ id: 47, at: "2026-12-13T15:30:15Z", type: promise.kept, title:
@@ -3312,6 +3597,410 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    askShipmentScenario: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description `id` of a shipment of `GET /shipments/inbound`
+                 * @example feed-20261212-ss-027
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                /**
+                 * @example {
+                 *       "days": 5
+                 *     }
+                 */
+                "application/json": {
+                    /** @description One more delay to try, in days */
+                    days?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The truck has an analysis that is not over yet, this one */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "shipmentId": "feed-20261212-ss-027",
+                     *       "supplierId": "SUP-0003",
+                     *       "supplierName": "Cocoa Ridge Chocolatiers",
+                     *       "status": "complete",
+                     *       "message": null,
+                     *       "source": "sco-scenario-analysis",
+                     *       "template": "ShipmentDelay",
+                     *       "issueId": "ISS-1011",
+                     *       "scenarioAnalysisId": "5E23F2D8-F7BA-11F1-A0CD-86498080CA9A",
+                     *       "askedOn": "2026-12-14",
+                     *       "horizon": "2026-12-24",
+                     *       "askedAt": "2026-12-14T12:32:04Z",
+                     *       "completedAt": "2026-12-14T12:32:43Z",
+                     *       "fresh": true,
+                     *       "options": [
+                     *         {
+                     *           "option": 1,
+                     *           "days": 1,
+                     *           "rule": "ShipmentArrivesLate",
+                     *           "snapshotId": "70BB525F-F7BA-11F1-A0CD-86498080CA9A",
+                     *           "baskets": 0,
+                     *           "revenue": 0,
+                     *           "display": "No baskets lost",
+                     *           "recommended": false
+                     *         },
+                     *         {
+                     *           "option": 2,
+                     *           "days": 2,
+                     *           "rule": "ShipmentArrivesLate",
+                     *           "snapshotId": "7136E9C5-F7BA-11F1-A0CD-86498080CA9A",
+                     *           "baskets": 0,
+                     *           "revenue": 0,
+                     *           "display": "No baskets lost",
+                     *           "recommended": false
+                     *         },
+                     *         {
+                     *           "option": 3,
+                     *           "days": 3,
+                     *           "rule": "ShipmentArrivesLate",
+                     *           "snapshotId": "71AE48D2-F7BA-11F1-A0CD-86498080CA9A",
+                     *           "baskets": 0,
+                     *           "revenue": 0,
+                     *           "display": "No baskets lost",
+                     *           "recommended": false
+                     *         },
+                     *         {
+                     *           "option": 4,
+                     *           "days": 7,
+                     *           "rule": "ShipmentArrivesLate",
+                     *           "snapshotId": "7227252E-F7BA-11F1-A0CD-86498080CA9A",
+                     *           "baskets": 44,
+                     *           "revenue": 2504.56,
+                     *           "display": "44 baskets, $2,505",
+                     *           "recommended": true
+                     *         },
+                     *         {
+                     *           "option": 5,
+                     *           "days": null,
+                     *           "rule": "ShipmentDoesNotArrive",
+                     *           "snapshotId": "72A01F5A-F7BA-11F1-A0CD-86498080CA9A",
+                     *           "baskets": 44,
+                     *           "revenue": 2504.56,
+                     *           "display": "44 baskets, $2,505",
+                     *           "recommended": false
+                     *         }
+                     *       ],
+                     *       "recommendedOption": 4,
+                     *       "atStake": {
+                     *         "currency": "USD",
+                     *         "baskets": 44,
+                     *         "revenue": 2504.56,
+                     *         "display": "44 baskets, $2,505"
+                     *       },
+                     *       "followUp": "task",
+                     *       "task": {
+                     *         "id": 299,
+                     *         "status": "open",
+                     *         "role": "Warehouse manager",
+                     *         "subject": "Call Cocoa Ridge Chocolatiers about the truck due Dec 18: 44 baskets, $2,505 at stake",
+                     *         "message": "SCO counted what a late arrival of shipment feed-20261212-ss-027 costs the plan to Dec 24 (issue ISS-1011). 1 day late: no baskets lost. 2 days late: no baskets lost. 3 days late: no baskets lost. 7 days late: 44 baskets, $2,505 lost. Not here by Dec 24: 44 baskets, $2,505 lost. Ask Cocoa Ridge Chocolatiers when the truck arrives and answer here: On time, New date (with the day they name, YYYY-MM-DD), Not coming or No answer.",
+                     *         "shipmentId": "feed-20261212-ss-027",
+                     *         "supplierId": "SUP-0003",
+                     *         "supplierName": "Cocoa Ridge Chocolatiers",
+                     *         "issueId": "ISS-1011",
+                     *         "scenarioAnalysisId": "5E23F2D8-F7BA-11F1-A0CD-86498080CA9A",
+                     *         "source": "sco-scenario-analysis",
+                     *         "baskets": 44,
+                     *         "revenue": 2504.56,
+                     *         "currency": "USD",
+                     *         "display": "44 baskets, $2,505",
+                     *         "createdAt": "2026-12-14T12:32:49Z",
+                     *         "outcomes": [
+                     *           "on-time",
+                     *           "new-date",
+                     *           "not-coming",
+                     *           "no-answer"
+                     *         ],
+                     *         "outcome": null,
+                     *         "promisedDate": null,
+                     *         "note": null,
+                     *         "answer": null,
+                     *         "answeredBy": null,
+                     *         "answeredAt": null,
+                     *         "promiseId": null,
+                     *         "target": "suppliers",
+                     *         "params": {
+                     *           "supplier": "SUP-0003",
+                     *           "shipment": "feed-20261212-ss-027"
+                     *         }
+                     *       },
+                     *       "started": false
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ShipmentScenario"];
+                };
+            };
+            /** @description SCO has the issue and the analysis in its queue */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "shipmentId": "feed-20261214-ss-003",
+                     *       "supplierId": "SUP-0003",
+                     *       "supplierName": "Cocoa Ridge Chocolatiers",
+                     *       "status": "queued",
+                     *       "message": null,
+                     *       "source": "sco-scenario-analysis",
+                     *       "template": "ShipmentDelay",
+                     *       "issueId": "ISS-1017",
+                     *       "scenarioAnalysisId": "FC66F11D-F7BA-11F1-A0CD-86498080CA9A",
+                     *       "askedOn": "2026-12-14",
+                     *       "horizon": "2026-12-24",
+                     *       "askedAt": "2026-12-14T12:36:29Z",
+                     *       "completedAt": null,
+                     *       "fresh": false,
+                     *       "options": [],
+                     *       "recommendedOption": null,
+                     *       "atStake": null,
+                     *       "followUp": null,
+                     *       "task": null,
+                     *       "started": true
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ShipmentScenario"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            /** @description The desk has asked SCO for as many analyses today as it may (60 a day unless the setting scenarioDailyLimit says otherwise) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "The desk asks SCO for 60 scenario analyses a day at most, and today has had them. GET /shipments/{id}/delay answers from the count of the desk."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description SCO did not take the analysis, or does not have the template */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "sco_unavailable",
+                     *         "message": "SCO does not have the scenario analysis template ShipmentDelay. GET /shipments/{id}/delay answers from the count of the desk."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getTasks: {
+        parameters: {
+            query?: {
+                status?: "open" | "done" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tasks, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "today": "2026-12-14",
+                     *       "role": "Warehouse manager",
+                     *       "counts": {
+                     *         "open": 1,
+                     *         "done": 4
+                     *       },
+                     *       "tasks": [
+                     *         {
+                     *           "id": 299,
+                     *           "status": "open",
+                     *           "role": "Warehouse manager",
+                     *           "subject": "Call Cocoa Ridge Chocolatiers about the truck due Dec 18: 44 baskets, $2,505 at stake",
+                     *           "message": "SCO counted what a late arrival of shipment feed-20261212-ss-027 costs the plan to Dec 24 (issue ISS-1011). 1 day late: no baskets lost. 2 days late: no baskets lost. 3 days late: no baskets lost. 7 days late: 44 baskets, $2,505 lost. Not here by Dec 24: 44 baskets, $2,505 lost. Ask Cocoa Ridge Chocolatiers when the truck arrives and answer here: On time, New date (with the day they name, YYYY-MM-DD), Not coming or No answer.",
+                     *           "shipmentId": "feed-20261212-ss-027",
+                     *           "supplierId": "SUP-0003",
+                     *           "supplierName": "Cocoa Ridge Chocolatiers",
+                     *           "issueId": "ISS-1011",
+                     *           "scenarioAnalysisId": "5E23F2D8-F7BA-11F1-A0CD-86498080CA9A",
+                     *           "source": "sco-scenario-analysis",
+                     *           "baskets": 44,
+                     *           "revenue": 2504.56,
+                     *           "currency": "USD",
+                     *           "display": "44 baskets, $2,505",
+                     *           "createdAt": "2026-12-14T12:32:49Z",
+                     *           "outcomes": [
+                     *             "on-time",
+                     *             "new-date",
+                     *             "not-coming",
+                     *             "no-answer"
+                     *           ],
+                     *           "outcome": null,
+                     *           "promisedDate": null,
+                     *           "note": null,
+                     *           "answer": null,
+                     *           "answeredBy": null,
+                     *           "answeredAt": null,
+                     *           "promiseId": null,
+                     *           "target": "suppliers",
+                     *           "params": {
+                     *             "supplier": "SUP-0003",
+                     *             "shipment": "feed-20261212-ss-027"
+                     *           }
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["TaskList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+        };
+    };
+    completeTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description `id` of a task of `GET /tasks`
+                 * @example 324
+                 */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "outcome": "new-date",
+                 *       "date": "2026-12-14",
+                 *       "note": "Smoke test: the driver says tonight"
+                 *     }
+                 */
+                "application/json": components["schemas"]["TaskAnswer"];
+            };
+        };
+        responses: {
+            /** @description The task as it is now, done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": 324,
+                     *       "status": "done",
+                     *       "role": "Warehouse manager",
+                     *       "subject": "Call Harvest Hollow Nut Co. about the truck due Dec 16: 136 baskets, $7,744 at stake",
+                     *       "message": "SCO counted what a late arrival of shipment feed-20261212-ss-034 costs the plan to Dec 24 (issue ISS-1015). 1 day late: no baskets lost. 2 days late: no baskets lost. 3 days late: no baskets lost. 9 days late: 136 baskets, $7,744 lost. Not here by Dec 24: 136 baskets, $7,744 lost. Ask Harvest Hollow Nut Co. when the truck arrives and answer here: On time, New date (with the day they name, YYYY-MM-DD), Not coming or No answer.",
+                     *       "shipmentId": "feed-20261212-ss-034",
+                     *       "supplierId": "SUP-0004",
+                     *       "supplierName": "Harvest Hollow Nut Co.",
+                     *       "issueId": "ISS-1015",
+                     *       "scenarioAnalysisId": "A5DD0989-F7BA-11F1-A0CD-86498080CA9A",
+                     *       "source": "sco-scenario-analysis",
+                     *       "baskets": 136,
+                     *       "revenue": 7743.64,
+                     *       "currency": "USD",
+                     *       "display": "136 baskets, $7,744",
+                     *       "createdAt": "2026-12-14T12:34:49Z",
+                     *       "outcomes": [
+                     *         "on-time",
+                     *         "new-date",
+                     *         "not-coming",
+                     *         "no-answer"
+                     *       ],
+                     *       "outcome": "new-date",
+                     *       "promisedDate": "2026-12-14",
+                     *       "note": "Smoke test: the driver says tonight",
+                     *       "answer": "Harvest Hollow Nut Co. said the truck due Dec 16 arrives on Dec 14. Smoke test: the driver says tonight",
+                     *       "answeredBy": "sam",
+                     *       "answeredAt": "2026-12-14T12:34:49Z",
+                     *       "promiseId": 8,
+                     *       "target": "suppliers",
+                     *       "params": {
+                     *         "supplier": "SUP-0004",
+                     *         "shipment": "feed-20261212-ss-034"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            /** @description The task is answered already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "conflict",
+                     *         "message": "Task 324 is answered already: Harvest Hollow Nut Co. said the truck due Dec 16 arrives on Dec 14. Smoke test: the driver says tonight"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The production of SCO did not take the answer */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "sco_unavailable",
+                     *         "message": "The production did not take the answer: ERROR #5001: Workflow task 324 is completed already"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     listStores: {

@@ -5,7 +5,8 @@
 # the answers is checked. Run it on the host after `docker compose up -d`:
 #   scripts/smoke-test.sh
 # EXPECT_TODAY=YYYY-MM-DD also checks that the application date is the given one.
-# SMOKE_WRITE=1 also logs and closes two issues, writes a promise of a supplier down,
+# SMOKE_WRITE=1 also logs and closes two issues, has SCO analyse what a late truck
+# costs and answers the Workflow task that comes of it, writes a promise of a supplier down,
 # moves the humidity threshold and back, writes one expired lot off for real, lowers
 # the threshold of the late-chance alerts and back and marks every alert as read, and
 # looks for the events of all that. It changes the data for good, so it is
@@ -80,7 +81,9 @@ send() {
 
 # count_of <path> <text>: how many times the body has the text
 count_of() {
-  curl -s -u "$AUTH" "$BASE$1" | grep -oF -- "$2" | wc -l | tr -d ' '
+  local url="$BASE$1"
+  case "$1" in /api/* | /advent-desk/*) url="${BASE%/api/advent-desk/v1}$1" ;; esac
+  curl -s -u "$AUTH" "$url" | grep -oF -- "$2" | wc -l | tr -d ' '
 }
 
 # settle <path> <text> <count> [seconds]: waits until the body has the text that many
@@ -171,12 +174,20 @@ SHIPMENT="$(curl -s -u "$AUTH" "$BASE/shipments/inbound" | sed -n 's/.*"shipment
 if [ -n "$SHIPMENT" ]; then
   check "/shipments/$SHIPMENT/delay" 200 "\"today\":\"$TODAY\",\"horizon\":\"" "\"shipment\":{\"id\":\"$SHIPMENT\"" '"slackDays":' '"slack":"' '"options":[{"days":' '"label":"Not here by ' '"arrivesInTime":false' '"impact":{"kind":"'
   check "/shipments/$SHIPMENT/delay?days=45" 200 '"options":[{"days":' '"label":"Not here by '
+  # Every figure says where it is from: the scenario analysis of SCO when it has counted the same today, the desk otherwise
+  check "/shipments/$SHIPMENT/delay" 200 '"source":"' '"scenario":'
+  check "/shipments/$SHIPMENT/delay?days=45" 200 '"source":"desk","scenario":null},{"days":null' '],"source":"desk","scenario":'
   check "/shipments/$SHIPMENT/delay?days=0" 400 "'days' is a delay in whole days"
   check "/shipments/$SHIPMENT/delay?days=soon" 400 '"code":"bad_request"'
 else
   echo "skip /shipments/{id}/delay: no shipment is on the road"
 fi
 check "/shipments/no-such-shipment/delay" 404 'is not on the road'
+# The Workflow tasks of the warehouse manager, from the scenario analyses of SCO
+check "/tasks" 200 "{\"today\":\"$TODAY\",\"role\":\"Warehouse manager\",\"counts\":{\"open\":" '"tasks":['
+check "/tasks?status=all" 200 '"counts":{"open":'
+check "/tasks?status=later" 400 'status is open, done or all.'
+check "/api/SC/scsam/v1/templates/ShipmentDelay" 200 '"name":"ShipmentDelay"' 'ShipmentArrivesLate' 'ShipmentDoesNotArrive' 'Advent Desk truck call' 'Advent Desk baskets lost' 'AdventDesk.Scenario.Comparator'
 # Following a call through: the call sheet of a supplier and what it promised on the phone
 check "/suppliers/SUP-0001/call-sheet" 200 "{\"today\":\"$TODAY\",\"horizon\":\"" '"supplier":{"id":"SUP-0001","name":"North Pole Confections"' '"headline":"' '"impact":{"kind":"' '"trucks":[' '"openPromises":[' '"history":{"kept":'
 TRUCK="$(curl -s -u "$AUTH" "$BASE/suppliers/SUP-0001/call-sheet" | sed -n 's/.*"trucks":\[{"id":"\([^"]*\)".*/\1/p')"
@@ -692,6 +703,36 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
     fi
   fi
 
+  echo "SMOKE_WRITE=1: asking SCO what a late truck costs at $BASE"
+  # The truck that costs the most baskets when it does not arrive, the truck of the
+  # promise below aside. SCO analyses it in its production: one issue every half a
+  # minute, so the answer is looked for at the end of this script.
+  RISK=""; RISK_BASKETS=0
+  for id in $(curl -s -u "$AUTH" "$BASE/shipments/inbound" | grep -o '{"id":"[^"]*","supplierId"' | sed 's/{"id":"\([^"]*\)".*/\1/'); do
+    [ "$id" = "$TRUCK" ] && continue
+    [ -z "$RISK" ] && RISK="$id"
+    cost="$(curl -s -u "$AUTH" "$BASE/shipments/$id/delay" | sed -n 's/.*"label":"Not here by [^"]*","impact":{"kind":"[a-z]*","baskets":\([0-9]*\),.*/\1/p')"
+    if [ "${cost:-0}" -gt "$RISK_BASKETS" ]; then RISK="$id"; RISK_BASKETS="$cost"; fi
+  done
+  if [ -z "$RISK" ]; then
+    echo "skip POST /shipments/{id}/scenario: no shipment is on the road"
+  else
+    send "/shipments/$RISK/scenario" '{"days":0}' 400 "'days' is a delay in whole days"
+    send "/shipments/$RISK/scenario?today=$TODAY" '' 400 "'today' looks at a later day"
+    send "/shipments/no-such-shipment/scenario" '' 404 'is not on the road'
+    ASKED="$(curl -s -u "$AUTH" -X POST "$BASE/shipments/$RISK/scenario")"
+    SCENARIO_ISSUE="$(sed -n 's/.*"issueId":"\(ISS-[0-9]*\)".*/\1/p' <<<"$ASKED")"
+    if [ -z "$SCENARIO_ISSUE" ] || ! grep -qF "{\"shipmentId\":\"$RISK\"" <<<"$ASKED" || ! grep -qF '"source":"sco-scenario-analysis","template":"ShipmentDelay"' <<<"$ASKED"; then
+      echo "FAIL POST /shipments/$RISK/scenario: $(cut -c1-300 <<<"$ASKED")"; FAILED=1; SCENARIO_ISSUE=""
+    else
+      echo "ok   POST /shipments/$RISK/scenario: SCO analyses issue $SCENARIO_ISSUE ($RISK_BASKETS baskets wait for this truck)"
+      # Asked again, the same run answers
+      send "/shipments/$RISK/scenario" '' 200 "\"issueId\":\"$SCENARIO_ISSUE\"" '"started":false'
+      check "/shipments/$RISK/delay" 200 "\"scenario\":{\"shipmentId\":\"$RISK\"" "\"issueId\":\"$SCENARIO_ISSUE\""
+      check "/api/SC/scdata/v1/issues/$SCENARIO_ISSUE" 200 '"issueCategory":"supplier"' '"impactedObjectType":"SupplyShipment"' "\"impactedObjectId\":\"$RISK\"" '"description":"What if the truck '
+    fi
+  fi
+
   echo "SMOKE_WRITE=1: writing a promise of a supplier down at $BASE"
   # Sam calls North Pole Confections about its first truck and is promised it for today.
   # The promise is written into an issue of SCO: the one SCO raised about the supplier
@@ -809,6 +850,49 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
   # And everything is read
   send "/alerts/read" '{"all":true}' 200 '"marked":' '"unread":0'
   check "/alerts?unread=true" 200 '"unread":0' '"alerts":[]'
+fi
+
+# SCO has analysed the late truck by now, or does within some minutes: on a stack
+# that has just started the issues of the KPIs stand in front of it in the production.
+# Its figures are those of the desk, a truck that baskets wait for is a Workflow task
+# of the warehouse manager, and the answer to the task closes the issue.
+if [ -n "${SCENARIO_ISSUE:-}" ]; then
+  settle "/shipments/$RISK/delay" "\"status\":\"complete\",\"message\":null,\"source\":\"sco-scenario-analysis\",\"template\":\"ShipmentDelay\",\"issueId\":\"$SCENARIO_ISSUE\"" 1 600
+  check "/shipments/$RISK/delay" 200 "],\"source\":\"sco-scenario-analysis\",\"scenario\":{\"shipmentId\":\"$RISK\"" '"source":"sco-scenario-analysis","scenario":{"snapshotId":"' '"fresh":true' "\"atStake\":{\"currency\":\"USD\",\"baskets\":$RISK_BASKETS,"
+  check "/api/SC/scdata/v1/issues/$SCENARIO_ISSUE" 200 '"scenarios":[{"optionNumber":"1","optionName":"Option 1","description":"ShipmentArrivesLate ( delayDays : 1 )","supportingData":"AtStake : ' '"description":"ShipmentDoesNotArrive"' '"statusMessage":"Completed (supplier)"'
+  if [ "$RISK_BASKETS" = "0" ]; then
+    check "/shipments/$RISK/delay" 200 '"followUp":"none","task":null'
+    settle "/api/SC/scdata/v1/issues/$SCENARIO_ISSUE" '"status":"closed"' 1 30
+    check "/api/SC/scdata/v1/issues/$SCENARIO_ISSUE" 200 '"resolutionNote":"SCO scenario analysis: no basket of the plan to '
+  else
+    settle "/tasks" "\"shipmentId\":\"$RISK\"" 1 60
+    TASK="$(curl -s -u "$AUTH" "$BASE/tasks" | grep -o "{\"id\":[0-9]*,\"status\":\"open\",\"role\":\"Warehouse manager\",\"subject\":\"[^\"]*\",\"message\":\"[^\"]*\",\"shipmentId\":\"$RISK\"" | sed 's/{"id":\([0-9]*\),.*/\1/')"
+    if [ -z "$TASK" ]; then
+      echo "FAIL /tasks: no open task about $RISK"; FAILED=1
+    else
+      SUPPLIER_OF_RISK="$(curl -s -u "$AUTH" "$BASE/tasks" | grep -o "\"shipmentId\":\"$RISK\",\"supplierId\":\"[^\"]*\"" | sed 's/.*"supplierId":"\([^"]*\)"/\1/')"
+      check "/tasks" 200 "{\"id\":$TASK,\"status\":\"open\",\"role\":\"Warehouse manager\",\"subject\":\"Call " " at stake\",\"message\":\"SCO counted what a late arrival of shipment $RISK costs the plan to " "\"issueId\":\"$SCENARIO_ISSUE\"" "\"baskets\":$RISK_BASKETS," '"outcomes":["on-time","new-date","not-coming","no-answer"],"outcome":null'
+      check "/shipments/$RISK/delay" 200 "\"followUp\":\"task\",\"task\":{\"id\":$TASK,"
+      check "/suppliers/$SUPPLIER_OF_RISK/call-sheet" 200 "\"task\":{\"id\":$TASK,\"status\":\"open\""
+      # SCO has the issue wait for the call action of the template, and the task is in its Workflow
+      check "/api/SC/scdata/v1/issues/$SCENARIO_ISSUE" 200 '"status":"workflow action triggered"' '"resolutionNote":"Advent Desk plans for option '
+      check "/events?after=$LAST_EVENT&limit=200" 200 '"type":"task.opened","title":"New task: Call ' "\"task\":$TASK}"
+      send "/tasks/$TASK/complete" '{"outcome":"maybe"}' 400 "'outcome' is what the supplier said"
+      send "/tasks/$TASK/complete" '{"outcome":"new-date"}' 400 "the day the supplier named"
+      send "/tasks/$TASK/complete" "{\"outcome\":\"on-time\",\"date\":\"$TODAY\"}" 400 "goes with the outcome new-date only"
+      send "/tasks/999999999/complete" '{"outcome":"on-time"}' 404 'does not exist'
+      # The supplier names a day: the task is done, the day is a promise, SCO closes the issue
+      send "/tasks/$TASK/complete" "{\"outcome\":\"new-date\",\"date\":\"$TODAY\",\"note\":\"Smoke test: the driver says tonight\"}" 200 "{\"id\":$TASK,\"status\":\"done\"" "\"outcome\":\"new-date\",\"promisedDate\":\"$TODAY\",\"note\":\"Smoke test: the driver says tonight\"" '"answeredBy":"' '"promiseId":'
+      send "/tasks/$TASK/complete" '{"outcome":"on-time"}' 409 'is answered already'
+      check "/tasks?status=done" 200 "{\"id\":$TASK,\"status\":\"done\""
+      [ "$(count_of "/tasks" "{\"id\":$TASK,")" = "0" ] || { echo "FAIL /tasks: task $TASK is done and still listed as open"; FAILED=1; }
+      check "/suppliers/$SUPPLIER_OF_RISK/promises" 200 "\"shipmentId\":\"$RISK\",\"promisedDate\":\"$TODAY\""
+      settle "/api/SC/scdata/v1/issues/$SCENARIO_ISSUE" '"status":"closed"' 1 30
+      check "/api/SC/scdata/v1/issues/$SCENARIO_ISSUE" 200 '"resolutionType":"bpl"' ' arrives on ' 'Smoke test: the driver says tonight' '"closeTime":"20'
+      check "/events?after=$LAST_EVENT&limit=200" 200 '"type":"task.done","title":"Task done: '
+      check "/shipments/$RISK/delay" 200 "\"task\":{\"id\":$TASK,\"status\":\"done\""
+    fi
+  fi
 fi
 
 # The analysis process of the SCO production renews the recommendation of the issue

@@ -34,10 +34,43 @@ ClassMethod For(kind As %String, objectId As %String, Output advice) As %Boolean
 {
     kill advice
     if kind = "expiry" quit $select(objectId = "": ..ExpiredLots(.advice), 1: ..Lot(objectId, .advice))
-    if kind = "supplier" quit ..Supplier(objectId, .advice)
+    // An issue about a supplier, or about one truck on the road (a shipment)
+    if kind = "supplier" quit $select(..Supplier(objectId, .advice): 1, 1: ..Truck(objectId, .advice))
     if kind = "humidity" quit $select(objectId = "": ..DampSpell(.advice), 1: ..Humidity(objectId, .advice))
     if kind = "basket" quit ..Basket(objectId, .advice)
     quit 0
+}
+
+/// A truck on the road: what the plan loses when it is not here by the horizon
+/// (the count of GET /shipments/{id}/delay), how late it can be, and the chance of
+/// a late arrival from the model. The desk opens such an issue to have SCO count
+/// the same in its scenario analysis (AdventDesk.Scenario.Desk).
+ClassMethod Truck(shipmentId As %String, Output advice) As %Boolean
+{
+    kill advice
+    if shipmentId = "" quit 0
+    set body = ##class(AdventDesk.API.Shipments).DelayBody(shipmentId)
+    if '$isobject(body) quit 0
+    set truck = body.shipment, name = truck.supplierName
+    set by = ##class(AdventDesk.Core.Dates).ShortLabel(##class(AdventDesk.Core.Dates).ToH(body.horizon))
+    set committedH = ##class(AdventDesk.Core.Dates).ToH(truck.committedDeliveryDate)
+    set due = $piece(##class(AdventDesk.Scenario.Desk).TruckLabel(committedH), "the truck ", 2)
+    set never = body.options.%Get(body.options.%Size() - 1).impact
+    set advice("title") = ##class(AdventDesk.Scenario.Desk).IssueTitle(name, committedH, ##class(AdventDesk.Core.Dates).ToH(body.today))
+    if never.baskets > 0 {
+        set advice("recommendation") = ..Fit("Call "_name_" about the truck "_due_": "_never.display_" at stake.")
+        set advice("impact") = $extract(never.summary_" "_body.slack, 1, ..#ANALYSISLENGTH)
+    } else {
+        set advice("recommendation") = ..Fit("No call needed for the truck "_due_": no basket waits for it.")
+        set advice("impact") = $extract(never.summary, 1, ..#ANALYSISLENGTH)
+    }
+    set lines = "", iterator = truck.lines.%GetIterator()
+    while iterator.%GetNext(.index, .line) {
+        set lines = lines_$select(lines = "": "", 1: ", ")_..Count(line.quantity)_" "_..Plain(line.itemName)
+    }
+    set chance = $select(truck.%GetTypeOf("lateChancePct") = "number": " The model gives it a "_truck.lateChancePct_"% chance of a late arrival.", 1: "")
+    set advice("cause") = $extract("The truck brings "_$select(lines = "": "nothing the board counts", 1: lines)_"."_$select(truck.pastDue: " It is past due.", 1: "")_chance, 1, ..#ANALYSISLENGTH)
+    quit 1
 }
 
 /// A basket on the board of baskets at risk (AdventDesk.Core.Baskets): a product

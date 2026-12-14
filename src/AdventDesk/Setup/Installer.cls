@@ -48,6 +48,8 @@ ClassMethod Run(appDir As %String = "", datasetDir As %String = "", today As %St
         $$$ThrowOnError(##class(AdventDesk.Tasks.DailyFeed).Schedule())
         write !, "[installer] production"
         do ..AddToProduction()
+        write !, "[installer] scenario analysis"
+        do ..SetUpScenarios()
         write !, "[installer] late-delivery model"
         do ..RefreshModel(days > 0)
         write !, "[installer] cubes and Business KPIs"
@@ -114,6 +116,31 @@ ClassMethod AddToProduction()
 {
     set sc = ##class(AdventDesk.Setup.Production).Install()
     if $$$ISERR(sc) write !, "[installer] WARNING: production: ", $system.Status.GetOneErrorText(sc)
+}
+
+/// Puts the template "ShipmentDelay" into the scenario analysis module of SCO and
+/// makes the Workflow role its tasks go to, with the application user in it. A
+/// failure is reported but does not stop the installation: GET /shipments/{id}/delay
+/// then keeps answering from the count of the desk itself.
+ClassMethod SetUpScenarios(username As %String = "")
+{
+    set sc = ##class(AdventDesk.Scenario.Template).Install()
+    if $$$ISERR(sc) {
+        write !, "[installer] WARNING: scenario analysis template: ", $system.Status.GetOneErrorText(sc)
+    } else {
+        write !, "[installer] template ", ##class(AdventDesk.Scenario.Template).#NAME, " is in the SCO scenario analysis module"
+    }
+    if username = "" set username = $system.Util.GetEnviron("ADVENT_DESK_USER")
+    if username = "" set username = ..#APPUSER
+    set role = ##class(AdventDesk.Scenario.Desk).#ROLE
+    try {
+        if '##class(EnsLib.Workflow.RoleDefinition).%ExistsId(role) $$$ThrowOnError(##class(EnsLib.Workflow.RoleDefinition).CreateRole(role))
+        if '##class(EnsLib.Workflow.UserDefinition).%ExistsId(username) $$$ThrowOnError(##class(EnsLib.Workflow.UserDefinition).CreateUser(username, "Sam, CrunchCo warehouse manager"))
+        $$$ThrowOnError(##class(EnsLib.Workflow.RoleDefinition).AddUserToRole(role, username))
+        write !, "[installer] Workflow role ", role, " with user ", username
+    } catch ex {
+        write !, "[installer] WARNING: Workflow role: ", $system.Status.GetOneErrorText(ex.AsStatus())
+    }
 }
 
 /// Adds the humidity object to the SCO data model and loads the humidity history
