@@ -32,6 +32,7 @@
       <Resource Name="AdventDesk.Setup.PKG"/>
       <Resource Name="AdventDesk.Summary.PKG"/>
       <Resource Name="AdventDesk.Supplier.PKG"/>
+      <Resource Name="AdventDesk.Night.PKG"/>
       <Resource Name="AdventDesk.Tasks.PKG"/>
       <Resource Name="AdventDesk.Test.PKG"/>
       <Resource Name="AdventDesk.Weather.PKG"/>

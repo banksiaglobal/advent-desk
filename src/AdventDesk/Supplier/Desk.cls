@@ -70,11 +70,12 @@ ClassMethod Simulated() As %Boolean [ CodeMode = expression ]
 ..On(..Setting("ADVENT_DESK_SUPPLIER_SIMULATOR", "supplierSimulator"))
 }
 
-/// Does the desk ask by itself about every truck at risk? It does when it is told
-/// to, and when the simulator answers.
+/// Does the desk ask by itself about every truck at risk? That is the policy of
+/// the night shift (AdventDesk.Night.Policy): by default it does when the server
+/// is told to (ADVENT_DESK_SUPPLIER_REQUESTS) and when the simulator answers.
 ClassMethod AutoAsk() As %Boolean [ CodeMode = expression ]
 {
-..On(..Setting("ADVENT_DESK_SUPPLIER_REQUESTS", "supplierRequests")) || ..Simulated()
+##class(AdventDesk.Night.Policy).Level("truck.ask") = "auto"
 }
 
 /// Seconds the desk waits for an answer
@@ -575,7 +576,11 @@ ClassMethod AskAll(Output report As %DynamicObject) As %Status
         quit:(report.asked>=..#PERROUND)||(..Remaining()=0)
         set one = ..Start(id, "desk", "", 0, .request, .started)
         if $$$ISERR(one) set sc = $system.Status.AppendStatus(sc, one)
-        if started do report.%Set("asked", report.asked + 1, "number")
+        if started {
+            do report.%Set("asked", report.asked + 1, "number")
+            // The desk did it by itself: it goes into the journal of the night shift
+            do ##class(AdventDesk.Night.Shift).Asked(request)
+        }
     }
     quit sc
 }

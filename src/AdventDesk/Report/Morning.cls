@@ -43,6 +43,8 @@ ClassMethod Model() As %DynamicObject
     set brief = ##class(AdventDesk.Summary.Brief).Body()
     set model.brief = {"sentences": (brief.sentences)}
     set model.brief.by = $select(brief.source = "llm": "Written by AI, every number checked against the numbers below", 1: "Put together from the numbers below")
+    // What the desk did while nobody was there, in one line (GET /night has the rest)
+    set model.brief.night = ##class(AdventDesk.Night.Shift).Line()
 
     set model.coupons = today.coupons
     set iterator = model.coupons.%GetIterator()
@@ -205,12 +207,15 @@ ClassMethod Render(model As %String) As %String [ Language = python ]
     sentences = " ".join(brief.get("sentences") or [])
     if sentences:
         lines = wrap(sentences, 10.5, room - 28)
-        box = 30 + len(lines) * 10.5 * 1.38
+        night = brief.get("night") or ""
+        box = 30 + len(lines) * 10.5 * 1.38 + (14 if night else 0)
         rect(MARGIN, top, room, box, PAPER)
         rect(MARGIN, top, 3, box, (0.84, 0.24, 0.24))
         text(MARGIN + 14, top + 9, "MORNING BRIEF", 7.5, MUTED, True)
         text(WIDTH - MARGIN - 12, top + 9, brief.get("by", ""), 7.5, MUTED, False, "right")
         paragraph(MARGIN + 14, top + 23, sentences, 10.5, room - 28, INK, False, 1.38)
+        if night:
+            text(MARGIN + 14, top + box - 19, night, 8.5, MUTED)
         top += box + 16
 
     coupons = data.get("coupons") or []

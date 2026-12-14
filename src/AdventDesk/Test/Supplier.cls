@@ -12,12 +12,14 @@ Method OnBeforeOneTest(testname As %String) As %Status
         set %AdventDeskAlertSetting(name) = ""
     }
     set %AdventDeskAlertSetting("publicUrl") = "http://desk.test/advent-desk/"
+    // Whatever the policy of the night shift on this server says: the default here
+    set %AdventDeskNightPolicy("truck.ask") = ""
     quit $$$OK
 }
 
 Method OnAfterOneTest(testname As %String) As %Status
 {
-    kill %AdventDeskAlertSetting
+    kill %AdventDeskAlertSetting, %AdventDeskNightPolicy
     quit $$$OK
 }
 

@@ -28,6 +28,16 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <!-- Stage 1: data API -->
   <Route Url="/today" Method="GET" Call="AdventDesk.API.Today:Get"/>
   <Route Url="/summary" Method="GET" Call="AdventDesk.API.Summary:Get"/>
+
+  <!-- The night shift: what the desk did and prepared while nobody was there -->
+  <Route Url="/night" Method="GET" Call="AdventDesk.API.Night:Get"/>
+  <Route Url="/night/run" Method="POST" Call="AdventDesk.API.Night:Run"/>
+  <Route Url="/night/policy" Method="GET" Call="AdventDesk.API.Night:Policy"/>
+  <Route Url="/night/policy" Method="PUT" Call="AdventDesk.API.Night:SetPolicy"/>
+  <Route Url="/night/actions/:id/approve" Method="POST" Call="AdventDesk.API.Night:Approve"/>
+  <Route Url="/night/actions/:id/reject" Method="POST" Call="AdventDesk.API.Night:Reject"/>
+  <Route Url="/night/actions/:id/cancel" Method="POST" Call="AdventDesk.API.Night:Cancel"/>
+
   <Route Url="/items" Method="GET" Call="AdventDesk.API.Lots:Items"/>
   <Route Url="/lots/next" Method="GET" Call="AdventDesk.API.Lots:Next"/>
   <Route Url="/lots" Method="GET" Call="AdventDesk.API.Lots:List"/>
