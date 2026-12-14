@@ -10,6 +10,9 @@ Parameter APIURL = "/api/advent-desk/v1";
 /// URL of the web interface (static files built by the frontend)
 Parameter UIURL = "/advent-desk";
 
+/// URL of the page that opens the documentation of the API in a browser (api/docs)
+Parameter DOCSURL = "/advent-desk/docs";
+
 /// Default name of the application user
 Parameter APPUSER = "sam";
 
@@ -259,6 +262,30 @@ ClassMethod CreateWebApps(appDir As %String = "", ui As %Boolean = 1) As %Status
         set props("Enabled") = 1
         set props("Description") = "Advent Desk web interface"
         set sc = ..CreateWebApp(..#UIURL, .props)
+        quit:$$$ISERR(sc) sc
+    }
+
+    // The API documents itself at /docs (AdventDesk.API.Docs) and enriches what its
+    // routes say from the hand-written contract, when the server has the file
+    set contract = $select(appDir = "": "", 1: ##class(%File).NormalizeDirectory("api", appDir)_"openapi.yaml")
+    do ##class(AdventDesk.Config).Set("contract", $select((contract '= "") && ##class(%File).Exists(contract): contract, 1: ""))
+
+    // The door to that documentation for a browser: one static page that asks for
+    // the account, because the API answers 401 without a challenge (api/docs).
+    // No class of the namespace is served from here.
+    set door = $select(appDir = "": "", 1: ##class(%File).NormalizeDirectory("api/docs", appDir))
+    if (door '= "") && ##class(%File).Exists(door_"index.html") {
+        kill props
+        set props("NameSpace") = ns
+        set props("Path") = door
+        set props("ServeFiles") = 1
+        set props("ServeFilesTimeout") = -1
+        set props("Recurse") = 0
+        set props("AutheEnabled") = 32
+        set props("PermittedClasses") = "1""-"""
+        set props("Enabled") = 1
+        set props("Description") = "Advent Desk API documentation, the page that opens it"
+        set sc = ..CreateWebApp(..#DOCSURL, .props)
     }
     quit sc
 }

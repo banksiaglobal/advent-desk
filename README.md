@@ -68,6 +68,7 @@ Issue Management and checks the next day whether the truck came:
   - [On the floor](#on-the-floor)
   - [On every screen](#on-every-screen)
 - [API](#api)
+  - [The API documents itself](#the-api-documents-itself)
   - [Looking ahead](#looking-ahead)
   - [The contest checklist](#the-contest-checklist)
   - [Cubes and Business KPIs](#cubes-and-business-kpis)
@@ -308,6 +309,7 @@ superset/                 Apache Superset for the SQL views: image, settings, th
 deploy/aws/               online demo: CloudFormation template, the proxy in front of it, deploy script
 frontend/                 web interface: React + Vite + TypeScript, built into frontend/dist
 api/openapi.yaml          API contract shared with the frontend
+api/docs/index.html       the page that opens the documentation the API builds of itself (GET /docs)
 docs/sco-notes.md         what we verified inside the SCO image
 docs/sco-bug-reports/     SCO problems we met, written up as issues with steps to reproduce
 module.xml                IPM package definition, see Install with IPM
@@ -894,6 +896,7 @@ number leads to the list it is made of. The screens are written for one person a
 | On the floor | [`#/pick`](http://localhost:52773/advent-desk/index.html#/pick) | The lot to take, on a phone at the shelf |
 | Shelf labels | [`#/labels`](http://localhost:52773/advent-desk/index.html#/labels) | QR labels to print, one per part |
 | API contract | [`swagger.html`](http://localhost:52773/advent-desk/swagger.html) | `api/openapi.yaml` in Swagger UI, with "Try it out" |
+| API documentation | [`docs/index.html`](http://localhost:52773/advent-desk/docs/index.html) | What the API itself says it answers, built from its routes: [The API documents itself](#the-api-documents-itself) |
 
 ### Today
 
@@ -999,6 +1002,9 @@ https://advent-desk.sandbox.banksia.global/advent-desk/swagger.html on the onlin
 Press Authorize, give the application account, and "Try it out" calls the server the
 page came from. `POST /writeoff` there writes lots off for real.
 
+The API also describes itself, from its own routes: `GET /docs`, see
+[The API documents itself](#the-api-documents-itself).
+
 - Base URL: `http://localhost:52773/api/advent-desk/v1`
 - Authentication: HTTP Basic with the application account
 - Implemented: `/meta`, `/today`, `/summary`, `/items`, `/lots/next`, `/lots`, `/writeoff`
@@ -1035,6 +1041,116 @@ curl -u sam -X POST http://localhost:52773/api/advent-desk/v1/writeoff
 A written-off lot keeps its row in `SC_Data.ProductInventory` with quantity 0, and
 the table `AdventDesk_Data.WriteOff` remembers how many units it had, when it was
 written off and by whom. Nothing is deleted.
+
+### The API documents itself
+
+A REST API in IRIS is a dispatch class that extends `%CSP.REST` and lists its routes
+in a `UrlMap`. The idea
+[DPI-I-767, Automatically Expose Interactive API Documentation](https://ideas.intersystems.com/ideas/DPI-I-767)
+on the InterSystems Ideas Portal asks that such a class get a `/docs` address by
+itself, as FastAPI gives one: an interactive OpenAPI (Swagger) page, generated from
+the routes and method signatures of the class, with nothing to set up and always in
+step with the class.
+
+[`AdventDesk.API.Docs`](src/AdventDesk/API/Docs.cls) is that, as one class. A
+dispatch class extends it instead of `%CSP.REST`, and answers three more addresses:
+
+| Address | What it is |
+|---|---|
+| `GET {base}/docs` | The interactive page: Swagger UI with "Try it out" |
+| `GET {base}/openapi.json` | The OpenAPI 3 description the page shows |
+| `GET {base}/openapi.yaml` | The same in YAML |
+
+```objectscript
+Class MyApp.PatientAPI Extends AdventDesk.API.Docs
+{
+XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
+{
+<Routes>
+  <Route Url="/patients/:id" Method="GET" Call="Get"/>
+</Routes>
+}
+/// One patient. The first sentence of this comment is the summary on the page.
+ClassMethod Get(id As %Integer) As %Status { ... }
+}
+```
+
+That class already has `/docs`, with `GET /patients/{id}`, an integer parameter `id`
+and the comment of the method. For Advent Desk the one change was the first line of
+[`AdventDesk.API.Dispatch`](src/AdventDesk/API/Dispatch.cls).
+
+![The documentation the API builds of itself: the bar says which class and how many routes, an operation is open for "Try it out"](docs/img/api-docs.png)
+
+What it gives Sam's team. The page cannot fall behind the API, because it is not
+written: whoever adds a route has documented it by compiling the class, and whoever
+integrates with the desk (the web interface, a script of the IT colleague, a BI tool)
+tries a call on the page instead of asking which addresses exist this week.
+
+How it is built, on every request:
+
+- **From the class.** The description is read from the `UrlMap` of the class, and of
+  the classes it forwards to (`<Map Prefix="/x" Forward="..."/>`, shown under their
+  prefix): method, address, the parameters in the address with the types of the
+  method's arguments, and the comment of the method. A class that is forwarded to
+  and extends `AdventDesk.API.Docs` too has its own page at `/x/docs`.
+- **Enriched from a hand-written contract.** Where the contract has an operation
+  with the method and the address of a route (`/lots/:id` and `/lots/{lotId}` are
+  one address), the page shows what the contract says: summary, parameters, schemas,
+  examples. The contract is OpenAPI 3 in JSON or YAML: the `XData OpenAPI` block of
+  a class (the `.spec` class of a spec-first IRIS application is found by itself), or
+  a file. Advent Desk names [api/openapi.yaml](api/openapi.yaml).
+- **Marked where the two differ.** A route the contract does not have is still
+  shown, under "Not in the contract", from its signature alone. An operation of the
+  contract with no route is shown under "In the contract, not implemented". The bar
+  at the top of the page counts both, and `x-docs` in `openapi.json` lists them.
+  For Advent Desk both lists must be empty: a unit test
+  ([`AdventDesk.Test.Docs`](src/AdventDesk/Test/Docs.cls)) and the smoke test fail
+  when the `UrlMap` and the contract name different operations.
+- **Answered where the class would answer 404.** The three addresses are served
+  from `ReportHttpStatusCode` when no route matched, so a route of the class with the
+  same address wins, `OnPreDispatch` has run, and the request was authorized like any
+  other. `POST /docs` is still a 404. `Parameter DOCS = 0` switches it off.
+
+The account. The documentation is part of the API and wants the same account. Where
+IRIS sends a challenge with its `401`, a browser that opens `/docs` asks for the
+account itself. This stack answers `401` without
+a challenge (see [Development](#development)), so a browser would show an empty page;
+[api/docs/index.html](api/docs/index.html) is the door for browsers, a static page
+next to the web interface:
+
+- http://localhost:52773/advent-desk/docs/index.html
+- https://advent-desk.sandbox.banksia.global/advent-desk/docs/index.html (after the
+  next deploy of the demo)
+
+It reads `/docs` with the account of the web interface when the browser tab is
+signed in there, otherwise it asks for the account, and shows the page in its place.
+"Try it out" then calls the API the page came from with that account, and can do
+exactly what the account can do through the API: `POST /writeoff` on the page writes
+lots off for real, as it does from the web interface or from curl. With curl:
+
+```bash
+curl -u sam http://localhost:52773/api/advent-desk/v1/openapi.yaml
+```
+
+Swagger UI. The page loads Swagger UI 5.36.0
+([Apache License 2.0](https://github.com/swagger-api/swagger-ui/blob/master/LICENSE))
+from the jsDelivr CDN, pinned to the version and checked by the browser against a
+checksum (subresource integrity). Its files are not in this repository. Without a
+way out to the internet the page says so and lists the operations as plain text;
+`openapi.json` and `openapi.yaml` do not need the CDN. A site that wants the page
+offline puts the two files somewhere it serves and names the place in
+`Parameter DOCSUI`. YAML is read and checked with the PyYAML of the SCO image; a JSON
+contract needs no Python.
+
+How this differs from what IRIS has. The `/api/mgmnt` service of IRIS returns a
+description too: the saved specification of a spec-first application, and for a
+hand-coded `%CSP.REST` class a bare Swagger 2.0 listing of its routes
+(`/api/mgmnt/v1/{namespace}/spec/{application}`). `%iKnow.REST.Utils`, which the
+comments under the idea point to, is deprecated. Neither has a page, and neither
+answers at the address of the application. This class answers next to the routes it
+describes, serves the page, writes OpenAPI 3 with the parameters, their types and
+whatever a contract adds, and says where the contract and the routes have drifted
+apart.
 
 ### Looking ahead
 
@@ -1810,7 +1926,7 @@ demo.
 | Docker Container Usage | `docker compose up -d`, see [Quick start](#quick-start) | + |
 | IPM Package Deployment | [module.xml](module.xml): `zpm "load <folder>"` installs the SCO components and the REST API, see [Install with IPM](#install-with-ipm). `scripts/ipm-check.sh` repeats the installation on a plain SCO image | + |
 | Online Demo | https://advent-desk.sandbox.banksia.global, sign in as `sam` with the password `cookies-before-coffee`, see [Online demo](#online-demo) | + |
-| Implement an InterSystems Community Idea | [DP-I-110, Real-Time IntegratedML Utility](https://ideas.intersystems.com/ideas/DP-I-110): package [`AdventDesk.RealTimeML`](src/AdventDesk/RealTimeML), see [Real-time IntegratedML utility](#real-time-integratedml-utility). And [DPI-I-282, PDF reports for IRIS BI](https://ideas.intersystems.com/ideas/DPI-I-282): [`AdventDesk.Report.Morning`](src/AdventDesk/Report/Morning.cls), see [The morning report as PDF](#the-morning-report-as-pdf) | + |
+| Implement an InterSystems Community Idea | [DP-I-110, Real-Time IntegratedML Utility](https://ideas.intersystems.com/ideas/DP-I-110): package [`AdventDesk.RealTimeML`](src/AdventDesk/RealTimeML), see [Real-time IntegratedML utility](#real-time-integratedml-utility). And [DPI-I-282, PDF reports for IRIS BI](https://ideas.intersystems.com/ideas/DPI-I-282): [`AdventDesk.Report.Morning`](src/AdventDesk/Report/Morning.cls), see [The morning report as PDF](#the-morning-report-as-pdf). And [DPI-I-767, Automatically Expose Interactive API Documentation](https://ideas.intersystems.com/ideas/DPI-I-767): [`AdventDesk.API.Docs`](src/AdventDesk/API/Docs.cls), see [The API documents itself](#the-api-documents-itself) | + |
 | Find a Bug in Supply Chain Orchestrator | Filed in [sco-bug-reports](https://github.com/intersystems-community/sco-bug-reports): [#42](https://github.com/intersystems-community/sco-bug-reports/issues/42) `GET /backend-version` answers 500 for every SCO role, [#43](https://github.com/intersystems-community/sco-bug-reports/issues/43) `GROUP BY status` on `SC_Data.SalesShipment` fails to compile with `<FRAMESTACK>`, [#44](https://github.com/intersystems-community/sco-bug-reports/issues/44) `GET /kpi/listings/{name}` answers 500 for a business user. All seven problems we met, with steps to reproduce: [docs/sco-bug-reports/](docs/sco-bug-reports/README.md) | + |
 | Complete the Survey |  |  |
 | First Article on Developer Community |  |  |

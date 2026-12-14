@@ -35,6 +35,9 @@
       <Resource Name="AdventDesk.Weather.PKG"/>
       <!-- The own dataset travels with the package -->
       <FileCopy Name="own-dataset/" Target="${mgrdir}advent-desk/own-dataset/"/>
+      <!-- The API contract, which the documentation of the API (GET /docs) reads, and
+           the page that opens that documentation in a browser -->
+      <FileCopy Name="api/" Target="${mgrdir}advent-desk/api/"/>
       <!-- Web application of the REST API, production items, own dataset, cubes and
            Business KPIs. The contest dataset is not part of the package: the installer
            downloads it when SC_Data has none. -->
