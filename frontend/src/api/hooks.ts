@@ -4,7 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { request, type Loaded, type Query } from './client'
 import { usePreviewDay } from '../lib/preview'
 import type {
-  Advent, AlertList, AlertSettings, AskAnswer, AskExamples, BasketDetail, CallSheet, NewPromise, SupplierPromise, BasketList, Humidity, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, ModelAccuracy, NewIssue, NextLot, StoreList, SupplierDetail,
+  Advent, AlertList, AlertSettings, AskAnswer, AskExamples, BasketDetail, CallSheet, NewPromise, SupplierPromise, BasketList, Humidity, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, ModelAccuracy, ContestChecklist, NewIssue, NextLot, StoreList, SupplierDetail,
   ShipmentDelay, SimilarCase, Summary, SupplierList, InboundShipmentList, Today, Writeoff, WriteoffResult,
 } from './types'
 
@@ -62,6 +62,13 @@ export const useLateAccuracy = (weeks: number) =>
     queryKey: ['/model/late-delivery/accuracy', weeks],
     queryFn: () => request<ModelAccuracy>('GET', '/model/late-delivery/accuracy', { query: { weeks: String(weeks) }, anyDay: true }),
     placeholderData: keepPreviousData,
+  })
+
+/** The four tasks of the contest, each checked now. About the desk as it stands: no preview day */
+export const useContest = () =>
+  useQuery({
+    queryKey: ['/contest'],
+    queryFn: () => request<ContestChecklist>('GET', '/contest', { anyDay: true }),
   })
 
 export const useStores = () => useGet<StoreList>('/stores')
