@@ -216,6 +216,11 @@
   align-self: flex-start;
 }
 
+.map-page__nokey {
+  margin: var(--s3) 0 0;
+  font-size: 13px;
+}
+
 /* What on the map is data and what is drawn */
 .map-notes {
   margin-top: var(--s4);

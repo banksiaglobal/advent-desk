@@ -50,6 +50,9 @@ export function TruckMapPage() {
         <section className="panel map-page__map">
           <LayerToggles data={m} layers={layers} onChange={setLayers} />
           <TruckMapView data={m} layers={layers} selected={chosen} onSelect={(id) => choose(id === chosen ? null : id)} popup={(t) => <TruckBrief truck={t} />} />
+          {m.map?.state === 'no-key' && (
+            <p className="map-page__nokey muted">The server has no key of Google Maps, so this is a plain chart of the coordinates.</p>
+          )}
           <MapNotes map={m} />
         </section>
 

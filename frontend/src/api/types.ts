@@ -61,23 +61,7 @@ export type ModelAccuracyShare = S['ModelAccuracyShare']
 export type ContestChecklist = S['ContestChecklist']
 export type ContestTask = S['ContestTask']
 
-/**
- * How the screen draws the map: the key of Google Maps in the browser, handed by the
- * server (never written in this code), and whether the ways are roads or arcs. Not in
- * the contract of main yet: until it is, the answer has no `map` and the screen draws
- * the trucks on a plain chart of the coordinates.
- */
-export interface MapSetup {
-  provider: string
-  browserKey: string | null
-  state: 'ready' | 'no-key'
-  routes: 'google-routes' | 'arc'
-  routesReason?: string | null
-  routesNote?: string | null
-  attribution?: string | null
-  terms?: string | null
-}
-export type TruckMap = S['TruckMap'] & { map?: MapSetup | null }
-export type MapTruck = S['MapTruck'] & { route: (NonNullable<S['MapTruck']['route']> & { encodedPolyline?: string | null }) | null }
+export type TruckMap = S['TruckMap']
+export type MapTruck = S['MapTruck']
 export type MapPlace = S['MapPlace']
 export type MapSupplier = S['TruckMap']['suppliers'][number]

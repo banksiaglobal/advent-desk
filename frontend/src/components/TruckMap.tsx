@@ -1,7 +1,8 @@
 // The trucks on the road on a map (GET /shipments/map): the warehouse, the suppliers they
 // left from, their ways and where each one is by the forecast. With the key of Google Maps
 // handed by the server (map.browserKey) it is a Google map; without it, or when Google
-// refuses the key, a plain chart of the same coordinates.
+// refuses the key, a plain chart of the same coordinates. A road of the Routes API
+// (route.source google-routes) is drawn on the Google map only, as its terms say.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -30,12 +31,23 @@ const SUPPLIER = '#8fd3ff'
 
 type Point = [number, number]
 
-/** The way of a truck: the road when the server gave one, else the arc */
-function wayOf(t: MapTruck): Point[] {
-  if (t.route?.encodedPolyline && window.google?.maps?.geometry) {
-    return google.maps.geometry.encoding.decodePath(t.route.encodedPolyline).map((p) => [p.lat(), p.lng()])
+type MapSupplier = TruckMap['suppliers'][number]
+const placeKey = (s: MapSupplier) => `${s.supplierId}@${s.locationId}`
+
+/** A road of Google Maps Platform may be drawn on a Google map only */
+const isRoad = (t: MapTruck) => t.route?.source === 'google-routes'
+
+/** The way of a truck on the plain chart: the arc only, a road is not drawn there */
+const arcOf = (t: MapTruck): Point[] => (t.route && !isRoad(t) ? (t.route.points as Point[]) : [])
+
+/** The whole road of each place the trucks left from, decoded once per answer */
+function roadsOf(data: TruckMap): Map<string, google.maps.LatLng[]> {
+  const roads = new Map<string, google.maps.LatLng[]>()
+  for (const s of data.suppliers) {
+    const line = s.route?.source === 'google-routes' ? s.route.encodedPolyline : null
+    if (line) roads.set(placeKey(s), google.maps.geometry.encoding.decodePath(line))
   }
-  return (t.route?.points ?? []) as Point[]
+  return roads
 }
 
 const whereNow = (t: MapTruck) => (t.position?.expected ?? t.position?.planned ?? null) as Point | null
@@ -50,8 +62,6 @@ function planGap(t: MapTruck): [Point, Point] | null {
 
 type Select = (id: string | null) => void
 type Anchor = (at: Point | null) => void
-type MapSupplier = TruckMap['suppliers'][number]
-const placeKey = (s: MapSupplier) => `${s.supplierId}@${s.locationId}`
 
 export function TruckMapView({ data, selected, onSelect, compact = false, popup, layers = START_LAYERS }: {
   data: TruckMap
@@ -77,9 +87,7 @@ export function TruckMapView({ data, selected, onSelect, compact = false, popup,
   const focus = useMemo<Point | null>(
     () => (supplier ? [supplier.lat, supplier.lon] : shownTruck ? whereNow(shownTruck) : null),
     [supplier, shownTruck])
-  // Until the server hands the key (branch google-routes): a local key of frontend/.env.local,
-  // ignored by git. Remove once map.browserKey is in main
-  const key = data.map?.state === 'ready' ? data.map.browserKey : (import.meta.env.VITE_GOOGLE_MAPS_KEY as string | undefined) || null
+  const key = data.map?.state === 'ready' ? data.map.browserKey : null
   const [failed, setFailed] = useState(false)
   const onGoogle = !!key && !failed
   return (
@@ -233,14 +241,17 @@ function GoogleTruckMap({ data, layers, mapsKey, selected, focus, onSelect, onSu
       path: google.maps.SymbolPath.CIRCLE, scale, fillColor: color, fillOpacity: 1, strokeColor: stroke, strokeWeight: 2,
     })
 
+    const roads = roadsOf(data)
     for (const t of data.trucks) {
       const tone = truckTone(t)
       if (!layers[tone]) continue
       const on = t.id === selected
-      const way = wayOf(t)
+      // The whole road of its place; its 48 points when the place has none
+      const road = isRoad(t) && t.origin ? roads.get(`${t.supplierId}@${t.origin.locationId}`) : undefined
+      const way = road ?? ((t.route?.points ?? []) as Point[]).map(([lat, lng]) => ({ lat, lng }))
       if (way.length > 1) {
         drawn.push(new google.maps.Polyline({
-          map, path: way.map(([lat, lng]) => ({ lat, lng })), clickable: false,
+          map, path: way, clickable: false,
           strokeColor: COLOR[tone], strokeOpacity: on ? 0.95 : selected ? 0.18 : 0.45, strokeWeight: on ? 4 : 2, zIndex: on ? 5 : 1,
         }))
       }
@@ -317,7 +328,7 @@ function SchemeMap({ data, layers, selected, focus, onSelect, onSupplier, onAnch
     const pts: Point[] = []
     if (data.warehouse) pts.push([data.warehouse.lat, data.warehouse.lon])
     data.suppliers.forEach((s) => pts.push([s.lat, s.lon]))
-    data.trucks.forEach((t) => pts.push(...wayOf(t)))
+    data.trucks.forEach((t) => pts.push(...arcOf(t)))
     if (!pts.length) return null
     const lats = pts.map((p) => p[0])
     const lons = pts.map((p) => p[1])
@@ -361,7 +372,7 @@ function SchemeMap({ data, layers, selected, focus, onSelect, onSupplier, onAnch
   return (
     <svg ref={svg} onClick={compact || !onSelect ? undefined : () => onSelect(null)} className={`truck-map truck-map--scheme${compact ? ' truck-map--compact' : ''}`} viewBox={`0 0 ${W} ${h}`} role="img" aria-label="Map of the trucks on the road">
       {trucks.map((t) => {
-        const way = wayOf(t)
+        const way = arcOf(t)
         return way.length > 1 && (
           <polyline key={`w-${t.id}`} points={line(way)}
             className={`truck-map__way truck-map__way--${truckTone(t)}${t.id === selected ? ' is-on' : selected ? ' is-dim' : ''}`} />
