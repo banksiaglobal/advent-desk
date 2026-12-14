@@ -27,6 +27,27 @@ Parameter ISSUEOPERATION = "Advent Desk issue update";
 /// Where the REST API asks: a service without an adapter
 Parameter ISSUESERVICE = "Advent Desk issue desk";
 
+/// An impact rule of the scenario analysis template, as a BPL process: the
+/// template names this item (AdventDesk.Scenario.Template)
+Parameter BASKETSLOST = "Advent Desk baskets lost";
+
+/// The call action of the scenario analysis template: the Workflow task for the
+/// warehouse manager. The template names this item.
+Parameter TRUCKCALL = "Advent Desk truck call";
+
+/// Hands the Workflow tasks of the role out: the item is named after the role
+/// (AdventDesk.Scenario.Desk)
+Parameter WORKFLOW = "Warehouse manager";
+
+/// Looks whether SCO has answered the scenario analyses the desk asked for
+Parameter SCENARIOSERVICE = "Advent Desk scenario watch";
+
+/// Completes a Workflow task with its answer, when the REST API asks for it
+Parameter TASKOPERATION = "Advent Desk task answer";
+
+/// Where the REST API asks: a service without an adapter
+Parameter TASKSERVICE = "Advent Desk task desk";
+
 Parameter CATEGORY = "Advent Desk";
 
 /// Seconds an item gets to stop when it is restarted: longer than the weather
@@ -96,6 +117,39 @@ ClassMethod Install() As %Status
             $$$ThrowOnError(production.Items.Insert(item))
             set added = added + 1
         }
+        if '$isobject(production.FindItemByConfigName(..#BASKETSLOST)) {
+            set item = ..NewItem(..#BASKETSLOST, "AdventDesk.Scenario.BasketsLost", "An impact rule of the SCO scenario analysis: the gift baskets a late truck costs, counted on the snapshot of the scenario")
+            $$$ThrowOnError(production.Items.Insert(item))
+            set added = added + 1
+        }
+        if '$isobject(production.FindItemByConfigName(..#WORKFLOW)) {
+            set item = ..NewItem(..#WORKFLOW, "EnsLib.Workflow.Operation", "Hands the Workflow tasks of the desk to the role of the same name")
+            do ..Setting(item, "Host", "AutoCreateRole", 1)
+            $$$ThrowOnError(production.Items.Insert(item))
+            set added = added + 1
+        }
+        if '$isobject(production.FindItemByConfigName(..#TRUCKCALL)) {
+            set item = ..NewItem(..#TRUCKCALL, "AdventDesk.Scenario.TruckCall", "The call action of the SCO scenario analysis: a Workflow task to call the supplier of a truck that baskets depend on")
+            $$$ThrowOnError(production.Items.Insert(item))
+            set added = added + 1
+        }
+        if '$isobject(production.FindItemByConfigName(..#SCENARIOSERVICE)) {
+            set item = ..NewItem(..#SCENARIOSERVICE, "AdventDesk.Scenario.WatchService", "Looks whether SCO has answered the scenario analyses the desk asked for")
+            do ..Setting(item, "Adapter", "CallInterval", 5)
+            $$$ThrowOnError(production.Items.Insert(item))
+            set added = added + 1
+        }
+        if '$isobject(production.FindItemByConfigName(..#TASKOPERATION)) {
+            set item = ..NewItem(..#TASKOPERATION, "AdventDesk.Scenario.TaskOperation", "Completes a Workflow task of the desk with the answer of the warehouse manager")
+            $$$ThrowOnError(production.Items.Insert(item))
+            set added = added + 1
+        }
+        if '$isobject(production.FindItemByConfigName(..#TASKSERVICE)) {
+            set item = ..NewItem(..#TASKSERVICE, "AdventDesk.Scenario.TaskService", "Where the REST API hands in the answer to a Workflow task")
+            do ..Setting(item, "Host", "TargetConfigName", ..#TASKOPERATION)
+            $$$ThrowOnError(production.Items.Insert(item))
+            set added = added + 1
+        }
         set running = ##class(Ens.Director).IsProductionRunning(name)
         if added > 0 {
             $$$ThrowOnError(production.%Save())
@@ -104,7 +158,7 @@ ClassMethod Install() As %Status
             // The classes may have just been compiled again: a running item keeps the
             // old code until it is restarted. An item that was disabled by hand stays disabled.
             set restart = ""
-            for item = ..#OPERATION, ..#SERVICE, ..#WEATHEROPERATION, ..#WEATHERSERVICE, ..#ANALYSIS, ..#ISSUEOPERATION, ..#ISSUESERVICE {
+            for item = ..#OPERATION, ..#SERVICE, ..#WEATHEROPERATION, ..#WEATHERSERVICE, ..#ANALYSIS, ..#ISSUEOPERATION, ..#ISSUESERVICE, ..#BASKETSLOST, ..#SCENARIOSERVICE, ..#TASKOPERATION, ..#TASKSERVICE {
                 if ##class(Ens.Director).IsItemEnabled(item) set restart = restart_$listbuild(item)
             }
             for i = 1:1:$listlength(restart) {

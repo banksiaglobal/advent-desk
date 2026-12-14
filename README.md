@@ -58,6 +58,7 @@ Issue Management and checks the next day whether the truck came:
   - [Baskets at risk](#baskets-at-risk)
   - [The price of a decision](#the-price-of-a-decision)
   - [Following a call through](#following-a-call-through)
+  - [What if it is late, asked of SCO](#what-if-it-is-late-asked-of-sco)
   - [Alerts when the desk is closed](#alerts-when-the-desk-is-closed)
   - [The calendar](#the-calendar)
 - [The web interface](#the-web-interface)
@@ -246,15 +247,19 @@ scripts/fetch-dataset.sh  downloads the contest dataset and checks it against da
 src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Config.cls              application settings, first of all the application date
   Setup/Installer.cls     web applications, application user, settings, daily task
-  Setup/Production.cls    adds the scoring, the weather and the issue items to the SCO production
+  Setup/Production.cls    adds the scoring, the weather, the issue and the scenario items to the SCO production
   Setup/Dataset.cls       loads the CSV files into the SC_Data tables
   Setup/OwnDataset.cls    adds the humidity object to the SCO data model, loads the own dataset
   Core/Dates.cls          date helpers shared by every calculation
   Core/Lots.cls           lot statuses, the next-lot rule (contest task 2), write-off
   Core/Baskets.cls        baskets at risk: demand plan, recipes, usable stock, trucks on the road
   Core/Promises.cls       what a supplier promised on the phone: kept or broken, checked with the daily feed
+  Scenario/*.cls          "what if it is late?" on the scenario analysis module of SCO: the
+                          template, its rules, the BPL impact rule and call action, the
+                          Workflow task, the services that follow a run through
   Data/WriteOff.cls       the write-off log
   Data/Promise.cls        the promises of the suppliers about their trucks, and how each ended
+  Data/Scenario.cls       the scenario analyses the desk asked SCO for, and the task of each
   Data/PastCase.cls       past cases with a vector each, searched by IRIS Vector Search
   Data/Event.cls          the log of events: issues opened and closed, write-offs, late deliveries,
                           promises kept and broken, alerts raised
@@ -271,8 +276,8 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
                           SCO data model, the storm scenario
   API/Dispatch.cls        REST routes of /api/advent-desk/v1
   API/*.cls               one class per screen: Meta, Today, Summary, Lots, Suppliers, Shipments,
-                          Stores, Promises, Humidity, Advent, Issues, Baskets, Report, Events,
-                          Alerts, Ask, Model, Contest
+                          Stores, Promises, Scenario, Humidity, Advent, Issues, Baskets, Report,
+                          Events, Alerts, Ask, Model, Contest
   Summary/*.cls           the morning brief: template, call to a Claude model from Embedded
                           Python, check of every number against the data
   Report/Morning.cls      the morning report as a PDF file, written in Embedded Python
@@ -698,6 +703,111 @@ again at the next check. `?today=` on the two GETs shows a later day and stores
 nothing: no truck arrives in a look ahead, so a promise whose day has passed by
 then shows as broken.
 
+### What if it is late, asked of SCO
+
+`GET /shipments/{id}/delay` counts what a late truck costs, and the desk counts it
+itself. SCO has a module for exactly this kind of question, Scenario Analysis: it
+copies the data into a snapshot, changes the copy, and measures the difference. The
+desk asks it the same question, and says with every figure who counted it.
+
+```bash
+curl -u sam -X POST http://localhost:52773/api/advent-desk/v1/shipments/feed-20261212-ss-027/scenario
+curl -u sam http://localhost:52773/api/advent-desk/v1/shipments/feed-20261212-ss-027/delay
+curl -u sam http://localhost:52773/api/advent-desk/v1/tasks
+curl -u sam -X POST -H 'Content-Type: application/json' \
+  -d '{"outcome":"new-date","date":"2026-12-19","note":"Leaves the depot tomorrow."}' \
+  http://localhost:52773/api/advent-desk/v1/tasks/299/complete
+```
+
+**The template.** The installer puts the template `ShipmentDelay` into the module
+([`AdventDesk.Scenario.Template`](src/AdventDesk/Scenario/Template.cls);
+`GET /api/SC/scsam/v1/templates/ShipmentDelay` shows it). It is made of the parts SCO
+defines for a template, and each part runs inside SCO:
+
+| Part | In the template | What it does |
+|---|---|---|
+| Transformation | `ShipmentArrivesLate`, with a preprocessor | One snapshot per delay asked for (1, 2, 3 days and the first delay past the horizon): the estimated arrival of the shipment moves, in the snapshot only |
+| Transformation | `ShipmentDoesNotArrive` | One more snapshot: the shipment and its lines are deleted from it |
+| Validation | `CheckShipmentOnTheRoad`, `CheckShipmentHasCommittedDate` | No scenario for a truck that has arrived; no delay in days without a day to count from |
+| Impact | `DaysLate`, `RevenueLost`, `AtStake` (ObjectScript) | Read the snapshot through `snapshot.Query()` and count |
+| Impact | `BasketsLost` (BPL process `Advent Desk baskets lost`) | The same count as a process of the production, visible in Visual Trace |
+| Recommendation | rule class [`AdventDesk.Scenario.Comparator`](src/AdventDesk/Scenario/Comparator.cls) | Compares the options two by two: the shortest delay that loses baskets wins, because that is the case to prepare for |
+| Call action | BPL process `Advent Desk truck call` | A Workflow task for the role "Warehouse manager" |
+
+The rules are in [`AdventDesk.Scenario.Rules`](src/AdventDesk/Scenario/Rules.cls).
+The impact is not a second way of counting: the rule finds out from the snapshot
+which trucks no longer arrive by Christmas Eve, and hands them to the method the
+desk itself counts with, `AdventDesk.Core.Impact.Without()`. The data of SCO is not
+touched: SCO keeps the changes of a snapshot in delta tables of its own (schema
+`SAM`), and the desk drops them when the analysis is over.
+
+**A run.** `POST /shipments/{id}/scenario` opens an issue of SCO Issue Management
+about the shipment, "What if the truck due Dec 18 from Cocoa Ridge Chocolatiers is
+late?", and asks SCO for an issue analysis with the template. It answers at once
+with `status: queued`; SCO works in its production. First the analysis process of
+the desk writes its recommendation into the issue, as for every issue. Then the
+scenario analysis runs, a few seconds for five snapshots, and SCO lists the
+scenarios with the issue:
+
+```
+1 ShipmentArrivesLate ( delayDays : 1 )   AtStake : No baskets lost
+2 ShipmentArrivesLate ( delayDays : 2 )   AtStake : No baskets lost
+3 ShipmentArrivesLate ( delayDays : 3 )   AtStake : No baskets lost
+4 ShipmentArrivesLate ( delayDays : 7 )   AtStake : 44 baskets, $2,505
+5 ShipmentDoesNotArrive                   AtStake : 44 baskets, $2,505
+```
+
+A service of the production looks every five seconds whether SCO is done
+([`AdventDesk.Scenario.WatchService`](src/AdventDesk/Scenario/WatchService.cls)),
+because SCO tells nobody. When no scenario loses a basket, the desk closes the issue
+with that as the note. When one does, the desk chooses the option SCO recommends,
+and SCO starts the call action of the template: the BPL process
+[`AdventDesk.Scenario.TruckCall`](src/AdventDesk/Scenario/TruckCall.cls) hands a
+task to SCO Workflow and waits. The task is in `GET /tasks`, on the call sheet of
+the supplier (`task` of the truck) and in the Workflow Inbox of the IRIS portal:
+"Call Cocoa Ridge Chocolatiers about the truck due Dec 18: 44 baskets, $2,505 at
+stake". The screens hear of it as an event, `task.opened`.
+
+`POST /tasks/{id}/complete` gives the answer of the supplier: `on-time`,
+`new-date` with the day, `not-coming` or `no-answer`. The waiting process goes on,
+writes the answer down and tells SCO, and SCO closes the issue with the answer as
+the resolution note: "Cocoa Ridge Chocolatiers said the truck due Dec 18 arrives on
+Dec 19." A day the supplier named becomes a promise
+([Following a call through](#following-a-call-through)), which the desk checks with
+the daily feed. And the other way round: a promise written down on the call sheet
+for a truck with an open task answers the task. A truck has one analysis and one
+task at a time; asking again gives the open one.
+
+**Who counted it.** `GET /shipments/{id}/delay` never waits for SCO. Its options
+are counted by the desk, as before. Each carries `source`: `sco-scenario-analysis`
+when SCO analysed the same truck on the same application date, was asked about the
+same delay and got the same baskets and revenue, with the snapshot it was counted
+on; `desk` otherwise. The answer as a whole is from SCO when every option is.
+`scenario` is the newest analysis with its state, its issue, its options and its
+task. A look ahead with `?today=` is always from the desk: SCO counted on today's
+data.
+
+The two ways are held against each other by the unit tests
+([`AdventDesk.Test.Scenario`](src/AdventDesk/Test/Scenario.cls)): for every truck on
+the road they make three snapshots with the snapshot class of SCO (one day late, the
+first day past the horizon, not arriving), run the rules of the template on them
+and compare with the count of the desk. On December 11 that is 110 trucks and 330
+snapshots, 16 of them with baskets lost; on December 14, 52 trucks and 156
+snapshots, eight with baskets lost. All equal. The whole way through the
+production, from the POST to the closed issue, is walked by `scripts/smoke-test.sh`
+with `SMOKE_WRITE=1`.
+
+What it does not do. SCO analyses one issue every half minute, so the answer comes
+after 30 to 60 seconds on a quiet stack and later on one that has just started. The
+board counts what can be built by the horizon, not day by day, so every delay up to
+the horizon costs nothing and every later one costs the same: the scenarios of one
+truck differ in one step only. The desk asks SCO for 60 analyses a day at most
+(the setting `scenarioDailyLimit` of `^AdventDesk.Config`), because each one is an
+issue in SCO and the account of the online demo is public; past that the POST
+answers 429 and the delay is counted by the desk as before. And the task is
+answered through the API or the Workflow Inbox; the web interface does not show it
+yet.
+
 ### Alerts when the desk is closed
 
 Sam should hear of a problem before it costs something, and also when no screen is
@@ -1010,7 +1120,8 @@ The API also describes itself, from its own routes: `GET /docs`, see
 - Implemented: `/meta`, `/today`, `/summary`, `/items`, `/lots/next`, `/lots`, `/writeoff`
   (GET and POST), `/suppliers`, `/suppliers/{id}`, `/suppliers/{id}/call-sheet`,
   `/suppliers/{id}/promises` (GET and POST), `/shipments/inbound`,
-  `/shipments/{id}/delay`, `/stores`,
+  `/shipments/{id}/delay`, `/shipments/{id}/scenario` (POST), `/tasks`,
+  `/tasks/{id}/complete` (POST), `/stores`,
   `/humidity` (GET), `/humidity/threshold` (PUT), `/humidity/history`, `/advent`,
   `/issues` (GET and POST), `/issues/{id}/resolve`, `/issues/{id}/similar`, `/baskets`,
   `/baskets/{id}`, `/report.pdf`, `/events`, `/alerts`, `/alerts/read` (POST),

@@ -582,3 +582,84 @@ Smaller things, most of them listed at the end of that README: `GetKpiValue` wri
 `<UNDEFINED> %response` outside a web request;
 `SC.Core.Tasks.PredictSupplyShipmentLateArrival` fails with "SupplyShipTimeModel not
 yet supported"; the limits on a custom object's description.
+
+## The scenario analysis module
+
+What we learned about `SC.Core.Analytics.SAM` of SCO 1.7.3 (Community Edition) while
+building [What if it is late, asked of SCO](../README.md#what-if-it-is-late-asked-of-sco).
+The module is there and works; its API is `/api/SC/scsam/v1`.
+
+How it runs:
+
+- A template is created with `POST /scsam/v1/templates` (resource
+  `SC_SAM_Template_API:Write`, which the business user role does not hold; the
+  installer calls `SC.Core.Analytics.SAM.API.TemplateApiImpl.CreateTemplate` in
+  process). A run is `POST /scsam/v1/scenarioanalysis`, or
+  `POST /scbi/v1/runissueanalysis/{issue}` with `templateName` for an issue.
+- The production starts a run within 30 seconds; one issue analysis every 30 seconds.
+  Five snapshots with four impact rules each take about five seconds.
+- A preprocessor returns a `%ListOfDataTypes`; every element becomes one option, and
+  its value is put into the parameters of the transformation at
+  `transformationParameterIdx`. Every rule gets the template parameters, then
+  `samRunContext`, then the snapshot. A BPL impact rule gets
+  `SC.Core.BP.Message.ImpactRequest` with `snapshotId` and answers in `impactResult`.
+- A snapshot is read and changed through `snapshot.Query(sql, args)`. SCO rewrites the
+  table names to delta views in the schema `SAM`; the tables of `SC_Data` stay as they are.
+- The recommendation is a rule class (`Ens.Rule.Definition`) over
+  `SC.Core.BP.Message.ComparatorContext`: `optionA` and `optionB` are objects keyed by
+  the names of the impact rules, and the rule returns `A`, `B` or `equal`.
+- For an issue, the options are stored as its `scenarios`, the issue goes to the status
+  `workflow`, and `POST /scbi/v1/completeissueworkflow/{issue}` with `selectedOption`
+  starts the call action of the chosen transformation rule (a BPL process that gets
+  `SC.Core.BP.Message.CallActionRequest`). The process reports back with
+  `ScenarioAnalysisApiImpl.CallActionStatus()`, and SCO closes the issue.
+
+What went wrong on the way, each seen on SCO 1.7.3 with the template of this repository
+(`AdventDesk.Scenario.Template`):
+
+1. **Strings of a changed table come back in upper case.** In a snapshot whose
+   transformation updated `SC_Data.SupplyShipment`,
+   `snapshot.Query("SELECT uid, status FROM SC_Data.SupplyShipment WHERE status = 'Shipped'")`
+   returns `FEED-20261213-SS-002` and `SHIPPED` for the rows of that table, while a
+   table the snapshot did not change keeps its case. The delta view seems to lose the
+   collation. `AdventDesk.Scenario.Rules.Road()` compares in upper case because of it.
+2. **The issue shows one impact per scenario, and no recommendation.** With several
+   impact rules, `supportingData` of a scenario of the issue holds only the last one
+   ("RevenueLost : 3814.33"); the others are in the report of the scenario analysis
+   only. The recommended option is not marked among the scenarios either: it is the
+   `recommendation` (a snapshot id) of `GET /scsam/v1/scenarioanalysis/{id}`. The
+   template ends with an impact in words, `AtStake`, for this reason.
+3. **An impact result longer than 50 characters fails the whole run** with "Error
+   while saving the impact result item" and no word about the length. Reproduce: an
+   ObjectScript impact rule that returns a sentence of 60 characters.
+4. **A template without a validation mapping is refused** ("missing or invalid:
+   transformationValidationRulesMapping"), although a transformation does not need a
+   validation. Reproduce: `POST /scsam/v1/templates` with `"transformationValidationRulesMapping": []`.
+5. **`%`-functions do not parse in a snapshot query.**
+   `snapshot.Query("SELECT %EXACT(uid) FROM SC_Data.SupplyShipment")` fails with a parse
+   error of sqlglot, the library SCO rewrites the query with. `%EXACT` would have been
+   the way around problem 1.
+6. **Snapshots are left behind.** After a run, and after the issue is resolved, the
+   schema `SAM` keeps three tables per changed table and option (for our template 30
+   tables per run) until the task `SC.Core.Tasks.DeleteOldSnapshots` runs.
+   `AdventDesk.Scenario.Desk.CleanUp()` drops them when a run is over.
+7. **A rule class that does not compile shows as `<UNDEFINED>`.** With a
+   recommendation rule that fails to compile, the run ends with
+   `<UNDEFINED>EvaluateRules+25^Ens.Rule.Definition.1 *tRuleSet` and the issue analysis
+   with `failed`; nothing names the class. A condition may not call a class method
+   (`##class(X).Y(optionA)` does not parse); plain expressions over the options do.
+8. **A template cannot be changed, and deleting it leaves its parts.**
+   `SyncTemplate`/`UpdateTemplate` answer "transformation cannot be updated during
+   template update", and after `DeleteTemplate` a new `CreateTemplate` of the same
+   definition fails with "Transformation ShipmentDelayTransformation already exists":
+   the transformation, the validation, the impact and their rules have to be deleted
+   one by one (`TemplateComponentApiImpl.DeleteTemplateComponent`, `RuleApiImpl.DeleteRule`),
+   which `AdventDesk.Scenario.Template.Remove()` does. Every version stays in the tables,
+   marked inactive.
+9. **The closed issue has no close time.** After `completeissueworkflow` and the call
+   action, the issue is `closed` with `resolutionType` `bpl`, and `closeTime` and
+   `resolutionUser` are empty, as with every issue SCO 1.7.3 closes (see the notes on the issues above).
+
+These are notes, not yet bug reports in the form of
+[sco-bug-reports/](sco-bug-reports/README.md): they were seen with Advent Desk
+installed and are not reproduced on the plain image.

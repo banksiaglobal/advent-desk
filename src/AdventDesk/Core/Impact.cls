@@ -207,24 +207,58 @@ ClassMethod Lot(ByRef board, item As %String, units As %Numeric, lastShipH As %I
 ///   worth("truck", n)                its lines(n) that carry a part of worth("part")
 ClassMethod Delay(ByRef board, ByRef lines, shipment As %String, days As %String, ByRef price, Output worth)
 {
-    do ..Supply(.board, .full)
-    set committedH = "", n = ""
+    set committedH = "", found = 0, n = ""
     for {
         set n = $order(lines(n), 1, line)
         quit:n=""
         continue:$zconvert($list(line, 1), "U")'=$zconvert(shipment, "U")
-        set chosen(n) = "", committedH = $list(line, 3)
+        set found = 1, committedH = $list(line, 3)
     }
-    set arrival = "", from = $select(committedH = "": "", committedH < board("today"): board("today"), 1: committedH)
-    if (days '= "") && (from '= "") set arrival = from + days
+    set arrival = ..Arrival(committedH, board("today"), days)
     set inTime = (arrival '= "") && (arrival <= board("horizon"))
-    merge without = full
-    if 'inTime do ..Take(.without, .lines, .chosen, .taken)
-    do ..Worth(.board, .full, .without, .price, .worth)
-    do ..Parts(.board, .full, .taken, .price, .worth)
-    set worth("found") = ($data(chosen) > 0), worth("arrival") = arrival, worth("inTime") = inTime
+    if found && 'inTime set off($zconvert(shipment, "U")) = ""
+    do ..Without(.board, .lines, .off, .price, .worth)
+    set from = ..From(committedH, board("today"))
+    set worth("found") = found, worth("arrival") = arrival, worth("inTime") = inTime
     set worth("committed") = committedH
     set worth("slack") = $select(from = "": "", board("horizon") < from: 0, 1: board("horizon") - from)
+}
+
+/// The day a delay is counted from: the committed day, or today for a truck that
+/// is past its date already. "" for a truck without a committed date.
+ClassMethod From(committedH As %String, todayH As %Integer) As %String
+{
+    quit $select(committedH = "": "", committedH < todayH: todayH, 1: committedH)
+}
+
+/// The day a truck arrives when it is days late, "" when it has no committed date
+/// to count from or when days is "": it does not arrive at all
+ClassMethod Arrival(committedH As %String, todayH As %Integer, days As %String) As %String
+{
+    set from = ..From(committedH, todayH)
+    quit $select((days '= "") && (from '= ""): from + days, 1: "")
+}
+
+/// What it costs when some trucks on the road are not here by the horizon: the
+/// baskets that the shelf and every truck build, and that the same supply without
+/// the trucks named in off(UPPER(shipment id)) does not. The one count behind
+/// Delay() and behind the impact rules of the scenario analysis in SCO
+/// (AdventDesk.Scenario.Rules), which name the trucks a scenario has moved past
+/// the horizon or taken off the road.
+///   worth("truck", n)                the lines(n) of those trucks that carry a part of worth("part")
+ClassMethod Without(ByRef board, ByRef lines, ByRef off, ByRef price, Output worth)
+{
+    do ..Supply(.board, .full)
+    set n = ""
+    for {
+        set n = $order(lines(n), 1, line)
+        quit:n=""
+        if $data(off($zconvert($list(line, 1), "U"))) set chosen(n) = ""
+    }
+    merge without = full
+    do ..Take(.without, .lines, .chosen, .taken)
+    do ..Worth(.board, .full, .without, .price, .worth)
+    do ..Parts(.board, .full, .taken, .price, .worth)
     set n = ""
     for {
         set n = $order(chosen(n))
