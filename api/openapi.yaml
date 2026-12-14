@@ -2104,6 +2104,34 @@ paths:
         truck left from, and for every truck its way as a line and its expected
         position as a point, with coordinates as longitude, latitude.
 
+        **A moment ahead.** `at` also takes a moment with its date, as
+        `at=2026-12-15T12:00:00Z`, from the first second of the application date to
+        the last of `horizon`; outside of that the answer is `400` with the two
+        ends (`"'at' is a moment from 2026-12-14T00:00:00Z to 2026-12-24T23:59:59Z,
+        the day of the desk to the end of its horizon. 2026-12-25T00:00:00Z is
+        outside."`), and a date that is no moment, or one with another offset than
+        Z, is `400` too. When the moment is ahead of now, the answer is a forecast and says so:
+        `forecast` is true, `asOf` is the moment the facts are of (now), and `at`
+        the moment the positions are for. The trucks are the same, with the same
+        facts (`plannedArrival`, `expectedArrival`, `overdue`, `atRisk`, the price);
+        `progress` and `position` are moved on to `at`. `arrived.planned` says that
+        the committed arrival has passed by then, `arrived.expected` that the
+        expected arrival has: such a truck stands at the warehouse with a progress
+        of 1. A truck due by its plan and not here by the forecast has
+        `arrived: {planned: true, expected: false}`. `departed` is false for a truck
+        that leaves later than `at`. `moment` counts all of it and says it in one
+        sentence (`moment.summary`).
+
+        The forecast is arithmetic on what the desk knows, and `notes.moment` says
+        from what: the committed arrival, the chance of a late arrival from the
+        late-delivery model and the average lateness of the late deliveries of the
+        supplier. It is no promise of an hour. The trucks of a forecast are those on
+        the road now: the contest data has no shipment that is yet to leave, and
+        the nightly feed brings new ones. A moment that has passed, or a time of the
+        day without a date, gives the map with the facts of that moment, as before
+        (`forecast` false). The roads are not asked for again: a moment moves the
+        truck along the same way.
+
         **Roads.** The map is drawn on Google Maps, and `map` in every answer says
         what the screen needs for that: `provider`, the key of the browser for the
         Maps JavaScript API (`browserKey`, null when the server has none: the screen
@@ -2126,7 +2154,7 @@ paths:
         The server key is in no answer of this API.
       operationId: getShipmentMap
       parameters:
-        - { name: at, in: query, required: false, schema: { type: string, pattern: "^[0-9]{2}:[0-9]{2}(:[0-9]{2})?$" }, example: "15:30", description: "Time of the application date, UTC, as HH:MM or HH:MM:SS. Default: now" }
+        - { name: at, in: query, required: false, schema: { type: string, pattern: "^([0-9]{2}:[0-9]{2}(:[0-9]{2})?|[0-9]{4}-[0-9]{2}-[0-9]{2}([Tt][0-9]{2}:[0-9]{2}(:[0-9]{2})?)?[Zz]?)$" }, example: "15:30", description: "Time of the application date, UTC, as HH:MM or HH:MM:SS. Default: now. Or a moment with its date, UTC, as `2026-12-15T12:00:00Z`, `2026-12-15T12:00` or `2026-12-15` (its noon), from the application date to the last second of `horizon`: ahead of now it gives a forecast" }
         - { name: format, in: query, required: false, schema: { type: string, enum: [json, geojson], default: json } }
         - { $ref: "#/components/parameters/Today" }
       responses:
@@ -2430,6 +2458,120 @@ paths:
                       routesNote: "Every way is the road from the Google Maps Platform Routes API."
                       attribution: "Google Maps"
                       terms: "A way with route.source google-routes is content of Google Maps Platform: draw it on a Google map only (Maps JavaScript API), where the attribution of Google is on the map. The desk keeps it for 29 days at most and asks for it again."
+                tomorrow:
+                  summary: "Asked on December 14 at 18:04 UTC for `at=2026-12-15T12:00:00Z`, tomorrow noon: a forecast. Three of the 52 trucks are shown: one that is here by then, one due by its plan and not here by the forecast, one on the road either way"
+                  value:
+                    today: "2026-12-14"
+                    at: "2026-12-15T12:00:00Z"
+                    horizon: "2026-12-24"
+                    notes:
+                      coordinates: "The places and their coordinates are those of SC_Data.Location, from the contest dataset."
+                      route: "Illustrative: the great-circle arc between the two places, not a road. The desk has no routes and asks no routing service."
+                      position: "Illustrative: where a truck moving evenly from its ship time would be at 'at', by its committed arrival (planned) and by the forecast (expected). SCO has no tracking for these shipments."
+                      forecast: "expectedArrival is the committed arrival plus the chance of a late arrival from the late-delivery model times the average lateness of the late deliveries of the supplier. A truck past its committed date gets the committed arrival plus that average. When that moment has passed and the truck is not here, overdue is true and expectedArrival is 9:00 UTC of the next day. progress.expected is the share of the time to the forecast that has passed, and stops at 0.97: a truck on the road is not at the dock."
+                      price: "notHere is the count of GET /shipments/{id}/delay for a truck that does not arrive by the horizon."
+                      moment: "A forecast, not a fact: 'at' is ahead of asOf, the moment the facts are of. The trucks are those on the road at asOf; the data has none that are yet to leave, and the nightly feed brings new ones. By the plan a truck is at the dock from its committed arrival. By the forecast it is there from expectedArrival: the committed arrival, plus the chance of a late arrival from the late-delivery model times the average lateness of the late deliveries of the supplier. That is an average of what happened before, not the hour a truck will come."
+                    warehouse: {"locationId": "LOC-WARE-001", "name": "CrunchCo Distribution Center", "city": "Harrisburg", "region": "PA", "country": "USA", "lat": 40.26407, "lon": -76.79541}
+                    counts: {"onTheRoad": 52, "atRisk": 13, "pastDue": 7, "withoutPlace": 0}
+                    suppliers:
+                      - {"locationId": "SUP-0005", "name": "SUP-0005", "city": "Omaha", "region": "NE", "country": "USA", "lat": 41.256537, "lon": -95.934502, "supplierId": "SUP-0005", "supplierName": "Prairie Crunch Snacks", "trucks": 11, "route": {"kind": "great-circle", "distanceKm": 1612.5, "source": "arc", "durationHours": null, "encodedPolyline": null, "fetchedAt": null}}
+                      - {"locationId": "SUP-0002", "name": "SUP-0002", "city": "Pittsburgh", "region": "PA", "country": "USA", "lat": 40.440625, "lon": -79.995886, "supplierId": "SUP-0002", "supplierName": "Golden Oven Bakery", "trucks": 11, "route": {"kind": "great-circle", "distanceKm": 271.9, "source": "arc", "durationHours": null, "encodedPolyline": null, "fetchedAt": null}}
+                      - {"locationId": "SUP-0004", "name": "SUP-0004", "city": "Fresno", "region": "CA", "country": "USA", "lat": 36.737798, "lon": -119.787125, "supplierId": "SUP-0004", "supplierName": "Harvest Hollow Nut Co.", "trucks": 8, "route": {"kind": "great-circle", "distanceKm": 3725, "source": "arc", "durationHours": null, "encodedPolyline": null, "fetchedAt": null}}
+                    trucks:
+                      - id: "c6d23c7e-1f67-48b8-bba8-e670e7429d79"
+                        supplierId: "SUP-0005"
+                        supplierName: "Prairie Crunch Snacks"
+                        committedDeliveryDate: "2026-12-12"
+                        pastDue: true
+                        lateChancePct: null
+                        likelyLate: true
+                        carrier: "FedEx"
+                        cargo: [{"item": "PART015", "itemName": "Chocolate Covered Pretzels (8 oz)", "quantity": 60}]
+                        departedAt: "2026-12-11T09:00:00Z"
+                        plannedArrival: "2026-12-12T09:00:00Z"
+                        expectedArrival: "2026-12-14T19:33:36Z"
+                        expectedDelayHours: 58.6
+                        overdue: false
+                        slackDays: 10
+                        slack: "Promised for Dec 12 and not here yet: it can take 10 more days and still be here by Dec 24."
+                        origin: {"locationId": "SUP-0005", "name": "SUP-0005", "city": "Omaha", "region": "NE", "country": "USA", "lat": 41.256537, "lon": -95.934502}
+                        destination: {"locationId": "LOC-WARE-001", "name": "CrunchCo Distribution Center", "city": "Harrisburg", "region": "PA", "country": "USA", "lat": 40.26407, "lon": -76.79541}
+                        route: {"kind": "great-circle", "distanceKm": 1612.5, "points": [[41.25654, -95.9345], [41.29849, -94.18118], [41.3138, -92.42632], [41.30246, -90.67135], [41.26449, -88.91771], [41.19994, -87.16682], [41.10894, -85.42008], [40.99163, -83.67888], [40.84823, -81.94454], [40.67897, -80.21837], [40.48415, -78.5016], [40.26407, -76.79541]], "source": "arc", "durationHours": null}
+                        progress: {"planned": 1, "expected": 1}
+                        position: {"planned": [40.26407, -76.79541], "expected": [40.26407, -76.79541]}
+                        notHere: {"kind": "revenue", "currency": "USD", "display": "No baskets lost", "summary": "No basket waits for this truck: the shelf and the other trucks cover every part it brings.", "baskets": 0, "revenue": 0}
+                        atRisk: true
+                        risk: "Past its committed date by 2 days; no basket waits for it."
+                        promise: null
+                        task: null
+                        target: "suppliers"
+                        params: {"supplier": "SUP-0005", "shipment": "c6d23c7e-1f67-48b8-bba8-e670e7429d79"}
+                        departed: true
+                        arrived: {"planned": true, "expected": true}
+                      - id: "16e41dfe-ba95-45be-bf62-c17d0a4a62e5"
+                        supplierId: "SUP-0002"
+                        supplierName: "Golden Oven Bakery"
+                        committedDeliveryDate: "2026-12-13"
+                        pastDue: true
+                        lateChancePct: null
+                        likelyLate: true
+                        carrier: "UPS"
+                        cargo: [{"item": "PART011", "itemName": "Honey Roasted Cashews (8 oz)", "quantity": 100}, {"item": "PART016", "itemName": "Gift Basket & Wrap Set", "quantity": 130}]
+                        departedAt: "2026-12-10T09:00:00Z"
+                        plannedArrival: "2026-12-13T09:00:00Z"
+                        expectedArrival: "2026-12-15T18:36:00Z"
+                        expectedDelayHours: 57.6
+                        overdue: false
+                        slackDays: 10
+                        slack: "Promised for Dec 13 and not here yet: it can take 10 more days and still be here by Dec 24."
+                        origin: {"locationId": "SUP-0002", "name": "SUP-0002", "city": "Pittsburgh", "region": "PA", "country": "USA", "lat": 40.440625, "lon": -79.995886}
+                        destination: {"locationId": "LOC-WARE-001", "name": "CrunchCo Distribution Center", "city": "Harrisburg", "region": "PA", "country": "USA", "lat": 40.26407, "lon": -76.79541}
+                        route: {"kind": "great-circle", "distanceKm": 271.9, "points": [[40.44063, -79.99589], [40.36338, -78.39355], [40.26407, -76.79541]], "source": "arc", "durationHours": null}
+                        progress: {"planned": 1, "expected": 0.9491}
+                        position: {"planned": [40.26407, -76.79541], "expected": [40.27518, -76.95788]}
+                        notHere: {"kind": "revenue", "currency": "USD", "display": "No baskets lost", "summary": "No basket waits for this truck: the shelf and the other trucks cover every part it brings.", "baskets": 0, "revenue": 0}
+                        atRisk: true
+                        risk: "Past its committed date by 1 day; no basket waits for it."
+                        promise: null
+                        task: null
+                        target: "suppliers"
+                        params: {"supplier": "SUP-0002", "shipment": "16e41dfe-ba95-45be-bf62-c17d0a4a62e5"}
+                        departed: true
+                        arrived: {"planned": true, "expected": false}
+                      - id: "feed-20261212-ss-034"
+                        supplierId: "SUP-0004"
+                        supplierName: "Harvest Hollow Nut Co."
+                        committedDeliveryDate: "2026-12-16"
+                        pastDue: false
+                        lateChancePct: 24
+                        likelyLate: false
+                        carrier: "UPS"
+                        cargo: [{"item": "PART001", "itemName": "Candy Canes (12 ct)", "quantity": 410}, {"item": "PART008", "itemName": "Dark Chocolate Santas", "quantity": 490}]
+                        departedAt: "2026-12-12T09:00:00Z"
+                        plannedArrival: "2026-12-16T09:00:00Z"
+                        expectedArrival: "2026-12-17T00:26:12Z"
+                        expectedDelayHours: 15.4
+                        overdue: false
+                        slackDays: 8
+                        slack: "Promised for Dec 16: it can be 8 days late and still be here by Dec 24."
+                        origin: {"locationId": "SUP-0004", "name": "SUP-0004", "city": "Fresno", "region": "CA", "country": "USA", "lat": 36.737798, "lon": -119.787125}
+                        destination: {"locationId": "LOC-WARE-001", "name": "CrunchCo Distribution Center", "city": "Harrisburg", "region": "PA", "country": "USA", "lat": 40.26407, "lon": -76.79541}
+                        route: {"kind": "great-circle", "distanceKm": 3725, "points": [[36.7378, -119.78713], [37.17422, -118.20164], [37.58928, -116.59818], [37.98241, -114.97722], [38.35306, -113.3393], [38.7007, -111.68506], [39.0248, -110.0152], [39.32489, -108.33054], [39.6005, -106.63196], [39.85118, -104.92042], [40.07653, -103.19697], [40.27618, -101.46273], [40.44979, -99.7189], [40.59707, -97.96672], [40.71777, -96.2075], [40.81166, -94.44261], [40.8786, -92.67343], [40.91846, -90.90139], [40.93117, -89.12795], [40.91671, -87.35455], [40.8751, -85.58266], [40.80641, -83.81372], [40.71078, -82.04914], [40.58836, -80.29034], [40.43937, -78.53866], [40.26407, -76.79541]], "source": "arc", "durationHours": null}
+                        progress: {"planned": 0.7813, "expected": 0.673}
+                        position: {"planned": [40.89793, -86.41074], "expected": [40.91345, -91.21164]}
+                        notHere: {"kind": "revenue", "currency": "USD", "display": "136 baskets, $7,744", "summary": "136 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then.", "baskets": 136, "revenue": 7743.64}
+                        atRisk: false
+                        risk: null
+                        promise: null
+                        task: null
+                        target: "suppliers"
+                        params: {"supplier": "SUP-0004", "shipment": "feed-20261212-ss-034"}
+                        departed: true
+                        arrived: {"planned": false, "expected": false}
+                    map: {"provider": "google-maps", "browserKey": null, "state": "no-key", "routes": "arc", "routesReason": "no-key", "routesNote": "No server key for the Routes API (BACKEND_GOOGLE_MAPS_API_KEY): the ways are great-circle arcs.", "attribution": null, "terms": "The arcs are the desk's own arithmetic and may be drawn on any map."}
+                    asOf: "2026-12-14T18:04:29Z"
+                    forecast: true
+                    moment: {"at": "2026-12-15T12:00:00Z", "asOf": "2026-12-14T18:04:29Z", "forecast": true, "trucks": 52, "notLeft": 0, "arrived": {"planned": 22, "expected": 2}, "onTheRoad": {"planned": 30, "expected": 50}, "lateByThen": 20, "atRisk": 11, "summary": "By Dec 15, 12:00 UTC, of the 52 trucks on the road now: 22 due by their plan, 2 here by the forecast, 50 still on the road, 11 of them at risk."}
             application/geo+json:
               schema: { $ref: "#/components/schemas/TruckMapGeoJson" }
               examples:
@@ -5336,6 +5478,7 @@ components:
             position: { type: string }
             forecast: { type: string }
             price: { type: string }
+            moment: { type: string, description: "What the moment of the map is: its facts, or a forecast and what the forecast is made of. In every answer; not in `required` because the first example is older than it is" }
         warehouse:
           allOf:
             - { $ref: "#/components/schemas/MapPlace" }
@@ -5373,6 +5516,37 @@ components:
           allOf:
             - { $ref: "#/components/schemas/MapProvider" }
           description: "Who draws the map, with which key, and where the ways come from. In every answer; not in `required` because the first example is older than it is"
+        asOf: { type: string, format: date-time, description: "The moment the facts of the answer are of: the same as `at`, or now when `at` is ahead of now. In every answer; not in `required` because the first example is older than it is" }
+        forecast: { type: boolean, description: "True when `at` is ahead of `asOf`: the positions and `arrived` are a forecast, not a fact. In every answer; not in `required` because the first example is older than it is" }
+        moment:
+          allOf:
+            - { $ref: "#/components/schemas/MapMoment" }
+          description: "The trucks at the moment `at`, counted. In every answer; not in `required` because the first example is older than it is"
+
+    MapMoment:
+      type: object
+      required: [at, asOf, forecast, trucks, notLeft, arrived, onTheRoad, lateByThen, atRisk, summary]
+      properties:
+        at: { type: string, format: date-time }
+        asOf: { type: string, format: date-time }
+        forecast: { type: boolean }
+        trucks: { type: integer, description: "The trucks of the answer: those on the road at `asOf`" }
+        notLeft: { type: integer, description: "Trucks that leave later than `at`" }
+        arrived:
+          type: object
+          required: [planned, expected]
+          properties:
+            planned: { type: integer, description: "Trucks whose committed arrival has passed at `at`" }
+            expected: { type: integer, description: "Trucks whose expected arrival has passed at `at`. 0 unless the answer is a forecast: a truck on the road is not here" }
+        onTheRoad:
+          type: object
+          required: [planned, expected]
+          properties:
+            planned: { type: integer, description: "Left and not due yet" }
+            expected: { type: integer, description: "Left and not here by the forecast" }
+        lateByThen: { type: integer, description: "Trucks due by their plan and not here by the forecast at `at`" }
+        atRisk: { type: integer, description: "Trucks at risk that are not here by the forecast at `at`" }
+        summary: { type: string, example: "By Dec 15, 12:00 UTC, of the 52 trucks on the road now: 22 due by their plan, 2 here by the forecast, 50 still on the road, 11 of them at risk." }
 
     MapProvider:
       type: object
@@ -5513,10 +5687,18 @@ components:
           description: The open task to call about this truck, or null
         target: { type: string, example: suppliers }
         params: { type: object, additionalProperties: { type: string } }
+        departed: { type: boolean, description: "The truck has left at `at`. In every answer; not in `required` because the first example is older than it is" }
+        arrived:
+          type: object
+          required: [planned, expected]
+          description: "Is the truck at the dock at `at`? In every answer; not in `required` because the first example is older than it is"
+          properties:
+            planned: { type: boolean, description: "By its plan: `plannedArrival` has passed" }
+            expected: { type: boolean, description: "By the forecast: `expectedArrival` has passed. Only a forecast says so; false whenever `forecast` is false" }
 
     TruckMapGeoJson:
       type: object
-      description: "A GeoJSON FeatureCollection (RFC 7946). properties.kind of a feature is warehouse, supplier, route or truck; properties.source of a route is google-routes or arc"
+      description: "A GeoJSON FeatureCollection (RFC 7946). properties.kind of a feature is warehouse, supplier, route or truck; properties.source of a route is google-routes or arc. The properties of a route and of a truck also say forecast, departed, arrivedPlanned and arrivedExpected, as the truck of the JSON answer does"
       required: [type, today, at, features]
       properties:
         type: { type: string, enum: [FeatureCollection] }
@@ -5524,6 +5706,9 @@ components:
         at: { type: string, format: date-time }
         notes: { type: object, additionalProperties: { type: string } }
         map: { $ref: "#/components/schemas/MapProvider" }
+        asOf: { type: string, format: date-time }
+        forecast: { type: boolean }
+        moment: { $ref: "#/components/schemas/MapMoment" }
         features:
           type: array
           items:

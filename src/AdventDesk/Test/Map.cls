@@ -183,4 +183,142 @@ Method TestGeoJson()
     do $$$AssertEquals(routes_" "_points, body.trucks.%Size()_" "_body.trucks.%Size(), "every truck has its line and its point")
 }
 
+/// 'at' with a date: what is a moment, and how far ahead a map can be asked for
+Method TestMoments()
+{
+    set noon = ##class(AdventDesk.Core.Route).Seconds("2026-12-15 12:00:00")
+    for at = "2026-12-15T12:00:00Z", "2026-12-15T12:00:00", "2026-12-15T12:00", "2026-12-15T12:00Z", "2026-12-15", "2026-12-15t12:00:00z" {
+        do $$$AssertEquals(##class(AdventDesk.API.Map).Moment(at), noon, at_" is noon of December 15, UTC")
+    }
+    do $$$AssertEquals(##class(AdventDesk.API.Map).Moment("2026-12-15T23:59:59Z"), noon + 43199, "to the second")
+    for at = "2026-12-15T25:00:00Z", "2026-13-01", "2026-02-30T10:00", "15-12-2026", "2026-12-15 12:00", "2026-12-15T12:00:00+04:00", "2026-12-15T12", "tomorrow-noon" {
+        do $$$AssertEquals(##class(AdventDesk.API.Map).Moment(at), "", at_" is no moment")
+    }
+    set todayH = $zdateh("2026-12-14", 3)
+    do ##class(AdventDesk.API.Map).Range(.first, .last, todayH)
+    do $$$AssertEquals(##class(AdventDesk.Core.Route).Stamp(first)_" "_##class(AdventDesk.Core.Route).Stamp(last), "2026-12-14T00:00:00Z "_##class(AdventDesk.Core.Dates).ToISO(##class(AdventDesk.Core.Baskets).Horizon(todayH))_"T23:59:59Z", "from the first second of the day to the last of the horizon of the board")
+    do $$$AssertTrue(last > first, "the horizon is ahead")
+}
+
+/// A map of a moment ahead: the same trucks with the same facts, moved on to the
+/// moment, at the dock when their time has come, and said to be a forecast
+Method TestAhead()
+{
+    set second = 15 * 3600 + 1800
+    set now = ##class(AdventDesk.API.Map).Body(second)
+    set todayH = ##class(AdventDesk.Core.Dates).ToH(now.today), base = (todayH * 86400) + second
+    do $$$AssertEquals(now.asOf_" "_now.forecast_" "_now.moment.forecast, now.at_" 0 0", "the map of a time of the day is of its facts: no forecast")
+    do $$$AssertEquals(now.moment.trucks_" "_now.moment.arrived.expected_" "_now.moment.onTheRoad.expected, now.trucks.%Size()_" 0 "_(now.trucks.%Size() - now.moment.notLeft), "and by the forecast no truck on the road is at the dock")
+    do $$$AssertTrue(##class(AdventDesk.API.Map).Body(second, base).%ToJSON() = now.%ToJSON(), "the same moment with its date is the same map, to the last digit")
+    do $$$AssertTrue(##class(AdventDesk.API.Map).Body(second + 3600, base).%ToJSON() = now.%ToJSON(), "and so is a moment that has passed: the facts are those of the moment")
+
+    // Tomorrow at 08:00, before the trucks of the day arrive, and at noon
+    for hour = 8, 12 {
+        set at = ((todayH + 1) * 86400) + (hour * 3600)
+        set then = ##class(AdventDesk.API.Map).Body(second, at)
+        set label = "tomorrow at "_hour_":00"
+        do $$$AssertEquals(then.at_" "_then.asOf_" "_then.forecast, ##class(AdventDesk.Core.Route).Stamp(at)_" "_now.at_" 1", label_": a forecast, with the facts of 15:30 today")
+        do $$$AssertTrue(##class(AdventDesk.API.Map).Body(second, at).%ToJSON() = then.%ToJSON(), "asked twice it is the same")
+        do $$$AssertEquals(then.trucks.%Size(), now.trucks.%Size(), "the same trucks")
+        do $$$AssertTrue(then.notes.moment [ "A forecast, not a fact", "the notes say that it is a forecast")
+        set (wrong, herePlanned, hereExpected, late, risk, notLeft, back, moved) = 0, why = ""
+        for i = 0:1:(now.trucks.%Size() - 1) {
+            set a = now.trucks.%Get(i), b = then.trucks.%Get(i), bad = ""
+            // The facts do not move
+            for key = "id", "departedAt", "plannedArrival", "expectedArrival", "expectedDelayHours", "overdue", "atRisk", "pastDue" {
+                if a.%Get(key) '= b.%Get(key) set bad = bad_" "_key
+            }
+            if a.notHere.%ToJSON() '= b.notHere.%ToJSON() set bad = bad_" price"
+            set left = ##class(AdventDesk.Core.Route).Seconds($translate($extract(b.departedAt, 1, 19), "T", " "))
+            set due = ##class(AdventDesk.Core.Route).Seconds($translate($extract(b.plannedArrival, 1, 19), "T", " "))
+            set expected = ##class(AdventDesk.Core.Route).Seconds($translate($extract(b.expectedArrival, 1, 19), "T", " "))
+            if b.departed '= (left <= at) set bad = bad_" departed"
+            if b.arrived.planned '= (due <= at) set bad = bad_" arrived by the plan"
+            if b.arrived.expected '= (expected <= at) set bad = bad_" arrived by the forecast"
+            if 'b.departed set notLeft = notLeft + 1
+            if b.arrived.planned set herePlanned = herePlanned + 1
+            if b.arrived.expected set hereExpected = hereExpected + 1
+            if b.arrived.planned && 'b.arrived.expected set late = late + 1
+            if b.atRisk && 'b.arrived.expected set risk = risk + 1
+            if $isobject(b.progress) {
+                if b.progress.planned '= ##class(AdventDesk.Core.Route).Fraction(left, due, at) set bad = bad_" planned progress"
+                if b.arrived.expected {
+                    // At the dock: the end of its way
+                    if b.progress.expected '= 1 set bad = bad_" not at the dock"
+                    if b.position.expected.%ToJSON() '= ##class(AdventDesk.Core.Route).Pair($normalize(b.destination.lat, 5), $normalize(b.destination.lon, 5)).%ToJSON() set bad = bad_" not where the dock is"
+                } else {
+                    if b.progress.expected >= 1 set bad = bad_" at the dock before its time"
+                    // A truck the forecast did not have to hold back moves evenly to its expected arrival
+                    if 'a.overdue && (a.progress.expected < 0.97) && (b.progress.expected '= ##class(AdventDesk.Core.Route).Fraction(left, expected, at)) set bad = bad_" expected progress"
+                }
+                for way = "planned", "expected" {
+                    if b.progress.%Get(way) < a.progress.%Get(way) set back = back + 1
+                    if b.progress.%Get(way) > a.progress.%Get(way) set moved = moved + 1
+                    do ##class(AdventDesk.Core.Route).Point(b.origin.lat, b.origin.lon, b.destination.lat, b.destination.lon, b.progress.%Get(way), .lat, .lon)
+                    if b.position.%Get(way).%ToJSON() '= ##class(AdventDesk.Core.Route).Pair(lat, lon).%ToJSON() set bad = bad_" "_way_" position"
+                }
+            }
+            if bad '= "" set wrong = wrong + 1, why = why_b.id_":"_bad_"; "
+        }
+        do $$$AssertEquals(wrong, 0, label_": every truck has its facts, and stands where the moment puts it"_$select(why = "": "", 1: " ("_$extract(why, 1, 600)_")"))
+        do $$$AssertEquals(back, 0, "no truck has gone back")
+        if now.trucks.%Size() > 0 do $$$AssertTrue(moved > 0, moved_" positions are further on")
+        set summary = then.moment
+        do $$$AssertEquals(summary.trucks_" "_summary.notLeft_" "_summary.arrived.planned_" "_summary.arrived.expected_" "_summary.lateByThen_" "_summary.atRisk, now.trucks.%Size()_" "_notLeft_" "_herePlanned_" "_hereExpected_" "_late_" "_risk, label_": "_summary.summary)
+        do $$$AssertEquals(summary.onTheRoad.planned_" "_summary.onTheRoad.expected, (now.trucks.%Size() - notLeft - herePlanned)_" "_(now.trucks.%Size() - notLeft - hereExpected), "on the road is what has left and is not at the dock")
+        set here(hour) = hereExpected, late(hour) = late
+    }
+    do $$$AssertTrue(here(12) >= here(8), "by noon no fewer trucks are here than at 08:00: "_here(8)_", then "_here(12))
+
+    // Due by its plan, not here by the forecast: a moment between the two arrivals of a truck
+    set found = ""
+    for i = 0:1:(now.trucks.%Size() - 1) {
+        set truck = now.trucks.%Get(i)
+        continue:truck.%GetTypeOf("expectedArrival")'="string"
+        set due = ##class(AdventDesk.Core.Route).Seconds($translate($extract(truck.plannedArrival, 1, 19), "T", " "))
+        set expected = ##class(AdventDesk.Core.Route).Seconds($translate($extract(truck.expectedArrival, 1, 19), "T", " "))
+        if (expected - due > 7200) && (expected - 3600 > base) set found = i, at = expected - 3600 quit
+    }
+    if found = "" {
+        do $$$AssertSkipped("no truck on the road is expected later than it is due")
+    } else {
+        set truck = ##class(AdventDesk.API.Map).Body(second, at).trucks.%Get(found)
+        do $$$AssertEquals(truck.arrived.planned_" "_truck.arrived.expected_" "_truck.progress.planned, "1 0 1", "an hour before its expected arrival "_truck.id_" is due by its plan and not here by the forecast")
+        do $$$AssertTrue((truck.progress.expected < 1) && (truck.progress.expected > 0), "and still on its way: "_truck.progress.expected)
+        set truck = ##class(AdventDesk.API.Map).Body(second, at + 3600).trucks.%Get(found)
+        do $$$AssertEquals(truck.arrived.expected_" "_truck.progress.expected, "1 1", "at its expected arrival it is at the dock")
+    }
+
+    // The last second of the horizon
+    do ##class(AdventDesk.API.Map).Range(.first, .last, todayH)
+    set end = ##class(AdventDesk.API.Map).Body(second, last)
+    do $$$AssertEquals(end.at_" "_end.forecast, now.horizon_"T23:59:59Z 1", "the last moment a map has is the end of the horizon")
+    do $$$AssertTrue(end.moment.arrived.expected >= here(12), "and more trucks are here by then: "_end.moment.arrived.expected_" of "_end.trucks.%Size())
+
+    // Not left yet: the map of the first second of the day
+    set early = ##class(AdventDesk.API.Map).Body(0)
+    set (notLeft, wrong) = 0
+    for i = 0:1:(early.trucks.%Size() - 1) {
+        set truck = early.trucks.%Get(i)
+        set left = ##class(AdventDesk.Core.Route).Seconds($translate($extract(truck.departedAt, 1, 19), "T", " "))
+        if left > first set notLeft = notLeft + 1
+        if truck.departed '= (left <= first) set wrong = wrong + 1
+        if 'truck.departed && $isobject(truck.progress) && (truck.progress.planned '= 0) set wrong = wrong + 1
+    }
+    do $$$AssertEquals(wrong_" "_early.moment.notLeft, "0 "_notLeft, "at 00:00 the "_notLeft_" trucks that leave later in the day stand at their start and are counted as not left")
+
+    // The same as GeoJSON
+    set at = ((todayH + 1) * 86400) + 43200
+    set then = ##class(AdventDesk.API.Map).Body(second, at)
+    set geo = ##class(AdventDesk.API.Map).GeoJson(then)
+    do $$$AssertEquals(geo.at_" "_geo.asOf_" "_geo.forecast_" "_geo.moment.%ToJSON(), then.at_" "_then.asOf_" 1 "_then.moment.%ToJSON(), "the GeoJSON says the same of its moment")
+    set (docked, flagged) = 0, iterator = geo.features.%GetIterator()
+    while iterator.%GetNext(.index, .feature) {
+        continue:feature.properties.kind'="truck"
+        if feature.properties.forecast && (feature.properties.%GetTypeOf("arrivedPlanned") = "boolean") && (feature.properties.%GetTypeOf("departed") = "boolean") set flagged = flagged + 1
+        if feature.properties.arrivedExpected && (feature.geometry.coordinates.%ToJSON() = geo.features.%Get(0).geometry.coordinates.%ToJSON()) set docked = docked + 1
+    }
+    do $$$AssertEquals(flagged_" "_docked, then.trucks.%Size()_" "_then.moment.arrived.expected, "every point of a truck says that it is a forecast, and the "_docked_" trucks that are here stand on the warehouse")
+}
+
 }

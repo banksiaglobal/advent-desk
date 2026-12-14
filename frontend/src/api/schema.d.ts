@@ -373,6 +373,34 @@ export interface paths {
          *     truck left from, and for every truck its way as a line and its expected
          *     position as a point, with coordinates as longitude, latitude.
          *
+         *     **A moment ahead.** `at` also takes a moment with its date, as
+         *     `at=2026-12-15T12:00:00Z`, from the first second of the application date to
+         *     the last of `horizon`; outside of that the answer is `400` with the two
+         *     ends (`"'at' is a moment from 2026-12-14T00:00:00Z to 2026-12-24T23:59:59Z,
+         *     the day of the desk to the end of its horizon. 2026-12-25T00:00:00Z is
+         *     outside."`), and a date that is no moment, or one with another offset than
+         *     Z, is `400` too. When the moment is ahead of now, the answer is a forecast and says so:
+         *     `forecast` is true, `asOf` is the moment the facts are of (now), and `at`
+         *     the moment the positions are for. The trucks are the same, with the same
+         *     facts (`plannedArrival`, `expectedArrival`, `overdue`, `atRisk`, the price);
+         *     `progress` and `position` are moved on to `at`. `arrived.planned` says that
+         *     the committed arrival has passed by then, `arrived.expected` that the
+         *     expected arrival has: such a truck stands at the warehouse with a progress
+         *     of 1. A truck due by its plan and not here by the forecast has
+         *     `arrived: {planned: true, expected: false}`. `departed` is false for a truck
+         *     that leaves later than `at`. `moment` counts all of it and says it in one
+         *     sentence (`moment.summary`).
+         *
+         *     The forecast is arithmetic on what the desk knows, and `notes.moment` says
+         *     from what: the committed arrival, the chance of a late arrival from the
+         *     late-delivery model and the average lateness of the late deliveries of the
+         *     supplier. It is no promise of an hour. The trucks of a forecast are those on
+         *     the road now: the contest data has no shipment that is yet to leave, and
+         *     the nightly feed brings new ones. A moment that has passed, or a time of the
+         *     day without a date, gives the map with the facts of that moment, as before
+         *     (`forecast` false). The roads are not asked for again: a moment moves the
+         *     truck along the same way.
+         *
          *     **Roads.** The map is drawn on Google Maps, and `map` in every answer says
          *     what the screen needs for that: `provider`, the key of the browser for the
          *     Maps JavaScript API (`browserKey`, null when the server has none: the screen
@@ -1810,6 +1838,8 @@ export interface components {
                 position: string;
                 forecast: string;
                 price: string;
+                /** @description What the moment of the map is: its facts, or a forecast and what the forecast is made of. In every answer; not in `required` because the first example is older than it is */
+                moment?: string;
             };
             /** @description Where the trucks go. Null when no truck on the road has a destination with coordinates */
             warehouse: components["schemas"]["MapPlace"] | null;
@@ -1833,6 +1863,44 @@ export interface components {
             trucks: components["schemas"]["MapTruck"][];
             /** @description Who draws the map, with which key, and where the ways come from. In every answer; not in `required` because the first example is older than it is */
             map?: components["schemas"]["MapProvider"];
+            /**
+             * Format: date-time
+             * @description The moment the facts of the answer are of: the same as `at`, or now when `at` is ahead of now. In every answer; not in `required` because the first example is older than it is
+             */
+            asOf?: string;
+            /** @description True when `at` is ahead of `asOf`: the positions and `arrived` are a forecast, not a fact. In every answer; not in `required` because the first example is older than it is */
+            forecast?: boolean;
+            /** @description The trucks at the moment `at`, counted. In every answer; not in `required` because the first example is older than it is */
+            moment?: components["schemas"]["MapMoment"];
+        };
+        MapMoment: {
+            /** Format: date-time */
+            at: string;
+            /** Format: date-time */
+            asOf: string;
+            forecast: boolean;
+            /** @description The trucks of the answer: those on the road at `asOf` */
+            trucks: number;
+            /** @description Trucks that leave later than `at` */
+            notLeft: number;
+            arrived: {
+                /** @description Trucks whose committed arrival has passed at `at` */
+                planned: number;
+                /** @description Trucks whose expected arrival has passed at `at`. 0 unless the answer is a forecast: a truck on the road is not here */
+                expected: number;
+            };
+            onTheRoad: {
+                /** @description Left and not due yet */
+                planned: number;
+                /** @description Left and not here by the forecast */
+                expected: number;
+            };
+            /** @description Trucks due by their plan and not here by the forecast at `at` */
+            lateByThen: number;
+            /** @description Trucks at risk that are not here by the forecast at `at` */
+            atRisk: number;
+            /** @example By Dec 15, 12:00 UTC, of the 52 trucks on the road now: 22 due by their plan, 2 here by the forecast, 50 still on the road, 11 of them at risk. */
+            summary: string;
         };
         MapProvider: {
             /**
@@ -1978,8 +2046,17 @@ export interface components {
             params: {
                 [key: string]: string;
             };
+            /** @description The truck has left at `at`. In every answer; not in `required` because the first example is older than it is */
+            departed?: boolean;
+            /** @description Is the truck at the dock at `at`? In every answer; not in `required` because the first example is older than it is */
+            arrived?: {
+                /** @description By its plan: `plannedArrival` has passed */
+                planned: boolean;
+                /** @description By the forecast: `expectedArrival` has passed. Only a forecast says so; false whenever `forecast` is false */
+                expected: boolean;
+            };
         };
-        /** @description A GeoJSON FeatureCollection (RFC 7946). properties.kind of a feature is warehouse, supplier, route or truck; properties.source of a route is google-routes or arc */
+        /** @description A GeoJSON FeatureCollection (RFC 7946). properties.kind of a feature is warehouse, supplier, route or truck; properties.source of a route is google-routes or arc. The properties of a route and of a truck also say forecast, departed, arrivedPlanned and arrivedExpected, as the truck of the JSON answer does */
         TruckMapGeoJson: {
             /** @enum {string} */
             type: "FeatureCollection";
@@ -1991,6 +2068,10 @@ export interface components {
                 [key: string]: string;
             };
             map?: components["schemas"]["MapProvider"];
+            /** Format: date-time */
+            asOf?: string;
+            forecast?: boolean;
+            moment?: components["schemas"]["MapMoment"];
             features: {
                 /** @enum {string} */
                 type: "Feature";
@@ -3866,7 +3947,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description Time of the application date, UTC, as HH:MM or HH:MM:SS. Default: now
+                 * @description Time of the application date, UTC, as HH:MM or HH:MM:SS. Default: now. Or a moment with its date, UTC, as `2026-12-15T12:00:00Z`, `2026-12-15T12:00` or `2026-12-15` (its noon), from the application date to the last second of `horizon`: ahead of now it gives a forecast
                  * @example 15:30
                  */
                 at?: string;
