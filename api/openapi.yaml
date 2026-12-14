@@ -3961,6 +3961,11 @@ paths:
         `"humidityPct is a whole number from 40 to 100."`), `enabled` is not a
         boolean, or a channel that is not configured is switched on (the `hint` of
         the channel).
+
+        A server whose account is public keeps its channels
+        (`ADVENT_DESK_ALERTS_LOCKED=1`, `locked` in the state of a channel): a
+        request that switches a channel is `409` there and changes nothing, also not
+        a threshold it names. Thresholds alone are changed as everywhere.
       operationId: setAlertSettings
       requestBody:
         required: true
@@ -4035,6 +4040,12 @@ paths:
                 notConfigured:
                   summary: A channel without its variables cannot be switched on
                   value: { error: { code: bad_request, message: "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again." } }
+        "409":
+          description: The server keeps its channels; nothing was changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: conflict, message: "The channels of this server are set by its operator and are not switched here (ADVENT_DESK_ALERTS_LOCKED). The thresholds can be changed." } }
 
   /alerts/test:
     post:
@@ -4049,6 +4060,11 @@ paths:
 
         The answer is `400` when the body does not name `email` or `telegram`, or the
         channel is not configured (the `hint` of the channel).
+
+        A test message reaches real people, so a channel sends six of them in an
+        hour (`ADVENT_DESK_ALERT_TESTS_HOURLY` on the server). After that the answer
+        is `429` with `Retry-After`, the seconds to the next hour of the clock, and
+        nothing is sent.
       operationId: testAlertChannel
       requestBody:
         required: true
@@ -4094,6 +4110,16 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: bad_request, message: "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again." } }
+        "429":
+          description: The channel has sent its test messages of this hour
+          headers:
+            Retry-After:
+              description: Seconds until the next hour of the clock
+              schema: { type: integer }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: rate_limited, message: "The channel has sent its 6 test messages of this hour. Try again in 23 min." } }
 
   /ask:
     post:
@@ -5998,11 +6024,12 @@ components:
         configured: { type: boolean, description: The environment variables of the channel are set on the server }
         enabled: { type: boolean, description: "Configured and switched on: alerts go out over it" }
         state: { type: string, enum: ["on", "off", not configured], description: "The same in one word, for a label" }
-        to: { type: string, nullable: true, description: "Who gets the messages, masked: `s***@crunchco.example`, `chat ***210`. Null when not configured" }
+        to: { type: string, nullable: true, description: "Who gets the messages, masked: `s***@crunchco.example`, `chat ***210`. The public name of a Telegram channel is shown as it is: `@advent_desk_alerts`. Null when not configured" }
         lastSentAt: { type: string, format: date-time, nullable: true, description: "When the last message went out, UTC" }
         lastError: { type: string, nullable: true, description: "Why the last message could not be sent, without secrets. Null after a message that went out" }
         lastErrorAt: { type: string, format: date-time, nullable: true }
         hint: { type: string, nullable: true, description: "When not configured: which variables to set. Null otherwise" }
+        locked: { type: boolean, description: "The server keeps its channels: a configured channel is on and is not switched through the API, so a switch on the screen is shown and not offered. In every answer; not in `required` because the first example is older than it is" }
 
     AskAnswer:
       type: object
