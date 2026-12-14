@@ -8,7 +8,8 @@
 # Safe to run again and again. On an empty server it installs Docker first.
 #   1. Docker, the compose plugin, swap
 #   2. copy the release into /opt/advent-desk (the data of the stack stays where it is)
-#   3. write .env: the demo compose file, the application account, the key of the AI summary
+#   3. write .env: the demo compose file, the application account, the key of the AI
+#      summary, the Telegram channel of the alerts
 #   4. docker compose up, wait until Advent Desk is installed
 #   5. smoke test on the server, then check what the public proxy passes
 #
@@ -18,6 +19,8 @@
 #   APP_USER    application account (default: the one of .env.example)
 #   RESET=true  wipe the data and install from scratch
 #   REF         commit that is being deployed, for the log
+#   PUBLIC_URL  where the web interface of the demo is, for the links in a message
+#               (default: the address of the stack itself, as without this script)
 set -euo pipefail
 
 RELEASE_DIR="${1:?usage: server-deploy.sh <directory of the unpacked release>}"
@@ -27,6 +30,7 @@ export AWS_DEFAULT_REGION="$AWS_REGION"
 APP_USER="${APP_USER:-}"
 RESET="${RESET:-false}"
 REF="${REF:-unknown}"
+PUBLIC_URL="${PUBLIC_URL:-}"
 
 APP_DIR=/opt/advent-desk
 LOG=/var/log/advent-desk-deploy.log
@@ -136,15 +140,54 @@ case "$AI_KEY" in
   *) step "AI summary: Anthropic API key from Parameter Store" ;;
 esac
 
+# The Telegram channel of the alerts is optional and travels the same way: the
+# token of the bot and the chat it writes to. "none", or no parameter at all (a
+# deploy before the workflow stored one), leaves the channel off. The token goes
+# into .env and nowhere else: no step names it and no log holds it.
+TG_TOKEN="$(aws ssm get-parameter --name "/$STACK/telegram-token" --with-decryption \
+    --query Parameter.Value --output text 2>>"$LOG" || true)"
+TG_CHAT="$(aws ssm get-parameter --name "/$STACK/telegram-chat" \
+    --query Parameter.Value --output text 2>>"$LOG" || true)"
+[ "$TG_TOKEN" != none ] || TG_TOKEN=""
+[ "$TG_CHAT" != none ] || TG_CHAT=""
+case "$TG_TOKEN" in
+  *[!A-Za-z0-9:_-]*) fail "the token of the Telegram bot holds characters such a token does not have" ;;
+esac
+case "$TG_CHAT" in
+  *[!A-Za-z0-9@_-]*) fail "the Telegram chat is the number of a chat or the name of a channel as @name" ;;
+esac
+case "$PUBLIC_URL" in
+  *[!A-Za-z0-9:/._-]*) fail "PUBLIC_URL is no address" ;;
+esac
+if [ -n "$TG_TOKEN" ] && [ -n "$TG_CHAT" ]; then
+  step "alerts: Telegram chat $TG_CHAT, token of the bot from Parameter Store"
+else
+  TG_TOKEN=""
+  TG_CHAT=""
+  step "alerts: no Telegram channel, the token of the bot or the chat is not set"
+fi
+
 umask 077
 cat >.env <<SETTINGS
 # Written by deploy/aws/server-deploy.sh on every deploy. Do not edit: change the
-# GitHub variable DEMO_USER or the secrets DEMO_PASSWORD and ANTHROPIC_API_KEY and
-# deploy again.
+# GitHub variables DEMO_USER and ADVENT_DESK_TELEGRAM_CHAT_ID or the secrets
+# DEMO_PASSWORD, ANTHROPIC_API_KEY and ADVENT_DESK_TELEGRAM_TOKEN and deploy again.
 COMPOSE_FILE=docker-compose.yml:deploy/aws/docker-compose.demo.yml
 ADVENT_DESK_USER=$APP_USER
 ADVENT_DESK_PASSWORD=$APP_PASSWORD
 ANTHROPIC_API_KEY=$AI_KEY
+# The alerts of the demo go to a Telegram chat when both values are set; empty,
+# the channel is off. The account of the demo is public, so the demo keeps its
+# channels: no visitor switches one off (README, "Telegram").
+ADVENT_DESK_TELEGRAM_TOKEN=$TG_TOKEN
+ADVENT_DESK_TELEGRAM_CHAT_ID=$TG_CHAT
+ADVENT_DESK_ALERTS_LOCKED=1
+# Where the links in a message lead. Empty: the address of the stack itself
+ADVENT_DESK_PUBLIC_URL=$PUBLIC_URL
+# The demo has no suppliers: a SIMULATOR answers the questions of the desk in
+# their place. It does nothing until "The supplier answers himself" is in the
+# release (the variable is unknown to the stack before that).
+ADVENT_DESK_SUPPLIER_SIMULATOR=1
 SETTINGS
 umask 022
 
