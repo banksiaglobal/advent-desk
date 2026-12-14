@@ -1,0 +1,88 @@
+<!doctype html>
+<!--
+  The door to the interactive documentation of the Advent Desk API.
+
+  The documentation itself is GET /api/advent-desk/v1/docs, built by the API from its
+  own routes (src/AdventDesk/API/Docs.cls). It needs the application account like
+  every other address of the API, and IRIS answers 401 without a challenge, so a
+  browser that opens that address shows an empty page and never asks for a password.
+  This page does the asking. It is a static file, served without a sign-in: it reads
+  the documentation with the account of the web interface when this browser tab has
+  signed in there, or with the account typed into the form below, and shows it in
+  its own place. Nothing but this file is served from here.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Advent Desk API</title>
+<style>
+  body { margin: 0; background: #fafafa; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #1f2933; }
+  main { max-width: 440px; margin: 12vh auto 0; padding: 22px 26px; background: #fff; border: 1px solid #d5dde1; border-radius: 6px; font-size: 15px; line-height: 1.5; }
+  h1 { font-size: 20px; margin: 0 0 8px; }
+  label { display: block; margin: 10px 0 4px; }
+  input { font: inherit; padding: 6px 8px; width: 100%; box-sizing: border-box; border: 1px solid #9fb0b8; border-radius: 3px; }
+  button { font: inherit; margin-top: 14px; padding: 7px 16px; color: #fff; background: #14323f; border: 0; border-radius: 3px; cursor: pointer; }
+  .wrong { color: #b3261e; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Advent Desk API</h1>
+  <p id="why">Opening the documentation ...</p>
+  <form id="signin" hidden>
+    <label for="user">User</label><input id="user" autocomplete="username" required>
+    <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
+    <button type="submit">Open the documentation</button>
+  </form>
+  <noscript>This page needs JavaScript. The description of the API is also at /api/advent-desk/v1/openapi.json.</noscript>
+</main>
+<script>
+(function () {
+  var BASE = '/api/advent-desk/v1';
+  // Where the page of the API looks for the account (AdventDesk.API.Docs, DocsPage)
+  var KEY = 'api-docs:auth:' + BASE;
+  // The sign-in of the web interface, kept for this browser tab
+  var APP_KEY = 'advent-desk:auth';
+  var why = document.getElementById('why');
+  var form = document.getElementById('signin');
+
+  function ask(wrong) {
+    why.textContent = wrong
+      ? 'That account was not accepted.'
+      : 'The documentation is part of the API and is read with the same account as the web interface.';
+    why.className = wrong ? 'wrong' : '';
+    form.hidden = false;
+    document.getElementById('user').focus();
+  }
+
+  function open(token, typed) {
+    fetch(BASE + '/docs', { headers: token ? { Authorization: 'Basic ' + token } : {}, credentials: 'same-origin' }).then(function (answer) {
+      if (answer.status === 401 || answer.status === 403) { ask(typed); return; }
+      if (!answer.ok) throw new Error('the API answered ' + answer.status);
+      return answer.text().then(function (page) {
+        if (token) sessionStorage.setItem(KEY, token);
+        document.open();
+        document.write(page);
+        document.close();
+      });
+    }).catch(function (error) {
+      why.textContent = 'The documentation could not be opened: ' + error.message + '.';
+      why.className = 'wrong';
+    });
+  }
+
+  form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    var bytes = new TextEncoder().encode(document.getElementById('user').value + ':' + document.getElementById('password').value);
+    form.hidden = true;
+    why.className = '';
+    why.textContent = 'Opening the documentation ...';
+    open(btoa(String.fromCharCode.apply(null, bytes)), true);
+  });
+
+  open(sessionStorage.getItem(KEY) || sessionStorage.getItem(APP_KEY) || '', false);
+})();
+</script>
+</body>
+</html>

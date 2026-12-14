@@ -538,6 +538,27 @@ fresh "/advent-desk/index.html" 200
 fresh "/advent-desk/swagger.html" 200
 fresh "/advent-desk/no-such-page.html" 404
 
+# The API documents itself (AdventDesk.API.Docs): the page, and the description built
+# from the UrlMap of the dispatch class and enriched from the contract. Every route
+# is in the contract and every operation of the contract has a route.
+check "/docs" 200 '<title>Advent Desk API</title>' 'swagger-ui-bundle.js' "var base = '"
+check "/openapi.json" 200 '"openapi":"3.0.3"' '"title":"Advent Desk API"' '"class":"AdventDesk.API.Dispatch"' '"contract":"openapi.yaml"' '"notInContract":[]' '"notImplemented":[]' '"operationId":"getShipmentDelay"' '"route":"AdventDesk.API.Shipments:Delay"'
+ROUTES="$(grep -c '<Route ' "$ROOT/src/AdventDesk/API/Dispatch.cls")"
+check "/openapi.json" 200 "\"routes\":$ROUTES,\"described\":$ROUTES,"
+check "/openapi.yaml" 200 'openapi: "3.0.3"' '  /shipments/{id}/delay:' 'title: Advent Desk API'
+check "/docs/nothing" 404
+# Like the rest of the API it wants the account, and gives no challenge
+for path in docs openapi.json openapi.yaml; do
+  status="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/$path")"
+  [ "$status" = "401" ] || { echo "FAIL /$path without an account: status $status, expected 401"; FAILED=1; }
+done
+echo "ok   /docs, /openapi.json and /openapi.yaml want the account (401 without)"
+status="$(curl -s -o /dev/null -w '%{http_code}' -u "$AUTH" -X POST "$BASE/docs")"
+[ "$status" = "404" ] && echo "ok   POST /docs (404)" || { echo "FAIL POST /docs: status $status, expected 404"; FAILED=1; }
+# The page that opens the documentation in a browser is a static file, asked every time
+check "/advent-desk/docs/index.html" 200 '<title>Advent Desk API</title>' "/api/advent-desk/v1"
+fresh "/advent-desk/docs/index.html" 200
+
 # The dashboard for SCO Workbench (workbench/dashboard.json): SCO has every KPI,
 # breakdown and cube its tiles ask for. Workbench itself is not started here.
 DASHBOARD="$ROOT/workbench/dashboard.json"
