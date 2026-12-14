@@ -1,0 +1,285 @@
+/* The tour "Monday, 7:45": a shade over the screen, a ring around the element that
+   matters and a paper card with the caption at the bottom, where the notes of the
+   desk are otherwise. */
+/* Room under the page while the tour plays, so that what stands at the bottom of
+   a screen can come up above the card */
+.tour::after {
+  content: '';
+  display: block;
+  height: 60vh;
+}
+
+.tour__shade {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: transparent;
+  transition: background 0.25s;
+}
+
+/* Without a ring the shade dims the screen itself; with one, the ring does */
+.tour__shade--dim {
+  background: rgba(10, 15, 38, 0.62);
+}
+
+.tour__ring {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 81;
+  border-radius: var(--radius-l);
+  border: 3px solid var(--coral);
+  box-shadow: 0 0 0 9999px rgba(10, 15, 38, 0.62), var(--glow-coral);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+
+.tour__ring--off {
+  display: none;
+}
+
+.tour__card {
+  position: fixed;
+  left: 50%;
+  bottom: var(--s5);
+  z-index: 82;
+  transform: translateX(-50%);
+  width: min(640px, calc(100vw - 2 * var(--s4)));
+  max-height: calc(100vh - 2 * var(--s5));
+  overflow-y: auto;
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s4) var(--s5) var(--s4);
+  border-radius: var(--radius-l);
+  border-top: 5px solid var(--coral);
+  background: var(--paper);
+  color: var(--paper-ink);
+  box-shadow: var(--shadow-card);
+  animation: tour-card-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.tour__card:focus {
+  outline: none;
+}
+
+.tour__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+
+.tour__eyebrow {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--coral-deep);
+}
+
+.tour__count {
+  color: var(--paper-ink-soft);
+}
+
+.tour__leave {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  margin: -6px -8px -6px 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--paper-ink-soft);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tour__leave:hover {
+  background: var(--paper-2);
+  color: var(--paper-ink);
+}
+
+/* One bar per stop, the stops of a decision close together */
+.tour__steps {
+  display: flex;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tour__seg {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--paper-line);
+  overflow: hidden;
+}
+
+.tour__seg--first {
+  margin-left: var(--s2);
+}
+
+.tour__seg--done {
+  background: var(--coral);
+}
+
+.tour__seg i {
+  display: block;
+  height: 100%;
+  background: var(--coral);
+  transform-origin: left;
+  animation: tour-fill linear both;
+}
+
+.tour__say {
+  display: grid;
+  gap: var(--s2);
+}
+
+.tour__title {
+  font-size: 24px;
+  color: var(--paper-ink);
+}
+
+.tour__text {
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+.tour__behind {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--paper-ink-soft);
+}
+
+.tour__behind span {
+  margin-right: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.tour__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+/* The buttons of the app are made for the night ground: on paper they take its ink */
+.tour__controls .btn {
+  color: var(--paper-ink);
+  border-color: var(--paper-line);
+}
+
+.tour__controls .btn:hover {
+  background: var(--paper-2);
+  border-color: var(--paper-ink-soft);
+}
+
+.tour__controls .btn-primary {
+  color: #1a0f14;
+  border-color: var(--coral);
+}
+
+.tour__controls .btn-primary:hover {
+  background: var(--coral-deep);
+  border-color: var(--coral-deep);
+}
+
+.tour__pause {
+  min-width: 88px;
+  justify-content: center;
+}
+
+.tour__keys {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--paper-ink-soft);
+  white-space: nowrap;
+}
+
+/* The closing card: where the rest of the desk is */
+.tour__more {
+  display: grid;
+  gap: var(--s2);
+  margin: var(--s1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tour__more li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--s3);
+  font-size: 14px;
+  color: var(--paper-ink-soft);
+}
+
+.tour__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--coral-deep);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.tour__link:hover {
+  text-decoration: underline;
+}
+
+.tour__error {
+  flex-basis: 100%;
+  color: var(--red-deep);
+  font-size: 13px;
+}
+
+@keyframes tour-card-in {
+  from { opacity: 0; transform: translate(-50%, 16px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+@keyframes tour-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* A phone: the card is a sheet along the bottom edge */
+@media (max-width: 560px) {
+  .tour__card {
+    left: var(--s2);
+    right: var(--s2);
+    bottom: var(--s2);
+    width: auto;
+    transform: none;
+    padding: var(--s3) var(--s4);
+    gap: var(--s2);
+    animation-name: tour-sheet-in;
+  }
+
+  .tour__title {
+    font-size: 20px;
+  }
+
+  .tour__text {
+    font-size: 15px;
+  }
+
+  .tour__keys {
+    display: none;
+  }
+}
+
+@keyframes tour-sheet-in {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useMeta } from '../api/hooks'
 import { API_MODE } from '../api/client'
+import { AlertBell } from './Alerts'
 import { DayPicker } from './DayPicker'
 import { EventsLinkBadge } from './LiveEvents'
 import { Snow } from './Snow'
@@ -38,6 +39,8 @@ export function Header() {
               <EventsLinkBadge />
             </div>
           )}
+          {/* Only once signed in, as the events: the bell is read again on every event */}
+          {m && <AlertBell />}
           {m && (
             <div className="header__countdown">
               <span className="header__days num">{m.daysToChristmasEve}</span>

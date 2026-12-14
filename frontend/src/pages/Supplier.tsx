@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useInbound, useIssues, useSupplier, useSuppliers } from '../api/hooks'
 import type { Severity, Status, SupplierDetail } from '../api/types'
 import { Lollipops } from '../components/charts'
@@ -17,6 +17,9 @@ export function SupplierPage() {
   // The list carries the KPI thresholds and the name of the week
   const list = useSuppliers()
   const inbound = useInbound(id)
+  // ?shipment=: the truck an alert is about
+  const [params] = useSearchParams()
+  const shipment = params.get('shipment') ?? undefined
 
   if (supplier.isPending) return <div className="page"><Loading /></div>
   if (supplier.isError) return <div className="page"><ErrorState error={supplier.error} /></div>
@@ -28,7 +31,11 @@ export function SupplierPage() {
   return (
     <div className="page">
       <PageHeader code="SUP" title={s.name} sample={sample}>
-        <Link to="/suppliers" className="back-link">← All suppliers</Link>
+        <div className="sup-head__actions">
+          <Link to="/suppliers" className="back-link">← All suppliers</Link>
+          {/* The sheet to call with: the trucks, their price and the promises */}
+          <Link to={`/suppliers/${encodeURIComponent(s.id)}/call`} className="btn btn-primary btn-small">☎ Call</Link>
+        </div>
       </PageHeader>
 
       <div className="card-layout">
@@ -62,7 +69,7 @@ export function SupplierPage() {
         </div>
         {inbound.isPending ? <Loading /> : inbound.isError ? <ErrorState error={inbound.error} /> : (
           <>
-            <InboundTable shipments={inbound.data.data.shipments.filter((x) => x.supplierId === s.id)} showSupplier={false} />
+            <InboundTable key={shipment} shipments={inbound.data.data.shipments.filter((x) => x.supplierId === s.id)} showSupplier={false} opened={shipment} />
             <ModelNote model={inbound.data.data.model} />
           </>
         )}
