@@ -1,5 +1,7 @@
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { Coupon as CouponData } from '../api/types'
+import { fmtDay, fmtInt, fmtPct } from '../lib/format'
 import { screenPath } from '../lib/routes'
 import { SampleBadge } from './ui'
 import './Coupon.css'
@@ -35,25 +37,126 @@ const SOURCE_LABEL: Record<CouponData['source'], string> = {
   weather: 'Open-Meteo',
 }
 
-/** A coupon of the Today screen: stub with barcode and code, body with the number */
+type How = NonNullable<CouponData['how']>
+
+/** A coupon of the Today screen: stub with barcode and code, body with the number.
+ *  The whole coupon leads to its screen; the "i" beside the link opens how it is counted */
 export function Coupon({ coupon, sample }: { coupon: CouponData; sample?: boolean }) {
   const source = SOURCE_LABEL[coupon.source]
+  const [open, setOpen] = useState(false)
+  const panelId = useId()
+  const box = useRef<HTMLDivElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
+
+  // Closes on a click elsewhere and on Escape
+  useEffect(() => {
+    if (!open) return
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false)
+    }
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false)
+        button.current?.focus()
+      }
+    }
+    document.addEventListener('pointerdown', away)
+    document.addEventListener('keydown', key)
+    return () => {
+      document.removeEventListener('pointerdown', away)
+      document.removeEventListener('keydown', key)
+    }
+  }, [open])
+
   return (
-    <Link to={screenPath(coupon.target)} className={`coupon coupon--${coupon.status}`}>
-      <span className="coupon__stub">
-        <Barcode code={coupon.code} />
-        <span className="coupon__code mono">{coupon.code}</span>
-      </span>
-      <span className="coupon__body">
-        <span className="coupon__label">{coupon.label}</span>
-        <span className="coupon__value num">{coupon.display}</span>
-        <span className="coupon__note">{coupon.note}</span>
-        <span className="coupon__foot">
-          <span className="coupon__source mono" title={coupon.kpi ? `SCO Business KPI ${coupon.kpi}` : undefined}>{source}</span>
-          {sample && <SampleBadge />}
-          <span className="coupon__go" aria-hidden>→</span>
+    <div className={`coupon-wrap${open ? ' coupon-wrap--open' : ''}`} ref={box}>
+      <Link to={screenPath(coupon.target)} className={`coupon coupon--${coupon.status}`}>
+        <span className="coupon__stub">
+          <Barcode code={coupon.code} />
+          <span className="coupon__code mono">{coupon.code}</span>
         </span>
-      </span>
-    </Link>
+        <span className="coupon__body">
+          <span className="coupon__label">{coupon.label}</span>
+          <span className="coupon__value num">{coupon.display}</span>
+          <span className="coupon__note">{coupon.note}</span>
+          <span className="coupon__foot">
+            <span className="coupon__source mono" title={coupon.kpi ? `SCO Business KPI ${coupon.kpi}` : undefined}>{source}</span>
+            {sample && <SampleBadge />}
+            <span className="coupon__go" aria-hidden>→</span>
+          </span>
+        </span>
+      </Link>
+      {coupon.how && (
+        <>
+          <button
+            ref={button}
+            type="button"
+            className="coupon__info"
+            aria-expanded={open}
+            aria-controls={panelId}
+            aria-label={`How “${coupon.label}” is counted`}
+            onClick={() => setOpen((o) => !o)}
+          >
+            i
+          </button>
+          <section id={panelId} className="coupon-how" hidden={!open} aria-label={`How “${coupon.label}” is counted`}>
+            <HowCounted how={coupon.how} unit={coupon.unit} />
+          </section>
+        </>
+      )}
+    </div>
+  )
+}
+
+const amount = (n: number) => fmtInt(n)
+
+function HowCounted({ how: h, unit }: { how: How; unit: CouponData['unit'] }) {
+  const top = h.kind === 'highest' && h.terms.length > 0 ? Math.max(...h.terms.map((t) => t.value)) : null
+  const total = h.kind === 'sum' ? h.terms.reduce((a, t) => a + t.value, 0) : null
+  return (
+    <>
+      <h3 className="coupon-how__title">How it is counted</h3>
+      <p className="coupon-how__formula">{h.formula}</p>
+
+      {h.kind === 'share' && h.numerator && h.denominator && (
+        <div className="coupon-how__share">
+          <span className="coupon-how__part"><strong className="num">{amount(h.numerator.value)}</strong> {h.numerator.label}</span>
+          <span className="coupon-how__line" aria-hidden />
+          <span className="coupon-how__part"><strong className="num">{amount(h.denominator.value)}</strong> {h.denominator.label}</span>
+          {h.pct != null && <span className="coupon-how__pct num" aria-label={`equals ${fmtPct(h.pct)}`}>= {fmtPct(h.pct)}</span>}
+        </div>
+      )}
+
+      {h.terms.length > 0 && (
+        <table className="coupon-how__terms">
+          {h.kind === 'share' && <caption>Of the {amount(h.numerator?.value ?? 0)}</caption>}
+          <tbody>
+            {h.terms.map((t) => (
+              <tr key={t.label} className={top != null && t.value === top ? 'is-top' : undefined}>
+                <th scope="row">{t.label}</th>
+                <td className="num">{unit === 'percent' && h.kind === 'highest' ? `${t.value}%` : amount(t.value)}</td>
+              </tr>
+            ))}
+          </tbody>
+          {total != null && (
+            <tfoot>
+              <tr>
+                <th scope="row">In all</th>
+                <td className="num">{amount(total)}</td>
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      )}
+      {top != null && <p className="coupon-how__note">The highest is the figure on the coupon.</p>}
+
+      <p className="coupon-how__source">
+        <span>From {h.source}.</span>
+        <span>
+          For {fmtDay(h.asOf)}
+          {h.period ? <>, {h.period.from === h.period.to ? fmtDay(h.period.from) : <>{fmtDay(h.period.from)} to {fmtDay(h.period.to)}</>}</> : ', as it stands now'}.
+        </span>
+      </p>
+    </>
   )
 }

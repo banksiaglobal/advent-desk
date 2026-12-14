@@ -131,3 +131,183 @@
 .coupon:hover .coupon__go {
   transform: translateX(3px);
 }
+
+/* How it is counted: the "i" beside the link, and the card under the coupon */
+.coupon-wrap {
+  position: relative;
+  display: grid;
+}
+
+.coupon-wrap--open {
+  z-index: 25;
+}
+
+.coupon__label {
+  padding-right: 34px;
+}
+
+.coupon__info {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: var(--control-h-chip);
+  height: var(--control-h-chip);
+  padding: 0;
+  border: 1px solid var(--paper-line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--paper-ink-soft);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-style: italic;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+
+.coupon__info:hover,
+.coupon__info[aria-expanded='true'] {
+  color: var(--paper);
+  border-color: var(--paper-ink);
+  background: var(--paper-ink);
+}
+
+/* The coupon lifts under the pointer: the "i" lifts with it */
+.coupon-wrap:has(.coupon:hover) .coupon__info {
+  transform: translateY(-3px);
+}
+
+.coupon-how {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s4) var(--s5);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--paper-ink);
+  box-shadow: 0 18px 40px rgba(3, 6, 24, 0.6);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.coupon-how[hidden] {
+  display: none;
+}
+
+.coupon-how::before {
+  content: '';
+  position: absolute;
+  top: -7px;
+  right: 22px;
+  border: 7px solid transparent;
+  border-bottom-color: var(--paper);
+  border-top: 0;
+}
+
+.coupon-how p {
+  margin: 0;
+}
+
+.coupon-how__title {
+  margin: 0;
+  font-size: 12px;
+  font-family: var(--font-sans);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--paper-ink-soft);
+}
+
+.coupon-how__share {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: var(--s4);
+  padding: var(--s3);
+  border-radius: var(--radius-s);
+  background: var(--paper-2);
+}
+
+.coupon-how__part {
+  grid-column: 1;
+}
+
+.coupon-how__part strong {
+  font-size: 16px;
+}
+
+.coupon-how__line {
+  grid-column: 1;
+  height: 1.5px;
+  margin: 4px 0;
+  background: var(--paper-ink);
+}
+
+.coupon-how__pct {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.coupon-how__terms {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.coupon-how__terms caption {
+  text-align: left;
+  font-size: 12.5px;
+  color: var(--paper-ink-soft);
+  padding-bottom: 2px;
+}
+
+.coupon-how__terms th,
+.coupon-how__terms td {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--paper-line);
+  font-weight: 400;
+  text-align: left;
+}
+
+.coupon-how__terms td {
+  text-align: right;
+  white-space: nowrap;
+  padding-left: var(--s3);
+}
+
+.coupon-how__terms tr.is-top th,
+.coupon-how__terms tr.is-top td,
+.coupon-how__terms tfoot th,
+.coupon-how__terms tfoot td {
+  font-weight: 700;
+}
+
+.coupon-how__terms tr.is-top td {
+  color: var(--red-deep);
+}
+
+.coupon-how__terms tfoot th,
+.coupon-how__terms tfoot td {
+  border-bottom: 0;
+}
+
+.coupon-how__note {
+  font-size: 12.5px;
+  color: var(--paper-ink-soft);
+}
+
+.coupon-how__source {
+  display: grid;
+  gap: 2px;
+  font-size: 12.5px;
+  color: var(--paper-ink-soft);
+}
