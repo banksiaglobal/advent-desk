@@ -30,6 +30,67 @@ ClassMethod DeliveryWeek(status As %String, arrived As %String) As %String
     quit ##class(AdventDesk.Core.Dates).ToISO(##class(AdventDesk.Core.Dates).WeekStart(arrivedH))
 }
 
+/// How a purchase order was delivered, by the supply shipments that carried it:
+/// "On time" when every one of them arrived on or before its committed day, "Late"
+/// when at least one arrived after it, "Not delivered" while a shipment of the order
+/// is on the road or the order has none. The purchase orders of SC_Data carry no
+/// committed date of their own (only requested ones), so the promise is the one of
+/// each shipment: the rule of Punctuality(), order by order.
+ClassMethod OrderPunctuality(orderId As %String) As %String
+{
+    quit $list(..OrderDelivery(orderId), 1)
+}
+
+/// The Monday of the week the last shipment of a purchase order arrived in, the
+/// week the order was complete. "" until it is.
+ClassMethod OrderWeek(orderId As %String) As %String
+{
+    set last = $list(..OrderDelivery(orderId), 2)
+    quit $select(last = "": "", 1: ##class(AdventDesk.Core.Dates).ToISO(##class(AdventDesk.Core.Dates).WeekStart(last)))
+}
+
+/// "Delivered" or "Not delivered": the base of the percentage KPI over the orders
+ClassMethod OrderStatus(orderId As %String) As %String
+{
+    quit $select($list(..OrderDelivery(orderId), 1) = "Not delivered": "Not delivered", 1: "Delivered")
+}
+
+/// $listbuild(punctuality, day of the last arrival, supply shipments, late ones)
+/// of a purchase order. The cube asks three times for the same order, so the
+/// last answer is kept for the process.
+ClassMethod OrderDelivery(orderId As %String) As %List
+{
+    if orderId = "" quit $listbuild("Not delivered", "", 0, 0)
+    if $get(%AdventDeskOrder("id")) = orderId quit %AdventDeskOrder("delivery")
+    set (shipments, late, waiting) = 0, last = ""
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT status, actualTimeOfArrival, committedTimeOfArrival FROM SC_Data.SupplyShipment WHERE uid IN (SELECT supplyShipmentId FROM SC_Data.SupplyShipmentLine WHERE purchaseOrderId = ?)", orderId)
+    if rs.%SQLCODE < 0 quit $listbuild("Not delivered", "", 0, 0)
+    while rs.%Next() {
+        do ..CountShipment(rs.%Get("status"), rs.%Get("committedTimeOfArrival"), rs.%Get("actualTimeOfArrival"), .shipments, .late, .waiting, .last)
+    }
+    set delivery = $listbuild(..OrderVerdict(shipments, late, waiting), last, shipments, late)
+    set %AdventDeskOrder("id") = orderId, %AdventDeskOrder("delivery") = delivery
+    quit delivery
+}
+
+/// Adds one supply shipment to the counters of its purchase order
+ClassMethod CountShipment(status As %String, committed As %String, arrived As %String, ByRef shipments As %Integer, ByRef late As %Integer, ByRef waiting As %Integer, ByRef last As %Integer)
+{
+    set shipments = shipments + 1
+    set punctuality = ..Punctuality(status, committed, arrived)
+    if punctuality = "On the road" set waiting = waiting + 1 quit
+    if punctuality = "Late" set late = late + 1
+    set arrivedH = ##class(AdventDesk.Core.Dates).ToH(arrived)
+    if (last = "") || (arrivedH > last) set last = arrivedH
+}
+
+/// The verdict on a purchase order from the counters of its supply shipments
+ClassMethod OrderVerdict(shipments As %Integer, late As %Integer, waiting As %Integer) As %String
+{
+    if (shipments = 0) || (waiting > 0) quit "Not delivered"
+    quit $select(late > 0: "Late", 1: "On time")
+}
+
 /// A lot against the application date and the ship window:
 /// "Empty", "Expired", "Too close to ship" or "Shippable".
 /// It depends on the date, so the lot cube is built again when the date changes.
