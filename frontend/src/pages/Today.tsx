@@ -28,6 +28,9 @@ export function TodayPage() {
           </p>
         </div>
         <div className="today__actions">
+          <Link to="/tour" className="btn btn-primary today__tour" title="Five decisions on their real screens. It plays by itself and only reads.">
+            <span aria-hidden>▶</span> Monday, 7:45 in 90 seconds
+          </Link>
           <Link to="/pick" className="btn">On the floor →</Link>
           <ReportButton />
         </div>
@@ -184,7 +187,10 @@ function MondayTest({ coupons }: { coupons: string[] }) {
     <section className="monday paper">
       <div className="monday__text">
         <h2>Monday-morning test</h2>
-        <p className="monday__sub">Would Sam use this on Monday at 7:45? Sam's own checklist:</p>
+        <p className="monday__sub">
+          Would Sam use this on Monday at 7:45? Sam's own checklist, or{' '}
+          <Link to="/tour" className="monday__tour">watch that Monday in 90 seconds →</Link>
+        </p>
         <ul className="monday__checks">
           {CHECKS.map((c) => {
             const ok = coupons.includes(c.code)

@@ -305,3 +305,10 @@
   background: var(--paper-2);
   border-color: var(--paper-ink-soft);
 }
+
+/* The way into the tour "Monday, 7:45", next to Sam's checklist */
+.monday__tour {
+  white-space: nowrap;
+  color: var(--coral-deep);
+  font-weight: 600;
+}

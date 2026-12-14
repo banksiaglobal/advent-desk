@@ -33,6 +33,11 @@ export const useInbound = (supplier?: string) => useGet<InboundShipmentList>('/s
 export const useStores = () => useGet<StoreList>('/stores')
 // The week ahead at the warehouse, the alert threshold and the goods that go soft first
 export const useHumidity = () => useGet<Humidity>('/humidity')
+// The storm week of the own dataset, played: what /humidity and /today would say if
+// it were the forecast. The server answers for the one request and stores nothing.
+const STORM = { scenario: 'storm' }
+export const useStormHumidity = (enabled: boolean) => useGet<Humidity>('/humidity', STORM, enabled)
+export const useStormToday = (enabled: boolean) => useGet<Today>('/today', STORM, enabled)
 // What the air at the warehouse was like, from the own dataset
 export const useHumidityHistory = () => useGet<HumidityHistory>('/humidity/history')
 
