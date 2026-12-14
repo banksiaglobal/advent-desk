@@ -21,6 +21,9 @@ Class AdventDesk.Scenario.Rules
 /// A truck that is some days late arrives by the end of that day
 Parameter ARRIVALTIME = "23:59:59";
 
+/// How often a query on a snapshot is asked before its error stands
+Parameter TRIES = 3;
+
 /// The preprocessor of ArrivesLate: "1,2,3" as a list, one possibility per delay
 ClassMethod Delays(days As %String, samRunContext As %DynamicObject) As %ListOfDataTypes
 {
@@ -40,14 +43,14 @@ ClassMethod ArrivesLate(shipmentId As %String, delayDays As %String, samRunConte
 {
     set sc = $$$OK
     try {
-        set rs = snapshot.Query("SELECT committedTimeOfArrival FROM SC_Data.SupplyShipment WHERE uid = ? AND status = 'Shipped'", [(shipmentId)])
+        set rs = ..Ask(snapshot, "SELECT committedTimeOfArrival FROM SC_Data.SupplyShipment WHERE uid = ? AND status = 'Shipped'", [(shipmentId)])
         if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message)
         if 'rs.%Next() quit
         set committedH = ##class(AdventDesk.Core.Dates).ToH(rs.%Get("committedTimeOfArrival"))
         set arrivalH = ##class(AdventDesk.Core.Impact).Arrival(committedH, ##class(AdventDesk.Config).TodayH(), delayDays)
         if arrivalH = "" quit
         set arrival = ##class(AdventDesk.Core.Dates).ToISO(arrivalH)_" "_..#ARRIVALTIME
-        set rs = snapshot.Query("UPDATE SC_Data.SupplyShipment SET estimatedTimeOfArrival = ? WHERE uid = ?", [(arrival), (shipmentId)])
+        set rs = ..Ask(snapshot, "UPDATE SC_Data.SupplyShipment SET estimatedTimeOfArrival = ? WHERE uid = ?", [(arrival), (shipmentId)])
         if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message)
         do ..Log(samRunContext, snapshot, "Shipment "_shipmentId_" arrives "_delayDays_" day"_$select(delayDays = 1: "", 1: "s")_" late, on "_arrival)
     } catch ex {
@@ -63,9 +66,9 @@ ClassMethod DoesNotArrive(shipmentId As %String, samRunContext As %DynamicObject
 {
     set sc = $$$OK
     try {
-        set rs = snapshot.Query("DELETE FROM SC_Data.SupplyShipmentLine WHERE supplyShipmentId = ?", [(shipmentId)])
+        set rs = ..Ask(snapshot, "DELETE FROM SC_Data.SupplyShipmentLine WHERE supplyShipmentId = ?", [(shipmentId)])
         if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message)
-        set rs = snapshot.Query("DELETE FROM SC_Data.SupplyShipment WHERE uid = ?", [(shipmentId)])
+        set rs = ..Ask(snapshot, "DELETE FROM SC_Data.SupplyShipment WHERE uid = ?", [(shipmentId)])
         if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message)
         do ..Log(samRunContext, snapshot, "Shipment "_shipmentId_" does not arrive")
     } catch ex {
@@ -180,11 +183,48 @@ ClassMethod Moved(snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapshot, hori
 ClassMethod Road(snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapshot, Output there)
 {
     kill there
-    set rs = snapshot.Query("SELECT uid, estimatedTimeOfArrival FROM SC_Data.SupplyShipment WHERE status = 'Shipped'", [])
+    set rs = ..Ask(snapshot, "SELECT uid, estimatedTimeOfArrival FROM SC_Data.SupplyShipment WHERE status = 'Shipped'", [])
     if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message)
     while rs.%Next() {
         set there($zconvert(rs.%Get("uid"), "U")) = rs.%Get("estimatedTimeOfArrival")
     }
+}
+
+/// A query on a snapshot, asked again when the SQL engine fails it.
+///
+/// SCO answers such a query now and then with an error that is not about the
+/// query: "Unexpected error occurred: <INVALID OREF>%OnNew+41^%sqlcq.SC.cls307.1"
+/// (SQLCODE -400), from inside the cached query of the delta view of the
+/// snapshot. It shows on machines with one or two cores (the runners of GitHub;
+/// this machine held to one core: one analysis in eight), and it failed the whole
+/// scenario analysis. The same query asked a moment later is answered. So a query
+/// that ends this way is asked up to TRIES times, and every failed try is in the
+/// log of the scenario analysis module. Any other error, and this one every time,
+/// goes on to the caller as it came: thrown by SCO, or in the result. Asking
+/// again is safe for the statements of this class: the SELECTs read, the UPDATE
+/// sets a value and the DELETEs delete by key.
+ClassMethod Ask(snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapshot, sql As %String, args As %DynamicArray) As %SQL.StatementResult
+{
+    for attempt = 1:1:..#TRIES {
+        set (rs, thrown, why) = ""
+        try {
+            // A test has the engine fail so many times first
+            if $get(%AdventDeskScenarioFails) > 0 {
+                set %AdventDeskScenarioFails = %AdventDeskScenarioFails - 1
+                throw ##class(%Exception.General).%New("Query execution failed", 999999, , "SQL error: Unexpected error occurred: a failure of the test -400")
+            }
+            set rs = snapshot.Query(sql, args)
+            if $isobject(rs) && (rs.%SQLCODE = -400) set why = rs.%Message
+        } catch ex {
+            set thrown = ex, why = ex.DisplayString()
+        }
+        // The error of the engine, not of the query
+        if (why = "") || '((why [ "Unexpected error occurred") || (why [ "<INVALID OREF>")) quit
+        do ..Log({}, snapshot, "A query on the snapshot failed, try "_attempt_" of "_..#TRIES_": "_$extract(why, 1, 300)_" ("_$extract(sql, 1, 60)_")", 1)
+        if attempt < ..#TRIES hang attempt
+    }
+    if $isobject(thrown) throw thrown
+    quit rs
 }
 
 /// Is the shipment on the road in the data model now? committedH is its committed day.

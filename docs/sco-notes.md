@@ -659,6 +659,19 @@ What went wrong on the way, each seen on SCO 1.7.3 with the template of this rep
 9. **The closed issue has no close time.** After `completeissueworkflow` and the call
    action, the issue is `closed` with `resolutionType` `bpl`, and `closeTime` and
    `resolutionUser` are empty, as with every issue SCO 1.7.3 closes (see the notes on the issues above).
+10. **A query on a snapshot fails now and then on a small machine.** `snapshot.Query()`
+   ends with `SQL error: Unexpected error occurred: <INVALID OREF>%OnNew+41^%sqlcq.SC.clsNNN.1`
+   (SQLCODE -400) from inside the cached query of the delta view, SCO logs "Query
+   execution failed", and the whole scenario analysis ends as `failed` ("Something
+   went wrong while running impact"). The query is fine: the same one a moment later is
+   answered. It never showed on a machine with ten cores and showed in about one
+   analysis in eight on the runners of GitHub. Reproduce: hold the SCO container to one
+   core (`docker update --cpus 1 <container>`), ask for the analysis of eight trucks one
+   after the other (`POST /shipments/{id}/scenario`) and read the status of each. It was
+   the plain `SELECT uid, estimatedTimeOfArrival FROM SC_Data.SupplyShipment WHERE
+   status = 'Shipped'` of an impact rule. `AdventDesk.Scenario.Rules.Ask()` asks a query
+   that ends this way again, up to three times, and logs every failed try; with it, 21
+   analyses on one core completed, one of them after such a failure.
 
 These are notes, not yet bug reports in the form of
 [sco-bug-reports/](sco-bug-reports/README.md): they were seen with Advent Desk
