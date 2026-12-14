@@ -44,7 +44,8 @@ export function InboundTable({ shipments, showSupplier = true, limit }: {
         <span>Chance of late</span>
       </div>
       {rows.map((s) => (
-        <div key={s.id} className={`grid-table__row ${s.pastDue ? 'inbound__row--past' : ''}`} style={cols}>
+        // data-shipment: the tour "Monday, 7:45" points at the truck to ask about
+        <div key={s.id} className={`grid-table__row ${s.pastDue ? 'inbound__row--past' : ''}`} style={cols} data-shipment={s.id}>
           {showSupplier && (
             <Link to={`/suppliers/${encodeURIComponent(s.supplierId)}`} className="inbound__supplier">{s.supplierName}</Link>
           )}
