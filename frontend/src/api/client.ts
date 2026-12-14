@@ -13,6 +13,10 @@
 // Looking ahead (lib/preview.ts): while Sam looks at a later day, every GET carries
 // ?today=<day>, and nothing is sent that would change data: a POST or PUT answers
 // the 400 the API would give, without asking it.
+//
+// Playing the storm week (components/Forecast.tsx): a GET with ?scenario=storm is
+// answered as if the damp week of the own dataset were the forecast. Like a look
+// ahead it belongs to the one request and changes nothing on the server.
 
 import { contractExample } from './contract'
 import type { Meta } from './types'
@@ -32,11 +36,14 @@ export interface Loaded<T> {
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
+  /** The whole JSON answer, for the fields a refusal carries besides `error` (retryAfter of a 429) */
+  readonly body: unknown
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, body: unknown = null) {
     super(message)
     this.status = status
     this.code = code
+    this.body = body
   }
 }
 
@@ -83,7 +90,8 @@ function apiPath(path: string, query?: Query) {
 }
 
 async function fromContract<T>(method: HttpMethod, path: string, query?: Query): Promise<Loaded<T>> {
-  const example = await contractExample(method, path)
+  // A played scenario (?scenario=storm) has its own example where the contract names one
+  const example = await contractExample(method, path, query?.scenario)
   if (!example) throw new ApiError(404, 'not_found', `No example in the contract for ${method} ${path}`)
   // The example of /meta is about its own day. A later day asked for is put in, so
   // the header and the note of looking ahead work without a backend.
@@ -129,7 +137,7 @@ export async function request<T>(
 
   // Reading something that is not built yet shows its example. Writing must not:
   // a sample answer would tell Sam that something was saved when it was not.
-  if (response.status === 501 && method === 'GET') return fromContract<T>(method, path)
+  if (response.status === 501 && method === 'GET') return fromContract<T>(method, path, query)
 
   const text = await response.text()
   let json: unknown = null
@@ -147,6 +155,7 @@ export async function request<T>(
       response.status,
       error?.code ?? 'internal',
       error?.message ?? `${method} ${path} answered ${response.status} ${response.statusText}`,
+      json,
     )
   }
   if (!isJson) {

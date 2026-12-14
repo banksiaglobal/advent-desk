@@ -46,6 +46,11 @@
   --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
 
   /* Spacing, 4 px steps */
+  /* Heights of what is clicked: a button, a small one, a chip in a table */
+  --control-h: 40px;
+  --control-h-small: 32px;
+  --control-h-chip: 28px;
+
   --s1: 4px;
   --s2: 8px;
   --s3: 12px;
