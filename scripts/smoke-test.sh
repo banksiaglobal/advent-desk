@@ -7,6 +7,8 @@
 # EXPECT_TODAY=YYYY-MM-DD also checks that the application date is the given one.
 # SMOKE_WRITE=1 also logs and closes two issues, has SCO analyse what a late truck
 # costs and answers the Workflow task that comes of it, writes a promise of a supplier down,
+# asks two suppliers about their trucks (one answers through the door of the
+# suppliers, one stays silent until the desk gives the call to the warehouse manager),
 # moves the humidity threshold and back, writes one expired lot off for real, lowers
 # the threshold of the late-chance alerts and back and marks every alert as read, and
 # looks for the events of all that. It changes the data for good, so it is
@@ -77,6 +79,29 @@ send() {
     fi
   done
   echo "ok   $method $path $json ($status)"
+}
+
+# door <path> <expected status> <json to POST, "" for a GET> [text the body must contain]...
+# The door of the suppliers (/api/advent-desk/supplier/v1), asked without an account
+door() {
+  local path="$1" expected="$2" json="$3"; shift 3
+  local body status url="${BASE%/v1}/supplier/v1$path" shown="${json:0:120}"
+  if [ -n "$json" ]; then
+    body="$(curl -s -X POST -H 'Content-Type: application/json' --data-raw "$json" -w $'\n%{http_code}' "$url")"
+  else
+    body="$(curl -s -w $'\n%{http_code}' "$url")"
+  fi
+  status="${body##*$'\n'}"
+  body="${body%$'\n'*}"
+  if [ "$status" != "$expected" ]; then
+    echo "FAIL supplier$path $shown: status $status, expected $expected"; FAILED=1; return
+  fi
+  for text in "$@"; do
+    if ! grep -qF -- "$text" <<<"$body"; then
+      echo "FAIL supplier$path $shown: body does not contain $text"; FAILED=1; return
+    fi
+  done
+  echo "ok   supplier$path $shown ($status, no account)"
 }
 
 # count_of <path> <text>: how many times the body has the text
@@ -217,6 +242,23 @@ check "/shipments/map?format=geojson&at=15:30" 200 '{"type":"FeatureCollection",
 check "/shipments/map?at=25:99" 400 "'at' is a time of the day"
 check "/shipments/map?at=noon" 400 "'at' is a time of the day"
 check "/shipments/map?format=kml" 400 'format is json or geojson.'
+# The questions the desk sends suppliers about their trucks, and who keeps their word
+check "/supplier-requests" 200 "{\"today\":\"$TODAY\",\"settings\":{\"autoAsk\":" '"linkHours":48' '"alertsOnly":' '"counts":{"waiting":' '"needCall":' '"requests":['
+check "/supplier-requests?status=waiting&supplier=SUP-0001" 200 '"requests":['
+check "/supplier-requests?status=sometime" 400 'status is one of: all, waiting, answered, escalated, closed, failed.'
+check "/suppliers/word" 200 "{\"today\":\"$TODAY\",\"note\":\"A promise is kept when " '"suppliers":[{"supplierId":"' '"promises":{"made":' '"requests":{"asked":' '"grade":"' '"verdict":"'
+check "/suppliers" 200 '"word":{"supplierId":"'
+check "/suppliers/SUP-0001" 200 '"word":{"supplierId":"SUP-0001","supplierName":"North Pole Confections","promises":{"made":'
+check "/suppliers/SUP-0001/call-sheet" 200 '"needsCall":' '"request":'
+# The door of the suppliers asks for no account and opens to the token of a question
+# only. (A few calls: twenty tokens that open nothing in a minute close it to everybody.)
+door "/reply/0000000000000000000000000000000000000000" 404 "" '{"error":{"code":"not_found","message":"This link is not valid, or it has expired."}}'
+door "/reply/not-a-token" 404 "" '"code":"not_found"'
+# Nothing else is served there: no documentation, no list, no other address
+door "/" 404 ""
+door "/docs" 404 ""
+door "/supplier-requests" 404 ""
+door "/reply/0000000000000000000000000000000000000000" 404 '{"answer":"on-time"}' '"code":"not_found"'
 # The Workflow tasks of the warehouse manager, from the scenario analyses of SCO
 check "/tasks" 200 "{\"today\":\"$TODAY\",\"role\":\"Warehouse manager\",\"counts\":{\"open\":" '"tasks":['
 check "/tasks?status=all" 200 '"counts":{"open":'
@@ -967,6 +1009,116 @@ if [ -n "${PROMISE_ISSUE:-}" ]; then
     check "/issues?status=open" 200 '"recommendation":"North Pole Confections promised a truck for '
   else
     echo "ok   /api/SC/scdata/v1/issues/$PROMISE_ISSUE: its analysis still waits behind the others in the production"
+  fi
+fi
+
+# The supplier answers himself. Nothing is configured to reach a supplier on this stack
+# and no simulator answers, so the desk holds the links: one question is answered
+# through the door of the suppliers, as a supplier would, and one is left alone until
+# the desk gives the call to the warehouse manager.
+if [ "${SMOKE_WRITE:-}" = "1" ]; then
+  echo "SMOKE_WRITE=1: asking suppliers about their trucks at $BASE"
+  LAST_EVENT="$(curl -s -u "$AUTH" "$BASE/events" | sed -n 's/^{"lastId":\([0-9]*\),"events":\[\]}$/\1/p')"
+  send "/shipments/no-such-shipment/request" '' 404 "is not on the road."
+  FIRST="$(curl -s -u "$AUTH" "$BASE/shipments/inbound" | grep -o '{"id":"[^"]*"' | head -1 | sed 's/{"id":"\(.*\)"/\1/')"
+  send "/shipments/$FIRST/request" '{"waitSeconds":1}' 400 "'waitSeconds' is how long the desk waits for the answer, in whole seconds from 5 to 172800."
+  send "/shipments/$FIRST/request" '{"hold":"yes"}' 400 "'hold' is true or false."
+  send "/shipments/$FIRST/request?today=$TODAY" '' 400
+  if grep -qF '"ways":[]' <<<"$(curl -s -u "$AUTH" "$BASE/supplier-requests")"; then
+    send "/shipments/$FIRST/request" '' 409 'No way to reach a supplier is configured'
+  fi
+
+  # A link the caller holds: the desk picks the truck that costs the most
+  ANSWER="$(curl -s -u "$AUTH" -X POST -H 'Content-Type: application/json' --data-raw '{}' "$BASE/supplier-requests/demo")"
+  ASKED="$(sed -n 's/^{"id":\([0-9]*\),"shipmentId":"\([^"]*\)","supplierId":"\([^"]*\)".*/\1 \2 \3/p' <<<"$ANSWER")"
+  TOKEN="$(sed -n 's/.*"replyUrl":"[^"]*\/reply\/\([0-9a-f]\{40\}\)".*/\1/p' <<<"$ANSWER")"
+  read -r REQUEST ASKED_TRUCK ASKED_SUPPLIER <<<"$ASKED"
+  if [ -z "$TOKEN" ] || [ -z "${ASKED_TRUCK:-}" ] || ! grep -qF '"status":"waiting","needsCall":false' <<<"$ANSWER" || ! grep -qF '"held":true' <<<"$ANSWER" || ! grep -qF '"started":true' <<<"$ANSWER"; then
+    echo "FAIL POST /supplier-requests/demo: $(cut -c1-300 <<<"$ANSWER")"; FAILED=1
+  else
+    echo "ok   POST /supplier-requests/demo: question $REQUEST to $ASKED_SUPPLIER about $ASKED_TRUCK, the link is held"
+    send "/shipments/$ASKED_TRUCK/request" '{"hold":true}' 200 "{\"id\":$REQUEST,\"shipmentId\":\"$ASKED_TRUCK\"" '"started":false'
+    # The production writes down how the question left a moment after it was asked
+    # A question goes out over the channels of the alerts that are on: with a mailbox
+    # next to the stack the e-mail is sent, without one the channel is off
+    ALERT_CHANNELS="$(curl -s -u "$AUTH" "$BASE/alerts/settings")"
+    # A channel that is on and kept for the alerts (a server that keeps its channels,
+    # or a public Telegram channel) gets no question and says so
+    way_of() {
+      if ! grep -qF "\"$1\":{\"configured\":true,\"enabled\":true" <<<"$ALERT_CHANNELS"; then echo off
+      elif grep -qF '"locked":true' <<<"$ALERT_CHANNELS"; then echo alerts-only
+      elif [ "$1" = telegram ] && grep -qF '"telegram":{"configured":true,"enabled":true,"state":"on","to":"@' <<<"$ALERT_CHANNELS"; then echo alerts-only
+      else echo "$2"; fi
+    }
+    TELEGRAM_WAY="$(way_of telegram on)"
+    QUESTION_LEFT="\"channels\":{\"email\":\"$(way_of email sent)\",\"telegram\":\"$TELEGRAM_WAY\",\"link\":\"held\",\"simulator\":\"off\"}"
+    # Whether Telegram itself took the message is not for this test to say
+    if [ "$TELEGRAM_WAY" = "on" ]; then QUESTION_LEFT='"link":"held","simulator":"off"}'; fi
+    settle "/supplier-requests?status=waiting" "$QUESTION_LEFT" 1 60
+    check "/supplier-requests?status=waiting" 200 "{\"id\":$REQUEST,\"shipmentId\":\"$ASKED_TRUCK\",\"supplierId\":\"$ASKED_SUPPLIER\"" "$QUESTION_LEFT" '"productionSessionId":"'
+    check "/suppliers/$ASKED_SUPPLIER/call-sheet" 200 "\"request\":{\"id\":$REQUEST,\"shipmentId\":\"$ASKED_TRUCK\""
+    # What the supplier sees: his truck and the question, nothing of the plan of the warehouse
+    door "/reply/$TOKEN" 200 "" "\"shipmentId\":\"$ASKED_TRUCK\"" '"cargo":[{"item":"' '"question":"' '"answers":[' '"status":"open","canAnswer":true' '"answered":null'
+    # The cargo is his own and is left out of the search: a part of the dataset is
+    # called "Gift Basket & Wrap Set"
+    CARD="$(curl -s "${BASE%/v1}/supplier/v1/reply/$TOKEN" | sed 's/"cargo":\[[^]]*\]//')"
+    for word in basket revenue supplierId replyCode '"id":'; do
+      if grep -qiF -- "$word" <<<"$CARD"; then echo "FAIL supplier/reply: the card of the supplier says $word"; FAILED=1; fi
+    done
+    door "/reply/$TOKEN" 400 '{"answer":"maybe"}' "'answer' is one of: "
+    door "/reply/$TOKEN" 400 '{"answer":"new-date"}' "With new-date, 'date' is the day the truck arrives, as YYYY-MM-DD."
+    door "/reply/$TOKEN" 400 '{"answer":"new-date","date":"2020-01-01"}' "'date' is Jan 1, before today"
+    door "/reply/$TOKEN" 400 'answer=on-time' 'The body must be a JSON object with answer.'
+    door "/reply/$TOKEN" 413 "{\"answer\":\"on-time\",\"note\":\"$(printf 'x%.0s' $(seq 1 9000))\"}" 'An answer is 8192 bytes at most.'
+    door "/reply/$TOKEN" 200 "{\"answer\":\"new-date\",\"date\":\"$TODAY\",\"note\":\"Smoke test: the driver is an hour away\"}" '"status":"answered","canAnswer":false' "\"answered\":{\"answer\":\"new-date\",\"date\":\"$TODAY\",\"note\":\"Smoke test: the driver is an hour away\"" '"via":"link"' '"message":"Thank you. We expect the truck on '
+    door "/reply/$TOKEN" 409 '{"answer":"not-coming"}' '"code":"conflict","message":"This question is answered already."'
+    door "/reply/$TOKEN" 200 "" '"status":"answered","canAnswer":false'
+    # The process of the production weighs the answer: a promise of the supplier himself, and no call
+    settle "/supplier-requests?status=answered" "{\"id\":$REQUEST,\"shipmentId\":\"$ASKED_TRUCK\"" 1 60
+    check "/supplier-requests?status=answered" 200 '"status":"answered","needsCall":false,"summary":"' "\"answer\":\"new-date\",\"promisedDate\":\"$TODAY\",\"note\":\"Smoke test: the driver is an hour away\",\"via\":\"link\"" '"price":{"currency":"USD","source":"desk","baskets":' '"replyUrl":null,"replyCode":null'
+    check "/suppliers/$ASKED_SUPPLIER/promises" 200 "\"shipmentId\":\"$ASKED_TRUCK\"" '"source":"supplier"' 'Smoke test: the driver is an hour away'
+    check "/suppliers/$ASKED_SUPPLIER/call-sheet" 200 "\"request\":{\"id\":$REQUEST,\"shipmentId\":\"$ASKED_TRUCK\",\"supplierId\":\"$ASKED_SUPPLIER\",\"supplierName\":\"" '"status":"answered","needsCall":false'
+    check "/events?after=$LAST_EVENT&limit=200" 200 '"type":"request.sent","title":"Asked ' '"type":"request.answered","title":"'
+    check "/suppliers/word" 200 '"bySupplier":1'
+  fi
+
+  # A question nobody answers: after its wait the call is a Workflow task of the
+  # warehouse manager and an alert, and his answer closes the question
+  SILENT=""
+  for id in $(curl -s -u "$AUTH" "$BASE/shipments/inbound" | grep -o '{"id":"[^"]*"' | sed 's/{"id":"\(.*\)"/\1/'); do
+    [ "$id" = "${ASKED_TRUCK:-}" ] && continue
+    [ "$(count_of "/tasks?status=all" "\"shipmentId\":\"$id\"")" = "0" ] || continue
+    [ "$(count_of "/supplier-requests" "\"shipmentId\":\"$id\"")" = "0" ] || continue
+    SILENT="$id"; break
+  done
+  if [ -z "$SILENT" ]; then
+    echo "FAIL /shipments/inbound: no truck without a task and a question to ask about"; FAILED=1
+  else
+    ANSWER="$(curl -s -u "$AUTH" -X POST -H 'Content-Type: application/json' --data-raw '{"waitSeconds":5,"hold":true}' "$BASE/shipments/$SILENT/request")"
+    read -r REQUEST ASKED_TRUCK SILENT_SUPPLIER <<<"$(sed -n 's/^{"id":\([0-9]*\),"shipmentId":"\([^"]*\)","supplierId":"\([^"]*\)".*/\1 \2 \3/p' <<<"$ANSWER")"
+    SILENT_TOKEN="$(sed -n 's/.*"replyUrl":"[^"]*\/reply\/\([0-9a-f]\{40\}\)".*/\1/p' <<<"$ANSWER")"
+    if [ -z "${REQUEST:-}" ] || [ -z "$SILENT_TOKEN" ]; then
+      echo "FAIL POST /shipments/$SILENT/request: $(cut -c1-300 <<<"$ANSWER")"; FAILED=1
+    else
+      echo "ok   POST /shipments/$SILENT/request {\"waitSeconds\":5,\"hold\":true}: question $REQUEST to $SILENT_SUPPLIER"
+      settle "/supplier-requests?status=escalated" "{\"id\":$REQUEST,\"shipmentId\":\"$SILENT\"" 1 60
+      check "/supplier-requests?status=escalated" 200 '"status":"escalated","needsCall":true,"summary":"' ' did not answer about ' '"reason":"silent","price":{"currency":"USD","source":"desk","baskets":' '"taskId":'
+      check "/supplier-requests" 200 '"needCall":1'
+      settle "/tasks" "\"shipmentId\":\"$SILENT\"" 1 30
+      TASK="$(curl -s -u "$AUTH" "$BASE/tasks" | grep -o "{\"id\":[0-9]*,\"status\":\"open\",\"role\":\"Warehouse manager\",\"subject\":\"[^\"]*\",\"message\":\"[^\"]*\",\"shipmentId\":\"$SILENT\"" | sed 's/{"id":\([0-9]*\),.*/\1/')"
+      check "/tasks" 200 "{\"id\":$TASK,\"status\":\"open\",\"role\":\"Warehouse manager\",\"subject\":\"Call " ': no answer to the question of the desk about ' "\"kind\":\"supplier-request\",\"issueId\":null,\"scenarioAnalysisId\":null,\"source\":\"desk\",\"requestId\":$REQUEST"
+      check "/alerts?unread=true" 200 '"kind":"request.unanswered","severity":"' "\"request\":$REQUEST"
+      check "/suppliers/$SILENT_SUPPLIER/call-sheet" 200 '"status":"escalated","needsCall":true' "\"task\":{\"id\":$TASK,"
+      check "/events?after=$LAST_EVENT&limit=200" 200 '"type":"request.escalated","title":"' '"type":"task.opened","title":"New task: Call '
+      # The supplier may still say that he does not know: the call stays to be made
+      door "/reply/$SILENT_TOKEN" 200 '{"answer":"dont-know"}' '"status":"answered","canAnswer":false' '"message":"Thank you. Our warehouse manager will call you."'
+      check "/supplier-requests?status=escalated" 200 "{\"id\":$REQUEST," '"answer":"dont-know"' '"answeredLate":true'
+      send "/tasks/$TASK/complete" '{"outcome":"no-answer","note":"Smoke test: nobody picked up"}' 200 "{\"id\":$TASK,\"status\":\"done\"" '"kind":"supplier-request"' '"outcome":"no-answer"'
+      settle "/supplier-requests?status=closed" "{\"id\":$REQUEST,\"shipmentId\":\"$SILENT\"" 1 30
+      check "/supplier-requests" 200 '"needCall":0'
+      check "/suppliers/word" 200 '"silent":1'
+      send "/alerts/read" '{"all":true}' 200 '"unread":0'
+    fi
   fi
 fi
 

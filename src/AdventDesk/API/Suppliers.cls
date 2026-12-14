@@ -235,6 +235,8 @@ ClassMethod SupplierObject(id As %String, name As %String, ByRef stats) As %Dyna
     set status = ..Status(deliveries, onTimePct, weekDeliveries, weekOnTimePct)
     set supplier.status = status
     set supplier.verdict = ..Verdict(status, deliveries, weekDeliveries, weekOnTimePct, $get(stats("weekName"), "this week"))
+    // Who keeps their word: the promises of the supplier and its answers to the questions of the desk
+    set supplier.word = ##class(AdventDesk.Supplier.Word).Of(id, $select(name = "": id, 1: name), ##class(AdventDesk.Config).TodayH())
     quit supplier
 }
 
