@@ -4,9 +4,12 @@ import { Link } from 'react-router-dom'
 import { useSummary, useToday } from '../api/hooks'
 import type { Today as TodayData } from '../api/types'
 import { Coupon } from '../components/Coupon'
+import { WhileAway } from '../components/Alerts'
+import { AskDesk } from '../components/Ask'
+import { ImpactExplain, ImpactFigure } from '../components/Impact'
 import { ReindeerRun } from '../components/ReindeerRun'
 import { ErrorState, Loading, SampleBadge, StatusDot } from '../components/ui'
-import { fmtLongDay, fmtMoney } from '../lib/format'
+import { fmtLongDay, fmtMoney, plural } from '../lib/format'
 import { screenPath } from '../lib/routes'
 import './Today.css'
 
@@ -28,10 +31,16 @@ export function TodayPage() {
           </p>
         </div>
         <div className="today__actions">
+          <Link to="/tour" className="btn btn-primary today__tour" title="Five decisions on their real screens. It plays by itself and only reads.">
+            <span aria-hidden>▶</span> Monday, 7:45 in 90 seconds
+          </Link>
           <Link to="/pick" className="btn">On the floor →</Link>
           <ReportButton />
         </div>
       </div>
+
+      {/* What the desk raised since Sam was last here, above everything else */}
+      <WhileAway />
 
       <ReindeerRun />
 
@@ -42,8 +51,13 @@ export function TodayPage() {
       </section>
 
       <div className="today__columns">
-        <Huddle todos={data.todos} />
+        <Huddle todos={data.todos} order={data.todoOrder} />
         <Revenue baskets={data.revenueByBasket} />
+      </div>
+
+      {/* After the list of the morning: a question it does not answer */}
+      <div className="today__ask">
+        <AskDesk />
       </div>
 
       <MondayTest coupons={data.coupons.map((c) => c.code)} />
@@ -107,27 +121,49 @@ function Brief() {
   )
 }
 
-function Huddle({ todos }: { todos: TodayData['todos'] }) {
+/** A line that asks Sam to call a supplier opens its call sheet too */
+const isCall = (t: TodayData['todos'][number]) => t.target === 'suppliers' && !!t.params.supplier && /^call\b/i.test(t.title)
+
+function Huddle({ todos, order }: { todos: TodayData['todos']; order?: string }) {
   return (
     <section className="panel huddle">
       <div className="section-title">
         <h2>Before the 9 a.m. huddle</h2>
-        <span className="hint">{todos.length} things, most urgent first</span>
+        <span className="hint">{plural(todos.length, 'thing')}{order ? ', by what is at stake' : ', most urgent first'}</span>
       </div>
+      {/* The order is the server's: the rule comes with it, so the words cannot go stale */}
+      {order && <p className="huddle__order">{order}</p>}
       {todos.length === 0 ? (
         <p className="muted">Nothing urgent. Enjoy the coffee while it is hot.</p>
       ) : (
         <ol className="huddle__list">
           {todos.map((t) => (
-            <li key={t.rank}>
+            <li key={t.rank} className="huddle__line">
               <Link to={screenPath(t.target, t.params)} className="huddle__item">
                 <span className="huddle__rank num">{t.rank}</span>
                 <span className="huddle__text">
                   <span className="huddle__title">{t.title}</span>
                   <span className="huddle__why">{t.why}</span>
                 </span>
-                <StatusDot status={t.status} />
+                <span className="huddle__end">
+                  {t.impact && <ImpactFigure impact={t.impact} />}
+                  <StatusDot status={t.status} />
+                </span>
               </Link>
+              {/* Outside the link: a disclosure inside a link would be a link too */}
+              {(t.impact || isCall(t)) && (
+                <div className="huddle__more">
+                  {isCall(t) && (
+                    <Link to={`/suppliers/${encodeURIComponent(t.params.supplier!)}/call`} className="huddle__call">☎ Call sheet</Link>
+                  )}
+                  {t.impact && (
+                    <details className="huddle__how">
+                      <summary>What depends on it</summary>
+                      <ImpactExplain impact={t.impact} />
+                    </details>
+                  )}
+                </div>
+              )}
             </li>
           ))}
         </ol>
@@ -184,7 +220,10 @@ function MondayTest({ coupons }: { coupons: string[] }) {
     <section className="monday paper">
       <div className="monday__text">
         <h2>Monday-morning test</h2>
-        <p className="monday__sub">Would Sam use this on Monday at 7:45? Sam's own checklist:</p>
+        <p className="monday__sub">
+          Would Sam use this on Monday at 7:45? Sam's own checklist, or{' '}
+          <Link to="/tour" className="monday__tour">watch that Monday in 90 seconds →</Link>
+        </p>
         <ul className="monday__checks">
           {CHECKS.map((c) => {
             const ok = coupons.includes(c.code)

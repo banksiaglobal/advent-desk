@@ -85,6 +85,10 @@
   margin-top: var(--s8);
 }
 
+.today__ask {
+  margin-top: var(--s5);
+}
+
 @media (max-width: 960px) {
   .today__columns {
     grid-template-columns: 1fr;
@@ -138,6 +142,73 @@
 
 .huddle__title {
   font-weight: 600;
+}
+
+.huddle__end {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.huddle__order {
+  margin: calc(-1 * var(--s2)) 0 var(--s3);
+  font-size: 13px;
+  color: var(--ink-mute);
+}
+
+.huddle__more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s1) var(--s4);
+  margin: var(--s1) 0 0 calc(34px + var(--s4) + var(--s3));
+}
+
+.huddle__how[open] {
+  flex-basis: 100%;
+}
+
+.huddle__call {
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--coral);
+}
+
+.huddle__call:hover {
+  color: var(--peach);
+}
+
+.huddle__how summary {
+  cursor: pointer;
+  width: fit-content;
+  font-size: 13px;
+  color: var(--ink-mute);
+}
+
+.huddle__how summary:hover,
+.huddle__how[open] summary {
+  color: var(--peach);
+}
+
+.huddle__how[open] summary {
+  margin-bottom: var(--s3);
+}
+
+@media (max-width: 560px) {
+  .huddle__more {
+    margin-left: var(--s3);
+  }
+
+  /* On a phone the price goes under the words, so they keep the width */
+  .huddle__item {
+    grid-template-columns: 34px 1fr;
+    row-gap: var(--s2);
+  }
+
+  .huddle__end {
+    grid-column: 2;
+  }
 }
 
 .huddle__why {
@@ -304,4 +375,11 @@
 .monday__ask:hover {
   background: var(--paper-2);
   border-color: var(--paper-ink-soft);
+}
+
+/* The way into the tour "Monday, 7:45", next to Sam's checklist */
+.monday__tour {
+  white-space: nowrap;
+  color: var(--coral-deep);
+  font-weight: 600;
 }

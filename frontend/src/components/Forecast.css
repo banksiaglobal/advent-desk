@@ -128,13 +128,15 @@
 
 .fc-threshold input {
   width: 76px;
-  padding: 6px 10px;
+  box-sizing: border-box;
+  height: var(--control-h);
+  padding: 0 10px;
   border-radius: var(--radius-s);
   border: 1px solid var(--paper-line);
   background: #fff;
   color: var(--paper-ink);
   font-family: var(--font-mono);
-  font-size: 16px;
+  font-size: 15px;
 }
 
 .fc-threshold input:focus-visible {
@@ -268,5 +270,71 @@
   .fc-days {
     overflow-x: auto;
     grid-template-columns: repeat(7, 64px);
+  }
+}
+
+/* The storm week, played: the button under the week and what the desk would do */
+.fc-play {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3) var(--s4);
+  padding: var(--s3) var(--s4);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.fc-play--on {
+  border-style: solid;
+  border-color: var(--ice-deep);
+  background: rgba(63, 167, 230, 0.08);
+}
+
+.fc-play .btn {
+  flex: none;
+}
+
+.fc-play__text {
+  flex: 1 1 320px;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.fc-would {
+  grid-column: 1 / -1;
+}
+
+.fc-would__list {
+  display: grid;
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fc-would__list li {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: var(--s4);
+  align-items: baseline;
+}
+
+.fc-would__where {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-mute);
+}
+
+.fc-would__note {
+  color: var(--ink-soft);
+}
+
+@media (max-width: 560px) {
+  .fc-would__list li {
+    grid-template-columns: 1fr;
+    gap: var(--s1);
   }
 }

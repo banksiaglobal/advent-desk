@@ -1,9 +1,10 @@
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useInbound, useSuppliers } from '../api/hooks'
 import type { SupplierList } from '../api/types'
 import { Garland } from '../components/charts'
 import { InboundTable, ModelNote } from '../components/Inbound'
+import { ModelAccuracy } from '../components/ModelAccuracy'
 import { ErrorState, Loading, PageHeader, Stat, StatusDot } from '../components/ui'
 import { fmtInt, fmtPct } from '../lib/format'
 import { onTimeStatus } from '../lib/status'
@@ -16,6 +17,14 @@ export function SuppliersPage() {
   const suppliers = useSuppliers()
   const inbound = useInbound()
   const [showAll, setShowAll] = useState(false)
+  // Come from "Was it right?" of a supplier: straight to the comparison
+  const show = (useLocation().state as { show?: string } | null)?.show
+  const loaded = suppliers.isSuccess
+  useEffect(() => {
+    if (!show || !loaded) return
+    const frame = requestAnimationFrame(() => document.getElementById(show)?.scrollIntoView({ block: 'start' }))
+    return () => cancelAnimationFrame(frame)
+  }, [show, loaded])
 
   if (suppliers.isPending) return <div className="page"><Loading /></div>
   if (suppliers.isError) return <div className="page"><ErrorState error={suppliers.error} /></div>
@@ -67,6 +76,9 @@ export function SuppliersPage() {
           </>
         )}
       </section>
+
+      {/* Right after the chances: how right such chances turned out */}
+      <ModelAccuracy />
     </div>
   )
 }

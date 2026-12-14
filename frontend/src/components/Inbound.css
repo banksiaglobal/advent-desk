@@ -16,6 +16,94 @@
   background: rgba(255, 77, 94, 0.06);
 }
 
+.inbound__row--open {
+  background: rgba(63, 167, 230, 0.08);
+  border-bottom-color: transparent;
+}
+
+/* What if the truck is late: the toggle on the row and the answer under it */
+.inbound__if {
+  justify-self: end;
+  box-sizing: border-box;
+  min-height: var(--control-h-chip);
+  padding: 2px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.inbound__if:hover,
+.inbound__if[aria-expanded='true'] {
+  color: var(--ice);
+  border-color: var(--ice-deep);
+}
+
+.delay {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s3) var(--s4) var(--s4);
+  border-bottom: 1px solid var(--line);
+  background: rgba(63, 167, 230, 0.08);
+  font-size: 14px;
+}
+
+.delay p {
+  margin: 0;
+}
+
+.delay__slider {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+
+.delay__slider input {
+  width: 180px;
+  accent-color: var(--ice-deep);
+}
+
+.delay__days {
+  min-width: 80px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.delay__free {
+  color: var(--mint);
+  font-weight: 600;
+}
+
+.delay__how summary {
+  cursor: pointer;
+  width: fit-content;
+  font-size: 13px;
+  color: var(--ink-mute);
+}
+
+.delay__how summary:hover,
+.delay__how[open] summary {
+  color: var(--peach);
+}
+
+.delay__how[open] summary {
+  margin-bottom: var(--s3);
+}
+
+/* On a narrow screen the table scrolls sideways: the answer stays in view */
+@media (max-width: 720px) {
+  .delay {
+    position: sticky;
+    left: 0;
+    max-width: calc(100vw - 48px);
+  }
+}
+
 .chance {
   display: inline-flex;
   align-items: center;

@@ -107,4 +107,15 @@ test.describe('Live events', () => {
     expect(asked[1]).toContain('after=5')
     expect(asked[1]).toContain('limit=50')
   })
+
+  test('a broken promise and the alert it raises share a title: one note, not two', async ({ page }) => {
+    const { socket } = await withSocket(page)
+    const title = 'North Pole Confections broke its promise: the truck promised for Dec 16 is not here'
+    const params = { supplier: 'SUP-0001' }
+    socket().send(JSON.stringify({ ...event(6, title, params), type: 'promise.broken', target: 'suppliers' }))
+    socket().send(JSON.stringify({ ...event(7, title, { ...params, alert: '95' }), type: 'alert.raised', target: 'suppliers' }))
+    const notes = page.locator('.live-event')
+    await expect(notes).toHaveCount(1)
+    await expect(notes).toHaveAttribute('data-type', 'promise.broken')
+  })
 })
