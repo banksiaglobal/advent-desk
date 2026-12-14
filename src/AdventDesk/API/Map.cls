@@ -20,6 +20,10 @@ Parameter ARRIVALHOUR = 9;
 /// until it is received, however late it is
 Parameter ALMOSTTHERE = 0.97;
 
+/// Most points of a road a truck carries: the whole line is with the place it
+/// leaves from (suppliers[].route.encodedPolyline)
+Parameter ROADPOINTS = 48;
+
 ClassMethod Get() As %Status
 {
     set at = $get(%request.Data("at", 1))
@@ -50,6 +54,8 @@ ClassMethod Body(second As %Integer) As %DynamicObject
 
     set body = {"today": (##class(AdventDesk.Core.Dates).ToISO(todayH)), "at": (##class(AdventDesk.Core.Route).Stamp(now)), "horizon": (##class(AdventDesk.Core.Dates).ToISO(board("horizon")))}
     set body.notes = {"coordinates": "The places and their coordinates are those of SC_Data.Location, from the contest dataset.", "route": "Illustrative: the great-circle arc between the two places, not a road. The desk has no routes and asks no routing service.", "position": "Illustrative: where a truck moving evenly from its ship time would be at 'at', by its committed arrival (planned) and by the forecast (expected). SCO has no tracking for these shipments."}
+    // The roads: asked for until the routing service fails once, then only read
+    set fetch = 1, (roads, arcs) = 0, noRoad = ""
     set body.notes.forecast = "expectedArrival is the committed arrival plus the chance of a late arrival from the late-delivery model times the average lateness of the late deliveries of the supplier. A truck past its committed date gets the committed arrival plus that average. When that moment has passed and the truck is not here, overdue is true and expectedArrival is "_..#ARRIVALHOUR_":00 UTC of the next day. progress.expected is the share of the time to the forecast that has passed, and stops at "_..#ALMOSTTHERE_": a truck on the road is not at the dock."
     set body.notes.price = "notHere is the count of GET /shipments/{id}/delay for a truck that does not arrive by the horizon."
     do body.%Set("warehouse", "", "null")
@@ -105,9 +111,29 @@ ClassMethod Body(second As %Integer) As %DynamicObject
         if hasPlaces {
             set lat1 = $list(place(from), 1), lon1 = $list(place(from), 2), lat2 = $list(place(to), 1), lon2 = $list(place(to), 2)
             set truck.origin = ..Place(.place, from), truck.destination = ..Place(.place, to)
-            set truck.route = {"kind": "great-circle"}
-            do truck.route.%Set("distanceKm", ##class(AdventDesk.Core.Route).DistanceKm(lat1, lon1, lat2, lon2), "number")
-            set truck.route.points = ##class(AdventDesk.Core.Route).Line(lat1, lon1, lat2, lon2)
+            // The way: the road when a routing service gave one, the arc otherwise.
+            // A pair of places is looked up once for the whole map.
+            if '$data(way(from, to)) {
+                set way(from, to) = ##class(AdventDesk.Maps.Google).Road(from, lat1, lon1, to, lat2, lon2, .road, .reason, fetch)
+                if way(from, to) {
+                    set roads = roads + 1
+                    merge way(from, to, "road") = road
+                    do ##class(AdventDesk.Core.Route).Decode(road("polyline"), .line)
+                    do ##class(AdventDesk.Core.Route).Measure(.line)
+                    merge way(from, to, "line") = line
+                    set way(from, to, "points") = ##class(AdventDesk.Core.Route).Thin(.line, ..#ROADPOINTS)
+                } else {
+                    set arcs = arcs + 1
+                    if noRoad = "" set noRoad = reason
+                    // One map does not wait for a service that does not answer, way after way
+                    set fetch = 0
+                    set way(from, to, "points") = ##class(AdventDesk.Core.Route).Line(lat1, lon1, lat2, lon2)
+                }
+                // The whole line of the way, once: with the place the trucks leave from
+                if $data(origins(from), at) && (body.suppliers.%Get(at).%GetTypeOf("route") = "unassigned") set body.suppliers.%Get(at).route = ..Way(.way, from, to, lat1, lon1, lat2, lon2, 1)
+            }
+            set onRoad = way(from, to)
+            set truck.route = ..Way(.way, from, to, lat1, lon1, lat2, lon2, 0)
             set truck.progress = {}, truck.position = {}
             for way = "planned", "expected" {
                 set arrives = $select(way = "planned": due, 1: forecast)
@@ -119,7 +145,13 @@ ClassMethod Body(second As %Integer) As %DynamicObject
                 set fraction = ##class(AdventDesk.Core.Route).Fraction(left, arrives, now)
                 if (way = "expected") && (fraction > ..#ALMOSTTHERE) set fraction = ..#ALMOSTTHERE
                 do truck.progress.%Set(way, fraction, "number")
-                do ##class(AdventDesk.Core.Route).Point(lat1, lon1, lat2, lon2, fraction, .lat, .lon)
+                if onRoad {
+                    kill line
+                    merge line = way(from, to, "line")
+                    do ##class(AdventDesk.Core.Route).Along(.line, fraction, .lat, .lon)
+                } else {
+                    do ##class(AdventDesk.Core.Route).Point(lat1, lon1, lat2, lon2, fraction, .lat, .lon)
+                }
                 do truck.position.%Set(way, ##class(AdventDesk.Core.Route).Pair(lat, lon))
             }
         } else {
@@ -159,8 +191,8 @@ ClassMethod Body(second As %Integer) As %DynamicObject
         } else {
             do truck.%Set("promise", "", "null")
         }
-        set run = ##class(AdventDesk.Data.Scenario).%OpenId(##class(AdventDesk.Data.Scenario).ActiveFor(id))
-        if $isobject(run) && (run.taskId '= "") && (run.taskStatus = "open") {
+        set run = ##class(AdventDesk.Data.Scenario).%OpenId(##class(AdventDesk.Data.Scenario).OpenTaskFor(id))
+        if $isobject(run) && (run.taskId '= "") {
             set truck.task = ##class(AdventDesk.API.Scenario).TaskObject(run)
         } else {
             do truck.%Set("task", "", "null")
@@ -172,7 +204,35 @@ ClassMethod Body(second As %Integer) As %DynamicObject
     do body.counts.%Set("atRisk", atRisk, "number")
     do body.counts.%Set("pastDue", pastDue, "number")
     do body.counts.%Set("withoutPlace", withoutPlace, "number")
+    // Who draws the map, with which key, and where the ways come from
+    set body.map = ##class(AdventDesk.Maps.Google).Provider(roads, arcs, noRoad)
+    if roads > 0 set body.notes.route = $select(arcs = 0: "", 1: "Where route.source is google-routes: ")_"The road between the two places from the Google Maps Platform Routes API, without traffic. It is content of Google: draw it on a Google map only."_$select(arcs = 0: "", 1: " Where it is arc: illustrative, the great-circle arc, not a road.")
+    if roads > 0 set body.notes.position = "Illustrative: where a truck moving evenly along its way from its ship time would be at 'at', by its committed arrival (planned) and by the forecast (expected). SCO has no tracking for these shipments."
     quit body
+}
+
+/// The way between two places as the map gets it: {"kind", "distanceKm",
+/// "points", "source", "durationHours"} for a truck, and with whole = 1, for the
+/// place the trucks leave from, the whole line of a road as an encoded polyline
+/// in place of the points (null for an arc, which has no more points than the
+/// trucks carry).
+ClassMethod Way(ByRef way, from As %String, to As %String, lat1 As %Numeric, lon1 As %Numeric, lat2 As %Numeric, lon2 As %Numeric, whole As %Boolean) As %DynamicObject
+{
+    set road = way(from, to)
+    set route = {"kind": ($select(road: "road", 1: "great-circle"))}
+    do route.%Set("distanceKm", $select(road: way(from, to, "road", "km"), 1: ##class(AdventDesk.Core.Route).DistanceKm(lat1, lon1, lat2, lon2)), "number")
+    if 'whole set route.points = way(from, to, "points")
+    set route.source = $select(road: way(from, to, "road", "source"), 1: "arc")
+    if road {
+        do route.%Set("durationHours", $normalize(way(from, to, "road", "seconds") / 3600, 1), "number")
+    } else {
+        do route.%Set("durationHours", "", "null")
+    }
+    if whole {
+        do ..SetOrNull(route, "encodedPolyline", $select(road: way(from, to, "road", "polyline"), 1: ""))
+        do ..SetOrNull(route, "fetchedAt", $select(road: ##class(AdventDesk.Core.Route).Stamp(##class(AdventDesk.Core.Route).Seconds(way(from, to, "road", "fetchedAt"))), 1: ""))
+    }
+    quit route
 }
 
 /// The same as GeoJSON (RFC 7946): a point for the warehouse and for every place a
@@ -180,7 +240,7 @@ ClassMethod Body(second As %Integer) As %DynamicObject
 /// position as a point. Coordinates are [longitude, latitude] there.
 ClassMethod GeoJson(body As %DynamicObject) As %DynamicObject
 {
-    set collection = {"type": "FeatureCollection", "today": (body.today), "at": (body.at), "notes": (body.notes), "features": []}
+    set collection = {"type": "FeatureCollection", "today": (body.today), "at": (body.at), "notes": (body.notes), "map": (body.map), "features": []}
     if $isobject(body.warehouse) do collection.features.%Push(..Feature("warehouse", ..LonLat(body.warehouse.lat, body.warehouse.lon), {"locationId": (body.warehouse.locationId), "name": (body.warehouse.name), "city": (body.warehouse.city)}))
     set iterator = body.suppliers.%GetIterator()
     while iterator.%GetNext(.index, .origin) {
@@ -201,6 +261,7 @@ ClassMethod GeoJson(body As %DynamicObject) As %DynamicObject
         do ##class(AdventDesk.API.Shipments).SetOrNull(properties, "plannedArrival", truck.plannedArrival)
         do ##class(AdventDesk.API.Shipments).SetOrNull(properties, "expectedArrival", truck.expectedArrival)
         do properties.%Set("distanceKm", truck.route.distanceKm, "number")
+        set properties.source = truck.route.source
         set feature = {"type": "Feature", "id": ("route:"_truck.id), "geometry": {"type": "LineString", "coordinates": (line)}, "properties": (properties)}
         set feature.properties.kind = "route"
         do collection.features.%Push(feature)

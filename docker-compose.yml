@@ -89,6 +89,24 @@ services:
       # in an hour (empty: 6).
       ADVENT_DESK_ALERTS_LOCKED: ${ADVENT_DESK_ALERTS_LOCKED:-}
       ADVENT_DESK_ALERT_TESTS_HOURLY: ${ADVENT_DESK_ALERT_TESTS_HOURLY:-}
+      # "The supplier answers himself" (see README). 1: the desk asks the supplier
+      # of every truck at risk by itself, over the alert channels that are on
+      ADVENT_DESK_SUPPLIER_REQUESTS: ${ADVENT_DESK_SUPPLIER_REQUESTS:-}
+      # Minutes the desk waits for an answer before Sam is asked to call (120)
+      ADVENT_DESK_SUPPLIER_WAIT_MINUTES: ${ADVENT_DESK_SUPPLIER_WAIT_MINUTES:-}
+      # The page a supplier answers on, with {token}; the API itself unless set
+      ADVENT_DESK_SUPPLIER_REPLY_URL: ${ADVENT_DESK_SUPPLIER_REPLY_URL:-}
+      # 1: a SIMULATOR answers the questions instead of suppliers, by a seed
+      ADVENT_DESK_SUPPLIER_SIMULATOR: ${ADVENT_DESK_SUPPLIER_SIMULATOR:-}
+      ADVENT_DESK_SUPPLIER_SIMULATOR_SEED: ${ADVENT_DESK_SUPPLIER_SIMULATOR_SEED:-}
+      # The truck map on Google Maps. Two keys, never the same one: the server asks
+      # the Routes API for the roads with the first and gives it to nobody; the
+      # second is handed to the browser for the Maps JavaScript API. Both empty:
+      # the ways are arcs, and the screen says that the map has no key.
+      BACKEND_GOOGLE_MAPS_API_KEY: ${BACKEND_GOOGLE_MAPS_API_KEY:-}
+      FRONTEND_GOOGLE_MAPS_API_KEY: ${FRONTEND_GOOGLE_MAPS_API_KEY:-}
+      # Requests to the Routes API in a day at most. Empty: 30
+      ADVENT_DESK_GOOGLE_ROUTES_DAILY: ${ADVENT_DESK_GOOGLE_ROUTES_DAILY:-}
       # Where the contest dataset is downloaded to (inside the durable volume).
       DATASET_DIR: /durable/advent-desk/dataset
       # Optional pinned commit of the contest dataset repository.
