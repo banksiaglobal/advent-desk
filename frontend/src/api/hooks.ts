@@ -5,7 +5,7 @@ import { request, type Loaded, type Query } from './client'
 import { usePreviewDay } from '../lib/preview'
 import type {
   Advent, BasketDetail, BasketList, Humidity, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, NewIssue, NextLot, StoreList, SupplierDetail,
-  SimilarCase, Summary, SupplierList, InboundShipmentList, Today, Writeoff, WriteoffResult,
+  ShipmentDelay, SimilarCase, Summary, SupplierList, InboundShipmentList, Today, Writeoff, WriteoffResult,
 } from './types'
 
 function useGet<T>(path: string, query?: Query, enabled = true) {
@@ -30,6 +30,10 @@ export const useWriteoff = () => useGet<Writeoff>('/writeoff')
 export const useSuppliers = () => useGet<SupplierList>('/suppliers')
 export const useSupplier = (id?: string) => useGet<SupplierDetail>(`/suppliers/${encodeURIComponent(id ?? '')}`, undefined, !!id)
 export const useInbound = (supplier?: string) => useGet<InboundShipmentList>('/shipments/inbound', { supplier })
+// What a truck on the road costs if it is late: the days it can lose for free and the
+// price past them. Asked when Sam opens the truck, not for every row.
+export const useShipmentDelay = (id: string, enabled: boolean) =>
+  useGet<ShipmentDelay>(`/shipments/${encodeURIComponent(id)}/delay`, undefined, enabled)
 export const useStores = () => useGet<StoreList>('/stores')
 // The week ahead at the warehouse, the alert threshold and the goods that go soft first
 export const useHumidity = () => useGet<Humidity>('/humidity')
