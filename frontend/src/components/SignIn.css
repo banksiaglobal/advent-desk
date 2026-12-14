@@ -31,7 +31,9 @@
 }
 
 .signin__field input {
-  padding: 10px 12px;
+  box-sizing: border-box;
+  height: var(--control-h);
+  padding: 0 12px;
   border-radius: var(--radius-s);
   border: 1px solid var(--paper-line);
   background: #fff;

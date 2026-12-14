@@ -128,7 +128,9 @@
 
 .fc-threshold input {
   width: 76px;
-  padding: 6px 10px;
+  box-sizing: border-box;
+  height: var(--control-h);
+  padding: 0 10px;
   border-radius: var(--radius-s);
   border: 1px solid var(--paper-line);
   background: #fff;

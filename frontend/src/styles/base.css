@@ -107,8 +107,13 @@ button {
 .btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: var(--s2);
-  padding: 10px 18px;
+  box-sizing: border-box;
+  min-height: var(--control-h);
+  padding: 6px 18px;
+  font-size: 14px;
+  line-height: 1.2;
   border-radius: 999px;
   border: 1px solid var(--line-strong);
   background: transparent;
@@ -146,7 +151,8 @@ button {
 }
 
 .btn-small {
-  padding: 6px 12px;
+  min-height: var(--control-h-small);
+  padding: 4px 14px;
   font-size: 13px;
 }
 
