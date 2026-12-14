@@ -26,8 +26,6 @@ export type Layers = Record<Layer, boolean>
 export const START_LAYERS: Layers = { late: true, risk: true, ok: true, plan: false, suppliers: true }
 
 const COLOR: Record<Tone, string> = { late: '#ff4d5e', risk: '#ffc861', ok: '#7fe0b5' }
-const WAREHOUSE = '#ff7a5c'
-const SUPPLIER = '#8fd3ff'
 
 type Point = [number, number]
 
@@ -237,9 +235,7 @@ function GoogleTruckMap({ data, layers, mapsKey, selected, focus, onSelect, onSu
   useEffect(() => {
     if (!map) return
     const drawn: { setMap(m: google.maps.Map | null): void }[] = []
-    const dot = (color: string, scale: number, stroke = '#0a0f26') => ({
-      path: google.maps.SymbolPath.CIRCLE, scale, fillColor: color, fillOpacity: 1, strokeColor: stroke, strokeWeight: 2,
-    })
+    const bulbs: Bulb[] = []
 
     const roads = roadsOf(data)
     for (const t of data.trucks) {
@@ -257,13 +253,10 @@ function GoogleTruckMap({ data, layers, mapsKey, selected, focus, onSelect, onSu
       }
       const at = whereNow(t)
       if (at) {
-        const marker = new google.maps.Marker({
-          map, position: { lat: at[0], lng: at[1] }, title: `${t.supplierName}: ${TONE_LABEL[tone]}`,
-          icon: dot(COLOR[tone], on ? 9 : 6, on ? '#f4f1ff' : '#0a0f26'), zIndex: on ? 50 : tone === 'ok' ? 10 : 20,
-          clickable: !compact,
+        bulbs.push({
+          key: t.id, at, kind: tone, on, title: `${t.supplierName}: ${TONE_LABEL[tone]}`,
+          z: on ? 50 : tone === 'ok' ? 10 : 20, onClick: compact ? undefined : () => pick.current?.(t.id),
         })
-        if (!compact) marker.addListener('click', () => pick.current?.(t.id))
-        drawn.push(marker)
       }
       const gap = layers.plan && planGap(t)
       if (gap) {
@@ -280,21 +273,22 @@ function GoogleTruckMap({ data, layers, mapsKey, selected, focus, onSelect, onSu
       }
     }
     if (layers.suppliers) {
+      // No names on a phone: they lie on each other; a tap on the dot says it
+      const named = !compact && (box.current?.clientWidth ?? 0) >= 520
       for (const s of data.suppliers) {
-        const marker = new google.maps.Marker({
-          map, position: { lat: s.lat, lng: s.lon }, title: `${s.supplierName}, ${s.city}: ${s.trucks} on the road`, clickable: !compact, zIndex: 30,
-          icon: { ...dot(SUPPLIER, 5), labelOrigin: new google.maps.Point(0, 3.6) },
-          // No names on a phone: they lie on each other; a tap on the dot says it
-          label: compact || (box.current?.clientWidth ?? 0) < 520 ? undefined : { text: `${s.city} · ${s.trucks}`, color: '#bcc1e6', fontSize: '12px', fontWeight: '500' },
+        bulbs.push({
+          key: placeKey(s), at: [s.lat, s.lon], kind: 'supplier', z: 5,
+          title: `${s.supplierName}, ${s.city}: ${s.trucks} on the road`,
+          label: named ? `${s.city} · ${s.trucks}` : undefined,
+          onClick: compact ? undefined : () => pickSupplier.current(placeKey(s)),
         })
-        if (!compact) marker.addListener('click', () => pickSupplier.current(placeKey(s)))
-        drawn.push(marker)
       }
     }
     if (data.warehouse) {
       const w = data.warehouse
-      drawn.push(new google.maps.Marker({ map, position: { lat: w.lat, lng: w.lon }, title: `${w.name}, ${w.city}`, icon: dot(WAREHOUSE, 8, '#fff7ee'), zIndex: 100, clickable: false }))
+      bulbs.push({ key: 'warehouse', at: [w.lat, w.lon], kind: 'warehouse', z: 100, title: `${w.name}, ${w.city}` })
     }
+    drawn.push(bulbLayer(map, bulbs))
     return () => drawn.forEach((d) => d.setMap(null))
   }, [map, data, layers, selected, compact])
 
@@ -306,6 +300,66 @@ function GoogleTruckMap({ data, layers, mapsKey, selected, focus, onSelect, onSu
   }, [map, focus])
 
   return <div ref={box} className={`truck-map truck-map--google${compact ? ' truck-map--compact' : ''}`} role="region" aria-label="Map of the trucks on the road" />
+}
+
+/* ---------------- The bulbs of the garland ---------------- */
+
+type BulbKind = Tone | 'supplier' | 'warehouse'
+interface Bulb {
+  key: string
+  at: Point
+  kind: BulbKind
+  title: string
+  z: number
+  on?: boolean
+  label?: string
+  onClick?: () => void
+}
+
+/** The dots of the map as lit bulbs: HTML over the Google map, since a marker of
+ *  Google cannot glow. A bulb that can be clicked is a button */
+function bulbLayer(map: google.maps.Map, bulbs: Bulb[]): google.maps.OverlayView {
+  const layer = new google.maps.OverlayView()
+  const els: { bulb: Bulb; el: HTMLElement }[] = []
+  layer.onAdd = () => {
+    const pane = layer.getPanes()?.overlayMouseTarget
+    if (!pane) return
+    for (const bulb of bulbs) {
+      const el = document.createElement(bulb.onClick ? 'button' : 'span')
+      el.className = `map-bulb map-bulb--${bulb.kind}${bulb.on ? ' is-on' : ''}${bulb.onClick ? '' : ' is-still'}`
+      el.title = bulb.title
+      el.style.zIndex = String(bulb.z)
+      const light = document.createElement('i')
+      light.className = 'map-bulb__light'
+      el.appendChild(light)
+      if (bulb.label) {
+        const label = document.createElement('span')
+        label.className = 'map-bulb__label'
+        label.textContent = bulb.label
+        el.appendChild(label)
+      }
+      if (bulb.onClick) {
+        const button = el as HTMLButtonElement
+        button.type = 'button'
+        button.setAttribute('aria-label', bulb.title)
+        button.addEventListener('click', (e) => { e.stopPropagation(); bulb.onClick?.() })
+        google.maps.OverlayView.preventMapHitsAndGesturesFrom(button)
+      }
+      pane.appendChild(el)
+      els.push({ bulb, el })
+    }
+  }
+  layer.draw = () => {
+    const projection = layer.getProjection()
+    if (!projection) return
+    for (const { bulb, el } of els) {
+      const px = projection.fromLatLngToDivPixel(new google.maps.LatLng(bulb.at[0], bulb.at[1]))
+      if (px) el.style.transform = `translate(${px.x}px, ${px.y}px)`
+    }
+  }
+  layer.onRemove = () => { els.forEach(({ el }) => el.remove()); els.length = 0 }
+  layer.setMap(map)
+  return layer
 }
 
 /* ---------------- Plain chart of the coordinates ---------------- */

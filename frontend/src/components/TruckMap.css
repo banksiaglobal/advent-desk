@@ -89,6 +89,9 @@
 .truck-map__truck--risk { fill: var(--amber); filter: drop-shadow(0 0 6px rgba(255, 200, 97, 0.7)); }
 .truck-map__truck--ok { fill: var(--mint); }
 .truck-map__truck.is-on { stroke: var(--ink); stroke-width: 3; }
+
+/* The dots of the scheme glow too */
+.truck-map__truck--ok { filter: drop-shadow(0 0 5px rgba(127, 224, 181, 0.7)); }
 .truck-map--scheme:not(.truck-map--compact) .truck-map__truck,
 .truck-map--scheme:not(.truck-map--compact) .truck-map__supplier { cursor: pointer; }
 
@@ -273,3 +276,63 @@
 .supplier-brief__tones .is-late { background: var(--red); }
 .supplier-brief__tones .is-risk { background: var(--amber); }
 .supplier-brief__tones .is-ok { background: var(--mint); }
+
+/* ---------- The bulbs of the garland, over the Google map: lit, not blinking ---------- */
+
+.map-bulb {
+  --size: 12px;
+  --bulb: var(--mint);
+  --bulb-halo: rgba(127, 224, 181, 0.45);
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  /* A target larger than the light */
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.map-bulb.is-still { pointer-events: none; cursor: default; }
+
+.map-bulb__light {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--size);
+  height: var(--size);
+  margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
+  border-radius: 50%;
+  /* A glass bulb: a bright spot up left, the colour around it */
+  background: radial-gradient(circle at 35% 30%, #fff 0 12%, var(--bulb) 45%);
+  box-shadow: 0 0 3px 0 var(--bulb), 0 0 8px 2px var(--bulb-halo);
+}
+
+.map-bulb--late { --bulb: var(--red); --bulb-halo: rgba(255, 77, 94, 0.55); }
+.map-bulb--risk { --bulb: var(--amber); --bulb-halo: rgba(255, 200, 97, 0.5); }
+.map-bulb--supplier { --size: 10px; --bulb: var(--ice); --bulb-halo: rgba(143, 211, 255, 0.4); }
+.map-bulb--warehouse { --size: 18px; --bulb: var(--coral); --bulb-halo: rgba(255, 122, 92, 0.6); }
+.map-bulb.is-on { z-index: 60 !important; }
+.map-bulb.is-on .map-bulb__light {
+  --size: 18px;
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.map-bulb:focus-visible { outline: none; }
+.map-bulb:focus-visible .map-bulb__light { outline: 2px solid var(--coral); outline-offset: 3px; }
+
+.map-bulb__label {
+  position: absolute;
+  left: 50%;
+  top: 22px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-soft);
+  text-shadow: 0 0 3px #0e1430, 0 0 3px #0e1430;
+  pointer-events: none;
+}
