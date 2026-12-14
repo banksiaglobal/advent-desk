@@ -185,9 +185,8 @@ ClassMethod Start(shipmentId As %String, by As %String = "", wait As %String = "
             do request.%Save()
             quit
         }
-        do request.%Reload()
-        set request.sessionId = $get(session)
-        $$$ThrowOnError(request.%Save())
+        set put("sessionId") = $get(session)
+        $$$ThrowOnError(..Put(request, .put))
         set started = 1
     } catch ex {
         set sc = ex.AsStatus()
@@ -286,10 +285,36 @@ ClassMethod Send(requestId As %Integer, Output sent As %Boolean) As %Status
     if ..Simulated() && 'request.held set sent = 1
     // Somebody holds the link: he is the way
     if request.held set sent = 1
-    set request.channels = channels.%ToJSON()
-    set sc = request.%Save()
+    set put("channels") = channels.%ToJSON()
+    set sc = ..Put(request, .put)
     set card = {}.%FromJSON(request.card)
     do ##class(AdventDesk.Events.Log).Publish("request.sent", "Asked "_card.supplierName_" about "_card.truck, "suppliers", ..Params(request), "request|"_requestId)
+    quit sc
+}
+
+/// Writes properties of a question down without losing what another writer wrote.
+/// In the first moments of a question three processes write to its row: the API
+/// that asked (the session of the production), the operation that sent it (how it
+/// left) and the process that waits (the token of its deferred response). Each
+/// holds the row as it read it; saved as it is, that copy would put back what the
+/// others have changed since. So under the lock of the row the row is read again,
+/// and only then changed.
+ClassMethod Put(request As AdventDesk.Data.Request, ByRef values) As %Status
+{
+    set id = request.%Id()
+    lock +^AdventDesk.Supplier("row", id):30
+    if '$test quit $$$ERROR($$$GeneralError, "Question "_id_" is busy")
+    set sc = request.%Reload()
+    if $$$ISOK(sc) {
+        set name = ""
+        for {
+            set name = $order(values(name), 1, value)
+            quit:name=""
+            set $property(request, name) = value
+        }
+        set sc = request.%Save()
+    }
+    lock -^AdventDesk.Supplier("row", id)
     quit sc
 }
 
@@ -298,8 +323,8 @@ ClassMethod Deferred(requestId As %Integer, deferToken As %String) As %Status
 {
     set request = ##class(AdventDesk.Data.Request).%OpenId(requestId)
     if '$isobject(request) quit $$$ERROR($$$GeneralError, "No question "_requestId)
-    set request.deferToken = deferToken
-    quit request.%Save()
+    set put("deferToken") = deferToken
+    quit ..Put(request, .put)
 }
 
 ClassMethod Params(request As AdventDesk.Data.Request) As %DynamicObject
