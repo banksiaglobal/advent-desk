@@ -27,6 +27,8 @@ Method Configure()
     set %AdventDeskAlertSetting("alertFrom") = "desk@crunchco.example", %AdventDeskAlertSetting("alertTo") = "sam@crunchco.example, olga@crunchco.example"
     set %AdventDeskAlertSetting("alertTelegramToken") = "123456:TEST-TOKEN", %AdventDeskAlertSetting("alertTelegramChat") = "-1001234567890"
     set %AdventDeskAlertSetting("alertTelegramUrl") = "", %AdventDeskAlertSetting("publicUrl") = "http://desk.test/advent-desk/"
+    // Whatever the server has: the channels are not locked, the limit is the default
+    set %AdventDeskAlertSetting("alertsLocked") = "", %AdventDeskAlertSetting("alertTestsHourly") = ""
 }
 
 Method Unconfigure()
@@ -49,6 +51,7 @@ Method TestSmallRules()
     do $$$AssertEquals(##class(AdventDesk.Alerts.Channels).MaskAddresses("sam@crunchco.example,olga@crunchco.example"), "s***@crunchco.example, o***@crunchco.example", "addresses are shown as a mask")
     do $$$AssertEquals(##class(AdventDesk.Alerts.Channels).MaskChat("-1001234567890"), "chat ***890", "a chat by its last three digits")
     do $$$AssertEquals(##class(AdventDesk.Alerts.Channels).MaskChat("12345"), "chat ***", "a short chat id not at all")
+    do $$$AssertEquals(##class(AdventDesk.Alerts.Channels).MaskChat("@advent_desk_alerts"), "@advent_desk_alerts", "the public name of a channel is no secret and is shown as it is")
 
     do ..Configure()
     do $$$AssertEquals(##class(AdventDesk.Alerts.Channels).Link("suppliers", "{""supplier"":""SUP-0001"",""shipment"":""x""}"), "http://desk.test/advent-desk/index.html#/suppliers/SUP-0001", "the link to a supplier")
@@ -478,6 +481,191 @@ Method TestDelivery()
         set was = $select(channel = "email": emailOff, 1: telegramOff)
         if was = "" { kill ^AdventDesk.Config("alertOff."_channel) } else { do ##class(AdventDesk.Config).Set("alertOff."_channel, was) }
     }
+}
+
+/// Starts an HTTP server on a free local port, in a thread of this process, that
+/// answers as the Bot API of Telegram answers sendMessage: ok for a chat, "chat
+/// not found" for @no_such_channel. Returns the port, 0 on failure.
+ClassMethod StartTelegram() As %Integer [ Language = python ]
+{
+    import builtins
+    import json
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            raw = self.rfile.read(int(self.headers.get("content-length", 0))).decode("utf-8")
+            request = json.loads(raw)
+            self.server.seen.append({"path": self.path, "type": self.headers.get("content-type", ""), "raw": raw, "body": request})
+            if request.get("chat_id") == "@no_such_channel":
+                status, body = 400, {"ok": False, "error_code": 400, "description": "Bad Request: chat not found"}
+            else:
+                status, body = 200, {"ok": True, "result": {"message_id": len(self.server.seen)}}
+            data = json.dumps(body).encode("utf-8")
+            self.send_response(status)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+    try:
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+    except OSError:
+        return 0
+    server.seen = []
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    builtins.advent_desk_telegram = server
+    return server.server_address[1]
+}
+
+/// The requests the stand-in has received since it was last asked, as a JSON array
+ClassMethod TelegramSeen() As %String [ Language = python ]
+{
+    import builtins
+    import json
+
+    server = builtins.advent_desk_telegram
+    seen, server.seen = server.seen, []
+    return json.dumps(seen)
+}
+
+ClassMethod StopTelegram() [ Language = python ]
+{
+    import builtins
+
+    server = getattr(builtins, "advent_desk_telegram", None)
+    if server is not None:
+        server.shutdown()
+        server.server_close()
+        builtins.advent_desk_telegram = None
+}
+
+/// The chat of Telegram is the number of a chat or the public name of a channel,
+/// "@advent_desk_alerts": both reach the Bot API as they were set. Telegram is
+/// played by a server of this test; nothing leaves the machine.
+Method TestTelegramChat()
+{
+    set port = ..StartTelegram()
+    if 'port {
+        do $$$AssertSkipped("no local port for the stand-in of Telegram")
+        quit
+    }
+    set url = "http://127.0.0.1:"_port, token = "123456:TEST-TOKEN"
+    merge before = ^AdventDesk.Alerts("channel", "telegram")
+    try {
+        // The request itself
+        for chat = "@advent_desk_alerts", "-1001234567890", "123456789" {
+            set answer = {}.%FromJSON(##class(AdventDesk.Alerts.Channels).Telegram(url, token, chat, "A test of the unit tests", 5))
+            set seen = {}.%FromJSON("{""all"":"_..TelegramSeen()_"}").all
+            do $$$AssertEquals(answer.ok_"|"_seen.%Size(), "1|1", chat_": one message, taken")
+            set request = seen.%Get(0)
+            do $$$AssertEquals(request.path, "/bot"_token_"/sendMessage", "sent to sendMessage of the bot")
+            do $$$AssertEquals(request.body.%GetTypeOf("chat_id")_"|"_request.body."chat_id", "string|"_chat, "chat_id is "_chat_", as it was set")
+            do $$$AssertTrue(request.raw [ ("""chat_id"": """_chat_""""), "and stands in the body as that text")
+            do $$$AssertEquals(request.body.text, "A test of the unit tests", "with the text")
+        }
+        // A channel the bot cannot write to: the reason of Telegram, without the token
+        set answer = {}.%FromJSON(##class(AdventDesk.Alerts.Channels).Telegram(url, token, "@no_such_channel", "x", 5))
+        do ..TelegramSeen()
+        do $$$AssertTrue(('answer.ok) && (answer.error [ "chat not found") && (answer.error '[ token), "a channel that is not there: "_answer.error)
+
+        // The whole way: the setting of the server, with blanks around it, to the request
+        do ..Configure()
+        kill %AdventDeskAlertSender
+        set %AdventDeskAlertSetting("alertTelegramUrl") = url, %AdventDeskAlertSetting("alertTelegramChat") = "  @advent_desk_alerts "
+        do $$$AssertEquals(##class(AdventDesk.Alerts.Channels).TelegramChat(), "@advent_desk_alerts", "the name of the channel is read without the blanks around it")
+        do $$$AssertTrue(##class(AdventDesk.Alerts.Channels).Configured("telegram"), "a name configures the channel as a number does")
+        set sent = ##class(AdventDesk.Alerts.Channels).Send("telegram", "Subject", "Alerts of the desk", .error)
+        set seen = {}.%FromJSON("{""all"":"_..TelegramSeen()_"}").all
+        do $$$AssertEquals(sent_"|"_error_"|"_seen.%Size(), "1||1", "an alert goes out")
+        do $$$AssertEquals(seen.%Get(0).body."chat_id", "@advent_desk_alerts", "to the channel by its name")
+        set state = ##class(AdventDesk.Alerts.Channels).State("telegram")
+        do $$$AssertEquals(state.configured_"|"_state.to, "1|@advent_desk_alerts", "and the settings show the channel by its name")
+        set %AdventDeskAlertSetting("alertTelegramChat") = "-1001234567890"
+        do $$$AssertEquals(##class(AdventDesk.Alerts.Channels).Send("telegram", "Subject", "Alerts of the desk", .error), 1, "a number still works")
+        set seen = {}.%FromJSON("{""all"":"_..TelegramSeen()_"}").all
+        do $$$AssertEquals(seen.%Get(0).body."chat_id"_"|"_##class(AdventDesk.Alerts.Channels).State("telegram").to, "-1001234567890|chat ***890", "and is shown as a mask")
+    } catch ex {
+        do $$$AssertFailure("TestTelegramChat: "_ex.DisplayString())
+    }
+    do ..StopTelegram()
+    do ..Unconfigure()
+    kill ^AdventDesk.Alerts("channel", "telegram")
+    merge ^AdventDesk.Alerts("channel", "telegram") = before
+}
+
+/// A server that keeps its channels: what the operator set stands, whatever the
+/// API switched before, and the API switches nothing
+Method TestLockedChannels()
+{
+    do ..Configure()
+    set off = ##class(AdventDesk.Config).Get("alertOff.telegram")
+    try {
+        for value = "", "0", "false", "no", "off", " " {
+            set %AdventDeskAlertSetting("alertsLocked") = value
+            do $$$AssertEquals(##class(AdventDesk.Alerts.Channels).Locked(), 0, "'"_value_"' does not lock")
+        }
+        do $$$AssertStatusOK(##class(AdventDesk.Alerts.Channels).Switch("telegram", 0), "without a lock Telegram is switched off")
+        do $$$AssertEquals(##class(AdventDesk.Alerts.Channels).Enabled("telegram")_"|"_##class(AdventDesk.Alerts.Channels).State("telegram").locked, "0|0", "and is off")
+
+        for value = "1", "true", "yes", " 1 " {
+            set %AdventDeskAlertSetting("alertsLocked") = value
+            do $$$AssertEquals(##class(AdventDesk.Alerts.Channels).Locked(), 1, "'"_value_"' locks")
+        }
+        set state = ##class(AdventDesk.Alerts.Channels).State("telegram")
+        do $$$AssertEquals(state.enabled_"|"_state.state_"|"_state.locked, "1|on|1", "with the lock the channel is on although it was switched off before")
+        for on = 0, 1 {
+            set sc = ##class(AdventDesk.Alerts.Channels).Switch("telegram", on)
+            do $$$AssertTrue($$$ISERR(sc) && ($system.Status.GetOneErrorText(sc) [ "ADVENT_DESK_ALERTS_LOCKED"), "and is not switched "_$select(on: "on", 1: "off")_" through the desk")
+        }
+        do $$$AssertEquals(##class(AdventDesk.Alerts.Channels).Enabled("telegram"), 1, "it stays on")
+        do $$$AssertEquals(##class(AdventDesk.API.Alerts).SettingsRequest({"thresholds": {"lateChancePct": 60}}, .change), "", "a threshold is still a valid request")
+        // A channel without its variables is not made to send by the lock
+        set %AdventDeskAlertSetting("alertTelegramToken") = ""
+        do $$$AssertEquals(##class(AdventDesk.Alerts.Channels).Enabled("telegram")_"|"_##class(AdventDesk.Alerts.Channels).State("telegram").state, "0|not configured", "a channel that is not configured stays so")
+    } catch ex {
+        do $$$AssertFailure("TestLockedChannels: "_ex.DisplayString())
+    }
+    do ##class(AdventDesk.Config).Set("alertOff.telegram", off)
+    if off = "" kill ^AdventDesk.Config("alertOff.telegram")
+    do ..Unconfigure()
+}
+
+/// A channel sends a few test messages in an hour, then no more until the next
+Method TestTestMessagesAreLimited()
+{
+    do ..Configure()
+    merge before = ^AdventDesk.Alerts("tests")
+    try {
+        kill ^AdventDesk.Alerts("tests")
+        do $$$AssertEquals(##class(AdventDesk.Alerts.Channels).TestsHourly(), 6, "six in an hour unless the server says otherwise")
+        set %AdventDeskAlertSetting("alertTestsHourly") = "many"
+        do $$$AssertEquals(##class(AdventDesk.Alerts.Channels).TestsHourly(), 6, "a limit that is no number is the default")
+        set %AdventDeskAlertSetting("alertTestsHourly") = 2
+        set taken = ""
+        for i = 1:1:4 {
+            set taken = taken_##class(AdventDesk.Alerts.Channels).TakeTest("telegram", .wait)
+        }
+        do $$$AssertEquals(taken, "1100", "with a limit of 2 the third and the fourth are refused")
+        do $$$AssertTrue((wait > 0) && (wait <= 3600), "until the next hour: "_wait_" s")
+        do $$$AssertEquals(##class(AdventDesk.Alerts.Channels).TakeTest("email", .wait)_"|"_wait, "1|0", "the other channel has its own count")
+        // The next hour starts anew, and the count of the last one is dropped
+        kill ^AdventDesk.Alerts("tests", "telegram")
+        set ^AdventDesk.Alerts("tests", "telegram", ##class(AdventDesk.Alerts.Channels).Hour() - 1) = 2
+        do $$$AssertEquals(##class(AdventDesk.Alerts.Channels).TakeTest("telegram", .wait), 1, "an hour later a test goes out again")
+        do $$$AssertEquals($order(^AdventDesk.Alerts("tests", "telegram", ""))_"|"_$order(^AdventDesk.Alerts("tests", "telegram", ""), -1), ##class(AdventDesk.Alerts.Channels).Hour()_"|"_##class(AdventDesk.Alerts.Channels).Hour(), "and only this hour is kept")
+        set %AdventDeskAlertSetting("alertTestsHourly") = 0
+        do $$$AssertEquals(##class(AdventDesk.Alerts.Channels).TakeTest("email", .wait), 0, "a limit of 0 sends no test at all")
+    } catch ex {
+        do $$$AssertFailure("TestTestMessagesAreLimited: "_ex.DisplayString())
+    }
+    kill ^AdventDesk.Alerts("tests")
+    merge ^AdventDesk.Alerts("tests") = before
+    do ..Unconfigure()
 }
 
 }
