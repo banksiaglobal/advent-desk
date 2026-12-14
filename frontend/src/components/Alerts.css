@@ -338,6 +338,11 @@
   gap: var(--s2) var(--s3);
 }
 
+.channel__locked {
+  font-size: 13px;
+  color: var(--ink-mute);
+}
+
 .thresholds__done,
 .channel p.channel__ok {
   font-size: 13px;
