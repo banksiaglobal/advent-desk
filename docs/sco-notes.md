@@ -525,6 +525,32 @@ The events of the desk (`AdventDesk.Events.Session`, `AdventDesk.Events.Socket`)
   for the socket has to repeat the `proxy_set_header` lines of the server block:
   one `proxy_set_header` in a location replaces all inherited ones.
 
+## A REST dispatch class that documents itself
+
+Verified while building `AdventDesk.API.Docs` (GET `/docs`, `/openapi.json`,
+`/openapi.yaml` of any `%CSP.REST` class):
+
+- `%CSP.REST.DispatchRequest` is `Final`, and `DispatchMap` is generated per class from
+  its `UrlMap`, so neither can add an address. `ReportHttpStatusCode` can be
+  overridden and is where `DispatchRequest` goes when no route matched: after
+  `OnPreDispatch`, with the request authorized. A `<Map Prefix Forward>` is resolved
+  inside `DispatchMap` of the top class, so the 404 of a forwarded address is reported
+  by the top class too.
+- The Embedded Python of the SCO image has PyYAML 6.0.3 (`/usr/irissys/mgr/python`,
+  with many more packages than numpy, pandas and requests). Its default loader is
+  YAML 1.1: an unquoted `2026-12-11` becomes a date, `no` a boolean, `07:30` a
+  number. The contract is read with the resolvers of the YAML 1.2 core schema instead,
+  which is how the `yaml` package of the frontend reads it.
+- IRIS answers 401 without `WWW-Authenticate` for both our API and the SCO APIs,
+  although `%CSP.REST.Login` sets the header. So a browser cannot open an address of
+  the API by itself, and the documentation has a static page as its door
+  (`api/docs/index.html`, web application `/advent-desk/docs`).
+- `GET /api/mgmnt/v1/SC/spec/api/advent-desk/v1` answers the application user with a
+  Swagger 2.0 listing IRIS generates from the `UrlMap` (no page, no parameters).
+- `%DynamicObject.%Set(key, value, type)` refuses an object or array as value when a
+  type is given (`<ILLEGAL VALUE>`), and there is no `%SetNull`: a null is
+  `%Set(key, "", "null")`.
+
 ## SCO bug reports
 
 The problems below are written up with steps to reproduce in
