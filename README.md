@@ -60,6 +60,7 @@ Issue Management and checks the next day whether the truck came:
   - [Following a call through](#following-a-call-through)
   - [What if it is late, asked of SCO](#what-if-it-is-late-asked-of-sco)
   - [The trucks on a map](#the-trucks-on-a-map)
+    - [Where the trucks will be tomorrow](#where-the-trucks-will-be-tomorrow)
     - [Roads from Google Maps](#roads-from-google-maps)
   - [Alerts when the desk is closed](#alerts-when-the-desk-is-closed)
   - [The supplier answers himself](#the-supplier-answers-himself)
@@ -895,6 +896,39 @@ line and its expected position as a point.
 
 The arithmetic is in [`AdventDesk.Core.Route`](src/AdventDesk/Core/Route.cls), the
 answer in [`AdventDesk.API.Map`](src/AdventDesk/API/Map.cls).
+
+#### Where the trucks will be tomorrow
+
+`at` also takes a moment with its date, up to the last second of the horizon, and a
+moment ahead of now gives a forecast:
+
+```bash
+curl -u sam "http://localhost:52773/api/advent-desk/v1/shipments/map?at=2026-12-15T12:00:00Z"
+curl -u sam "http://localhost:52773/api/advent-desk/v1/shipments/map?at=2026-12-17"
+```
+
+The answer says that it is one: `forecast` is true, `asOf` is the moment its facts
+are of (now) and `at` the moment the trucks are drawn for. The trucks and what is
+known about them stay the same; `progress` and `position` are moved on to the
+moment. `arrived.planned` says that the committed arrival of a truck has passed by
+then, `arrived.expected` that its expected arrival has, and such a truck stands at
+the warehouse. Asked on December 14 at 18:04 UTC for the next noon, the map of the
+contest data says in `moment.summary`: "By Dec 15, 12:00 UTC, of the 52 trucks on the
+road now: 22 due by their plan, 2 here by the forecast, 50 still on the road, 11 of
+them at risk." Twenty trucks are due by their plan and not here by the forecast
+(`moment.lateByThen`), which is the picture a planner wants of tomorrow.
+
+What the forecast is made of is in `notes.moment` of every such answer: the committed
+arrival, plus the chance of a late arrival from
+[the late-delivery model](#the-late-delivery-model) times the average lateness of the
+late deliveries of the supplier. It is an average of what happened before, not the
+hour a truck will come, and SCO has no tracking for these shipments. The trucks of a
+forecast are those on the road now: the contest data has no shipment that is yet to
+leave, and the nightly feed brings new ones. A moment outside of today to the
+horizon is `400` with the two ends. The roads of Google are not asked for again for
+another moment: the truck moves along the way the server has already.
+[`AdventDesk.Test.Map`](src/AdventDesk/Test/Map.cls) holds the moment against the
+facts truck by truck (`TestAhead`).
 
 #### Roads from Google Maps
 
