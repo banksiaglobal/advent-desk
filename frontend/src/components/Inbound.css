@@ -24,7 +24,9 @@
 /* What if the truck is late: the toggle on the row and the answer under it */
 .inbound__if {
   justify-self: end;
-  padding: 3px 10px;
+  box-sizing: border-box;
+  min-height: var(--control-h-chip);
+  padding: 2px 12px;
   border: 1px solid var(--line-strong);
   border-radius: 999px;
   background: transparent;

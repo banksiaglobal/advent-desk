@@ -84,8 +84,8 @@
 
 .tour__leave {
   flex: none;
-  width: 30px;
-  height: 30px;
+  width: var(--control-h-small);
+  height: var(--control-h-small);
   margin: -6px -8px -6px 0;
   border: 0;
   border-radius: 50%;

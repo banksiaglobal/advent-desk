@@ -100,10 +100,10 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: var(--badge-h, 40px);
+  height: var(--badge-h, 40px);
   border: 1px solid var(--line-strong);
-  border-radius: 50%;
+  border-radius: 999px;
   background: transparent;
   color: var(--ink-soft);
   cursor: pointer;
@@ -220,8 +220,8 @@
 
 .away__close {
   margin-left: auto;
-  width: 32px;
-  height: 32px;
+  width: var(--control-h-small);
+  height: var(--control-h-small);
   border: 0;
   border-radius: 50%;
   background: transparent;
@@ -310,7 +310,9 @@
 
 .thresholds input {
   width: 72px;
-  padding: 6px 10px;
+  box-sizing: border-box;
+  height: var(--control-h);
+  padding: 0 10px;
   border-radius: var(--radius-s);
   border: 1px solid var(--line-strong);
   background: var(--night-800);

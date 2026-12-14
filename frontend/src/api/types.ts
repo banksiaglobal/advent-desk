@@ -58,3 +58,5 @@ export interface ItemList {
 export type ModelAccuracy = S['ModelAccuracy']
 export type ModelAccuracyBand = S['ModelAccuracyBand']
 export type ModelAccuracyShare = S['ModelAccuracyShare']
+export type ContestChecklist = S['ContestChecklist']
+export type ContestTask = S['ContestTask']
