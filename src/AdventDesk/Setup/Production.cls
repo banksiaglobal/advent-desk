@@ -48,6 +48,20 @@ Parameter TASKOPERATION = "Advent Desk task answer";
 /// Where the REST API asks: a service without an adapter
 Parameter TASKSERVICE = "Advent Desk task desk";
 
+/// Where the REST API and the answer page hand a question to a supplier, and its
+/// answer, into the production: a service without an adapter
+Parameter SUPPLIERSERVICE = "Advent Desk supplier desk";
+
+/// Writes to the supplier and defers its response until the answer is in. The
+/// process names this item.
+Parameter SUPPLIEROPERATION = "Advent Desk supplier request";
+
+/// The rounds: asks about the trucks at risk, reads the answers of the Telegram chat
+Parameter SUPPLIERROUNDS = "Advent Desk supplier rounds";
+
+/// Simulated suppliers: idle unless ADVENT_DESK_SUPPLIER_SIMULATOR is set
+Parameter SUPPLIERSIMULATOR = "Advent Desk supplier simulator";
+
 Parameter CATEGORY = "Advent Desk";
 
 /// Seconds an item gets to stop when it is restarted: longer than the weather
@@ -150,6 +164,34 @@ ClassMethod Install() As %Status
             $$$ThrowOnError(production.Items.Insert(item))
             set added = added + 1
         }
+        if '$isobject(production.FindItemByConfigName(..#SUPPLIEROPERATION)) {
+            set item = ..NewItem(..#SUPPLIEROPERATION, "AdventDesk.Supplier.AskOperation", "Asks the supplier of a truck when it arrives, over the channels of the alerts, and defers its response until the answer is in")
+            $$$ThrowOnError(production.Items.Insert(item))
+            set added = added + 1
+        }
+        set process = ##class(AdventDesk.Supplier.Desk).#PROCESS
+        if '$isobject(production.FindItemByConfigName(process)) {
+            set item = ..NewItem(process, "AdventDesk.Supplier.Process", "The way of one question to a supplier: ask, wait by a timer, weigh the answer, and a Workflow task for the warehouse manager when it settles nothing")
+            $$$ThrowOnError(production.Items.Insert(item))
+            set added = added + 1
+        }
+        if '$isobject(production.FindItemByConfigName(..#SUPPLIERSERVICE)) {
+            set item = ..NewItem(..#SUPPLIERSERVICE, "AdventDesk.Supplier.DeskService", "Where the REST API starts a question to a supplier and the answer page hands the answer in")
+            $$$ThrowOnError(production.Items.Insert(item))
+            set added = added + 1
+        }
+        if '$isobject(production.FindItemByConfigName(..#SUPPLIERROUNDS)) {
+            set item = ..NewItem(..#SUPPLIERROUNDS, "AdventDesk.Supplier.RoundsService", "Asks the suppliers of the trucks at risk (when the desk is told to ask by itself) and reads their answers from the Telegram chat")
+            do ..Setting(item, "Adapter", "CallInterval", 15)
+            $$$ThrowOnError(production.Items.Insert(item))
+            set added = added + 1
+        }
+        if '$isobject(production.FindItemByConfigName(..#SUPPLIERSIMULATOR)) {
+            set item = ..NewItem(..#SUPPLIERSIMULATOR, "AdventDesk.Supplier.Simulator", "A SIMULATOR of suppliers: answers the questions of the desk by a seed. Idle unless ADVENT_DESK_SUPPLIER_SIMULATOR is set")
+            do ..Setting(item, "Adapter", "CallInterval", 5)
+            $$$ThrowOnError(production.Items.Insert(item))
+            set added = added + 1
+        }
         set running = ##class(Ens.Director).IsProductionRunning(name)
         if added > 0 {
             $$$ThrowOnError(production.%Save())
@@ -158,7 +200,7 @@ ClassMethod Install() As %Status
             // The classes may have just been compiled again: a running item keeps the
             // old code until it is restarted. An item that was disabled by hand stays disabled.
             set restart = ""
-            for item = ..#OPERATION, ..#SERVICE, ..#WEATHEROPERATION, ..#WEATHERSERVICE, ..#ANALYSIS, ..#ISSUEOPERATION, ..#ISSUESERVICE, ..#BASKETSLOST, ..#SCENARIOSERVICE, ..#TASKOPERATION, ..#TASKSERVICE {
+            for item = ..#OPERATION, ..#SERVICE, ..#WEATHEROPERATION, ..#WEATHERSERVICE, ..#ANALYSIS, ..#ISSUEOPERATION, ..#ISSUESERVICE, ..#BASKETSLOST, ..#SCENARIOSERVICE, ..#TASKOPERATION, ..#TASKSERVICE, ..#SUPPLIEROPERATION, ..#SUPPLIERSERVICE, ..#SUPPLIERROUNDS, ..#SUPPLIERSIMULATOR {
                 if ##class(Ens.Director).IsItemEnabled(item) set restart = restart_$listbuild(item)
             }
             for i = 1:1:$listlength(restart) {

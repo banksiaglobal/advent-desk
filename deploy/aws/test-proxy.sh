@@ -83,6 +83,10 @@ expect 200 GET /advent-desk/assets/index-B1a2c3.min.js
 expect 200 GET "/api/advent-desk/v1/lots/next?item=PART003"
 expect 200 POST /api/advent-desk/v1/writeoff
 expect 404 GET /api/advent-desk
+# The door of the suppliers, where a supplier answers a question of the desk. It asks
+# for no account (the token of the question opens it), and neither does the proxy
+expect 200 GET /api/advent-desk/supplier/v1/reply/0123456789abcdef0123456789abcdef01234567
+expect 200 POST /api/advent-desk/supplier/v1/reply/0123456789abcdef0123456789abcdef01234567
 
 # The WebSocket of the events: its two classes, and no other class of IRIS.
 # The sign-in page passes with Authorization and the socket with a cookie; without,
@@ -115,6 +119,19 @@ expect 404 GET /advent-desk/%25CSP.Broker.cls
 expect 404 GET /advent-desk/assets/x.CLS
 expect 404 GET /advent-desk/menu.csp
 upgrade
+
+# The truck map loads the Maps JavaScript API of Google from the page and shows a
+# key that is restricted to the address of the site. The proxy adds nothing that
+# would stop either: no Content-Security-Policy (it would have to name the hosts
+# of Google) and no Referrer-Policy (Google has to see where the page is from).
+for path in /advent-desk/index.html /advent-desk/assets/index-B1a2c3.min.js; do
+  added="$(curl -s --noproxy '*' -D - -o /dev/null "http://127.0.0.1:$PORT$path" | tr -d '\r' | grep -i -E '^(Content-Security-Policy|Content-Security-Policy-Report-Only|Referrer-Policy):' || true)"
+  if [ -n "$added" ]; then
+    echo "FAIL $path: the proxy adds '$added': see that the map on Google Maps still loads, then change this check"; FAILED=1
+  else
+    echo "ok   $path: no Content-Security-Policy and no Referrer-Policy from the proxy"
+  fi
+done
 
 # SCO Business KPIs can be read, not changed
 expect 200 GET /api/SC/scbi/v1/kpi/definitions

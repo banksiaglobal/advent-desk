@@ -57,10 +57,14 @@ Issue Management and checks the next day whether the truck came:
   - [Similar past cases](#similar-past-cases)
   - [Baskets at risk](#baskets-at-risk)
   - [The price of a decision](#the-price-of-a-decision)
+  - [The portfolio of decisions](#the-portfolio-of-decisions)
   - [Following a call through](#following-a-call-through)
   - [What if it is late, asked of SCO](#what-if-it-is-late-asked-of-sco)
   - [The trucks on a map](#the-trucks-on-a-map)
+    - [Where the trucks will be tomorrow](#where-the-trucks-will-be-tomorrow)
+    - [Roads from Google Maps](#roads-from-google-maps)
   - [Alerts when the desk is closed](#alerts-when-the-desk-is-closed)
+  - [The supplier answers himself](#the-supplier-answers-himself)
   - [The calendar](#the-calendar)
 - [The web interface](#the-web-interface)
   - [Today](#today)
@@ -255,13 +259,21 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Core/Lots.cls           lot statuses, the next-lot rule (contest task 2), write-off
   Core/Baskets.cls        baskets at risk: demand plan, recipes, usable stock, trucks on the road
   Core/Promises.cls       what a supplier promised on the phone: kept or broken, checked with the daily feed
-  Core/Route.cls          the way of a truck on a map: great-circle arc, distance, position at a moment
+  Core/Route.cls          the way of a truck on a map: great-circle arc, distance, position at a moment,
+                          and the same along a road (encoded polylines)
+  Maps/Google.cls         roads from the Google Maps Platform Routes API: asked once for a pair of
+                          places, kept for 29 days, a daily limit; the key the browser draws the map with
   Scenario/*.cls          "what if it is late?" on the scenario analysis module of SCO: the
                           template, its rules, the BPL impact rule and call action, the
                           Workflow task, the services that follow a run through
   Data/WriteOff.cls       the write-off log
   Data/Promise.cls        the promises of the suppliers about their trucks, and how each ended
   Data/Scenario.cls       the scenario analyses the desk asked SCO for, and the task of each
+  Data/Request.cls        the questions the desk sent suppliers about their trucks, and what came of each
+  Supplier/*.cls          "the supplier answers himself": the BPL process that asks, waits and
+                          weighs the answer, the door a supplier answers at without an account,
+                          the reader of the Telegram chat, the simulator, who keeps their word
+  Data/RoadRoute.cls      the roads a routing service gave, one per pair of places, deleted before they are 30 days old
   Data/PastCase.cls       past cases with a vector each, searched by IRIS Vector Search
   Data/Event.cls          the log of events: issues opened and closed, write-offs, late deliveries,
                           promises kept and broken, alerts raised
@@ -278,13 +290,16 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
                           SCO data model, the storm scenario
   API/Dispatch.cls        REST routes of /api/advent-desk/v1
   API/*.cls               one class per screen: Meta, Today, Summary, Lots, Suppliers, Shipments,
-                          Map, Stores, Promises, Scenario, Humidity, Advent, Issues, Baskets, Report,
-                          Events, Alerts, Ask, Model, Contest
+                          Map, Stores, Promises, Scenario, Requests, Humidity, Advent, Issues, Baskets,
+                          Report, Events, Alerts, Ask, Model, Contest
   Summary/*.cls           the morning brief: template, call to a Claude model from Embedded
                           Python, check of every number against the data
   Report/Morning.cls      the morning report as a PDF file, written in Embedded Python
   ML/LateDelivery.cls     late-delivery model: features in SQL, fit in Embedded Python,
                           published to IntegratedML as PMML
+  Portfolio/*.cls         the portfolio of decisions: the scenarios from a seed, the actions and
+                          their cost, the sets under a budget (Count), and the answer of the
+                          day that is counted at night and kept (Plan); API/Portfolio.cls serves it
   ML/Accuracy.cls         what the model said against what happened, on deliveries it
                           had not seen
   RealTimeML/*.cls        real-time IntegratedML utility: scoring operation, watcher
@@ -649,6 +664,86 @@ Chocolate Deluxe Baskets). The data says the same about every truck that day: of
 the 52 on the road none loses a basket by being three days late, and four lose
 baskets if they miss Christmas Eve.
 
+### The portfolio of decisions
+
+The price of a decision weighs one thing at a time. The portfolio weighs them
+together: with so much money to spend tonight, which things should Sam pay for?
+
+```bash
+curl -u sam "http://localhost:52773/api/advent-desk/v1/portfolio?budget=1200"
+curl -u sam http://localhost:52773/api/advent-desk/v1/portfolio/curve
+curl -u sam -X POST http://localhost:52773/api/advent-desk/v1/portfolio/run
+```
+
+**The actions.** Two kinds of things can be paid for, and the desk finds them in
+the data: bringing a truck in on time (`expedite`), for a truck that may come
+after the horizon while a part it carries is short without it, and a rush order of
+a part (`order`) that is short in some scenario. An order comes in two sizes that
+can be taken apart or together: the units missing in half of the scenarios, and
+the rest of what is missing in nine of ten.
+
+**The scenarios.** 300 ways the days to the horizon can go, from the seed
+`advent-desk`. In each one every truck on the road comes on its committed day or
+late: late with the chance the late-delivery model gives it, and then by as many
+days as a late truck of the past (707 of the 1,771 delivered supply shipments were
+late, by one to ten days). A truck past its date comes after as many more days as
+the trucks that were late for longer. The stores ask for the demand plan, 10% more
+or less. The same data and the same seed give the same answer to the letter; a
+test counts it twice and compares.
+
+**What a set is worth.** In a scenario the supply is the shelf and the trucks that
+are in by the horizon. What it builds is counted by
+`AdventDesk.Core.Baskets.Buildable()`, the rule of the Baskets screen and of the
+price of a decision, each basket at its average price in the store orders. A set
+of actions adds supply where it changes something, and is worth the revenue built
+with it less the revenue built without, on average over the scenarios
+(`saved.expected`), with the scenario a tenth and nine tenths of the way up beside
+it (`saved.p10`, `saved.p90`).
+
+**The choice.** With 12 actions or fewer every set is counted in every scenario,
+and the set that saves the most under a budget is the best there is
+(`method.name: exact`). With more, sets are built by taking again and again the
+action that saves the most for its cost and then exchanging one for another while
+that helps; the answer then says `greedy` and that nothing proves it best. Without
+`?budget=` the desk answers with the set that leaves the most after its own cost.
+
+**Counted at night.** The daily task counts the portfolio of the new day and keeps
+it; the first question of a day that has none counts it too. The two GETs read what
+is kept (about 20 ms on a laptop; the counting itself takes a tenth of a second on
+the contest data, more with more actions). `stale: true` says that the data has
+changed since, and `POST /portfolio/run` counts again. The desk pays for nothing
+and orders nothing: the portfolio is advice.
+
+**What is data and what is assumed.** The demand, the recipes, the shelf, the
+trucks, the price of a basket (store orders), the price of a part (purchase
+orders), the chance and the length of a delay are data. SCO holds no price of an
+expedite and no rush premium (`SC_Data.ShippingCost` and `ProductSupplier` are
+empty in the contest dataset), so three figures are assumptions, named in
+`assumptions` of the curve with their values: an expedite costs 15% of what the
+load of the truck costs in the purchase orders and at least $150; a rush order
+costs 30% on top of the price of the part and leaves the day after it is placed;
+the demand may differ from the plan by 10%. `costHow` of every action says which
+of them its cost leans on.
+
+On December 14 the answer is short, and the desk says so. Of the 52 trucks on the
+road none is worth paying for: Christmas Eve is ten days away, a late truck of the
+past was late by ten days at most, and no part waits for a truck that long. One
+part is short, Dark Chocolate Santas. So the curve has three steps, all of them
+orders of that one part: 177 units for $747.83 save $2,394 on average, 258 units
+for $1,090.05 save $3,179, and both for $1,837.88 save $3,989 ($1,080 to $6,819 in
+eight scenarios of ten) of the $4,093 that are lost with nothing paid for. With
+$1,200 the desk takes the 258 units. The two orders overlap: together they save
+$1,584 less than the sum of what each saves alone, because where one is enough
+the other brings what no basket needs any more. No truck appears among the
+actions on the contest data; paying for a truck is counted by hand in the unit
+tests (`AdventDesk.Test.Portfolio`).
+
+`degenerate: true` in the curve says that there is nothing to draw: no action at
+all, or one single set. `interactions` lists the pairs that are not worth together
+what they are worth apart: `overlap` for two actions that bring the same part,
+`together` for two that bring different parts of one basket and save it only when
+both are bought (the unit tests count such a pair by hand).
+
 ### Following a call through
 
 The to-do list says "Call North Pole Confections". The desk also holds the sheet for
@@ -815,7 +910,8 @@ yet.
 `GET /shipments/map` gives a screen what it needs to draw the trucks on the road: the
 warehouse, the place each truck left from, the way between them, and where the
 truck would be at this minute. The web interface does not draw it yet; the endpoint
-is ready for it.
+is ready for it. The way is an arc, or [the road from Google Maps](#roads-from-google-maps)
+when the server has a key for it.
 
 ```bash
 curl -u sam "http://localhost:52773/api/advent-desk/v1/shipments/map?at=15:30"
@@ -860,8 +956,8 @@ screen can print it under the map.
 | `lateChancePct` | [the late-delivery model](#the-late-delivery-model) |
 | `expectedArrival` | counted: the committed arrival plus the chance of a late arrival times the average lateness of the late deliveries of that supplier (2.3 to 2.7 days in the dataset). A truck past its date gets the committed arrival plus that average; when that has passed too, `overdue` is true and the truck is expected the next morning |
 | `notHere`, `slackDays`, `cargo` | [the price of a decision](#the-price-of-a-decision): the last option of `GET /shipments/{id}/delay` |
-| `route` | drawn: the great-circle arc between the two places, a point about every 150 km. It is not a road. The desk has no routes and asks no routing service |
-| `progress`, `position` | drawn: where a truck moving evenly from its ship time would be. SCO has no tracking for these shipments (`latestCoordinate` is empty) |
+| `route` | drawn: the great-circle arc between the two places, a point about every 150 km. It is not a road. With a key for the Routes API of Google the way is the road instead, see [Roads from Google Maps](#roads-from-google-maps) |
+| `progress`, `position` | drawn: where a truck moving evenly from its ship time would be, along the arc or along the road. SCO has no tracking for these shipments (`latestCoordinate` is empty) |
 
 `progress.planned` is the share of the time between leaving and the committed arrival
 that has passed, and `position.planned` is the point of the arc at that share; a
@@ -885,6 +981,103 @@ line and its expected position as a point.
 The arithmetic is in [`AdventDesk.Core.Route`](src/AdventDesk/Core/Route.cls), the
 answer in [`AdventDesk.API.Map`](src/AdventDesk/API/Map.cls).
 
+#### Where the trucks will be tomorrow
+
+`at` also takes a moment with its date, up to the last second of the horizon, and a
+moment ahead of now gives a forecast:
+
+```bash
+curl -u sam "http://localhost:52773/api/advent-desk/v1/shipments/map?at=2026-12-15T12:00:00Z"
+curl -u sam "http://localhost:52773/api/advent-desk/v1/shipments/map?at=2026-12-17"
+```
+
+The answer says that it is one: `forecast` is true, `asOf` is the moment its facts
+are of (now) and `at` the moment the trucks are drawn for. The trucks and what is
+known about them stay the same; `progress` and `position` are moved on to the
+moment. `arrived.planned` says that the committed arrival of a truck has passed by
+then, `arrived.expected` that its expected arrival has, and such a truck stands at
+the warehouse. Asked on December 14 at 18:04 UTC for the next noon, the map of the
+contest data says in `moment.summary`: "By Dec 15, 12:00 UTC, of the 52 trucks on the
+road now: 22 due by their plan, 2 here by the forecast, 50 still on the road, 11 of
+them at risk." Twenty trucks are due by their plan and not here by the forecast
+(`moment.lateByThen`), which is the picture a planner wants of tomorrow.
+
+What the forecast is made of is in `notes.moment` of every such answer: the committed
+arrival, plus the chance of a late arrival from
+[the late-delivery model](#the-late-delivery-model) times the average lateness of the
+late deliveries of the supplier. It is an average of what happened before, not the
+hour a truck will come, and SCO has no tracking for these shipments. The trucks of a
+forecast are those on the road now: the contest data has no shipment that is yet to
+leave, and the nightly feed brings new ones. A moment outside of today to the
+horizon is `400` with the two ends. The roads of Google are not asked for again for
+another moment: the truck moves along the way the server has already.
+[`AdventDesk.Test.Map`](src/AdventDesk/Test/Map.cls) holds the moment against the
+facts truck by truck (`TestAhead`).
+
+#### Roads from Google Maps
+
+The map is drawn on Google Maps, and with a key the way of a truck is the road
+Google gives for it instead of the arc. Nothing needs a key: without one the answer
+is the one above, with arcs, and `map` in it says so.
+
+Two keys of one Google Cloud project, each for one job. They are never the same key.
+
+| Setting in `.env` | Who uses it | Restrict it in the Google Cloud console to |
+| --- | --- | --- |
+| `BACKEND_GOOGLE_MAPS_API_KEY` | The server, to ask the Routes API (`computeRoutes`) for the road between a supplier and the warehouse. It is in no answer of the API, no log and no error text | API restrictions: Routes API. Application restrictions: IP addresses, the public address of the server |
+| `FRONTEND_GOOGLE_MAPS_API_KEY` | The browser, for the Maps JavaScript API. A key in a browser can be read by anyone who opens the page, so the desk hands out this one and no other: `map.browserKey` of `GET /shipments/map` | API restrictions: Maps JavaScript API. Application restrictions: Websites, the addresses the interface is opened from |
+| `ADVENT_DESK_GOOGLE_ROUTES_DAILY` | The most requests to the Routes API in a day (UTC). Empty: 30 | |
+
+```bash
+# .env
+BACKEND_GOOGLE_MAPS_API_KEY=...
+FRONTEND_GOOGLE_MAPS_API_KEY=...
+docker compose up -d
+curl -u sam "http://localhost:52773/api/advent-desk/v1/shipments/map?at=15:30"
+```
+
+What changes in the answer with the server key:
+
+- `route.kind` of a truck is `road` and `route.source` is `google-routes`;
+  `route.distanceKm` and `route.durationHours` are those of the road, without traffic.
+  From Fresno the arc is 3,725 km and the road about 4,400 km.
+- The whole line of a road is given once, with the place the trucks leave from:
+  `suppliers[].route.encodedPolyline`, in the encoded polyline format of Google
+  (`google.maps.geometry.encoding.decodePath` reads it). A truck carries at most 48
+  points of it in `route.points`.
+- `position` is the share of the time along the road, not along the arc.
+- `map` says who draws and with what:
+  `{"provider": "google-maps", "browserKey": "...", "state": "ready", "routes": "google-routes", "routesReason": null, "attribution": "Google Maps", ...}`.
+  Without a key for the browser `browserKey` is null and `state` is `no-key`: the
+  screen says that the map has no key and still lists the trucks.
+
+The server asks seldom. A road is asked for once for a pair of places, six requests
+for the whole dataset, and kept in the table `AdventDesk_Data.RoadRoute` with the
+moment it was fetched. The second map asks nobody. The daily limit stops a mistake
+from becoming a bill: past it, a way the desk has no road for is an arc. When Google
+refuses or does not answer, the way is an arc too, the map is there as always, and
+`map.routesReason` says what happened, for example `no-key`, `daily-limit` or
+`google: 403 PERMISSION_DENIED: ...`, with anything that looks like a key struck
+out. A pair that failed is left alone for 15 minutes.
+
+The terms of Google Maps Platform shape three things here:
+
+- A road is kept for 29 days at most and then deleted and asked for again: the terms
+  allow coordinates of the Routes API to be cached for 30 days. The roads that are
+  too old are deleted whenever the map is asked for, and by the daily task a few
+  minutes after midnight, so they go on a server whose map nobody opens too.
+- A way with `route.source: google-routes` is content of Google. It is drawn on a
+  Google map only, where the attribution of Google is on the map itself. The arcs
+  are the desk's own arithmetic and may be drawn anywhere.
+- No line of Google is in this repository: the tests play the Routes API themselves
+  with invented roads ([`AdventDesk.Test.Roads`](src/AdventDesk/Test/Roads.cls)), and
+  the example of the contract is one of those.
+
+The requests are in [`AdventDesk.Maps.Google`](src/AdventDesk/Maps/Google.cls). The
+tests hold that a pair of places is asked for once, that a failing service and a used
+up limit leave the arcs, that a road older than 29 days is gone, and that the server
+key is in no answer, also when the service repeats it in its error.
+
 ### Alerts when the desk is closed
 
 Sam should hear of a problem before it costs something, and also when no screen is
@@ -901,6 +1094,7 @@ those are switched on.
 | `lot.tooClose` | a lot came within the ship window and can no longer reach a store | `shipWindowDays`, 21 |
 | `humidity.high` | [the forecast](#the-humidity-forecast) has days above the humidity threshold; days in a row are one alert | `humidityPct`, 80 |
 | `promise.broken` | a supplier broke what it promised on the phone ([Following a call through](#following-a-call-through)) | |
+| `request.unanswered` | the desk asked a supplier about a truck itself and that settled nothing: no answer, "I don't know", "not coming" or a day past the horizon ([The supplier answers himself](#the-supplier-answers-himself)) | |
 
 The rules need no scheduler of their own. They run at the end of the nightly feed
 (`AdventDesk.Feed.Daily`), when the SCO production stores a new weather forecast,
@@ -1028,6 +1222,189 @@ of the channel, without the token and the password, and the alert shows
 The online demo has no channel: the deploy writes none of these variables and starts
 the stack without the profile `mail`, so `GET /alerts/settings` answers
 `not configured` twice there and the alerts stay on the desk.
+
+### The supplier answers himself
+
+The call sheet tells Sam whom to call. Most of those calls ask one thing, "is your
+truck on time?", and the supplier could answer that without Sam. So the desk asks
+for him, and gives Sam the call only when the answer settles nothing.
+
+```text
+question ──> supplier ──> answer in time ──> "on time" or a day by the horizon ──> a promise, no call
+                │                        └─> "don't know", "not coming", a day past the horizon ─┐
+                └─> no answer within the wait ──────────────────────────────────────────────────┴─> a task to call, an alert
+```
+
+One question is one run of a BPL process in the SCO production,
+[`AdventDesk.Supplier.Process`](src/AdventDesk/Supplier/Process.cls) (item `Advent Desk
+supplier answers`):
+
+1. **Ask.** The operation `Advent Desk supplier request` writes the message and sends
+   it over the channels of [the alerts](#alerts-when-the-desk-is-closed) that are on.
+   The contest dataset has no addresses of suppliers, so the message goes where the
+   alerts go: the mailbox and the Telegram chat of the warehouse. It carries a link
+   with a token of 40 random hex digits and a code of six for an answer in the chat.
+2. **Wait.** The operation defers its response, and the process waits for it with a
+   timer: two hours, or `ADVENT_DESK_SUPPLIER_WAIT_MINUTES`.
+3. **Weigh.** An answer in time that is "on time", or a day up to the horizon of the
+   plan, settles it. A named day becomes [a promise](#following-a-call-through) with
+   `source: supplier`, written into the SCO issue of the truck and checked by the
+   daily feed like one Sam wrote down. The desk prices that day
+   ([The price of a decision](#the-price-of-a-decision)) and asks SCO to count the same
+   delay by its scenario analysis
+   ([What if it is late, asked of SCO](#what-if-it-is-late-asked-of-sco)).
+4. **Escalate.** No answer, "I don't know", "not coming" or a day past the horizon:
+   the process gives the role "Warehouse manager" a Workflow task ("Call North Pole
+   Confections: no answer to the question of the desk about the truck due Dec 12, 67
+   baskets, $3,814 at stake") and the desk raises the alert `request.unanswered`.
+   The task is in `GET /tasks` next to the tasks of the scenario analyses, and is
+   answered the same way; the answer closes the question.
+
+The whole way of a question is one session in Visual Trace of the IRIS portal
+(`productionSessionId` of the question): the request, the timer, the answer or the
+alarm, the task and its answer. A truck is asked once at a time, a truck with an
+open promise or an open task is left alone, and a truck has one open task at most:
+a question that ends where SCO has opened a task already adds none.
+
+```bash
+# ask about one truck; "hold": true keeps the link with the caller
+curl -u sam -X POST -H 'Content-Type: application/json' -d '{"waitSeconds":60,"hold":true}' \
+  http://localhost:52773/api/advent-desk/v1/shipments/feed-20261212-ss-026/request
+# the questions and what came of them
+curl -u sam http://localhost:52773/api/advent-desk/v1/supplier-requests
+# who keeps their word
+curl -u sam http://localhost:52773/api/advent-desk/v1/suppliers/word
+```
+
+The call sheet (`GET /suppliers/{id}/call-sheet`) carries, for every truck, the
+question about it (`request`) and `needsCall`: who is left for Sam to call.
+
+#### I am the supplier
+
+To see it from the other side without configuring anything:
+
+```bash
+curl -u sam -X POST http://localhost:52773/api/advent-desk/v1/supplier-requests/demo
+```
+
+picks the truck that would cost the most (on December 14: `feed-20261212-ss-034`
+of Harvest Hollow Nut Co., 136 baskets behind it) and answers with `replyUrl`. That
+address is the door of the suppliers. It asks for no account:
+
+```bash
+curl http://localhost:52773/api/advent-desk/supplier/v1/reply/<token>
+curl -X POST -H 'Content-Type: application/json' \
+  -d '{"answer":"new-date","date":"2026-12-17","note":"The driver was held at the Ohio line."}' \
+  http://localhost:52773/api/advent-desk/supplier/v1/reply/<token>
+```
+
+`GET` gives what a reply page shows: the supplier, the truck, its cargo, the
+question and the answers it takes (a truck past its date cannot be "on time").
+Nothing of the plan of the warehouse is in it. `POST` is the answer. A moment later
+`GET /supplier-requests` says "Harvest Hollow Nut Co. answered about the truck due
+Dec 16: it arrives on Dec 17. No call needed.", with the price ("1 day late it
+arrives on Dec 17, still by Dec 24: no basket of the plan changes"), and
+`GET /suppliers/SUP-0004/promises` has the promise with `source: supplier`. Half a
+minute to some minutes later `scenario` of the question has what SCO counted for the
+same day: "No baskets lost".
+
+The web interface has no reply page yet, so the link in a message is the address
+of the API. `ADVENT_DESK_SUPPLIER_REPLY_URL` puts a page there instead
+(`https://.../reply.html?t={token}`).
+
+#### The door
+
+`/api/advent-desk/supplier/v1` is a web application of its own
+([`AdventDesk.Supplier.PublicApi`](src/AdventDesk/Supplier/PublicApi.cls)), the only
+one of Advent Desk without a sign-in. What stands between it and the rest:
+
+- It has two routes, `GET` and `POST /reply/{token}`, and no other.
+- A token opens one question, for 48 hours. A token that opens nothing, an expired
+  one and something that is no token all get the same `404`.
+- It is rate-limited: 12 requests a minute for a token, 20 a minute for tokens that
+  open nothing (for everybody together, so guessing closes the door for a minute),
+  120 a minute in all. Over that: `429` with `Retry-After: 60`.
+- A question takes one answer: a second one is `409`. A body over 8,192 bytes is
+  not read (`413`).
+- A token is 40 hex digits from the cryptographic random source of IRIS (160 bits).
+- Whoever comes in is `UnknownUser` to IRIS, with no roles. The application lends
+  one role while it answers, `AdventDesk_SupplierReply`, which the installer makes
+  with read and write on the database of the namespace and nothing else: no
+  portal, no SQL service, none of the SCO APIs.
+- An answer is checked against the question (an answer it takes, a day from today
+  to 60 days ahead, a note of 500 characters at most) and is taken once.
+
+The role is the price of having no account: the code behind the door can read and
+write the data of the namespace, so the door is kept to these two routes.
+
+#### Answers in the Telegram chat
+
+With the Telegram channel on, the rounds of the production
+([`AdventDesk.Supplier.RoundsService`](src/AdventDesk/Supplier/RoundsService.cls)) ask
+the bot for new messages every quarter of a minute (Bot API `getUpdates`) and take
+the ones of the configured chat that start with the code of a question:
+`A12C6B on time`, `A12C6B 2026-12-17`, `A12C6B not coming`, `A12C6B don't know`.
+The bot confirms in the chat. A bot gives its updates to one reader, so this does
+not work for a bot that has a webhook or another program reading it.
+
+This reader is tested on recorded updates
+([`AdventDesk.Test.Supplier`](src/AdventDesk/Test/Supplier.cls)); it has not been run
+against Telegram itself. Answers by e-mail are not read: the mail has the link.
+
+#### Where a question never goes
+
+A question carries the link that answers it, and that link is for the supplier and
+nobody else. So a question does not use a channel of the alerts that other people
+read:
+
+- On a server that keeps its channels for the alerts
+  (`ADVENT_DESK_ALERTS_LOCKED=1`, as the online demo) no question goes out by
+  e-mail or into the Telegram chat, and no answer is read from the chat.
+- A public Telegram channel (`ADVENT_DESK_TELEGRAM_CHAT_ID=@channel`) never gets a
+  question, whatever else is set.
+
+The API says so instead of passing it over: such a channel is `alerts-only` in the
+`channels` of a question, `settings.alertsOnly` of `GET /supplier-requests` is true
+and `settings.note` gives the reason. The simulator and a held link
+(`POST /supplier-requests/demo`) work as before; the alerts themselves still go out
+over the channels. [`AdventDesk.Test.Supplier`](src/AdventDesk/Test/Supplier.cls)
+holds it (`TestKeptChannels`).
+
+#### The desk asks by itself
+
+`ADVENT_DESK_SUPPLIER_REQUESTS=1` lets the rounds ask without Sam: every truck that
+is past its committed date or likely late by the model, once a day, five trucks a
+round, 200 questions a day at most. Off by default: a stack that was not told to
+writes to nobody.
+
+#### The simulator
+
+There are no suppliers behind the contest dataset, so nobody would answer. With
+`ADVENT_DESK_SUPPLIER_SIMULATOR=1` a component of the production answers in their
+place ([`AdventDesk.Supplier.Simulator`](src/AdventDesk/Supplier/Simulator.cls)).
+**It is a simulator: no supplier writes these answers**, the note of each says so
+and `GET /supplier-requests` says so in `settings`. What it answers follows from a
+seed (`ADVENT_DESK_SUPPLIER_SIMULATOR_SEED`), the truck and the day of the question,
+so the same stack on the same day plays the same story: about 30 trucks of 100 are
+"on time", 35 name a day by the horizon, 10 a day past it, 7 do not know, 3 are not
+coming and 15 stay silent; an answer comes 5 to 34 seconds after the question. The
+simulator switches the rounds on too. On December 14 with a wait of one minute the
+13 trucks at risk were asked within half a minute: ten answers settled it (eight
+named a day, two were on time), and one "don't know" and two silences became
+tasks to call.
+
+Do not switch it on together with a real channel: the message would go out and the
+simulator would answer it.
+
+#### Who keeps their word
+
+`GET /suppliers/word`, and `word` of every supplier in `GET /suppliers`, set the
+promises of a supplier against what happened: how many were kept, how far the
+promised day is from the committed one on average, how many questions of the desk
+it answered and how often it stayed silent, and a `grade` (`keeps-word` from 80%
+kept, `mixed` from 50%, `breaks-word` below, `no-record` while no promise is
+decided). A promise is decided by the daily check, so a fresh stack has
+`no-record` everywhere; the figures fill as the days pass.
 
 ### The calendar
 
@@ -1213,14 +1590,18 @@ The API also describes itself, from its own routes: `GET /docs`, see
 - Authentication: HTTP Basic with the application account
 - Implemented: `/meta`, `/today`, `/summary`, `/items`, `/lots/next`, `/lots`, `/writeoff`
   (GET and POST), `/suppliers`, `/suppliers/{id}`, `/suppliers/{id}/call-sheet`,
-  `/suppliers/{id}/promises` (GET and POST), `/shipments/inbound`, `/shipments/map`,
-  `/shipments/{id}/delay`, `/shipments/{id}/scenario` (POST), `/tasks`,
-  `/tasks/{id}/complete` (POST), `/stores`,
+  `/suppliers/{id}/promises` (GET and POST), `/suppliers/word`, `/shipments/inbound`,
+  `/shipments/map`, `/shipments/{id}/delay`, `/shipments/{id}/scenario` (POST),
+  `/shipments/{id}/request` (POST), `/supplier-requests`, `/supplier-requests/demo` (POST),
+  `/tasks`, `/tasks/{id}/complete` (POST), `/stores`,
   `/humidity` (GET), `/humidity/threshold` (PUT), `/humidity/history`, `/advent`,
   `/issues` (GET and POST), `/issues/{id}/resolve`, `/issues/{id}/similar`, `/baskets`,
   `/baskets/{id}`, `/report.pdf`, `/events`, `/alerts`, `/alerts/read` (POST),
   `/alerts/settings` (GET and PUT), `/alerts/test` (POST), `/ask` (POST), `/ask/examples`,
   `/model/late-delivery/accuracy`, `/contest`
+- Apart from these, with no account: `/api/advent-desk/supplier/v1/reply/{token}` (GET
+  and POST), where a supplier answers a question of the desk
+  ([The supplier answers himself](#the-supplier-answers-himself))
 - A route that is put into the contract before it is built answers `501` with
   `{"error":{"code":"not_implemented", ...}}`. There is none at the moment.
 
@@ -2190,6 +2571,11 @@ scripts/smoke-test.sh
 
 GitHub Actions runs both on every push, once on December 11 and once three days
 later, after the feed has written three days (`.github/workflows/tests.yml`).
+A push that changes nothing but documentation (`*.md`, `docs/`) and the files of
+the deploy (`deploy/aws/`, `.github/workflows/deploy.yml`) does not start the stack
+again when the commit before it has passed: the job `what changed` says so, and
+the two backend jobs report at once with their steps skipped. A new branch, a
+rewritten branch and a run started by hand always get the whole of it.
 
 To write the missing days by hand, in an IRIS terminal:
 

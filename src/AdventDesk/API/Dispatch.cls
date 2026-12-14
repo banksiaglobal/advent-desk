@@ -34,6 +34,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/writeoff" Method="GET" Call="AdventDesk.API.Lots:Writeoff"/>
   <Route Url="/writeoff" Method="POST" Call="AdventDesk.API.Lots:WriteoffPost"/>
   <Route Url="/suppliers" Method="GET" Call="AdventDesk.API.Suppliers:List"/>
+  <Route Url="/suppliers/word" Method="GET" Call="AdventDesk.API.Requests:Word"/>
   <Route Url="/suppliers/:id" Method="GET" Call="AdventDesk.API.Suppliers:Get"/>
   <Route Url="/stores" Method="GET" Call="AdventDesk.API.Stores:List"/>
 
@@ -44,6 +45,9 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 
   <Route Url="/shipments/inbound" Method="GET" Call="AdventDesk.API.Shipments:Inbound"/>
   <Route Url="/shipments/map" Method="GET" Call="AdventDesk.API.Map:Get"/>
+  <Route Url="/shipments/:id/request" Method="POST" Call="AdventDesk.API.Requests:Ask"/>
+  <Route Url="/supplier-requests" Method="GET" Call="AdventDesk.API.Requests:List"/>
+  <Route Url="/supplier-requests/demo" Method="POST" Call="AdventDesk.API.Requests:Demo"/>
   <Route Url="/shipments/:id/delay" Method="GET" Call="AdventDesk.API.Shipments:Delay"/>
   <Route Url="/shipments/:id/scenario" Method="POST" Call="AdventDesk.API.Scenario:Ask"/>
   <Route Url="/tasks" Method="GET" Call="AdventDesk.API.Scenario:Tasks"/>
@@ -81,6 +85,11 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 
   <!-- The four tasks of the contest with a figure of the day each -->
   <Route Url="/contest" Method="GET" Call="AdventDesk.API.Contest:Get"/>
+
+  <!-- The portfolio of decisions: what to pay for tonight under a budget -->
+  <Route Url="/portfolio" Method="GET" Call="AdventDesk.API.Portfolio:Get"/>
+  <Route Url="/portfolio/curve" Method="GET" Call="AdventDesk.API.Portfolio:Curve"/>
+  <Route Url="/portfolio/run" Method="POST" Call="AdventDesk.API.Portfolio:Run"/>
 
   <!-- Extras -->
   <Route Url="/report.pdf" Method="GET" Call="AdventDesk.API.Report:Pdf"/>

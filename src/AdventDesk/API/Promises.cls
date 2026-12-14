@@ -68,6 +68,8 @@ ClassMethod Create(id As %String) As %Status
     // The task to call about this truck is answered with it (AdventDesk.Scenario.Desk)
     set task = ##class(AdventDesk.Scenario.Desk).OpenTask(info("id"))
     if task '= "" do ##class(AdventDesk.Scenario.Desk).Complete(task, "new-date", ##class(AdventDesk.Core.Dates).ToISO(promisedH), note, $username)
+    // A question to the supplier about this truck that still waits is answered with it too
+    do ##class(AdventDesk.Supplier.Desk).PromisedByDesk(info("id"), ##class(AdventDesk.Core.Dates).ToISO(promisedH), note)
     // The other screens hear of a new issue now (GET /events)
     do ##class(AdventDesk.Events.Watch).Collect(1)
     do ##class(AdventDesk.API.Shipments).Names("SC_Data.Product", .products)
@@ -117,8 +119,12 @@ ClassMethod CallSheetBody(id As %String) As %DynamicObject
         // The newest promise about this truck: open, or broken and the truck still not here
         if $data(promises("truck", shipment), promise) { set truck.promise = promise } else { do truck.%Set("promise", "", "null") }
         // The open task to call about this truck, from a scenario analysis of SCO (GET /tasks)
-        set run = ##class(AdventDesk.Data.Scenario).%OpenId(##class(AdventDesk.Data.Scenario).ActiveFor(shipment))
-        if $isobject(run) && (run.taskId '= "") && (run.taskStatus = "open") { set truck.task = ##class(AdventDesk.API.Scenario).TaskObject(run) } else { do truck.%Set("task", "", "null") }
+        set run = ##class(AdventDesk.Data.Scenario).%OpenId(##class(AdventDesk.Data.Scenario).OpenTaskFor(shipment))
+        if $isobject(run) && (run.taskId '= "") { set truck.task = ##class(AdventDesk.API.Scenario).TaskObject(run) } else { do truck.%Set("task", "", "null") }
+        // The newest question the desk sent the supplier about this truck, and whether a call is still needed
+        set asked = ##class(AdventDesk.Data.Request).%OpenId(##class(AdventDesk.Data.Request).LatestFor(shipment))
+        if $isobject(asked) { set truck.request = ##class(AdventDesk.API.Requests).RequestObject(asked) } else { do truck.%Set("request", "", "null") }
+        do truck.%Set("needsCall", $isobject(truck.task) || ($isobject(asked) && (asked.status = "escalated")), "boolean")
 
         set count = count + 1, overdue = overdue + truck.pastDue
         // The truck that costs the most first, then the one promised the earliest
@@ -226,6 +232,8 @@ ClassMethod PromiseObject(row As %List, todayH As %Integer, name As %String, ByR
         do line.%Set("quantity", +rs.%Get("quantityShipped"), "number")
         do promise.lines.%Push(line)
     }
+    // desk: written down from a call; supplier: the supplier answered a question of the desk himself
+    set promise.source = $listget(row, 15, "desk")
     quit promise
 }
 

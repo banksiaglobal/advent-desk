@@ -9,7 +9,7 @@
 #   1. Docker, the compose plugin, swap
 #   2. copy the release into /opt/advent-desk (the data of the stack stays where it is)
 #   3. write .env: the demo compose file, the application account, the key of the AI
-#      summary, the Telegram channel of the alerts
+#      summary, the Telegram channel of the alerts, the keys of the truck map
 #   4. docker compose up, wait until Advent Desk is installed
 #   5. smoke test on the server, then check what the public proxy passes
 #
@@ -167,11 +167,34 @@ else
   step "alerts: no Telegram channel, the token of the bot or the chat is not set"
 fi
 
+# The keys of the truck map on Google Maps are optional and travel the same way.
+# The server key asks the Routes API for the roads and leaves the server in no
+# answer; the browser key is the one the desk hands to its screen. "none", or no
+# parameter at all, leaves a key empty: then the ways are arcs, or the screen says
+# that the map has no key. Neither key is named in a step or held in a log.
+GOOGLE_SERVER_KEY="$(aws ssm get-parameter --name "/$STACK/google-server-key" --with-decryption \
+    --query Parameter.Value --output text 2>>"$LOG" || true)"
+GOOGLE_BROWSER_KEY="$(aws ssm get-parameter --name "/$STACK/google-browser-key" --with-decryption \
+    --query Parameter.Value --output text 2>>"$LOG" || true)"
+[ "$GOOGLE_SERVER_KEY" != none ] || GOOGLE_SERVER_KEY=""
+[ "$GOOGLE_BROWSER_KEY" != none ] || GOOGLE_BROWSER_KEY=""
+case "$GOOGLE_SERVER_KEY$GOOGLE_BROWSER_KEY" in
+  *[!A-Za-z0-9_-]*) fail "a key of Google Maps holds characters such a key does not have" ;;
+esac
+# The desk never hands its server key to a browser: the same key twice is a map
+# with roads and no key for the screen
+if [ -n "$GOOGLE_SERVER_KEY" ] && [ "$GOOGLE_SERVER_KEY" = "$GOOGLE_BROWSER_KEY" ]; then
+  GOOGLE_BROWSER_KEY=""
+  step "truck map: the server key and the browser key are the same key, the browser gets none"
+fi
+step "truck map: $([ -n "$GOOGLE_SERVER_KEY" ] && echo "roads from the Routes API" || echo "arcs, no server key"), $([ -n "$GOOGLE_BROWSER_KEY" ] && echo "a key for the map in the browser" || echo "no key for the map in the browser")"
+
 umask 077
 cat >.env <<SETTINGS
 # Written by deploy/aws/server-deploy.sh on every deploy. Do not edit: change the
 # GitHub variables DEMO_USER and ADVENT_DESK_TELEGRAM_CHAT_ID or the secrets
-# DEMO_PASSWORD, ANTHROPIC_API_KEY and ADVENT_DESK_TELEGRAM_TOKEN and deploy again.
+# DEMO_PASSWORD, ANTHROPIC_API_KEY, ADVENT_DESK_TELEGRAM_TOKEN,
+# BACKEND_GOOGLE_MAPS_API_KEY and FRONTEND_GOOGLE_MAPS_API_KEY and deploy again.
 COMPOSE_FILE=docker-compose.yml:deploy/aws/docker-compose.demo.yml
 ADVENT_DESK_USER=$APP_USER
 ADVENT_DESK_PASSWORD=$APP_PASSWORD
@@ -188,6 +211,11 @@ ADVENT_DESK_PUBLIC_URL=$PUBLIC_URL
 # their place. It does nothing until "The supplier answers himself" is in the
 # release (the variable is unknown to the stack before that).
 ADVENT_DESK_SUPPLIER_SIMULATOR=1
+# The truck map on Google Maps: the first key stays on the server (roads from the
+# Routes API), the second goes to the browser (Maps JavaScript API). Empty: arcs,
+# and a screen that says the map has no key.
+BACKEND_GOOGLE_MAPS_API_KEY=$GOOGLE_SERVER_KEY
+FRONTEND_GOOGLE_MAPS_API_KEY=$GOOGLE_BROWSER_KEY
 SETTINGS
 umask 022
 

@@ -1,6 +1,7 @@
 /// Task Manager task "Advent Desk daily feed": every night it writes the day that
 /// has just started (see AdventDesk.Feed.Daily), refreshes the late-delivery model
-/// and brings the cubes behind the Business KPIs up to the new date.
+/// and brings the cubes behind the Business KPIs up to the new date. Then the
+/// portfolio of decisions of the new day is counted (AdventDesk.Portfolio.Plan).
 /// When the server was off for a few days, the next run writes all of them.
 Class AdventDesk.Tasks.DailyFeed Extends %SYS.Task.Definition
 {
@@ -16,6 +17,13 @@ Method OnTask() As %Status
     set sc = $system.Status.AppendStatus(sc, ##class(AdventDesk.Issues.Sco).Raise())
     // and the desk tells its screens: new issues, the late deliveries of the day
     do ##class(AdventDesk.Events.Watch).Collect(1)
+    // The roads a routing service gave are deleted before they are 30 days old,
+    // also on a server whose map nobody opens
+    try { do ##class(AdventDesk.Maps.Google).Purge() } catch ex { }
+    // The portfolio of decisions of the new day is counted at night and kept, so
+    // that a question about a budget is answered at once. When the count fails
+    // the first question of the day counts it, and the feed is not held up
+    try { do ##class(AdventDesk.Portfolio.Plan).Run() } catch ex { }
     quit sc
 }
 
