@@ -1,10 +1,10 @@
 // One hook per endpoint. Screens read data only through these.
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request, type Loaded, type Query } from './client'
 import { usePreviewDay } from '../lib/preview'
 import type {
-  Advent, AlertList, AlertSettings, AskAnswer, AskExamples, BasketDetail, CallSheet, NewPromise, SupplierPromise, BasketList, Humidity, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, NewIssue, NextLot, StoreList, SupplierDetail,
+  Advent, AlertList, AlertSettings, AskAnswer, AskExamples, BasketDetail, CallSheet, NewPromise, SupplierPromise, BasketList, Humidity, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, ModelAccuracy, NewIssue, NextLot, StoreList, SupplierDetail,
   ShipmentDelay, SimilarCase, Summary, SupplierList, InboundShipmentList, Today, Writeoff, WriteoffResult,
 } from './types'
 
@@ -55,6 +55,15 @@ export function useMakePromise(supplier: string) {
     },
   })
 }
+/** What the late-delivery model said against what happened, over the last weeks.
+ *  The period always ends on the day of the desk: a preview day changes nothing */
+export const useLateAccuracy = (weeks: number) =>
+  useQuery({
+    queryKey: ['/model/late-delivery/accuracy', weeks],
+    queryFn: () => request<ModelAccuracy>('GET', '/model/late-delivery/accuracy', { query: { weeks: String(weeks) }, anyDay: true }),
+    placeholderData: keepPreviousData,
+  })
+
 export const useStores = () => useGet<StoreList>('/stores')
 // The week ahead at the warehouse, the alert threshold and the goods that go soft first
 export const useHumidity = () => useGet<Humidity>('/humidity')
