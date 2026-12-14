@@ -5,7 +5,7 @@ import { request, type Loaded, type Query } from './client'
 import { usePreviewDay } from '../lib/preview'
 import type {
   Advent, AlertList, AlertSettings, AskAnswer, AskExamples, BasketDetail, CallSheet, NewPromise, SupplierPromise, BasketList, Humidity, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, ModelAccuracy, ContestChecklist, NewIssue, NextLot, StoreList, SupplierDetail,
-  ShipmentDelay, SimilarCase, Summary, SupplierList, InboundShipmentList, Today, Writeoff, WriteoffResult,
+  PortfolioChoice, PortfolioCurve, ShipmentDelay, SimilarCase, Summary, SupplierList, InboundShipmentList, Today, Writeoff, WriteoffResult,
 } from './types'
 
 function useGet<T>(path: string, query?: Query, enabled = true) {
@@ -290,6 +290,29 @@ export function useAsk() {
     // The limit of the day moved
     onSuccess: ({ sample }) => {
       if (!sample) client.invalidateQueries({ queryKey: ['/ask/examples'] })
+    },
+  })
+}
+
+// The portfolio of decisions: what to pay for tonight under a budget. The server counts
+// it at night and keeps it; these read what is kept. No budget: the set that leaves the most
+export const usePortfolio = (budget: number | null) => {
+  const day = usePreviewDay()
+  return useQuery({
+    queryKey: ['/portfolio', budget, day],
+    queryFn: () => request<PortfolioChoice>('GET', '/portfolio', budget == null ? undefined : { query: { budget: String(budget) } }),
+    // The answer stays while the next budget is asked
+    placeholderData: keepPreviousData,
+  })
+}
+export const usePortfolioCurve = () => useGet<PortfolioCurve>('/portfolio/curve')
+/** Counts it again from the data as it is now; orders nothing and pays for nothing */
+export function useRunPortfolio() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: () => request<PortfolioCurve>('POST', '/portfolio/run'),
+    onSuccess: ({ sample }) => {
+      if (!sample) client.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith('/portfolio') })
     },
   })
 }

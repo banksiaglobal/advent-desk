@@ -92,6 +92,15 @@ export function BasketsPage() {
         <Stat status={STATUS_OF.covered} label={STATUS_LABEL.covered} value={fmtInt(summary.covered)} sub="covered by the shelf alone" />
       </section>
 
+      {/* What money can do about the short ones */}
+      <Link to="/portfolio" className="bsk-spend panel">
+        <span>
+          <strong>What to pay for tonight</strong>
+          <span className="muted">Trucks to bring in on time and parts to rush-order, weighed under a budget.</span>
+        </span>
+        <span className="btn btn-small">Open →</span>
+      </Link>
+
       <section className="panel">
         <div className="section-title">
           <h2>{plural(summary.total, 'basket')} by {by}</h2>
