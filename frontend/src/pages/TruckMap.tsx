@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useHumidityGrid, useShipmentMap } from '../api/hooks'
 import type { HumidityGrid, MapTruck, TruckMap } from '../api/types'
-import { HUMIDITY_FLOOR, humidityGradient } from '../lib/humidityRaster'
+import { HUMIDITY_BANDS, HUMIDITY_FLOOR, humidityGradient } from '../lib/humidityRaster'
 import { LayerToggles, START_LAYERS, TONE_LABEL, TruckMapView, truckTone, type Layers } from '../components/TruckMap'
 import { ErrorState, Loading, PageHeader, Stat } from '../components/ui'
 import { fmtDay, fmtInt, fmtMoment, plural } from '../lib/format'
@@ -270,7 +270,10 @@ function HumidityLegend({ grid: g }: { grid: HumidityGrid }) {
         </span>
         <span className="map-humidity__ends muted">
           <span>{HUMIDITY_FLOOR}%</span>
-          {g.threshold > HUMIDITY_FLOOR && <span className="map-humidity__mark" style={{ left: at(g.threshold) }}>{g.threshold}%</span>}
+          {/* Every level its edge; the threshold of the alert stands out */}
+          {[...new Set([...HUMIDITY_BANDS.slice(1), g.threshold])].filter((p) => p > HUMIDITY_FLOOR && p < 100).map((p) => (
+            <span key={p} className={`map-humidity__mark${p === g.threshold ? ' is-threshold' : ''}`} style={{ left: at(p) }}>{p}%</span>
+          ))}
           <span>100%</span>
         </span>
       </div>
