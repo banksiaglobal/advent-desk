@@ -108,6 +108,15 @@ info:
       manager (`GET /tasks`) and an alert. Suppliers have no addresses in the
       dataset, so a question leaves over the channels of the alerts, or is answered
       by a simulator when the server is told so (`settings.simulator`).
+    - `/night` is the night shift: what the desk did and prepared while nobody sat at
+      it. Every night, after the daily feed, the desk looks at the new day and acts
+      as far as its policy lets it (`/night/policy`): `auto` it does itself, `sign`
+      it prepares and a person approves or rejects, `off` it leaves alone. Every
+      action is in a journal with what, why (the figure is the one of the desk
+      everywhere: baskets and revenue at stake), when, on whose authority, and
+      whether it can be taken back. The defaults are cautious, and two kinds can
+      never be `auto`: expired lots are never written off without a person, and a
+      letter to a store never leaves without one.
 servers:
   - url: http://localhost:52773/api/advent-desk/v1
     description: Local docker compose
@@ -130,6 +139,11 @@ tags:
   - name: Ask
   - name: Model
   - name: Contest
+  - name: Night shift
+    description: >-
+      What the desk did by itself and what it prepared for a signature while nobody
+      was there: the journal, the signatures, and the policy that says how far the
+      desk may go.
   - name: Supplier door
     description: >-
       Where a supplier answers a question of the desk. Another web application
@@ -3656,6 +3670,819 @@ paths:
                     grade: "no-record"
                     verdict: "No promise yet. Answered 0 of 1 question of the desk, silent once."
 
+  /night:
+    get:
+      tags: [Night shift]
+      summary: The report of the night, what the desk did itself and what waits for a signature
+      description: |
+        The journal of the night of the application date, or of `night`, in the
+        order the actions were made, and with it everything from the nights before
+        that still waits for a signature. `headline` says it in a sentence, `line`
+        in the one line the morning brief (`GET /summary`, `night`), the PDF report
+        and the event `night.report` carry.
+
+        The night shift runs by itself every night, after the daily feed, and by
+        hand with `POST /night/run`. What it has done or proposed once it does not
+        do or propose again: a cause has one action, also after it was rejected or
+        taken back.
+
+        With `?today=` (a later day) or a played scenario nothing is read from the
+        journal: `actions` is what the desk would do on that day, each with
+        `status: planned` and no id, and nothing is stored.
+      operationId: getNight
+      parameters:
+        - { name: night, in: query, required: false, schema: { type: string, format: date }, description: "The night to report, YYYY-MM-DD. Default: the application date" }
+        - { $ref: "#/components/parameters/Today" }
+        - { $ref: "#/components/parameters/Scenario" }
+      responses:
+        "200":
+          description: The report
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NightReport" }
+              examples:
+                morning:
+                  summary: The morning after, some of it signed (the letters but one of each state and the policy left out)
+                  value:
+                    today: "2026-12-14"
+                    night: "2026-12-14"
+                    preview: false
+                    counts:
+                      done: 1
+                      awaiting: 4
+                      approved: 1
+                      rejected: 1
+                      cancelled: 1
+                      failed: 0
+                      planned: 0
+                    actions:
+                      - id: 1
+                        kind: "truck.issue"
+                        level: "auto"
+                        status: "done"
+                        nightOf: "2026-12-14"
+                        at: "2026-12-14T14:04:42Z"
+                        by: "sam"
+                        what: "Log an issue in SCO: the truck due Dec 12 of North Pole Confections is past its committed date by 2 days"
+                        why: "67 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then. The truck is past its committed date by 2 days, and SCO Issue Management has no open issue about it."
+                        impact: { currency: "USD", display: "67 baskets, $3,814", baskets: 67, revenue: 3814.33 }
+                        result: "Issue ISS-1001 is in SCO Issue Management."
+                        decidedBy: null
+                        decidedAt: null
+                        cancelledBy: null
+                        cancelledAt: null
+                        can: { approve: false, reject: false, cancel: true }
+                        undo: "Can be taken back while the issue is open: the desk closes it in SCO and says who withdrew it."
+                        shipmentId: "feed-20261212-ss-026"
+                        supplierId: "SUP-0001"
+                        storeId: null
+                        issueId: "ISS-1001"
+                        requestId: null
+                        request: null
+                        lots: null
+                        letter: null
+                        target: "suppliers"
+                        params: { supplier: "SUP-0001", shipment: "feed-20261212-ss-026" }
+                      - id: 2
+                        kind: "truck.ask"
+                        level: "sign"
+                        status: "approved"
+                        nightOf: "2026-12-14"
+                        at: "2026-12-14T14:04:42Z"
+                        by: "sam"
+                        what: "Ask North Pole Confections when the truck due Dec 12 arrives"
+                        why: "67 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then. The truck is past its committed date by 2 days. Nobody has asked the supplier today and nothing is promised."
+                        impact: { currency: "USD", display: "67 baskets, $3,814", baskets: 67, revenue: 3814.33 }
+                        result: "Question 1 is made. Nothing reaches a supplier from this server, so its link is yours to pass on: GET /supplier-requests."
+                        decidedBy: "sam"
+                        decidedAt: "2026-12-14T14:04:43Z"
+                        cancelledBy: null
+                        cancelledAt: null
+                        can: { approve: false, reject: false, cancel: false }
+                        undo: "Cannot be taken back: the question has left and an answer may still come."
+                        shipmentId: "feed-20261212-ss-026"
+                        supplierId: "SUP-0001"
+                        storeId: null
+                        issueId: null
+                        requestId: 1
+                        request:
+                          status: "waiting"
+                          summary: "Asked North Pole Confections about the truck due Dec 12; waiting for the answer until 16:04 UTC."
+                          id: 1
+                        lots: null
+                        letter: null
+                        target: "suppliers"
+                        params: { supplier: "SUP-0001", shipment: "feed-20261212-ss-026" }
+                      - id: 3
+                        kind: "lot.writeoff"
+                        level: "sign"
+                        status: "awaiting"
+                        nightOf: "2026-12-14"
+                        at: "2026-12-14T14:04:42Z"
+                        by: "sam"
+                        what: "Write off 10 expired lots: 7,691 units"
+                        why: "It keeps 7,691 expired units in 10 lots out of the boxes that go to the stores. The oldest expired 23 days ago. No basket figure: expired lots are already left out of every count, so pulling them changes no basket. Expired lots are never written off without a person."
+                        impact: { currency: "USD", display: "Safety first", baskets: null, revenue: null }
+                        result: null
+                        decidedBy: null
+                        decidedAt: null
+                        cancelledBy: null
+                        cancelledAt: null
+                        can: { approve: true, reject: true, cancel: false }
+                        undo: "Cannot be taken back: the desk has no way to put written-off units back on the shelves. The write-off log keeps what was taken."
+                        shipmentId: null
+                        supplierId: null
+                        storeId: null
+                        issueId: null
+                        requestId: null
+                        request: null
+                        lots:
+                          - "364c0237-587f-47e1-821e-b92595de7cc7"
+                          - "43f3edb1-4122-441e-9223-88f96cc8233c"
+                          - "553bfb64-4eef-457f-b389-9452a6f42a8e"
+                        letter: null
+                        target: "writeoff"
+                        params: {}
+                      - id: 4
+                        kind: "store.letter"
+                        level: "sign"
+                        status: "cancelled"
+                        nightOf: "2026-12-14"
+                        at: "2026-12-14T14:04:42Z"
+                        by: "sam"
+                        what: "Write to Evergreen Grocers: 13 baskets it has on order may be short"
+                        why: "Evergreen Grocers has open orders due by Dec 24 for baskets the warehouse cannot build in full even if every truck on the road arrives: 7 x Chocolate Deluxe Basket: the plan to Dec 24 needs 346, the shelf and every truck on the road build 317, held back by Dark Chocolate Santas; 6 x Office Party Sharing Tray: the plan to Dec 24 needs 541, the shelf and every truck on the road build 496, held back by Dark Chocolate Santas. Which orders go short is not decided, so the store hears early. The figure is what the store has on order of these baskets."
+                        impact: { currency: "USD", display: "13 baskets, $750", baskets: 13, revenue: 749.87 }
+                        result: "Approved. No letter leaves this server: it stays a draft. Taken back: the letter is withdrawn, it was never sent."
+                        decidedBy: "sam"
+                        decidedAt: "2026-12-14T14:04:43Z"
+                        cancelledBy: "sam"
+                        cancelledAt: "2026-12-14T14:04:43Z"
+                        can: { approve: false, reject: false, cancel: false }
+                        undo: "Taken back already."
+                        shipmentId: null
+                        supplierId: null
+                        storeId: "CUST002"
+                        issueId: null
+                        requestId: null
+                        request: null
+                        lots: null
+                        letter:
+                          toName: "Evergreen Grocers"
+                          subject: "Your order for Dec 24: 13 baskets may be short"
+                          text: "Dear Evergreen Grocers,\n\nwe are writing early, so that you can plan. You have 13 baskets on order with us for delivery by Dec 24 that we may not be able to send in full. Even if every truck on the road to us arrives, the warehouse cannot build every basket of these kinds that the season asks for:\n\n- 7 x Chocolate Deluxe Basket: the plan to Dec 24 needs 346, the shelf and every truck on the road build 317, held back by Dark Chocolate Santas.\n- 6 x Office Party Sharing Tray: the plan to Dec 24 needs 541, the shelf and every truck on the road build 496, held back by Dark Chocolate Santas.\n\nPart of your order may arrive late or incomplete. Tell us which of these baskets matter most to you, or whether another basket would do instead, and we will pack with that in mind.\n\nThe warehouse desk, CrunchCo Distribution Center\n"
+                          to: null
+                          sent: false
+                        target: "baskets"
+                        params: {}
+                      - id: 5
+                        kind: "store.letter"
+                        level: "sign"
+                        status: "rejected"
+                        nightOf: "2026-12-14"
+                        at: "2026-12-14T14:04:42Z"
+                        by: "sam"
+                        what: "Write to Riverbend Pharmacy: 13 baskets it has on order may be short"
+                        why: "Riverbend Pharmacy has open orders due by Dec 24 for baskets the warehouse cannot build in full even if every truck on the road arrives: 7 x Chocolate Deluxe Basket: the plan to Dec 24 needs 346, the shelf and every truck on the road build 317, held back by Dark Chocolate Santas; 6 x Office Party Sharing Tray: the plan to Dec 24 needs 541, the shelf and every truck on the road build 496, held back by Dark Chocolate Santas. Which orders go short is not decided, so the store hears early. The figure is what the store has on order of these baskets."
+                        impact: { currency: "USD", display: "13 baskets, $750", baskets: 13, revenue: 749.87 }
+                        result: "Rejected: the desk leaves it alone and does not propose it again."
+                        decidedBy: "sam"
+                        decidedAt: "2026-12-14T14:04:43Z"
+                        cancelledBy: null
+                        cancelledAt: null
+                        can: { approve: false, reject: false, cancel: false }
+                        undo: "A letter that was sent cannot be taken back. A letter that was approved on a server that sends none can: it stays a draft."
+                        shipmentId: null
+                        supplierId: null
+                        storeId: "CUST005"
+                        issueId: null
+                        requestId: null
+                        request: null
+                        lots: null
+                        letter:
+                          toName: "Riverbend Pharmacy"
+                          subject: "Your order for Dec 24: 13 baskets may be short"
+                          text: "Dear Riverbend Pharmacy,\n\nwe are writing early, so that you can plan. You have 13 baskets on order with us for delivery by Dec 24 that we may not be able to send in full. Even if every truck on the road to us arrives, the warehouse cannot build every basket of these kinds that the season asks for:\n\n- 7 x Chocolate Deluxe Basket: the plan to Dec 24 needs 346, the shelf and every truck on the road build 317, held back by Dark Chocolate Santas.\n- 6 x Office Party Sharing Tray: the plan to Dec 24 needs 541, the shelf and every truck on the road build 496, held back by Dark Chocolate Santas.\n\nPart of your order may arrive late or incomplete. Tell us which of these baskets matter most to you, or whether another basket would do instead, and we will pack with that in mind.\n\nThe warehouse desk, CrunchCo Distribution Center\n"
+                          to: null
+                          sent: false
+                        target: "baskets"
+                        params: {}
+                      - id: 6
+                        kind: "store.letter"
+                        level: "sign"
+                        status: "awaiting"
+                        nightOf: "2026-12-14"
+                        at: "2026-12-14T14:04:42Z"
+                        by: "sam"
+                        what: "Write to Giftly Online: 12 baskets it has on order may be short"
+                        why: "Giftly Online has open orders due by Dec 24 for baskets the warehouse cannot build in full even if every truck on the road arrives: 7 x Chocolate Deluxe Basket: the plan to Dec 24 needs 346, the shelf and every truck on the road build 317, held back by Dark Chocolate Santas; 5 x Office Party Sharing Tray: the plan to Dec 24 needs 541, the shelf and every truck on the road build 496, held back by Dark Chocolate Santas. Which orders go short is not decided, so the store hears early. The figure is what the store has on order of these baskets."
+                        impact: { currency: "USD", display: "12 baskets, $695", baskets: 12, revenue: 694.88 }
+                        result: null
+                        decidedBy: null
+                        decidedAt: null
+                        cancelledBy: null
+                        cancelledAt: null
+                        can: { approve: true, reject: true, cancel: false }
+                        undo: "A letter that was sent cannot be taken back. A letter that was approved on a server that sends none can: it stays a draft."
+                        shipmentId: null
+                        supplierId: null
+                        storeId: "CUST010"
+                        issueId: null
+                        requestId: null
+                        request: null
+                        lots: null
+                        letter:
+                          toName: "Giftly Online"
+                          subject: "Your order for Dec 24: 12 baskets may be short"
+                          text: "Dear Giftly Online,\n\nwe are writing early, so that you can plan. You have 12 baskets on order with us for delivery by Dec 24 that we may not be able to send in full. Even if every truck on the road to us arrives, the warehouse cannot build every basket of these kinds that the season asks for:\n\n- 7 x Chocolate Deluxe Basket: the plan to Dec 24 needs 346, the shelf and every truck on the road build 317, held back by Dark Chocolate Santas.\n- 5 x Office Party Sharing Tray: the plan to Dec 24 needs 541, the shelf and every truck on the road build 496, held back by Dark Chocolate Santas.\n\nPart of your order may arrive late or incomplete. Tell us which of these baskets matter most to you, or whether another basket would do instead, and we will pack with that in mind.\n\nThe warehouse desk, CrunchCo Distribution Center\n"
+                          to: null
+                          sent: false
+                        target: "baskets"
+                        params: {}
+                    ranAt: "2026-12-14T14:04:43Z"
+                    headline: "While the desk was closed it did 1 thing itself and prepared 7 for a signature: 4 still wait. 1 thing was taken back."
+                    line: "Night shift: the desk did 1 thing itself, 4 things wait for a signature."
+                notRunYet:
+                  summary: A day the night shift has not run for
+                  value:
+                    today: "2026-12-14"
+                    night: "2026-12-14"
+                    preview: false
+                    counts:
+                      done: 0
+                      awaiting: 0
+                      approved: 0
+                      rejected: 0
+                      cancelled: 0
+                      failed: 0
+                      planned: 0
+                    actions: []
+                    ranAt: null
+                    headline: "The night shift has not run for this day yet."
+                    line: ""
+                lookingAhead:
+                  summary: "?today=2026-12-16: what the desk would do, nothing stored (the policy left out)"
+                  value:
+                    today: "2026-12-16"
+                    night: "2026-12-16"
+                    preview: true
+                    counts:
+                      done: 0
+                      awaiting: 0
+                      approved: 0
+                      rejected: 0
+                      cancelled: 0
+                      failed: 0
+                      planned: 1
+                    actions:
+                      - id: null
+                        kind: "lot.writeoff"
+                        level: "sign"
+                        status: "planned"
+                        nightOf: "2026-12-16"
+                        at: "2026-12-14T14:04:42Z"
+                        by: "preview"
+                        what: "Write off 19 expired lots: 18,282 units"
+                        why: "It keeps 18,282 expired units in 19 lots out of the boxes that go to the stores. The oldest expired 25 days ago. No basket figure: expired lots are already left out of every count, so pulling them changes no basket. Expired lots are never written off without a person."
+                        impact: { currency: "USD", display: "Safety first", baskets: null, revenue: null }
+                        result: null
+                        decidedBy: null
+                        decidedAt: null
+                        cancelledBy: null
+                        cancelledAt: null
+                        can: { approve: false, reject: false, cancel: false }
+                        undo: "Cannot be taken back: the desk has no way to put written-off units back on the shelves. The write-off log keeps what was taken."
+                        shipmentId: null
+                        supplierId: null
+                        storeId: null
+                        issueId: null
+                        requestId: null
+                        request: null
+                        lots:
+                          - "04eed56e-0e33-4aa9-bd47-4cc52f112c60"
+                          - "0e501ed1-9ac9-4071-8f08-b0a4ff1d3bde"
+                          - "0f9327e6-0253-4692-9dc5-ce1d6618a2ff"
+                        letter: null
+                        target: "writeoff"
+                        params: {}
+                    ranAt: null
+                    headline: "On this day the desk would make 1 action. Nothing is stored for a day that is only looked at."
+                    line: "On this day the desk would make 1 action. Nothing is stored for a day that is only looked at."
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /night/run:
+    post:
+      tags: [Night shift]
+      summary: Run the night shift now
+      description: |
+        What the nightly task does, by hand: the desk looks at the day and makes the
+        actions its policy allows. Safe to repeat: a second run of the same day
+        finds every cause in the journal and adds nothing (`run.made: 0`). No body.
+        At most 20 runs a day (UTC) by hand. Not with `?today=`, which changes
+        nothing, and not while a scenario is played.
+
+        The run also tidies up after itself: an issue the desk logged for a truck
+        that has arrived since is closed (`run.closed`).
+      operationId: runNight
+      responses:
+        "200":
+          description: The report of the night after the run, with what the run added in `run`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NightRun" }
+              examples:
+                first:
+                  summary: The first run of a day (one letter left in, the policy left out)
+                  value:
+                    today: "2026-12-14"
+                    night: "2026-12-14"
+                    preview: false
+                    counts:
+                      done: 1
+                      awaiting: 7
+                      approved: 0
+                      rejected: 0
+                      cancelled: 0
+                      failed: 0
+                      planned: 0
+                    actions:
+                      - id: 1
+                        kind: "truck.issue"
+                        level: "auto"
+                        status: "done"
+                        nightOf: "2026-12-14"
+                        at: "2026-12-14T14:04:42Z"
+                        by: "sam"
+                        what: "Log an issue in SCO: the truck due Dec 12 of North Pole Confections is past its committed date by 2 days"
+                        why: "67 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then. The truck is past its committed date by 2 days, and SCO Issue Management has no open issue about it."
+                        impact: { currency: "USD", display: "67 baskets, $3,814", baskets: 67, revenue: 3814.33 }
+                        result: "Issue ISS-1001 is in SCO Issue Management."
+                        decidedBy: null
+                        decidedAt: null
+                        cancelledBy: null
+                        cancelledAt: null
+                        can: { approve: false, reject: false, cancel: true }
+                        undo: "Can be taken back while the issue is open: the desk closes it in SCO and says who withdrew it."
+                        shipmentId: "feed-20261212-ss-026"
+                        supplierId: "SUP-0001"
+                        storeId: null
+                        issueId: "ISS-1001"
+                        requestId: null
+                        request: null
+                        lots: null
+                        letter: null
+                        target: "suppliers"
+                        params: { supplier: "SUP-0001", shipment: "feed-20261212-ss-026" }
+                      - id: 2
+                        kind: "truck.ask"
+                        level: "sign"
+                        status: "awaiting"
+                        nightOf: "2026-12-14"
+                        at: "2026-12-14T14:04:42Z"
+                        by: "sam"
+                        what: "Ask North Pole Confections when the truck due Dec 12 arrives"
+                        why: "67 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then. The truck is past its committed date by 2 days. Nobody has asked the supplier today and nothing is promised."
+                        impact: { currency: "USD", display: "67 baskets, $3,814", baskets: 67, revenue: 3814.33 }
+                        result: null
+                        decidedBy: null
+                        decidedAt: null
+                        cancelledBy: null
+                        cancelledAt: null
+                        can: { approve: true, reject: true, cancel: false }
+                        undo: "Cannot be taken back: the question has left and an answer may still come."
+                        shipmentId: "feed-20261212-ss-026"
+                        supplierId: "SUP-0001"
+                        storeId: null
+                        issueId: null
+                        requestId: null
+                        request: null
+                        lots: null
+                        letter: null
+                        target: "suppliers"
+                        params: { supplier: "SUP-0001", shipment: "feed-20261212-ss-026" }
+                      - id: 3
+                        kind: "lot.writeoff"
+                        level: "sign"
+                        status: "awaiting"
+                        nightOf: "2026-12-14"
+                        at: "2026-12-14T14:04:42Z"
+                        by: "sam"
+                        what: "Write off 10 expired lots: 7,691 units"
+                        why: "It keeps 7,691 expired units in 10 lots out of the boxes that go to the stores. The oldest expired 23 days ago. No basket figure: expired lots are already left out of every count, so pulling them changes no basket. Expired lots are never written off without a person."
+                        impact: { currency: "USD", display: "Safety first", baskets: null, revenue: null }
+                        result: null
+                        decidedBy: null
+                        decidedAt: null
+                        cancelledBy: null
+                        cancelledAt: null
+                        can: { approve: true, reject: true, cancel: false }
+                        undo: "Cannot be taken back: the desk has no way to put written-off units back on the shelves. The write-off log keeps what was taken."
+                        shipmentId: null
+                        supplierId: null
+                        storeId: null
+                        issueId: null
+                        requestId: null
+                        request: null
+                        lots:
+                          - "364c0237-587f-47e1-821e-b92595de7cc7"
+                          - "43f3edb1-4122-441e-9223-88f96cc8233c"
+                          - "553bfb64-4eef-457f-b389-9452a6f42a8e"
+                        letter: null
+                        target: "writeoff"
+                        params: {}
+                      - id: 4
+                        kind: "store.letter"
+                        level: "sign"
+                        status: "awaiting"
+                        nightOf: "2026-12-14"
+                        at: "2026-12-14T14:04:42Z"
+                        by: "sam"
+                        what: "Write to Evergreen Grocers: 13 baskets it has on order may be short"
+                        why: "Evergreen Grocers has open orders due by Dec 24 for baskets the warehouse cannot build in full even if every truck on the road arrives: 7 x Chocolate Deluxe Basket: the plan to Dec 24 needs 346, the shelf and every truck on the road build 317, held back by Dark Chocolate Santas; 6 x Office Party Sharing Tray: the plan to Dec 24 needs 541, the shelf and every truck on the road build 496, held back by Dark Chocolate Santas. Which orders go short is not decided, so the store hears early. The figure is what the store has on order of these baskets."
+                        impact: { currency: "USD", display: "13 baskets, $750", baskets: 13, revenue: 749.87 }
+                        result: null
+                        decidedBy: null
+                        decidedAt: null
+                        cancelledBy: null
+                        cancelledAt: null
+                        can: { approve: true, reject: true, cancel: false }
+                        undo: "A letter that was sent cannot be taken back. A letter that was approved on a server that sends none can: it stays a draft."
+                        shipmentId: null
+                        supplierId: null
+                        storeId: "CUST002"
+                        issueId: null
+                        requestId: null
+                        request: null
+                        lots: null
+                        letter:
+                          toName: "Evergreen Grocers"
+                          subject: "Your order for Dec 24: 13 baskets may be short"
+                          text: "Dear Evergreen Grocers,\n\nwe are writing early, so that you can plan. You have 13 baskets on order with us for delivery by Dec 24 that we may not be able to send in full. Even if every truck on the road to us arrives, the warehouse cannot build every basket of these kinds that the season asks for:\n\n- 7 x Chocolate Deluxe Basket: the plan to Dec 24 needs 346, the shelf and every truck on the road build 317, held back by Dark Chocolate Santas.\n- 6 x Office Party Sharing Tray: the plan to Dec 24 needs 541, the shelf and every truck on the road build 496, held back by Dark Chocolate Santas.\n\nPart of your order may arrive late or incomplete. Tell us which of these baskets matter most to you, or whether another basket would do instead, and we will pack with that in mind.\n\nThe warehouse desk, CrunchCo Distribution Center\n"
+                          to: null
+                          sent: false
+                        target: "baskets"
+                        params: {}
+                    ranAt: "2026-12-14T14:04:42Z"
+                    headline: "While the desk was closed it did 1 thing itself and prepared 7 for a signature."
+                    line: "Night shift: the desk did 1 thing itself, 7 things wait for a signature."
+                    run: { made: 8, done: 1, awaiting: 7, failed: 0, closed: 0 }
+                again:
+                  summary: The same day again, nothing new (actions and policy left out)
+                  value:
+                    today: "2026-12-14"
+                    night: "2026-12-14"
+                    preview: false
+                    counts:
+                      done: 1
+                      awaiting: 4
+                      approved: 1
+                      rejected: 1
+                      cancelled: 1
+                      failed: 0
+                      planned: 0
+                    ranAt: "2026-12-14T14:04:43Z"
+                    headline: "While the desk was closed it did 1 thing itself and prepared 7 for a signature: 4 still wait. 1 thing was taken back."
+                    line: "Night shift: the desk did 1 thing itself, 4 things wait for a signature."
+                    run: { made: 0, done: 0, awaiting: 0, failed: 0, closed: 0 }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409":
+          description: The night shift is running already
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: conflict, message: "The night shift is running already" } }
+        "429":
+          description: Today has had its runs by hand
+          headers:
+            Retry-After: { schema: { type: integer }, description: Seconds to wait }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: rate_limited, message: "The night shift runs 20 times a day by hand at most, and today has had them. It runs by itself every night." } }
+
+  /night/policy:
+    get:
+      tags: [Night shift]
+      summary: What the desk may do by itself, kind by kind
+      operationId: getNightPolicy
+      responses:
+        "200":
+          description: The policy
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NightPolicy" }
+              example:
+                levels:
+                  truck.issue: "auto"
+                  truck.ask: "sign"
+                  lot.writeoff: "sign"
+                  store.letter: "sign"
+                kinds:
+                  - kind: "truck.issue"
+                    level: "auto"
+                    default: "auto"
+                    allowed:
+                      - "auto"
+                      - "sign"
+                      - "off"
+                    what: "Log an issue in SCO for a truck at risk that baskets wait for, so that it is in Issue Management with what it costs"
+                    undo: "Can be taken back while the issue is open: the desk closes it in SCO and says who withdrew it."
+                    never: null
+                  - kind: "truck.ask"
+                    level: "sign"
+                    default: "sign"
+                    allowed:
+                      - "auto"
+                      - "sign"
+                      - "off"
+                    what: "Ask the supplier of a truck at risk when it arrives (the supplier answers himself)"
+                    undo: "Cannot be taken back: the question has left and an answer may still come."
+                    never: null
+                  - kind: "lot.writeoff"
+                    level: "sign"
+                    default: "sign"
+                    allowed:
+                      - "sign"
+                      - "off"
+                    what: "Write off the expired lots that are still on the shelves"
+                    undo: "Cannot be taken back: the desk has no way to put written-off units back on the shelves. The write-off log keeps what was taken."
+                    never: "Expired lots are never written off without a person: the level of lot.writeoff is sign or off."
+                  - kind: "store.letter"
+                    level: "sign"
+                    default: "sign"
+                    allowed:
+                      - "sign"
+                      - "off"
+                    what: "Write to a store whose baskets will be short even if every truck arrives"
+                    undo: "A letter that was sent cannot be taken back. A letter that was approved on a server that sends none can: it stays a draft."
+                    never: "A letter to a store never leaves without a person: the level of store.letter is sign or off."
+                letters:
+                  leave: false
+                  note: "No letter leaves this server: an approved letter stays a draft. A server sends them only when ADVENT_DESK_NIGHT_LETTERS is set and the e-mail channel of the alerts is on."
+    put:
+      tags: [Night shift]
+      summary: Change what the desk may do by itself
+      description: |
+        The kinds that are named change; `null` puts a kind back to its default.
+        Nothing changes when anything in the body is wrong. `lot.writeoff` and
+        `store.letter` take `sign` or `off` only: `auto` is refused with `400`.
+        With `truck.ask` on `auto` the rounds of the production ask the suppliers
+        of the trucks at risk by themselves (`GET /supplier-requests`,
+        `settings.autoAsk`); the desk needs a way to reach them for that.
+      operationId: setNightPolicy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NightPolicyChange" }
+            example: { levels: { truck.ask: "off" } }
+      responses:
+        "200":
+          description: The policy as it is now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NightPolicy" }
+              example:
+                levels:
+                  truck.issue: "auto"
+                  truck.ask: "off"
+                  lot.writeoff: "sign"
+                  store.letter: "sign"
+                kinds: []
+                letters:
+                  leave: false
+                  note: "No letter leaves this server: an approved letter stays a draft. A server sends them only when ADVENT_DESK_NIGHT_LETTERS is set and the e-mail channel of the alerts is on."
+        "400":
+          description: A kind or a level the desk does not know, or a level the kind never takes
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: bad_request, message: "Expired lots are never written off without a person: the level of lot.writeoff is sign or off." } }
+
+  /night/actions/{id}/approve:
+    post:
+      tags: [Night shift]
+      summary: Sign an action the desk prepared, and it is done
+      description: |
+        For an action with `status: awaiting`. The desk does it now, on the
+        authority of the account that signs, and `result` says what came of it:
+        `truck.issue` logs the issue in SCO, `truck.ask` sends the question to the
+        supplier (or makes one whose link you hold when nothing reaches a supplier
+        from this server), `lot.writeoff` writes off the lots of the proposal that
+        are still expired and on the shelves, as `POST /writeoff` does, and
+        `store.letter` sends the letter by the e-mail channel of the alerts where
+        the server was told to (`GET /night/policy`, `letters.leave`), and keeps it
+        a draft anywhere else. `status` is `approved`, or `failed` when the desk
+        could not do it. No body.
+      operationId: approveNightAction
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer }, description: The id of the action in `GET /night` }
+      responses:
+        "200":
+          description: The action as it is now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NightAction" }
+              examples:
+                letter:
+                  summary: A letter, on a server that sends none
+                  value:
+                    id: 4
+                    kind: "store.letter"
+                    level: "sign"
+                    status: "approved"
+                    nightOf: "2026-12-14"
+                    at: "2026-12-14T14:04:42Z"
+                    by: "sam"
+                    what: "Write to Evergreen Grocers: 13 baskets it has on order may be short"
+                    why: "Evergreen Grocers has open orders due by Dec 24 for baskets the warehouse cannot build in full even if every truck on the road arrives: 7 x Chocolate Deluxe Basket: the plan to Dec 24 needs 346, the shelf and every truck on the road build 317, held back by Dark Chocolate Santas; 6 x Office Party Sharing Tray: the plan to Dec 24 needs 541, the shelf and every truck on the road build 496, held back by Dark Chocolate Santas. Which orders go short is not decided, so the store hears early. The figure is what the store has on order of these baskets."
+                    impact: { currency: "USD", display: "13 baskets, $750", baskets: 13, revenue: 749.87 }
+                    result: "Approved. No letter leaves this server: it stays a draft."
+                    decidedBy: "sam"
+                    decidedAt: "2026-12-14T14:04:43Z"
+                    cancelledBy: null
+                    cancelledAt: null
+                    can: { approve: false, reject: false, cancel: true }
+                    undo: "A letter that was sent cannot be taken back. A letter that was approved on a server that sends none can: it stays a draft."
+                    shipmentId: null
+                    supplierId: null
+                    storeId: "CUST002"
+                    issueId: null
+                    requestId: null
+                    request: null
+                    lots: null
+                    letter:
+                      toName: "Evergreen Grocers"
+                      subject: "Your order for Dec 24: 13 baskets may be short"
+                      text: "Dear Evergreen Grocers,\n\nwe are writing early, so that you can plan. You have 13 baskets on order with us for delivery by Dec 24 that we may not be able to send in full. Even if every truck on the road to us arrives, the warehouse cannot build every basket of these kinds that the season asks for:\n\n- 7 x Chocolate Deluxe Basket: the plan to Dec 24 needs 346, the shelf and every truck on the road build 317, held back by Dark Chocolate Santas.\n- 6 x Office Party Sharing Tray: the plan to Dec 24 needs 541, the shelf and every truck on the road build 496, held back by Dark Chocolate Santas.\n\nPart of your order may arrive late or incomplete. Tell us which of these baskets matter most to you, or whether another basket would do instead, and we will pack with that in mind.\n\nThe warehouse desk, CrunchCo Distribution Center\n"
+                      to: null
+                      sent: false
+                    target: "baskets"
+                    params: {}
+                question:
+                  summary: A question to a supplier, on a server that reaches none
+                  value:
+                    id: 2
+                    kind: "truck.ask"
+                    level: "sign"
+                    status: "approved"
+                    nightOf: "2026-12-14"
+                    at: "2026-12-14T14:04:42Z"
+                    by: "sam"
+                    what: "Ask North Pole Confections when the truck due Dec 12 arrives"
+                    why: "67 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then. The truck is past its committed date by 2 days. Nobody has asked the supplier today and nothing is promised."
+                    impact: { currency: "USD", display: "67 baskets, $3,814", baskets: 67, revenue: 3814.33 }
+                    result: "Question 1 is made. Nothing reaches a supplier from this server, so its link is yours to pass on: GET /supplier-requests."
+                    decidedBy: "sam"
+                    decidedAt: "2026-12-14T14:04:43Z"
+                    cancelledBy: null
+                    cancelledAt: null
+                    can: { approve: false, reject: false, cancel: false }
+                    undo: "Cannot be taken back: the question has left and an answer may still come."
+                    shipmentId: "feed-20261212-ss-026"
+                    supplierId: "SUP-0001"
+                    storeId: null
+                    issueId: null
+                    requestId: 1
+                    request:
+                      status: "waiting"
+                      summary: "Asked North Pole Confections about the truck due Dec 12; waiting for the answer until 16:04 UTC."
+                      id: 1
+                    lots: null
+                    letter: null
+                    target: "suppliers"
+                    params: { supplier: "SUP-0001", shipment: "feed-20261212-ss-026" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: The action does not wait for a signature
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: conflict, message: "Action 4 does not wait for a signature: it is approved. (sam)" } }
+
+  /night/actions/{id}/reject:
+    post:
+      tags: [Night shift]
+      summary: Sign an action the desk prepared as not to be done
+      description: |
+        For an action with `status: awaiting`. Nothing is done, and the desk does
+        not propose the same again. No body.
+      operationId: rejectNightAction
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer }, description: The id of the action in `GET /night` }
+      responses:
+        "200":
+          description: The action as it is now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NightAction" }
+              example:
+                id: 5
+                kind: "store.letter"
+                level: "sign"
+                status: "rejected"
+                nightOf: "2026-12-14"
+                at: "2026-12-14T14:04:42Z"
+                by: "sam"
+                what: "Write to Riverbend Pharmacy: 13 baskets it has on order may be short"
+                why: "Riverbend Pharmacy has open orders due by Dec 24 for baskets the warehouse cannot build in full even if every truck on the road arrives: 7 x Chocolate Deluxe Basket: the plan to Dec 24 needs 346, the shelf and every truck on the road build 317, held back by Dark Chocolate Santas; 6 x Office Party Sharing Tray: the plan to Dec 24 needs 541, the shelf and every truck on the road build 496, held back by Dark Chocolate Santas. Which orders go short is not decided, so the store hears early. The figure is what the store has on order of these baskets."
+                impact: { currency: "USD", display: "13 baskets, $750", baskets: 13, revenue: 749.87 }
+                result: "Rejected: the desk leaves it alone and does not propose it again."
+                decidedBy: "sam"
+                decidedAt: "2026-12-14T14:04:43Z"
+                cancelledBy: null
+                cancelledAt: null
+                can: { approve: false, reject: false, cancel: false }
+                undo: "A letter that was sent cannot be taken back. A letter that was approved on a server that sends none can: it stays a draft."
+                shipmentId: null
+                supplierId: null
+                storeId: "CUST005"
+                issueId: null
+                requestId: null
+                request: null
+                lots: null
+                letter:
+                  toName: "Riverbend Pharmacy"
+                  subject: "Your order for Dec 24: 13 baskets may be short"
+                  text: "Dear Riverbend Pharmacy,\n\nwe are writing early, so that you can plan. You have 13 baskets on order with us for delivery by Dec 24 that we may not be able to send in full. Even if every truck on the road to us arrives, the warehouse cannot build every basket of these kinds that the season asks for:\n\n- 7 x Chocolate Deluxe Basket: the plan to Dec 24 needs 346, the shelf and every truck on the road build 317, held back by Dark Chocolate Santas.\n- 6 x Office Party Sharing Tray: the plan to Dec 24 needs 541, the shelf and every truck on the road build 496, held back by Dark Chocolate Santas.\n\nPart of your order may arrive late or incomplete. Tell us which of these baskets matter most to you, or whether another basket would do instead, and we will pack with that in mind.\n\nThe warehouse desk, CrunchCo Distribution Center\n"
+                  to: null
+                  sent: false
+                target: "baskets"
+                params: {}
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: The action does not wait for a signature
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /night/actions/{id}/cancel:
+    post:
+      tags: [Night shift]
+      summary: Take back what was done, where that is honestly possible
+      description: |
+        For an action with `can.cancel: true`; `undo` of the action says in a
+        sentence what taking back means, or why it cannot be. An issue the desk
+        logged is closed in SCO with a note of who withdrew it, while it is open. A
+        letter that was approved and never sent is withdrawn. A question that has
+        left, a write-off and a letter that was sent cannot be taken back, and the
+        answer is `409` with the reason. SCO closes no issue while it analyses it:
+        that is a `409` too, for a minute or two. No body.
+      operationId: cancelNightAction
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer }, description: The id of the action in `GET /night` }
+      responses:
+        "200":
+          description: The action as it is now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NightAction" }
+              example:
+                id: 4
+                kind: "store.letter"
+                level: "sign"
+                status: "cancelled"
+                nightOf: "2026-12-14"
+                at: "2026-12-14T14:04:42Z"
+                by: "sam"
+                what: "Write to Evergreen Grocers: 13 baskets it has on order may be short"
+                why: "Evergreen Grocers has open orders due by Dec 24 for baskets the warehouse cannot build in full even if every truck on the road arrives: 7 x Chocolate Deluxe Basket: the plan to Dec 24 needs 346, the shelf and every truck on the road build 317, held back by Dark Chocolate Santas; 6 x Office Party Sharing Tray: the plan to Dec 24 needs 541, the shelf and every truck on the road build 496, held back by Dark Chocolate Santas. Which orders go short is not decided, so the store hears early. The figure is what the store has on order of these baskets."
+                impact: { currency: "USD", display: "13 baskets, $750", baskets: 13, revenue: 749.87 }
+                result: "Approved. No letter leaves this server: it stays a draft. Taken back: the letter is withdrawn, it was never sent."
+                decidedBy: "sam"
+                decidedAt: "2026-12-14T14:04:43Z"
+                cancelledBy: "sam"
+                cancelledAt: "2026-12-14T14:04:43Z"
+                can: { approve: false, reject: false, cancel: false }
+                undo: "Taken back already."
+                shipmentId: null
+                supplierId: null
+                storeId: "CUST002"
+                issueId: null
+                requestId: null
+                request: null
+                lots: null
+                letter:
+                  toName: "Evergreen Grocers"
+                  subject: "Your order for Dec 24: 13 baskets may be short"
+                  text: "Dear Evergreen Grocers,\n\nwe are writing early, so that you can plan. You have 13 baskets on order with us for delivery by Dec 24 that we may not be able to send in full. Even if every truck on the road to us arrives, the warehouse cannot build every basket of these kinds that the season asks for:\n\n- 7 x Chocolate Deluxe Basket: the plan to Dec 24 needs 346, the shelf and every truck on the road build 317, held back by Dark Chocolate Santas.\n- 6 x Office Party Sharing Tray: the plan to Dec 24 needs 541, the shelf and every truck on the road build 496, held back by Dark Chocolate Santas.\n\nPart of your order may arrive late or incomplete. Tell us which of these baskets matter most to you, or whether another basket would do instead, and we will pack with that in mind.\n\nThe warehouse desk, CrunchCo Distribution Center\n"
+                  to: null
+                  sent: false
+                target: "baskets"
+                params: {}
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: There is nothing to take back, or it cannot be taken back
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: conflict, message: "Nothing was done yet, so there is nothing to take back: reject it instead." } }
+        "502":
+          description: SCO did not close the issue
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /reply/{token}:
     servers:
       - url: http://localhost:52773/api/advent-desk/supplier/v1
@@ -6103,6 +6930,15 @@ components:
           description: How many different numbers of the text were checked against the numbers of `/today`; only when the model wrote the brief
         generatedAt: { type: string, format: date-time }
         cached: { type: boolean, description: True when the brief was written earlier and the numbers have not changed since }
+        night:
+          type: string
+          nullable: true
+          description: |
+            One line on the night shift (`GET /night`, `line`), as "Night shift: the
+            desk did 1 thing itself, 7 things wait for a signature."; null when its
+            journal has nothing for the day. Apart from the sentences: it is not
+            from the Today screen. In every answer; not in `required` because the
+            first example is older than it is.
 
     Item:
       type: object
@@ -7049,6 +7885,204 @@ components:
         grade: { type: string, enum: [keeps-word, mixed, breaks-word, no-record], description: "keeps-word: at least 80% of the decided promises kept. mixed: at least 50%. breaks-word: fewer. no-record: no promise is decided yet" }
         verdict: { type: string, example: "Kept 3 of 4 promises. Names a day 1.5 days after the committed one on average. Answered 4 of 5 questions of the desk, silent once." }
 
+    NightLevel:
+      type: string
+      enum: [auto, sign, "off"]
+      description: "auto: the desk does it itself and writes it into the journal. sign: the desk prepares it, a person approves or rejects. off: the desk leaves it alone"
+
+    NightKind:
+      type: string
+      enum: [truck.issue, truck.ask, lot.writeoff, store.letter]
+      description: |
+        `truck.issue`: an issue in SCO for a truck at risk (past its committed date,
+        or likely late by the model) that baskets wait for and that has no open
+        issue. `truck.ask`: a question to the supplier of such a truck that nobody
+        has asked today and nothing is promised or open about. `lot.writeoff`: the
+        expired lots that are still on the shelves, one proposal for the lot of
+        them. `store.letter`: a letter to a store that has baskets on order which
+        the warehouse cannot build in full even if every truck arrives; at most
+        five a night, the stores with the most on order first.
+
+    NightPolicy:
+      type: object
+      required: [levels, kinds, letters]
+      properties:
+        levels:
+          type: object
+          description: The level of every kind now
+          required: [truck.issue, truck.ask, lot.writeoff, store.letter]
+          properties:
+            truck.issue: { $ref: "#/components/schemas/NightLevel" }
+            truck.ask: { $ref: "#/components/schemas/NightLevel" }
+            lot.writeoff: { type: string, enum: [sign, "off"] }
+            store.letter: { type: string, enum: [sign, "off"] }
+        kinds:
+          type: array
+          description: The same, kind by kind, with what a person needs to set it
+          items:
+            type: object
+            required: [kind, level, default, allowed, what, undo, never]
+            properties:
+              kind: { $ref: "#/components/schemas/NightKind" }
+              level: { $ref: "#/components/schemas/NightLevel" }
+              default: { allOf: [{ $ref: "#/components/schemas/NightLevel" }], description: "The level when nobody set one. For `truck.ask`: `auto` where the server is told to ask its suppliers (`ADVENT_DESK_SUPPLIER_REQUESTS`) or a simulator answers, `sign` anywhere else" }
+              allowed: { type: array, items: { $ref: "#/components/schemas/NightLevel" }, description: The levels the kind takes }
+              what: { type: string, description: What the kind is, in a sentence }
+              undo: { type: string, description: Whether an action of the kind can be taken back, in a sentence }
+              never: { type: string, nullable: true, description: "Why the kind is never `auto`; null for a kind that can be" }
+        letters:
+          type: object
+          required: [leave, note]
+          properties:
+            leave: { type: boolean, description: "Does an approved letter leave by e-mail? Only where the server is told to (`ADVENT_DESK_NIGHT_LETTERS`) and the e-mail channel of the alerts is on" }
+            note: { type: string, description: The same in a sentence, for the screen }
+
+    NightPolicyChange:
+      type: object
+      required: [levels]
+      properties:
+        levels:
+          type: object
+          description: The kinds to change. `null` puts a kind back to its default
+          properties:
+            truck.issue: { allOf: [{ $ref: "#/components/schemas/NightLevel" }], nullable: true }
+            truck.ask: { allOf: [{ $ref: "#/components/schemas/NightLevel" }], nullable: true }
+            lot.writeoff: { type: string, enum: [sign, "off"], nullable: true }
+            store.letter: { type: string, enum: [sign, "off"], nullable: true }
+          additionalProperties: false
+
+    NightAction:
+      type: object
+      required: [id, kind, level, status, nightOf, at, by, what, why, impact, result, decidedBy, decidedAt, cancelledBy, cancelledAt, can, undo, shipmentId, supplierId, storeId, issueId, requestId, request, lots, letter, target, params]
+      properties:
+        id: { type: integer, nullable: true, description: "null for an action that is only planned (`?today=`)" }
+        kind: { $ref: "#/components/schemas/NightKind" }
+        level:
+          type: string
+          enum: [auto, sign]
+          description: The authority the desk had when it made the action. It does not change when the policy does
+        status:
+          type: string
+          enum: [done, awaiting, approved, rejected, cancelled, failed, planned]
+          description: |
+            `done`: the desk did it itself (`level: auto`). `awaiting`: prepared, waits
+            for a signature. `approved`: a person signed and it was done. `rejected`: a
+            person signed it off as not to be done. `cancelled`: done and taken back.
+            `failed`: the desk could not do it, `result` says why. `planned`: only in a
+            look ahead, what the desk would do.
+        nightOf: { type: string, format: date, description: The application date of the night }
+        at: { type: string, format: date-time, description: When the desk made the action, server time, UTC }
+        by: { type: string, nullable: true, description: "Who started the run that made it: `desk` for the nightly run and the rounds of the production, else the account" }
+        what: { type: string, description: What, in one line }
+        why: { type: string, description: Why, with the facts and the figure behind it }
+        impact:
+          type: object
+          nullable: true
+          description: |
+            The figure, counted as everywhere on the desk (`GET /today`, "The price of
+            a decision"). For a truck: the baskets of the plan that cannot be built
+            if it does not arrive by the horizon, and what they sell for. For a
+            letter: the baskets the store has on order of the kinds that will be
+            short, and what they sell for. A write-off has no basket figure.
+          required: [currency, display, baskets, revenue]
+          properties:
+            currency: { type: string }
+            display: { type: string, description: "Ready to show: \"67 baskets, $3,814\", \"Safety first\", \"No basket waits for it\"" }
+            baskets: { type: integer, nullable: true }
+            revenue: { type: number, nullable: true }
+        result: { type: string, nullable: true, description: What came of it, in a sentence; null while it waits }
+        decidedBy: { type: string, nullable: true, description: The account that approved or rejected it }
+        decidedAt: { type: string, format: date-time, nullable: true }
+        cancelledBy: { type: string, nullable: true, description: The account that took it back }
+        cancelledAt: { type: string, format: date-time, nullable: true }
+        can:
+          type: object
+          description: What a person can do about it now, for the buttons
+          required: [approve, reject, cancel]
+          properties:
+            approve: { type: boolean }
+            reject: { type: boolean }
+            cancel: { type: boolean, description: True only for something done that can honestly be taken back now }
+        undo: { type: string, description: "What taking it back means, or why it cannot be taken back, in a sentence" }
+        shipmentId: { type: string, nullable: true, description: The truck, for `truck.issue` and `truck.ask` }
+        supplierId: { type: string, nullable: true }
+        storeId: { type: string, nullable: true, description: The store, for `store.letter` }
+        issueId: { type: string, nullable: true, description: "The SCO issue the action logged, as in `GET /issues`" }
+        requestId: { type: integer, nullable: true, description: "The question the action started, as in `GET /supplier-requests`" }
+        request:
+          type: object
+          nullable: true
+          description: How that question stands now. The journal keeps what was done; the answer comes later
+          required: [status, summary, id]
+          properties:
+            status: { type: string, enum: [waiting, answered, escalated, closed, failed] }
+            summary: { type: string }
+            id: { type: integer }
+        lots: { type: array, nullable: true, items: { type: string }, description: "The lot ids of a `lot.writeoff`, as in `GET /writeoff`" }
+        letter:
+          type: object
+          nullable: true
+          description: The letter of a `store.letter`, written from a template with the figures of the basket board
+          required: [toName, subject, text, to, sent]
+          properties:
+            toName: { type: string, description: The store }
+            subject: { type: string }
+            text: { type: string, description: Plain text with line breaks }
+            to: { type: string, nullable: true, description: "Always null: the dataset has no addresses of stores. A server that sends letters sends them to the address of the alerts" }
+            sent: { type: boolean, description: True when the letter left by e-mail }
+        target: { allOf: [{ $ref: "#/components/schemas/Screen" }], nullable: true, description: The screen that shows what the action is about }
+        params:
+          type: object
+          description: What to preselect on the target screen, as for a to-do
+          properties:
+            supplier: { type: string }
+            shipment: { type: string }
+
+    NightReport:
+      type: object
+      required: [today, night, preview, counts, actions, ranAt, headline, line, policy]
+      properties:
+        today: { type: string, format: date, description: The application date }
+        night: { type: string, format: date, description: The night that is reported }
+        preview: { type: boolean, description: "True for a look ahead or a played scenario: `actions` is what the desk would do, and nothing is stored" }
+        counts:
+          type: object
+          description: The actions of the answer by status
+          required: [done, awaiting, approved, rejected, cancelled, failed, planned]
+          properties:
+            done: { type: integer }
+            awaiting: { type: integer }
+            approved: { type: integer }
+            rejected: { type: integer }
+            cancelled: { type: integer }
+            failed: { type: integer }
+            planned: { type: integer }
+        actions:
+          type: array
+          description: The actions of the night in the order they were made, and what still waits for a signature from the nights before
+          items: { $ref: "#/components/schemas/NightAction" }
+        ranAt: { type: string, format: date-time, nullable: true, description: "When the night shift last ran for the night; null when it has not, and in a look ahead" }
+        headline: { type: string, description: The night in a sentence }
+        line: { type: string, description: "The one line of the morning brief, the PDF report and the event; empty when the journal has nothing for the night" }
+        policy: { $ref: "#/components/schemas/NightPolicy" }
+
+    NightRun:
+      allOf:
+        - { $ref: "#/components/schemas/NightReport" }
+        - type: object
+          required: [run]
+          properties:
+            run:
+              type: object
+              description: What this run added
+              required: [made, done, awaiting, failed, closed]
+              properties:
+                made: { type: integer, description: New actions in the journal }
+                done: { type: integer, description: Of them, done by the desk itself }
+                awaiting: { type: integer, description: Of them, prepared for a signature }
+                failed: { type: integer, description: Of them, what the desk could not do }
+                closed: { type: integer, description: Issues the desk logged on an earlier night and closed now, because the truck arrived }
+
     SupplierWordList:
       type: object
       required: [today, note, suppliers]
@@ -7458,7 +8492,11 @@ components:
             SUP-0001, shipment: feed-20261212-ss-026, alert: 97 } }`. A broken promise
             is an alert too, so its `promise.broken` is followed by an `alert.raised`
             with the same title.
-          enum: [issue.opened, issue.closed, lots.writtenOff, delivery.late, task.opened, task.done, request.sent, request.answered, request.escalated, promise.kept, promise.broken, alert.raised]
+            `night.report`: a run of the night shift added to its journal (`GET
+            /night`), one event per such run, as `{ type: night.report, title:
+            "Night shift: the desk did 1 thing itself, 7 things wait for a signature.",
+            target: today, params: { night: "2026-12-14" } }`.
+          enum: [issue.opened, issue.closed, lots.writtenOff, delivery.late, task.opened, task.done, request.sent, request.answered, request.escalated, promise.kept, promise.broken, alert.raised, night.report]
         title: { type: string, description: One line for the person at the desk }
         target: { $ref: "#/components/schemas/Screen" }
         params:
@@ -7473,6 +8511,7 @@ components:
             alert: { type: integer, description: "With `alert.raised`: the id of the alert in `GET /alerts`" }
             task: { type: integer, description: "With `task.opened` and `task.done`: the id of the task in `GET /tasks`" }
             request: { type: integer, description: "With the `request.` events: the id of the question in `GET /supplier-requests`" }
+            night: { type: string, format: date, description: "With `night.report`: the night, as in `GET /night?night=`" }
 
     AlertList:
       type: object
