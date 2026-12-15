@@ -60,3 +60,8 @@ export type ModelAccuracyBand = S['ModelAccuracyBand']
 export type ModelAccuracyShare = S['ModelAccuracyShare']
 export type ContestChecklist = S['ContestChecklist']
 export type ContestTask = S['ContestTask']
+
+export type TruckMap = S['TruckMap']
+export type MapTruck = S['MapTruck']
+export type MapPlace = S['MapPlace']
+export type MapSupplier = S['TruckMap']['suppliers'][number]

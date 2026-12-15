@@ -5,6 +5,7 @@ import type { SupplierList } from '../api/types'
 import { Garland } from '../components/charts'
 import { InboundTable, ModelNote } from '../components/Inbound'
 import { ModelAccuracy } from '../components/ModelAccuracy'
+import { MapPreview } from '../components/TruckMap'
 import { ErrorState, Loading, PageHeader, Stat, StatusDot } from '../components/ui'
 import { fmtInt, fmtPct } from '../lib/format'
 import { onTimeStatus } from '../lib/status'
@@ -57,6 +58,14 @@ export function SuppliersPage() {
           <span className="hint">Click a supplier for the weekly chart</span>
         </div>
         <SupplierTable list={data} />
+      </section>
+
+      <section className="panel sup-map">
+        <div className="section-title">
+          <h2>On the map</h2>
+          <span className="hint">Where the trucks are by the forecast</span>
+        </div>
+        <MapPreview />
       </section>
 
       <section className="panel sup-inbound">

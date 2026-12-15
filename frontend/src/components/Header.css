@@ -201,7 +201,8 @@
   height: 18px;
 }
 
-@media (max-width: 720px) {
+/* Up to a small tablet: the icon only, so the date and the name still fit */
+@media (max-width: 760px) {
   .header__contest {
     padding: 0;
   }
@@ -259,7 +260,7 @@
 }
 
 /* The narrowest phones: the contest, the bell and the days still on one line with the name */
-@media (max-width: 400px) {
+@media (max-width: 430px) {
   .header__inner {
     padding: var(--s3);
     gap: var(--s2);
@@ -273,10 +274,31 @@
   .header__days-label {
     letter-spacing: 0.02em;
   }
+  .header__countdown {
+    gap: 6px;
+    padding: 0 10px 0 8px;
+  }
 }
 
 @media (max-width: 380px) {
   .header__logo {
     display: none;
+  }
+}
+
+/* The smallest phones (320): smaller name and days, so nothing leaves the screen */
+@media (max-width: 340px) {
+  .header__name {
+    font-size: 15px;
+  }
+  .header__days {
+    font-size: 20px;
+  }
+  .header__days-label {
+    font-size: 8.5px;
+  }
+  .header__countdown {
+    gap: 4px;
+    padding: 0 8px 0 6px;
   }
 }
