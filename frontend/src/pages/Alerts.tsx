@@ -126,6 +126,14 @@ function Thresholds({ thresholds: t }: { thresholds: AlertSettings['thresholds']
 
 const STATE_LABEL: Record<AlertChannel['state'], string> = { on: 'On', off: 'Off', 'not configured': 'Not configured' }
 
+/** The public name of a Telegram channel (@name) leads to the channel; a masked chat does not */
+function Recipient({ name, to }: { name: 'email' | 'telegram'; to: string }) {
+  const channel = name === 'telegram' && /^@[A-Za-z0-9_]{4,}$/.test(to)
+  return channel
+    ? <a className="mono" href={`https://t.me/${to.slice(1)}`} target="_blank" rel="noreferrer">{to} ↗</a>
+    : <span className="mono">{to}</span>
+}
+
 function Channel({ name, label, channel: c }: { name: 'email' | 'telegram'; label: string; channel: AlertChannel }) {
   const save = useSetAlertSettings()
   const test = useTestAlertChannel()
@@ -137,21 +145,26 @@ function Channel({ name, label, channel: c }: { name: 'email' | 'telegram'; labe
         <span className="channel__name">{label}</span>
         <span className="channel__state">{STATE_LABEL[c.state]}</span>
       </div>
-      {c.to && <p className="channel__to">To <span className="mono">{c.to}</span></p>}
+      {c.to && <p className="channel__to">To <Recipient name={name} to={c.to} /></p>}
       {c.lastSentAt && <p className="channel__meta">Last sent {fmtMoment(c.lastSentAt)}</p>}
       {c.lastError && <p className="channel__error">Last error{c.lastErrorAt && <>, {fmtMoment(c.lastErrorAt)}</>}: {c.lastError}</p>}
       {!c.configured && c.hint && <p className="channel__hint">{c.hint}</p>}
       {c.configured && (
         <div className="channel__go">
-          <button
-            type="button"
-            className="btn btn-small"
-            onClick={() => save.mutate({ channels: { [name]: { enabled: !c.enabled } } })}
-            disabled={ahead || save.isPending}
-            title={ahead ? PREVIEW_LOCKED : undefined}
-          >
-            {c.enabled ? 'Switch off' : 'Switch on'}
-          </button>
+          {/* A public server keeps its channels: shown, not offered (409 if asked) */}
+          {c.locked ? (
+            <span className="channel__locked">Kept on by the server</span>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-small"
+              onClick={() => save.mutate({ channels: { [name]: { enabled: !c.enabled } } })}
+              disabled={ahead || save.isPending}
+              title={ahead ? PREVIEW_LOCKED : undefined}
+            >
+              {c.enabled ? 'Switch off' : 'Switch on'}
+            </button>
+          )}
           <button
             type="button"
             className="btn btn-small"
