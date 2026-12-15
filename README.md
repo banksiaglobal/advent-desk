@@ -1096,28 +1096,31 @@ curl -u sam "http://localhost:52773/api/advent-desk/v1/humidity/grid?at=2026-12-
 ```
 
 ```json
-{"type": "FeatureCollection", "today": "2026-12-14", "at": "2026-12-14T15:30:00Z",
- "asOf": "2026-12-14T15:30:00Z", "forecast": false, "state": "ready", "reason": null,
+{"type": "FeatureCollection", "today": "2026-12-11", "at": "2026-12-11T15:30:00Z",
+ "asOf": "2026-12-11T15:30:00Z", "forecast": false, "state": "ready", "reason": null,
  "source": "open-meteo", "attribution": "Weather data by Open-Meteo.com, CC BY 4.0",
- "fetchedAt": "2026-12-14T12:04:11Z", "threshold": 80,
- "bbox": [-122.5, 35, -70, 47.5],
- "grid": {"points": 132, "rows": 6, "columns": 22, "stepDegrees": 2.5},
- "coverage": {"from": "2026-12-14T00:00:00Z", "to": "2026-12-29T23:00:00Z"},
+ "fetchedAt": "2026-12-15T20:08:32Z", "threshold": 80,
+ "bbox": [-130, 25, -62.5, 55],
+ "grid": {"points": 364, "rows": 13, "columns": 28, "stepDegrees": 2.5},
+ "coverage": {"from": "2026-12-11T00:00:00Z", "to": "2026-12-29T23:00:00Z"},
  "features": [
-   {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-117.5, 35]},
-    "properties": {"humidityPct": 81.5, "above": true, "kind": "humidity"},
-    "id": "cell:35,-117.5"}],
- "summary": {"points": 132, "above": 52, "minPct": 25, "maxPct": 99.5, "averagePct": 75.4}}
+   {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-130, 25]},
+    "properties": {"humidityPct": 69.5, "above": false, "kind": "humidity"},
+    "id": "cell:25,-130"}],
+ "summary": {"points": 364, "above": 135, "minPct": 18.5, "maxPct": 100, "averagePct": 71.6}}
 ```
 
 - **The grid** covers the warehouse and the places of the suppliers of
-  `SC_Data.Location`, a degree and a half beyond them on every side, with points on
-  whole multiples of a step. The step is the smallest that needs no more than 150
-  points: 2.5 degrees and 132 points for the contest dataset, from California to
-  Vermont.
+  `SC_Data.Location`, ten degrees beyond them on every side, with points on whole
+  multiples of a step. The margin is wide on purpose: a map that fits the places on
+  a screen shows much more than the places, and a layer that ends where they end
+  looks cut off. The step is the smallest that needs no more than 400 points. For the
+  contest dataset, whose places lie from California to Vermont, that is 364 points
+  2.5 degrees apart, from 25 to 55 degrees north and from 130 to 62.5 degrees west:
+  the contiguous United States with the south of Canada and the north of Mexico.
 - **The forecast** is the hourly relative humidity of Open-Meteo for every point.
-  Open-Meteo takes a list of coordinates in one request, so the 132 points are two
-  requests, not 132. They are kept in IRIS (`AdventDesk_Data.HumidityCell`, one row per
+  Open-Meteo takes a list of coordinates in one request, so the 364 points are four
+  requests, not 364. They are kept in IRIS (`AdventDesk_Data.HumidityCell`, one row per
   point with all its hours) and renewed about every six hours by the weather
   production; a request for the layer reads what is kept. Between two hours the value
   lies on the line between theirs, so a slider that moves by minutes gets a layer
@@ -1125,9 +1128,11 @@ curl -u sam "http://localhost:52773/api/advent-desk/v1/humidity/grid?at=2026-12-
 - **The limits of Open-Meteo.** Its free API allows 10,000 calls a day, 5,000 an hour
   and 600 a minute, and counts a request for several points as a call for each, and
   as more when the days are more than two weeks
-  ([pricing](https://open-meteo.com/en/pricing)). Renewing 132 points for 16 days four
-  times a day is about 600 calls. The desk also keeps a limit of its own, 2,000 calls
-  a day, and leaves the service alone for 15 minutes after a failure.
+  ([pricing](https://open-meteo.com/en/pricing)). Renewing 364 points for 16 days is
+  416 calls, and four times a day about 1,700. One renewal never costs more than 500
+  calls, so it fits the limit of a minute: a grid of more points gets fewer days. The
+  desk also keeps a limit of its own, 3,000 calls a day, and leaves the service alone
+  for 15 minutes after a failure.
 - **When there is nothing to draw** the answer is still `200`, with no features and
   a `state`: `no-forecast` when the server has not reached Open-Meteo (the `reason`
   says why), `outside` when the forecast does not reach `at`. The map of the trucks
@@ -1137,13 +1142,15 @@ curl -u sam "http://localhost:52773/api/advent-desk/v1/humidity/grid?at=2026-12-
   ([The humidity forecast](#the-humidity-forecast)). `properties.above` compares a
   point with the same threshold.
 
-Two settings, kept in IRIS and set in the terminal
-(`docker compose exec -T sco iris session IRIS -U SC`):
+Three settings, kept in IRIS and set in the terminal
+(`docker compose exec -T sco iris session IRIS -U SC`). A grid that has changed is
+fetched again by the next request.
 
 | Setting | Meaning |
 | --- | --- |
-| `do ##class(AdventDesk.Config).Set("humidityGridPoints", 150)` | The most points of the grid. Fewer points make a wider step |
-| `do ##class(AdventDesk.Config).Set("humidityGridDaily", 2000)` | The most calls to Open-Meteo for the grid in a day (UTC), as Open-Meteo counts them. 0 switches the layer off |
+| `do ##class(AdventDesk.Config).Set("humidityGridMargin", 10)` | Degrees the grid reaches beyond the places on every side, 0 to 30. More margin, more points or a wider step |
+| `do ##class(AdventDesk.Config).Set("humidityGridPoints", 400)` | The most points of the grid. Fewer points make a wider step |
+| `do ##class(AdventDesk.Config).Set("humidityGridDaily", 3000)` | The most calls to Open-Meteo for the grid in a day (UTC), as Open-Meteo counts them. 0 switches the layer off |
 
 `do ##class(AdventDesk.Weather.Grid).Forget()` drops what is kept, and
 `write ##class(AdventDesk.Weather.Grid).Refresh(1)` fetches the forecast now: it prints

@@ -216,7 +216,7 @@ ClassMethod GridBody(second As %Integer, moment As %String = "", fetch As %Boole
 
     set body.notes = {}
     set body.notes.source = "The forecast of Open-Meteo for every point of the grid: relative humidity two metres above the ground, hour by hour, in UTC. Between two hours the value lies on the line between theirs. The desk keeps the forecast and asks for it again about every "_##class(AdventDesk.Weather.Grid).#REFRESHHOURS_" hours."
-    set body.notes.grid = "The points cover the warehouse and the places of the suppliers of SC_Data.Location, "_##class(AdventDesk.Weather.Grid).#MARGIN_" degrees beyond them on every side. They are weather around the ways of the trucks, not measurements: the desk has no sensor on a truck."
+    set body.notes.grid = "The points cover the warehouse and the places of the suppliers of SC_Data.Location, "_##class(AdventDesk.Weather.Grid).Margin()_" degrees beyond them on every side, so that the layer fills a map that shows them all. They are weather around the ways of the trucks, not measurements: the desk has no sensor on a truck."
     set body.notes.threshold = "above is true where the humidity, as a whole percentage, is above the threshold of the humidity alert (PUT /humidity/threshold). The alert itself stands on the daily average at the warehouse (GET /humidity), not on these points."
     set body.notes.moment = "'at' is the moment of GET /shipments/map: asked with the same 'at', the two answers are of the same moment. forecast is true when it is ahead of asOf, the moment of the clock. The storm scenario (?scenario=storm) is a file for the warehouse alone and does not change these points."
     set body.notes.state = $case(state,

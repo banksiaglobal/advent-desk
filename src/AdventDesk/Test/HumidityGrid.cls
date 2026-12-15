@@ -12,6 +12,7 @@ Method OnBeforeOneTest(testname As %String) As %Status
     set %AdventDeskGridFetcher = ..%ClassName(1)
     // A small grid, so that a test is quick, and room for every call of a test
     set %AdventDeskGridSetting("humidityGridPoints") = 40
+    set %AdventDeskGridSetting("humidityGridMargin") = 1.5
     set %AdventDeskGridSetting("humidityGridDaily") = 100000
     // A cache and a count of their own, until the rollback
     do ##class(AdventDesk.Data.HumidityCell).DeleteAll()
@@ -93,6 +94,20 @@ Method TestLayout()
     set none = 0
     do $$$AssertEquals(##class(AdventDesk.Weather.Grid).Layout(.none, 150, .grid), 0, "no place, no grid")
 
+    // The margin of the desk, unless a setting says otherwise: ten degrees, so that
+    // the layer fills a map that shows all the places
+    kill %AdventDeskGridSetting("humidityGridMargin")
+    do $$$AssertEquals(##class(AdventDesk.Weather.Grid).Margin(), 10, "ten degrees beyond the places")
+    do $$$AssertEquals(##class(AdventDesk.Weather.Grid).Layout(.place, ##class(AdventDesk.Weather.Grid).#MAXPOINTS, .grid), 364, "the same two places with the margin of the desk: 364 points")
+    do $$$AssertEquals(##class(AdventDesk.Weather.Grid).Signature(.grid), "2.5|25|-130|13|28", "still two and a half degrees apart, from 25 to 55 north and from 130 to 62.5 west")
+    for margin = -1, 31, "wide" {
+        set %AdventDeskGridSetting("humidityGridMargin") = margin
+        do $$$AssertEquals(##class(AdventDesk.Weather.Grid).Margin(), 10, "a margin of '"_margin_"' is none: the one of the desk stands")
+    }
+    set %AdventDeskGridSetting("humidityGridMargin") = 0
+    do $$$AssertEquals(##class(AdventDesk.Weather.Grid).Layout(.place, 400, .grid)_" "_##class(AdventDesk.Weather.Grid).Signature(.grid), "231 1.5|36|-120|7|33", "no margin at all: the box of the places, on whole steps")
+    kill %AdventDeskGridSetting("humidityGridMargin")
+
     // The places of the desk: the warehouse and the suppliers, inside their grid
     do ##class(AdventDesk.Weather.Grid).Places(.place)
     do $$$AssertTrue(place >= 2, place_" places: the warehouse and the suppliers")
@@ -105,7 +120,7 @@ Method TestLayout()
     }
     do $$$AssertTrue(inside, "every place lies inside the grid")
     do ##class(AdventDesk.Core.Route).Parse(##class(AdventDesk.Test.Map).#HARRISBURG, .lat, .lon)
-    do $$$AssertTrue((lat - grid("south") >= ##class(AdventDesk.Weather.Grid).#MARGIN) && (east - lon >= ##class(AdventDesk.Weather.Grid).#MARGIN), "with room around the warehouse")
+    do $$$AssertTrue((lat - grid("south") >= ##class(AdventDesk.Weather.Grid).Margin()) && (east - lon >= ##class(AdventDesk.Weather.Grid).Margin()), "with room around the warehouse")
 }
 
 /// What a request costs, as Open-Meteo counts, and how it is written
@@ -124,8 +139,17 @@ Method TestRequest()
     do $$$AssertTrue(path [ "&start_date=2026-12-15&end_date=2026-12-30", "whole days, both named")
     do $$$AssertTrue(path [ "timezone=UTC", "in UTC")
 
+    do $$$AssertEquals(##class(AdventDesk.Weather.Grid).Cost(364, 16), 416, "the grid of the contest places costs 416 calls to renew")
+    do $$$AssertTrue(##class(AdventDesk.Weather.Grid).#MINUTE < 600, "one renewal stays under the 600 calls a minute of the free API")
+
     do ##class(AdventDesk.Weather.Grid).Window(.fromH, .toH)
     do $$$AssertEquals(toH, +$ztimestamp + 15, "the forecast reaches sixteen days, the day of the clock included")
+    // Many points, fewer days: a renewal never costs more than a minute allows
+    do ##class(AdventDesk.Weather.Grid).Window(.from364, .to364, 364)
+    do $$$AssertEquals(from364_" "_to364, fromH_" "_$select((toH - fromH + 1) > 19: fromH + 18, 1: toH), "364 points get nineteen days at most, from the day of the desk")
+    do $$$AssertTrue(##class(AdventDesk.Weather.Grid).Cost(364, to364 - from364 + 1) <= ##class(AdventDesk.Weather.Grid).#MINUTE, "which costs "_##class(AdventDesk.Weather.Grid).Cost(364, to364 - from364 + 1)_" calls")
+    do ##class(AdventDesk.Weather.Grid).Window(.fromMany, .toMany, 100000)
+    do $$$AssertEquals(toMany, fromMany, "and a grid of very many points gets one day")
     do $$$AssertTrue((fromH <= ##class(AdventDesk.Config).ActualTodayH()) || (fromH = (+$ztimestamp - 92)), "and starts on the day of the desk, as far back as the service goes")
 }
 

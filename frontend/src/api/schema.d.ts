@@ -1024,13 +1024,17 @@ export interface paths {
          *
          *     **Where the numbers come from.** The hourly forecast of Open-Meteo
          *     (relative humidity two metres above the ground, UTC) for every point,
-         *     fetched for all points in one or two requests, kept in IRIS and renewed
+         *     fetched for all points in a few requests, kept in IRIS and renewed
          *     about every six hours by the weather production; a request for this layer
          *     reads what is kept and is answered in milliseconds. Between two hours the
          *     value lies on the line between theirs, so a slider that moves by minutes
          *     gets a layer that changes smoothly. The grid follows the places of
-         *     `SC_Data.Location`: for the contest dataset it is 132 points, 2.5 degrees
-         *     apart, from California to Vermont. These are forecasts of the weather around
+         *     `SC_Data.Location` and reaches ten degrees beyond them on every side, so that
+         *     the layer fills a map that shows them all: for the contest dataset it is 364
+         *     points, 2.5 degrees apart, from 25 to 55 degrees north and from 130 to 62.5
+         *     degrees west. `grid` and `bbox` say what it is in an answer; a screen takes
+         *     the numbers from there and not from here. The examples below were taken
+         *     with a narrower grid of 132 points. These are forecasts of the weather around
          *     the ways of the trucks, not measurements, and not the humidity alert: the
          *     alert stands on the daily average at the warehouse (`GET /humidity`).
          *     `?scenario=storm` does not change this layer.
