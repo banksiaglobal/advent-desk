@@ -6,9 +6,9 @@ import { Fragment, useEffect, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { replyPage, replyToken } from '../api/door'
-import { useAskSupplier, useShipmentDelay, useSupplierRequests } from '../api/hooks'
+import { useAskScenario, useAskSupplier, useShipmentDelay, useSupplierRequests } from '../api/hooks'
 import type { InboundShipmentList, ShipmentDelay } from '../api/types'
-import { fmtDay, fmtInt, plural } from '../lib/format'
+import { fmtDay, fmtInt, fmtMoment, plural } from '../lib/format'
 import { ImpactExplain, ImpactFigure } from './Impact'
 import { ErrorState, Loading, SampleBadge } from './ui'
 import { usePreviewDay } from '../lib/preview'
@@ -103,9 +103,61 @@ function Delay({ id, supplier }: { id: string; supplier: string }) {
     <section className="delay" id={`delay-${id}`} aria-label="What if this truck is late">
       {delay.isPending ? <Loading what="Counting the baskets" />
         : delay.isError ? <ErrorState error={delay.error} title="No answer for this truck" />
-        : <DelayAnswer data={delay.data.data} sample={delay.data.sample} />}
+        : <>
+            <DelayAnswer data={delay.data.data} sample={delay.data.sample} />
+            <ScenarioBlock id={id} data={delay.data.data} />
+          </>}
       <AskSupplier shipment={id} supplier={supplier} />
     </section>
+  )
+}
+
+/**
+ * Who counted the figures above, and SCO's own count: its scenario analysis builds a
+ * snapshot per delay and counts each (POST /shipments/{id}/scenario). The answer is
+ * queued; the delay of the truck is read again until SCO has counted.
+ */
+function ScenarioBlock({ id, data }: { id: string; data: ShipmentDelay }) {
+  const ask = useAskScenario(id)
+  const preview = !!usePreviewDay()
+  const sc = data.scenario
+  const bySco = data.source === 'sco-scenario-analysis'
+  return (
+    <div className="delay__sco">
+      <p className="delay__source">
+        <span className={`delay__badge${bySco ? ' is-sco' : ''}`}>{bySco ? 'Counted by SCO' : 'Counted by the desk'}</span>
+        {bySco && sc ? `Scenario analysis of SCO, issue ${sc.issueId}${sc.completedAt ? `, ${fmtMoment(sc.completedAt)}` : ''}.`
+          : 'The plan to the horizon, counted by the desk. SCO can count the same in its scenario analysis.'}
+      </p>
+      {sc?.status === 'queued' && <p className="delay__sco-wait" role="status">SCO is counting it (issue {sc.issueId}): a snapshot per delay, usually within a minute…</p>}
+      {sc?.status === 'failed' && <p className="delay__error">SCO could not count it{sc.message ? `: ${sc.message}` : '.'}</p>}
+      {sc?.status === 'complete' && (
+        <>
+          <ul className="delay__options">
+            {sc.options.map((o) => (
+              <li key={o.option} className={o.recommended ? 'is-recommended' : undefined}>
+                <span>{o.days == null ? 'Does not arrive' : `${plural(o.days, 'day')} late`}</span>
+                <strong>{o.display}</strong>
+                {o.recommended && <em>SCO recommends acting on this one</em>}
+              </li>
+            ))}
+          </ul>
+          {sc.followUp === 'task' && sc.task && (
+            <p className="delay__sco-next">
+              {sc.task.status === 'open' ? 'SCO made a task to call the supplier: ' : 'The call is done: '}
+              <Link to="/tasks">{sc.task.subject} →</Link>
+            </p>
+          )}
+          {sc.followUp === 'none' && <p className="delay__sco-next muted">No delay loses a basket: the issue is closed.</p>}
+        </>
+      )}
+      {!preview && sc?.status !== 'queued' && (
+        <button type="button" className="btn btn-small delay__ask-sco" disabled={ask.isPending} onClick={() => ask.mutate(undefined)}>
+          {ask.isPending ? 'Asking SCO…' : sc ? 'Ask SCO again' : 'Ask SCO to count it'}
+        </button>
+      )}
+      {ask.isError && <p className="delay__error" role="alert">{ask.error.message}</p>}
+    </div>
   )
 }
 

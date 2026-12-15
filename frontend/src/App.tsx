@@ -23,6 +23,7 @@ import { PortfolioPage } from './pages/Portfolio'
 import { NightPage } from './pages/Night'
 import { ReplyPage } from './pages/Reply'
 import { RequestsPage } from './pages/Requests'
+import { TasksPage } from './pages/Tasks'
 import { LabelsPage, PickItemPage, PickPage } from './pages/Pick'
 import { Issues } from './pages/Issues'
 import { SupplierPage } from './pages/Supplier'
@@ -109,6 +110,7 @@ const router = createHashRouter([
       { path: 'portfolio', element: <PortfolioPage /> },
       { path: 'night', element: <NightPage /> },
       { path: 'requests', element: <RequestsPage /> },
+      { path: 'tasks', element: <TasksPage /> },
       { path: 'pick', element: <PickPage /> },
       { path: 'pick/:item', element: <PickItemPage /> },
       { path: 'labels', element: <LabelsPage /> },

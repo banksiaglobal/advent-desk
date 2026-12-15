@@ -9,12 +9,18 @@ const contract = parse(readFileSync(new URL('../../api/openapi.yaml', import.met
 const examples = contract.paths['/shipments/map'].get.responses['200'].content['application/json'].examples
 const NOW = examples.afternoon.value
 const AHEAD = examples.tomorrow.value
+const GRID = contract.paths['/humidity/grid'].get.responses['200'].content['application/json'].examples.afternoon.value
 
 test('the slider of the map asks for a moment ahead and shows it as a forecast', async ({ page }) => {
   const asked: string[] = []
+  const grids: (string | null)[] = []
   await page.route('https://maps.googleapis.com/**', (route) => route.abort())
   await page.route('**/api/advent-desk/v1/**', (route) => {
     const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/humidity/grid')) {
+      grids.push(url.searchParams.get('at'))
+      return route.fulfill({ json: GRID })
+    }
     if (!url.pathname.endsWith('/shipments/map')) {
       return route.fulfill({ status: 501, json: { error: { code: 'not_implemented', message: 'Not built in this test' } } })
     }
@@ -30,6 +36,11 @@ test('the slider of the map asks for a moment ahead and shows it as a forecast',
   const slider = page.getByRole('slider', { name: 'Moment of the map' })
   await expect(slider).toBeVisible()
   await expect(page.locator('.map-moment__when')).toHaveText('Now')
+  // Humidity of the same moment as the trucks: now, then the moment of the slider
+  expect(grids).toEqual([])
+  await page.getByRole('group', { name: 'Layers' }).getByRole('button', { name: 'Humidity' }).click()
+  await expect(page.locator('.truck-map__humidity')).toHaveCount(1)
+  expect(grids).toEqual([null])
 
   // To the end of the horizon: one question when the slider rests
   await slider.focus()
@@ -38,6 +49,7 @@ test('the slider of the map asks for a moment ahead and shows it as a forecast',
   await expect(page.locator('.map-moment__summary')).toHaveText(AHEAD.moment.summary)
   expect(asked).toHaveLength(1)
   expect(asked[0]).toMatch(/^2026-12-24T\d{2}:00:00Z$/)
+  await expect.poll(() => grids).toEqual([null, asked[0]])
 
   // The list says where each one is by then
   await expect(page.locator('.map-list__then.is-here')).toHaveCount(1)

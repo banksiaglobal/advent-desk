@@ -67,7 +67,7 @@ export function RequestsPage() {
       <Demo />
 
       <section className="panel" aria-label="Questions">
-        <div className="section-title"><h2>The questions</h2><span className="hint">Newest first</span></div>
+        <div className="section-title"><h2>The questions</h2><span className="hint">Newest first · <Link to="/tasks">Calls to make →</Link></span></div>
         <div className="req-filter" role="group" aria-label="Status">
           {STATUSES.map((s) => (
             <button key={s} type="button" aria-pressed={status === s}

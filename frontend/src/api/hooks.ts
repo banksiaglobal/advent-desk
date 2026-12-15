@@ -4,8 +4,8 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { request, type Loaded, type Query } from './client'
 import { usePreviewDay } from '../lib/preview'
 import type {
-  Advent, AlertList, AlertSettings, AskAnswer, AskExamples, BasketDetail, CallSheet, NewPromise, SupplierPromise, BasketList, Humidity, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, ModelAccuracy, ContestChecklist, NewIssue, NextLot, StoreList, SupplierDetail,
-  NightAction, NightPolicy, SupplierRequestList, SupplierRequestStarted, SupplierWordList, NightPolicyChange, NightReport, NightRun, PortfolioChoice, PortfolioCurve, ShipmentDelay, SimilarCase, Summary, SupplierList, InboundShipmentList, Today, TruckMap, Writeoff, WriteoffResult,
+  Advent, AlertList, AlertSettings, AskAnswer, AskExamples, BasketDetail, CallSheet, NewPromise, SupplierPromise, BasketList, Humidity, HumidityGrid, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, ModelAccuracy, ContestChecklist, NewIssue, NextLot, StoreList, SupplierDetail,
+  NightAction, NightPolicy, ShipmentScenario, Task, TaskAnswer, TaskList, SupplierRequestList, SupplierRequestStarted, SupplierWordList, NightPolicyChange, NightReport, NightRun, PortfolioChoice, PortfolioCurve, ShipmentDelay, SimilarCase, Summary, SupplierList, InboundShipmentList, Today, TruckMap, Writeoff, WriteoffResult,
 } from './types'
 
 function useGet<T>(path: string, query?: Query, enabled = true) {
@@ -42,10 +42,30 @@ export function useShipmentMap(at?: string | null) {
     placeholderData: keepPreviousData,
   })
 }
+/** The humidity forecast over the map at the same moment as the trucks; asked only while its layer is on */
+export function useHumidityGrid(at: string | null, enabled: boolean) {
+  const day = usePreviewDay()
+  return useQuery({
+    queryKey: ['/humidity/grid', day, at],
+    queryFn: () => request<HumidityGrid>('GET', '/humidity/grid', at ? { query: { at } } : undefined),
+    enabled,
+    refetchInterval: 30 * 60_000,
+    placeholderData: keepPreviousData,
+  })
+}
 // What a truck on the road costs if it is late: the days it can lose for free and the
 // price past them. Asked when Sam opens the truck, not for every row.
-export const useShipmentDelay = (id: string, enabled: boolean) =>
-  useGet<ShipmentDelay>(`/shipments/${encodeURIComponent(id)}/delay`, undefined, enabled)
+// While SCO counts it in its scenario analysis, asked again every few seconds.
+export function useShipmentDelay(id: string, enabled: boolean) {
+  const day = usePreviewDay()
+  const path = `/shipments/${encodeURIComponent(id)}/delay`
+  return useQuery({
+    queryKey: [path, {}, day],
+    queryFn: () => request<ShipmentDelay>('GET', path),
+    enabled,
+    refetchInterval: (q) => (q.state.data?.data.scenario?.status === 'queued' ? 4000 : false),
+  })
+}
 // What Sam has in hand when calling a supplier: its trucks on the road, the dearest
 // first, what each costs if it does not come, and the promises made so far
 export const useCallSheet = (id?: string) =>
@@ -372,3 +392,28 @@ export const useAskSupplier = () =>
     request<SupplierRequestStarted>('POST', `/shipments/${encodeURIComponent(shipment)}/request`, { body: { hold } }))
 /** "I am the supplier": a fresh question about the dearest truck nothing is open about, with its link */
 export const useDemoRequest = () => useRequestChange(() => request<SupplierRequestStarted>('POST', '/supplier-requests/demo'))
+
+// SCO's own count of a late truck: an issue analysed by its scenario analysis module.
+// The answer comes at once as queued; the delay of the truck carries the result.
+export function useAskScenario(shipment: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (days?: number) =>
+      request<ShipmentScenario>('POST', `/shipments/${encodeURIComponent(shipment)}/scenario`, days ? { body: { days } } : undefined),
+    onSuccess: ({ sample }) => {
+      if (!sample) client.invalidateQueries({ queryKey: [`/shipments/${encodeURIComponent(shipment)}/delay`] })
+    },
+  })
+}
+
+/** The Workflow tasks of the warehouse manager in SCO: call the supplier */
+export const useTasks = (status: 'open' | 'done' | 'all') => useGet<TaskList>('/tasks', { status: status === 'open' ? undefined : status })
+export function useCompleteTask() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, answer }: { id: number; answer: TaskAnswer }) => request<Task>('POST', `/tasks/${id}/complete`, { body: answer }),
+    onSuccess: ({ sample }) => {
+      if (!sample) client.invalidateQueries()
+    },
+  })
+}

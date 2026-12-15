@@ -162,3 +162,27 @@
 .delay__note { color: var(--ink-mute); }
 .delay__error { color: var(--red); }
 .delay__ask-do { justify-self: start; }
+
+/* Who counted it, and SCO's scenario analysis */
+.delay__sco { display: grid; gap: var(--s2); margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line); }
+.delay__sco p { margin: 0; font-size: 13px; }
+.delay__source { color: var(--ink-soft); }
+.delay__badge {
+  display: inline-block;
+  margin-right: var(--s2);
+  padding: 1px var(--s2);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
+}
+.delay__badge.is-sco { border-color: var(--violet-500); color: var(--ink); }
+.delay__sco-wait { color: var(--status-watching); }
+.delay__options { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.delay__options li { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); padding: 2px var(--s2); border-radius: var(--radius-s); }
+.delay__options li span { min-width: 9ch; color: var(--ink-soft); }
+.delay__options li.is-recommended { background: rgba(255, 200, 97, 0.08); }
+.delay__options em { font-style: normal; color: var(--status-watching); }
+.delay__ask-sco { justify-self: start; }

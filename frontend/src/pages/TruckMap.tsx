@@ -3,8 +3,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { useShipmentMap } from '../api/hooks'
-import type { MapTruck, TruckMap } from '../api/types'
+import { useHumidityGrid, useShipmentMap } from '../api/hooks'
+import type { HumidityGrid, MapTruck, TruckMap } from '../api/types'
+import { HUMIDITY_FLOOR, humidityGradient } from '../lib/humidityRaster'
 import { LayerToggles, START_LAYERS, TONE_LABEL, TruckMapView, truckTone, type Layers } from '../components/TruckMap'
 import { ErrorState, Loading, PageHeader, Stat } from '../components/ui'
 import { fmtDay, fmtInt, fmtMoment, plural } from '../lib/format'
@@ -35,6 +36,8 @@ export function TruckMapPage() {
   const [params, setParams] = useSearchParams()
   const chosen = params.get('truck')
   const [layers, setLayers] = useState<Layers>(START_LAYERS)
+  // The humidity of the same moment as the trucks, only while its layer is on
+  const grid = useHumidityGrid(at, layers.humidity)
   const answer = map.data?.data
   // Another day of the desk has another range of moments: back to now
   const today = answer?.today
@@ -65,7 +68,12 @@ export function TruckMapPage() {
         <section className="panel map-page__map">
           <MomentSlider map={m} at={at} onChange={ask} busy={map.isFetching && map.isPlaceholderData} refused={refused} />
           <LayerToggles data={m} layers={layers} onChange={setLayers} />
-          <TruckMapView data={m} layers={layers} selected={chosen} onSelect={(id) => choose(id === chosen ? null : id)} popup={(t) => <TruckBrief truck={t} />} />
+          <TruckMapView data={m} layers={layers} humidity={grid.data?.data} selected={chosen} onSelect={(id) => choose(id === chosen ? null : id)} popup={(t) => <TruckBrief truck={t} />} />
+          {layers.humidity && (
+            grid.isError ? <p className="map-humidity map-humidity--off muted" role="alert">No humidity for this moment: {grid.error.message}</p>
+              : grid.data ? <HumidityLegend grid={grid.data.data} />
+              : <p className="map-humidity muted">Reading the humidity…</p>
+          )}
           {m.map?.state === 'no-key' && (
             <p className="map-page__nokey muted">The server has no key of Google Maps, so this is a plain chart of the coordinates.</p>
           )}
@@ -242,6 +250,35 @@ function TruckCard({ truck: t, onClose }: { truck: MapTruck; onClose: () => void
       </div>
 
       <Link className="btn" to={screenPath(t.target as Screen, t.params)}>Open the truck →</Link>
+    </div>
+  )
+}
+
+/** What the blue over the map means, and when there is none, why */
+function HumidityLegend({ grid: g }: { grid: HumidityGrid }) {
+  if (g.state !== 'ready' || !g.features.length) {
+    return <p className="map-humidity map-humidity--off muted">{g.notes.state}</p>
+  }
+  const s = g.summary
+  const at = (p: number) => `${((p - HUMIDITY_FLOOR) / (100 - HUMIDITY_FLOOR)) * 100}%`
+  return (
+    <div className="map-humidity" aria-label="Humidity legend">
+      <div className="map-humidity__scale">
+        <span className="muted">Humidity {g.forecast ? 'forecast' : 'now'}</span>
+        <span className="map-humidity__bar" style={{ background: humidityGradient() }}>
+          {g.threshold > HUMIDITY_FLOOR && <i style={{ left: at(g.threshold) }} title={`Alert threshold ${g.threshold}%`} />}
+        </span>
+        <span className="map-humidity__ends muted">
+          <span>{HUMIDITY_FLOOR}%</span>
+          {g.threshold > HUMIDITY_FLOOR && <span className="map-humidity__mark" style={{ left: at(g.threshold) }}>{g.threshold}%</span>}
+          <span>100%</span>
+        </span>
+      </div>
+      <p className="muted">
+        {s.above} of {s.points} points above {g.threshold}%
+        {s.minPct != null && s.maxPct != null && `, ${Math.round(s.minPct)}–${Math.round(s.maxPct)}%`}.
+        {' '}Weather around the ways of the trucks, not the alert of the warehouse. {g.attribution}
+      </p>
     </div>
   )
 }

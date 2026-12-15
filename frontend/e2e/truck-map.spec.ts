@@ -60,3 +60,18 @@ test('a supplier on the map opens its popup with its trucks', async ({ page }) =
   await page.keyboard.press('Escape')
   await expect(popup).toHaveCount(0)
 })
+
+test('the humidity layer draws the forecast of the grid under the trucks, with its scale', async ({ page }) => {
+  await page.route('https://maps.googleapis.com/**', (route) => route.abort())
+  await page.goto('/#/map')
+  const humidity = page.getByRole('group', { name: 'Layers' }).getByRole('button', { name: 'Humidity' })
+  // Off until asked for
+  await expect(humidity).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator('.truck-map__humidity')).toHaveCount(0)
+  await expect(page.getByLabel('Humidity legend')).toHaveCount(0)
+
+  await humidity.click()
+  await expect(page.locator('.truck-map__humidity')).toHaveAttribute('href', /^data:image\/png/)
+  await expect(page.getByLabel('Humidity legend')).toContainText('52 of 132 points above 80%')
+  await expect(page.getByLabel('Humidity legend')).toContainText('Open-Meteo')
+})
