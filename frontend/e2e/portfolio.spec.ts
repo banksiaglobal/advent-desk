@@ -18,6 +18,7 @@ test('the portfolio opens from Baskets with the set to take and the curve', asyn
   await expect(page).toHaveURL(/budget=748/)
   await expect(page.getByLabel('Budget tonight in dollars')).toHaveValue('748')
 
-  await page.getByText('How it is counted').click()
-  await expect(page.locator('.portfolio__assume dt')).toHaveCount(7)
+  // The assumptions are never folded away
+  await expect(page.getByRole('region', { name: 'Assumptions' }).locator('dt')).toHaveCount(7)
+  await expect(page.locator('.portfolio__baseline').first()).toContainText('Every action brings the same part')
 })

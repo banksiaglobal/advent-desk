@@ -196,6 +196,14 @@
 .portfolio__how { margin-top: var(--s5); font-size: 13px; color: var(--ink-soft); line-height: 1.55; }
 .portfolio__how summary { cursor: pointer; font-weight: 600; color: var(--ink); }
 .portfolio__how ul { padding-left: var(--s5); }
-.portfolio__assume { display: grid; gap: var(--s2); margin: 0; }
+.portfolio__assumptions { margin-top: var(--s5); }
+.portfolio__assume {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: var(--s3) var(--s5);
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
 .portfolio__assume dt { color: var(--ink); }
 .portfolio__assume dd { margin: 0; }

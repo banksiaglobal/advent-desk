@@ -58,12 +58,18 @@ export function PortfolioPage() {
           {curve.isPending && <Loading what="Drawing the curve" />}
           {curve.isError && <ErrorState error={curve.error} />}
           {cv && <CurveView curve={cv} budget={c.budget} spent={c.recommended.cost} onBudget={setBudget} />}
+          {/* Why the curve looks as it does: one part, no truck worth paying for */}
+          {cv?.shapeNote && <p className="muted portfolio__baseline">{cv.shapeNote}</p>}
+          {cv?.trucksNote && <p className="muted portfolio__baseline">{cv.trucksNote}</p>}
           <p className="muted portfolio__baseline">
             With nothing paid for the shelf and the trucks build {fmtMoney(c.baseline.expected, c.currency)} of
             the {fmtMoney(c.baseline.asked, c.currency)} the stores ask for. No set can save more than {fmtMoney(c.baseline.lost, c.currency)}.
           </p>
         </section>
       </div>
+
+      {/* Never hidden: what an expedite and a rush order cost is not in the data */}
+      {cv && <Assumptions curve={cv} />}
 
       <HowCounted choice={c} curve={cv} />
     </div>
@@ -148,6 +154,9 @@ function Recommendation({ choice: c, onBudget }: { choice: PortfolioChoice; onBu
       </div>
       <p className="portfolio__summary">{r.summary}</p>
       {c.warning && <p className="portfolio__warning" role="note">{c.warning}</p>}
+      {c.method.name === 'greedy' && (
+        <p className="portfolio__warning" role="note">Too many actions to weigh every set: this one was built step by step, and nothing proves that no better set exists. {c.method.note}</p>
+      )}
 
       <ul className="portfolio__actions">
         {r.actions.map((a) => <ActionCard key={a.id} action={a} currency={c.currency} />)}
@@ -318,7 +327,27 @@ function CurveView({ curve: cv, budget, spent, onBudget }: { curve: PortfolioCur
   )
 }
 
-/** Where the numbers come from, and what is an assumption */
+/** The figures the data of SCO does not hold, named with their values */
+function Assumptions({ curve: cv }: { curve: PortfolioCurve }) {
+  return (
+    <section className="panel portfolio__assumptions" aria-label="Assumptions">
+      <div className="section-title">
+        <h2>Assumptions</h2>
+        <span className="hint">not in the data of SCO, so the desk names them</span>
+      </div>
+      <dl className="portfolio__assume">
+        {cv.assumptions.map((a) => (
+          <div key={a.name}>
+            <dt><span className="num">{fmtInt(a.value)}</span> {a.unit}</dt>
+            <dd>{a.about}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
+
+/** Where the numbers come from */
 function HowCounted({ choice: c, curve: cv }: { choice: PortfolioChoice; curve?: PortfolioCurve }) {
   return (
     <details className="panel portfolio__how">
@@ -326,7 +355,7 @@ function HowCounted({ choice: c, curve: cv }: { choice: PortfolioChoice; curve?:
       <p>{c.rule}</p>
       <p>{c.scenarios.note}</p>
       <p>{c.method.note}</p>
-      <ul>{c.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+      <ul>{c.notes.filter((n) => n !== cv?.shapeNote && n !== cv?.trucksNote).map((n) => <li key={n}>{n}</li>)}</ul>
       {cv && (
         <>
           {cv.interactions.length > 0 && (
@@ -342,16 +371,6 @@ function HowCounted({ choice: c, curve: cv }: { choice: PortfolioChoice; curve?:
               <ul>{cv.leftOut.map((l) => <li key={l.id}>{l.note}</li>)}</ul>
             </>
           )}
-          <h3 className="portfolio__h3">Assumptions</h3>
-          <p className="muted">The data of SCO does not hold these figures, so the desk names them.</p>
-          <dl className="portfolio__assume">
-            {cv.assumptions.map((a) => (
-              <div key={a.name}>
-                <dt><span className="num">{fmtInt(a.value)}</span> {a.unit}</dt>
-                <dd>{a.about}</dd>
-              </div>
-            ))}
-          </dl>
           <h3 className="portfolio__h3">From the data</h3>
           <ul>{cv.fromData.map((f) => <li key={f}>{f}</li>)}</ul>
         </>
