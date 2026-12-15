@@ -3,20 +3,27 @@
 /// Open-Meteo for every point. GET /humidity/grid gives it for a moment, so a map
 /// can lay it under the trucks as a heatmap and move both with one slider.
 ///
-/// The grid. The box around the places, MARGIN degrees wider on every side, is
-/// covered by points a step apart, on whole multiples of the step. The step is
-/// the smallest of STEPS that needs no more points than the setting
-/// humidityGridPoints allows (MAXPOINTS unless set): 2.5 degrees and 132 points
-/// for the places of the contest dataset, which lie from California to Vermont.
+/// The grid. The box around the places, wider on every side by a margin (the
+/// setting humidityGridMargin, MARGIN degrees unless set), is covered by points a
+/// step apart, on whole multiples of the step. The step is the smallest of STEPS
+/// that needs no more points than the setting humidityGridPoints allows
+/// (MAXPOINTS unless set). The margin is wide on purpose: a map that fits the
+/// places on a screen shows much more than the places, and a layer that ends
+/// where the places end looks cut off. For the places of the contest dataset,
+/// which lie from California to Vermont, the grid is 364 points 2.5 degrees
+/// apart, from 25 to 55 degrees north and from 130 to 62.5 degrees west: the
+/// contiguous United States with the south of Canada and the north of Mexico.
 ///
 /// The weather service is asked seldom. Open-Meteo takes a list of points in one
 /// request and counts it as one call for every point, and as more when the days
 /// asked for are more than two weeks (https://open-meteo.com/en/pricing). Its free
 /// API allows 10,000 calls a day, 5,000 an hour and 600 a minute. So the forecast
 /// is kept (AdventDesk.Data.HumidityCell) and renewed every REFRESHHOURS hours by
-/// the weather production, which is about 600 calls a day for the 132 points, and
-/// never past a daily limit the desk sets itself (the setting humidityGridDaily,
-/// DAILY unless set; 0 switches the grid off). A request for the map asks the
+/// the weather production, which is about 1,700 calls a day for the 364 points,
+/// and never past a daily limit the desk sets itself (the setting
+/// humidityGridDaily, DAILY unless set; 0 switches the grid off). One renewal
+/// never costs more than MINUTE calls, so it fits the limit of a minute: when
+/// the points are many, fewer days are asked for. A request for the map asks the
 /// service only when nothing usable is kept. Without a network, or past the
 /// limit, the map has the forecast it had, or none: nothing here fails a map.
 ///
@@ -31,11 +38,12 @@ Parameter SOURCE = "open-meteo";
 /// The variable asked for: relative humidity two metres above the ground, percent
 Parameter VARIABLE = "relative_humidity_2m";
 
-/// Degrees the grid reaches beyond the places on every side
-Parameter MARGIN = 1.5;
+/// Degrees the grid reaches beyond the places on every side, unless the setting
+/// humidityGridMargin says otherwise
+Parameter MARGIN = 10;
 
 /// Most points of the grid, unless the setting humidityGridPoints says otherwise
-Parameter MAXPOINTS = 150;
+Parameter MAXPOINTS = 400;
 
 /// The steps a grid can have, degrees. Every one divides 180.
 Parameter STEPS = "0.25,0.5,1,1.5,2,2.5,3,4,5,7.5,10,15";
@@ -46,7 +54,10 @@ Parameter REFRESHHOURS = 6;
 
 /// Calls to Open-Meteo in a day (UTC), as Open-Meteo counts them, unless the
 /// setting humidityGridDaily says otherwise
-Parameter DAILY = 2000;
+Parameter DAILY = 3000;
+
+/// Calls one renewal may cost at most, under the 600 a minute of the free API
+Parameter MINUTE = 500;
 
 /// Days one point costs one call for: more days cost in proportion
 Parameter FREEDAYS = 14;
@@ -74,6 +85,13 @@ ClassMethod MaxPoints() As %Integer
 {
     set most = ..Setting("humidityGridPoints", ..#MAXPOINTS)
     quit $select($isvalidnum(most) && (most >= 1): most \ 1, 1: ..#MAXPOINTS)
+}
+
+/// Degrees the grid reaches beyond the places, 0 to 30
+ClassMethod Margin() As %Numeric
+{
+    set margin = ..Setting("humidityGridMargin", ..#MARGIN)
+    quit $select($isvalidnum(margin) && (margin >= 0) && (margin <= 30): +margin, 1: ..#MARGIN)
 }
 
 ClassMethod DailyLimit() As %Integer
@@ -132,7 +150,8 @@ ClassMethod Layout(ByRef place, most As %Integer, Output grid) As %Integer
         if lon < west set west = lon
         if lon > east set east = lon
     }
-    set south = south - ..#MARGIN, north = north + ..#MARGIN, west = west - ..#MARGIN, east = east + ..#MARGIN
+    set margin = ..Margin()
+    set south = south - margin, north = north + margin, west = west - margin, east = east + margin
     if south < -85 set south = -85
     if north > 85 set north = 85
     if west < -180 set west = -180
@@ -174,13 +193,20 @@ ClassMethod Signature(ByRef grid) As %String
 
 /// The days to ask for, both included: from the application date, as far back
 /// as Open-Meteo goes, to the last day it forecasts. 0 when the application date
-/// lies beyond that.
-ClassMethod Window(Output fromH As %Integer, Output toH As %Integer) As %Boolean
+/// lies beyond that. With a number of points, no more days than a renewal of so
+/// many points may cost (MINUTE): the later days are left out.
+ClassMethod Window(Output fromH As %Integer, Output toH As %Integer, points As %Integer = 0) As %Boolean
 {
     set clockH = +$ztimestamp
     set fromH = ##class(AdventDesk.Config).ActualTodayH(), toH = clockH + ##class(AdventDesk.Weather.OpenMeteo).#FORECASTDAYS - 1
     if fromH < (clockH - ##class(AdventDesk.Weather.OpenMeteo).#MAXPASTDAYS) set fromH = clockH - ##class(AdventDesk.Weather.OpenMeteo).#MAXPASTDAYS
-    quit fromH <= toH
+    if fromH > toH quit 0
+    if points > 0 {
+        set most = (..#MINUTE * ..#FREEDAYS) \ points
+        if most < 1 set most = 1
+        if (toH - fromH + 1) > most set toH = fromH + most - 1
+    }
+    quit 1
 }
 
 /// What a request for so many points and days costs, in calls as Open-Meteo
@@ -244,7 +270,7 @@ ClassMethod Refresh(force As %Boolean = 0) As %String
         do ..Places(.place)
         set points = ..Layout(.place, ..MaxPoints(), .grid)
         if points = 0 set reason = "no-places" quit
-        if '..Window(.fromH, .toH) set reason = "no-window" quit
+        if '..Window(.fromH, .toH, points) set reason = "no-window" quit
         if ..DailyLimit() = 0 set reason = "off" quit
         // One process asks; the others answer with what is kept
         lock +^AdventDesk.Grid("refresh"):1
