@@ -24,7 +24,7 @@ export const TONE_LABEL: Record<Tone, string> = { late: 'Past due', risk: 'Likel
 /** What can be switched on and off on the big map: trucks by state, plan against forecast, suppliers, humidity */
 export type Layer = Tone | 'plan' | 'suppliers' | 'humidity'
 export type Layers = Record<Layer, boolean>
-export const START_LAYERS: Layers = { late: true, risk: true, ok: true, plan: false, suppliers: true, humidity: false }
+export const START_LAYERS: Layers = { late: true, risk: true, ok: true, plan: false, suppliers: true, humidity: true }
 
 const COLOR: Record<Tone, string> = { late: '#ff4d5e', risk: '#ffc861', ok: '#7fe0b5' }
 

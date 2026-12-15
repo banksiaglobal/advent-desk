@@ -37,8 +37,6 @@ test('the slider of the map asks for a moment ahead and shows it as a forecast',
   await expect(slider).toBeVisible()
   await expect(page.locator('.map-moment__when')).toHaveText('Now')
   // Humidity of the same moment as the trucks: now, then the moment of the slider
-  expect(grids).toEqual([])
-  await page.getByRole('group', { name: 'Layers' }).getByRole('button', { name: 'Humidity' }).click()
   await expect(page.locator('.truck-map__humidity')).toHaveCount(1)
   expect(grids).toEqual([null])
 

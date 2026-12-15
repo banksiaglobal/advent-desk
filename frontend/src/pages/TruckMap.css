@@ -307,4 +307,5 @@
   background: var(--ink);
 }
 .map-humidity__ends { position: relative; grid-column: 2; display: flex; justify-content: space-between; font-size: 11px; }
-.map-humidity__mark { position: absolute; transform: translateX(-50%); color: var(--ink-soft); }
+.map-humidity__mark { position: absolute; transform: translateX(-50%); }
+.map-humidity__mark.is-threshold { color: var(--ink); }
