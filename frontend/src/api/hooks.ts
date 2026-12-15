@@ -5,7 +5,7 @@ import { request, type Loaded, type Query } from './client'
 import { usePreviewDay } from '../lib/preview'
 import type {
   Advent, AlertList, AlertSettings, AskAnswer, AskExamples, BasketDetail, CallSheet, NewPromise, SupplierPromise, BasketList, Humidity, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, ModelAccuracy, ContestChecklist, NewIssue, NextLot, StoreList, SupplierDetail,
-  NightAction, NightPolicy, NightPolicyChange, NightReport, NightRun, PortfolioChoice, PortfolioCurve, ShipmentDelay, SimilarCase, Summary, SupplierList, InboundShipmentList, Today, TruckMap, Writeoff, WriteoffResult,
+  NightAction, NightPolicy, SupplierRequestList, SupplierRequestStarted, SupplierWordList, NightPolicyChange, NightReport, NightRun, PortfolioChoice, PortfolioCurve, ShipmentDelay, SimilarCase, Summary, SupplierList, InboundShipmentList, Today, TruckMap, Writeoff, WriteoffResult,
 } from './types'
 
 function useGet<T>(path: string, query?: Query, enabled = true) {
@@ -351,3 +351,24 @@ export const useNightDecision = () =>
 /** What the desk may do by itself, kind by kind; null puts a kind back to its default */
 export const useSetNightPolicy = () =>
   useNightChange((levels: NightPolicyChange['levels']) => request<NightPolicy>('PUT', '/night/policy', { body: { levels } }))
+
+// The questions to suppliers: when a truck comes, asked by the desk, answered on a page
+// of their own (the reply door). Every question started reads the list again.
+export const useSupplierRequests = (status?: string, supplier?: string) =>
+  useGet<SupplierRequestList>('/supplier-requests', { status: status === 'all' ? undefined : status, supplier })
+export const useSupplierWord = () => useGet<SupplierWordList>('/suppliers/word')
+function useRequestChange<A>(fn: (arg: A) => Promise<{ data: SupplierRequestStarted; sample: boolean }>) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: ({ sample }) => {
+      if (!sample) client.invalidateQueries({ predicate: (q) => ['/supplier-requests', '/suppliers/word', '/night'].includes(String(q.queryKey[0])) })
+    },
+  })
+}
+/** Asks the supplier of a truck when it comes; hold: nothing is sent, the link is ours to answer */
+export const useAskSupplier = () =>
+  useRequestChange(({ shipment, hold }: { shipment: string; hold: boolean }) =>
+    request<SupplierRequestStarted>('POST', `/shipments/${encodeURIComponent(shipment)}/request`, { body: { hold } }))
+/** "I am the supplier": a fresh question about the dearest truck nothing is open about, with its link */
+export const useDemoRequest = () => useRequestChange(() => request<SupplierRequestStarted>('POST', '/supplier-requests/demo'))

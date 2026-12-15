@@ -1,0 +1,103 @@
+/* Questions to suppliers */
+
+.req-settings {
+  display: grid;
+  gap: var(--s1);
+  margin-bottom: var(--s5);
+  padding: var(--s3) var(--s4);
+  border-left: 3px solid var(--line-strong);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 14px;
+}
+.req-settings .muted { font-size: 13px; }
+.req-settings.is-simulated { border-left-color: var(--amber); }
+.req-settings__sim { color: var(--amber); }
+
+.req-error { margin: 0; color: var(--red); font-size: 14px; }
+
+/* I am the supplier */
+.req-demo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s3) var(--s5);
+  align-items: center;
+  margin-bottom: var(--s5);
+}
+.req-demo h2 { margin: 0 0 var(--s1); font-size: 20px; }
+.req-demo p { margin: 0; font-size: 14px; }
+.req-demo .req-link,
+.req-demo .req-error { grid-column: 1 / -1; }
+@media (max-width: 640px) {
+  .req-demo { grid-template-columns: 1fr; }
+  .req-demo > .btn { justify-self: start; }
+}
+
+.req-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s4);
+  padding: var(--s3) var(--s4);
+  border: 1px solid rgba(61, 220, 151, 0.4);
+  border-radius: var(--radius);
+  background: rgba(61, 220, 151, 0.06);
+  font-size: 14px;
+}
+.req-link__go { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s3); font-size: 13px; }
+
+.req-filter { display: flex; flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s4); }
+.req-filter__n { color: var(--ink-mute); }
+
+.req-list { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
+
+.req-card {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s4) var(--s5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--night-800);
+}
+.req-card--escalated { border-color: rgba(255, 77, 94, 0.45); }
+.req-card--waiting { border-color: rgba(255, 200, 97, 0.4); }
+
+.req-card__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+.req-card__who { font-weight: 600; }
+.req-card__status {
+  padding: 2px var(--s2);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.req-card__status--answered { border-color: var(--status-ok); color: var(--status-ok); }
+.req-card__status--waiting { border-color: var(--status-watching); color: var(--status-watching); }
+.req-card__status--escalated,
+.req-card__status--failed { border-color: var(--red); color: var(--red); }
+.req-card__price { margin-left: auto; font-size: 13px; font-variant-numeric: tabular-nums; }
+
+.req-card__summary { margin: 0; font-size: 15px; line-height: 1.45; }
+.req-card__answer { margin: 0; font-size: 14px; }
+.req-card__line { margin: 0; font-size: 13px; }
+.req-card__foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); font-size: 13px; }
+.req-card__foot > :first-child { margin-right: auto; }
+
+/* Who keeps their word */
+.req-word { margin-top: var(--s5); }
+.req-word__list { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
+.req-word__list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s1) var(--s3);
+  padding-bottom: var(--s3);
+  border-bottom: 1px solid var(--line);
+}
+.req-word__list p { flex-basis: 100%; margin: 0; font-size: 13px; }
+.req-word__grade { font-size: 12px; color: var(--ink-soft); }
+.req-word__grade--keeps-word { color: var(--status-ok); }
+.req-word__grade--mixed { color: var(--status-watching); }
+.req-word__grade--breaks-word { color: var(--red); }
+.req-word__note { margin: var(--s3) 0 0; font-size: 12px; }

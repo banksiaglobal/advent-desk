@@ -140,7 +140,7 @@ function ActionCard({ action: a }: { action: NightAction }) {
       <h3 className="night-card__what">{a.what}</h3>
       <p className="night-card__why">{a.why}</p>
       {a.result && <p className="night-card__result">{a.result}</p>}
-      {a.request && <p className="night-card__request muted">{a.request.summary}</p>}
+      {a.request && <p className="night-card__request muted">{a.request.summary} <Link to="/requests">Questions →</Link></p>}
       {a.letter && (
         <details className="night-card__letter">
           <summary>The letter: {a.letter.subject}</summary>

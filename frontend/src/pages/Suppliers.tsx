@@ -77,7 +77,7 @@ export function SuppliersPage() {
       <section className="panel sup-inbound">
         <div className="section-title">
           <h2>On the road</h2>
-          <span className="hint">Soonest arrival first</span>
+          <span className="hint">Soonest arrival first · <Link to="/requests">Questions to suppliers →</Link></span>
         </div>
         {inbound.isPending ? <Loading /> : inbound.isError ? <ErrorState error={inbound.error} /> : (
           <>

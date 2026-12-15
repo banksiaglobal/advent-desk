@@ -1,0 +1,95 @@
+/* The page a supplier answers on: one sheet, nothing of the desk around it */
+
+.reply {
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  padding: var(--s8) var(--s4);
+}
+
+.reply__sheet {
+  width: 100%;
+  max-width: 560px;
+  padding: var(--s6);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--night-800);
+  box-shadow: var(--shadow-card);
+  align-self: flex-start;
+}
+
+.reply__from {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--peach);
+}
+.reply__question { margin: var(--s2) 0 var(--s2); font-family: var(--font-display); font-size: 30px; line-height: 1.2; }
+.reply__about { margin: 0 0 var(--s5); color: var(--ink-soft); }
+.reply__late { color: var(--amber); }
+.reply__muted { color: var(--ink-mute); font-size: 13px; }
+.reply__wait { margin: 0; color: var(--ink-mute); }
+
+.reply__cargo h2,
+.reply__form legend {
+  margin: 0 0 var(--s2);
+  padding: 0;
+  font-size: 13px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-mute);
+}
+.reply__cargo ul { margin: 0 0 var(--s5); padding: 0; list-style: none; }
+.reply__cargo li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding: var(--s2) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.reply__form { display: grid; gap: var(--s4); }
+.reply__form fieldset { display: grid; gap: var(--s2); margin: 0; padding: 0; border: 0; }
+.reply__choice {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 48px;
+  padding: 0 var(--s4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.reply__choice.is-on { border-color: var(--coral); background: rgba(255, 122, 92, 0.1); }
+.reply__choice input { accent-color: var(--coral); }
+
+.reply__field { display: grid; gap: var(--s2); font-size: 14px; color: var(--ink-soft); }
+.reply__field input,
+.reply__field textarea {
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-s);
+  background: var(--night-900);
+  color: var(--ink);
+  font: inherit;
+  color-scheme: dark;
+}
+.reply__field textarea { resize: vertical; }
+.reply__send { justify-self: start; }
+.reply__error { margin: 0; color: var(--red); font-size: 14px; }
+.reply__form .reply__muted { margin: 0; }
+
+.reply__done { padding-top: var(--s2); }
+.reply__message { margin: 0 0 var(--s2); font-size: 20px; color: var(--mint); }
+
+.reply__refused h1 { margin: 0 0 var(--s3); font-family: var(--font-display); font-size: 26px; }
+.reply__refused p { margin: 0 0 var(--s2); }
+
+@media (max-width: 480px) {
+  .reply { padding: var(--s4) var(--s3); }
+  .reply__sheet { padding: var(--s5) var(--s4); }
+  .reply__question { font-size: 24px; }
+}

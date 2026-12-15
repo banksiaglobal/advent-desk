@@ -21,6 +21,8 @@ import { LotsPage } from './pages/Lots'
 import { NotFound } from './pages/NotFound'
 import { PortfolioPage } from './pages/Portfolio'
 import { NightPage } from './pages/Night'
+import { ReplyPage } from './pages/Reply'
+import { RequestsPage } from './pages/Requests'
 import { LabelsPage, PickItemPage, PickPage } from './pages/Pick'
 import { Issues } from './pages/Issues'
 import { SupplierPage } from './pages/Supplier'
@@ -83,6 +85,8 @@ function RouteError() {
 }
 
 const router = createHashRouter([
+  // The page a supplier answers on: no sign-in and nothing of the desk around it
+  { path: 'reply/:token', element: <ReplyPage /> },
   {
     element: <Layout />,
     errorElement: <RouteError />,
@@ -104,6 +108,7 @@ const router = createHashRouter([
       { path: 'baskets/:id', element: <BasketPage /> },
       { path: 'portfolio', element: <PortfolioPage /> },
       { path: 'night', element: <NightPage /> },
+      { path: 'requests', element: <RequestsPage /> },
       { path: 'pick', element: <PickPage /> },
       { path: 'pick/:item', element: <PickItemPage /> },
       { path: 'labels', element: <LabelsPage /> },
