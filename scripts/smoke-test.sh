@@ -257,6 +257,31 @@ check "/shipments/map?at=2020-01-01T12:00:00Z" 400 "'at' is a moment from ${TODA
 check "/shipments/map?at=${MAP_TOMORROW}T12:00:00%2B04:00" 400 "'at' with a date is a moment, UTC"
 check "/shipments/map?at=noon" 400 "'at' is a time of the day"
 check "/shipments/map?format=kml" 400 'format is json or geojson.'
+# The humidity over the same map, for the same moments. Whether there are points
+# depends on the network of the server: without Open-Meteo the layer is empty and says why.
+check "/humidity/grid?at=15:30" 200 "{\"type\":\"FeatureCollection\",\"today\":\"$TODAY\",\"at\":\"${TODAY}T15:30:00Z\",\"asOf\":\"${TODAY}T15:30:00Z\",\"forecast\":false,\"state\":\"" '"source":"open-meteo","attribution":"Weather data by Open-Meteo.com, CC BY 4.0"' '"threshold":' '"grid":{"points":' '"features":[' '"summary":{"points":' '"notes":{"source":"The forecast of Open-Meteo for every point of the grid'
+check "/humidity/grid?at=${MAP_TOMORROW}T12:00:00Z" 200 "\"at\":\"${MAP_TOMORROW}T12:00:00Z\",\"asOf\":\"${TODAY}T" '"forecast":true,"state":"'
+GRID_STATE="$(curl -s -u "$AUTH" "$BASE/humidity/grid?at=15:30" | sed -n 's/.*"forecast":false,"state":"\([a-z-]*\)".*/\1/p')"
+if [ "$GRID_STATE" = "ready" ]; then
+  check "/humidity/grid?at=15:30" 200 '"state":"ready","reason":null' '"fetchedAt":"20' '"bbox":[' '"coverage":{"from":"20' '"features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[' '"properties":{"humidityPct":' '"kind":"humidity"},"id":"cell:' '"state":"A forecast for '
+  if [ "$(count_of "/humidity/grid?at=15:30" '"kind":"humidity"')" = "$(count_of "/humidity/grid?at=${MAP_TOMORROW}T12:00:00Z" '"kind":"humidity"')" ]; then
+    echo "ok   /humidity/grid: the layer of tomorrow noon has the points of today"
+  else
+    echo "FAIL /humidity/grid: the layer of tomorrow noon has other points than the layer of today"; FAILED=1
+  fi
+  if [ "$(curl -s -u "$AUTH" "$BASE/humidity/grid?at=15:30" | cksum)" = "$(curl -s -u "$AUTH" "$BASE/humidity/grid?at=15:30" | cksum)" ]; then
+    echo "ok   /humidity/grid?at=15:30: asked twice, the same answer"
+  else
+    echo "FAIL /humidity/grid?at=15:30: two answers for one moment"; FAILED=1
+  fi
+else
+  echo "note /humidity/grid: this server has no forecast for the grid (state ${GRID_STATE:-?}), the layer is empty"
+  check "/humidity/grid?at=15:30" 200 '"features":[]' '"summary":{"points":0,"above":0,"minPct":null' 'The map is drawn without this layer.'
+fi
+# 'at' is the one of the map: what the map refuses, the layer refuses in the same words
+check "/humidity/grid?at=2020-01-01T12:00:00Z" 400 "'at' is a moment from ${TODAY}T00:00:00Z to ${MAP_HORIZON}T23:59:59Z, the day of the desk to the end of its horizon. 2020-01-01T12:00:00Z is outside."
+check "/humidity/grid?at=${MAP_HORIZON}T24:00:00Z" 400 "'at' with a date is a moment, UTC"
+check "/humidity/grid?at=noon" 400 "'at' is a time of the day"
 # The questions the desk sends suppliers about their trucks, and who keeps their word
 check "/supplier-requests" 200 "{\"today\":\"$TODAY\",\"settings\":{\"autoAsk\":" '"linkHours":48' '"alertsOnly":' '"counts":{"waiting":' '"needCall":' '"requests":['
 check "/supplier-requests?status=waiting&supplier=SUP-0001" 200 '"requests":['

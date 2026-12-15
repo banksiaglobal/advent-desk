@@ -1082,6 +1082,76 @@ tests hold that a pair of places is asked for once, that a failing service and a
 up limit leave the arcs, that a road older than 29 days is gone, and that the server
 key is in no answer, also when the service repeats it in its error.
 
+#### Humidity over the map
+
+`GET /humidity/grid` is a second layer for the same map: the humidity forecast around
+the ways of the trucks, as a GeoJSON feature collection of points with
+`properties.humidityPct` as the weight for a heatmap. It takes the `at` of
+`GET /shipments/map`, read by the same code, so one slider moves the trucks and the
+weather together.
+
+```bash
+curl -u sam "http://localhost:52773/api/advent-desk/v1/humidity/grid?at=15:30"
+curl -u sam "http://localhost:52773/api/advent-desk/v1/humidity/grid?at=2026-12-17T12:00:00Z"
+```
+
+```json
+{"type": "FeatureCollection", "today": "2026-12-14", "at": "2026-12-14T15:30:00Z",
+ "asOf": "2026-12-14T15:30:00Z", "forecast": false, "state": "ready", "reason": null,
+ "source": "open-meteo", "attribution": "Weather data by Open-Meteo.com, CC BY 4.0",
+ "fetchedAt": "2026-12-14T12:04:11Z", "threshold": 80,
+ "bbox": [-122.5, 35, -70, 47.5],
+ "grid": {"points": 132, "rows": 6, "columns": 22, "stepDegrees": 2.5},
+ "coverage": {"from": "2026-12-14T00:00:00Z", "to": "2026-12-29T23:00:00Z"},
+ "features": [
+   {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-117.5, 35]},
+    "properties": {"humidityPct": 81.5, "above": true, "kind": "humidity"},
+    "id": "cell:35,-117.5"}],
+ "summary": {"points": 132, "above": 52, "minPct": 25, "maxPct": 99.5, "averagePct": 75.4}}
+```
+
+- **The grid** covers the warehouse and the places of the suppliers of
+  `SC_Data.Location`, a degree and a half beyond them on every side, with points on
+  whole multiples of a step. The step is the smallest that needs no more than 150
+  points: 2.5 degrees and 132 points for the contest dataset, from California to
+  Vermont.
+- **The forecast** is the hourly relative humidity of Open-Meteo for every point.
+  Open-Meteo takes a list of coordinates in one request, so the 132 points are two
+  requests, not 132. They are kept in IRIS (`AdventDesk_Data.HumidityCell`, one row per
+  point with all its hours) and renewed about every six hours by the weather
+  production; a request for the layer reads what is kept. Between two hours the value
+  lies on the line between theirs, so a slider that moves by minutes gets a layer
+  that changes smoothly.
+- **The limits of Open-Meteo.** Its free API allows 10,000 calls a day, 5,000 an hour
+  and 600 a minute, and counts a request for several points as a call for each, and
+  as more when the days are more than two weeks
+  ([pricing](https://open-meteo.com/en/pricing)). Renewing 132 points for 16 days four
+  times a day is about 600 calls. The desk also keeps a limit of its own, 2,000 calls
+  a day, and leaves the service alone for 15 minutes after a failure.
+- **When there is nothing to draw** the answer is still `200`, with no features and
+  a `state`: `no-forecast` when the server has not reached Open-Meteo (the `reason`
+  says why), `outside` when the forecast does not reach `at`. The map of the trucks
+  does not depend on this layer.
+- These points are forecasts of the weather on the way, not measurements, and not
+  the humidity alert: the alert stands on the daily average at the warehouse
+  ([The humidity forecast](#the-humidity-forecast)). `properties.above` compares a
+  point with the same threshold.
+
+Two settings, kept in IRIS and set in the terminal
+(`docker compose exec -T sco iris session IRIS -U SC`):
+
+| Setting | Meaning |
+| --- | --- |
+| `do ##class(AdventDesk.Config).Set("humidityGridPoints", 150)` | The most points of the grid. Fewer points make a wider step |
+| `do ##class(AdventDesk.Config).Set("humidityGridDaily", 2000)` | The most calls to Open-Meteo for the grid in a day (UTC), as Open-Meteo counts them. 0 switches the layer off |
+
+`do ##class(AdventDesk.Weather.Grid).Forget()` drops what is kept, and
+`write ##class(AdventDesk.Weather.Grid).Refresh(1)` fetches the forecast now: it prints
+nothing when it worked and the reason when it did not. The grid, its cost, the
+answer taken apart, what is kept after a failure and the answer of the API are
+tested in [`AdventDesk.Test.HumidityGrid`](src/AdventDesk/Test/HumidityGrid.cls), with
+no call to Open-Meteo.
+
 ### Alerts when the desk is closed
 
 Sam should hear of a problem before it costs something, and also when no screen is
@@ -1703,7 +1773,8 @@ The API also describes itself, from its own routes: `GET /docs`, see
   `/shipments/{id}/request` (POST), `/supplier-requests`, `/supplier-requests/demo` (POST),
   `/tasks`, `/tasks/{id}/complete` (POST), `/night`, `/night/run` (POST), `/night/policy`
   (GET and PUT), `/night/actions/{id}/approve`, `/reject` and `/cancel` (POST), `/stores`,
-  `/humidity` (GET), `/humidity/threshold` (PUT), `/humidity/history`, `/advent`,
+  `/humidity` (GET), `/humidity/threshold` (PUT), `/humidity/history`, `/humidity/grid`,
+  `/advent`,
   `/issues` (GET and POST), `/issues/{id}/resolve`, `/issues/{id}/similar`, `/baskets`,
   `/baskets/{id}`, `/report.pdf`, `/events`, `/alerts`, `/alerts/read` (POST),
   `/alerts/settings` (GET and PUT), `/alerts/test` (POST), `/ask` (POST), `/ask/examples`,

@@ -87,6 +87,59 @@ ClassMethod Parse(answer As %DynamicObject, Output hours)
     }
 }
 
+/// The request for one variable at several points and for whole days, without the
+/// server name. latitudes and longitudes are lists separated by commas, of the
+/// same length; the days are YYYY-MM-DD, both included, and the API has them from
+/// MAXPASTDAYS days back to FORECASTDAYS days ahead, the day of the clock included.
+ClassMethod PathMany(latitudes As %String, longitudes As %String, variable As %String, fromDate As %String, toDate As %String) As %String
+{
+    quit "/v1/forecast?latitude="_latitudes_"&longitude="_longitudes_"&hourly="_variable_"&start_date="_fromDate_"&end_date="_toDate_"&timezone=UTC"
+}
+
+/// Takes apart the answer for several points, which is a list of the answers for
+/// one point in the order the points were asked in (and for a single point just
+/// its answer): series(n) = $listbuild(first hour as YYYY-MM-DD HH:MM:SS, number
+/// of hours, their values separated by commas, with nothing for an hour without
+/// one); series is their number. Returns "", or what is wrong with the answer.
+ClassMethod ParseMany(answer As %String, variable As %String, Output series) As %String
+{
+    kill series
+    set series = 0
+    try {
+        set data = {}.%FromJSON(answer)
+    } catch ex {
+        return ..#SERVER_": an answer that is no JSON"
+    }
+    if '$isobject(data) quit ..#SERVER_": an answer that is no JSON"
+    if data.%IsA("%DynamicObject") {
+        if data.error quit ..#SERVER_": "_$extract(data.reason, 1, 300)
+        set data = [(data)]
+    }
+    set reason = ""
+    for n = 0:1:data.%Size() - 1 {
+        set place = data.%Get(n)
+        set hourly = $select($isobject(place): place.hourly, 1: "")
+        if '$isobject(hourly) || '$isobject(hourly.time) || '$isobject(hourly.%Get(variable)) set reason = ..#SERVER_": no hourly "_variable_" for point "_(n + 1) quit
+        set values = hourly.%Get(variable), hours = hourly.time.%Size()
+        if (hours = 0) || (values.%Size() '= hours) set reason = ..#SERVER_": the hours of point "_(n + 1)_" do not match their values" quit
+        set first = $translate(hourly.time.%Get(0), "T", " ")
+        if $length(first) = 16 set first = first_":00"
+        set last = $translate(hourly.time.%Get(hours - 1), "T", " ")
+        if $length(last) = 16 set last = last_":00"
+        // An hour after an hour: the n-th value is of the n-th hour from the first
+        set from = ##class(AdventDesk.Core.Route).Seconds(first), to = ##class(AdventDesk.Core.Route).Seconds(last)
+        if (from = "") || (to = "") || ((to - from) '= ((hours - 1) * 3600)) set reason = ..#SERVER_": the hours of point "_(n + 1)_" do not follow each other" quit
+        set text = ""
+        for i = 0:1:hours - 1 {
+            set text = text_$select(i = 0: "", 1: ",")_..Number(values, i)
+        }
+        set series = series + 1
+        set series(series) = $listbuild(first, hours, text)
+    }
+    if reason '= "" kill series set series = 0
+    quit reason
+}
+
 /// A value of an array of the answer, "" when it is missing or null
 ClassMethod Number(array As %DynamicArray, i As %Integer) As %String [ Private ]
 {

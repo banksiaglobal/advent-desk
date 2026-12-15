@@ -989,6 +989,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/humidity/grid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The humidity forecast over the map of the trucks at a moment, as GeoJSON
+         * @description A layer for the map of `GET /shipments/map`: a grid of points over the
+         *     warehouse and the places of the suppliers, each with the relative humidity
+         *     the weather service forecasts there for the moment `at`. The answer is a
+         *     GeoJSON feature collection (RFC 7946): one `Point` feature for a point of
+         *     the grid, with coordinates as longitude, latitude, and
+         *     `properties.humidityPct`, the weight for a heatmap. It is sent as
+         *     `application/geo+json`, and as `application/json` to a client whose `Accept`
+         *     asks for that and not for GeoJSON; the document is the same. Besides the
+         *     features the collection says what a screen needs to draw and explain the
+         *     layer: `bbox` and `grid` (where the points are and how far apart),
+         *     `coverage` (from when to when there is a forecast), `threshold` of the
+         *     humidity alert with `properties.above` for every point, `summary` (how many
+         *     points, how many above, the lowest, the highest and the average), `source`
+         *     and `attribution`.
+         *
+         *     **One slider for both layers.** `at` is the `at` of `GET /shipments/map`,
+         *     read by the same code: a time of the application date (`15:30`), or a moment
+         *     with its date (`2026-12-15T12:00:00Z`) from the first second of the
+         *     application date to the last of the horizon; without it the answer is for
+         *     now. An `at` that the map refuses is refused here with the same `400` and the
+         *     same words. Asked with the same `at` and `today`, the two answers are of the
+         *     same moment (`at` in both), and `asOf` and `forecast` mean the same: `forecast`
+         *     is true when `at` is ahead of `asOf`, the moment of the clock.
+         *
+         *     **Where the numbers come from.** The hourly forecast of Open-Meteo
+         *     (relative humidity two metres above the ground, UTC) for every point,
+         *     fetched for all points in one or two requests, kept in IRIS and renewed
+         *     about every six hours by the weather production; a request for this layer
+         *     reads what is kept and is answered in milliseconds. Between two hours the
+         *     value lies on the line between theirs, so a slider that moves by minutes
+         *     gets a layer that changes smoothly. The grid follows the places of
+         *     `SC_Data.Location`: for the contest dataset it is 132 points, 2.5 degrees
+         *     apart, from California to Vermont. These are forecasts of the weather around
+         *     the ways of the trucks, not measurements, and not the humidity alert: the
+         *     alert stands on the daily average at the warehouse (`GET /humidity`).
+         *     `?scenario=storm` does not change this layer.
+         *
+         *     **When there is nothing to draw** the answer is still `200` with an empty
+         *     `features`, and `state` says why. `no-forecast`: the server has no forecast
+         *     for the grid, because it has not reached Open-Meteo, has asked it as often
+         *     as it does in a day, or the grid is switched off; `reason` holds the cause
+         *     and `notes.state` a sentence for the screen. `outside`: the forecast does
+         *     not reach `at`, which happens when the day looked at with `today` is more
+         *     than about two weeks ahead of the clock; `coverage` says where it ends.
+         *     In both cases the map is drawn without this layer.
+         */
+        get: operations["getHumidityGrid"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/issues": {
         parameters: {
             query?: never;
@@ -3560,6 +3624,106 @@ export interface components {
                 threshold: number;
                 daysAbove: number;
             }[];
+        };
+        /** @description A GeoJSON feature collection (RFC 7946) with the humidity forecast over the map of the trucks at a moment: one point feature for a point of the grid. The members besides `type`, `bbox` and `features` are the desk's own. */
+        HumidityGrid: {
+            /** @enum {string} */
+            type: "FeatureCollection";
+            /**
+             * Format: date
+             * @description The application date
+             */
+            today: string;
+            /**
+             * Format: date-time
+             * @description The moment the layer is of, UTC. The same as `at` of `GET /shipments/map` asked with the same parameters
+             */
+            at: string;
+            /**
+             * Format: date-time
+             * @description The moment of the clock on the day of the desk
+             */
+            asOf: string;
+            /** @description True when `at` is ahead of `asOf`, as on the map of the trucks */
+            forecast: boolean;
+            /**
+             * @description `ready`: there are points to draw. `outside`: the forecast the desk keeps does not reach `at`. `no-forecast`: the desk keeps no forecast. In the last two `features` is empty
+             * @enum {string}
+             */
+            state: "ready" | "outside" | "no-forecast";
+            /** @description Null when ready. `outside-coverage`, or why there is no forecast: `not-fetched`, `daily-limit`, `off`, `busy`, `no-places`, `no-window`, or what the weather service answered */
+            reason: string | null;
+            /** @enum {string} */
+            source: "open-meteo";
+            /** @description Credit line the licence of the data asks for: show it with the layer */
+            attribution: string;
+            /**
+             * Format: date-time
+             * @description When the forecast was read from the weather service, null when there is none
+             */
+            fetchedAt: string | null;
+            /** @description The threshold of the humidity alert, percent: `properties.above` is judged against it */
+            threshold: number;
+            /** @description The box of the grid as GeoJSON has it: west, south, east, north. Left out when no place has coordinates */
+            bbox?: number[];
+            /** @description The grid of points, null when no place has coordinates. The first point is the south-west corner; rows go north, columns east */
+            grid: {
+                points: number;
+                rows: number;
+                columns: number;
+                /** @description Degrees between two neighbouring points, the same in both directions: a radius for a heatmap */
+                stepDegrees: number;
+            } | null;
+            /** @description The first and the last hour the desk has a forecast for, null when it has none */
+            coverage: {
+                /** Format: date-time */
+                from: string;
+                /** Format: date-time */
+                to: string;
+            } | null;
+            /** @description One feature for every point of the grid that has a forecast at `at`, from south to north and in a row from west to east */
+            features: components["schemas"]["HumidityGridFeature"][];
+            summary: {
+                /** @description Features in this answer */
+                points: number;
+                /** @description How many of them are above the threshold */
+                above: number;
+                minPct: number | null;
+                maxPct: number | null;
+                averagePct: number | null;
+            };
+            /** @description What the layer is and is not, in sentences a screen can show */
+            notes: {
+                source: string;
+                grid: string;
+                threshold: string;
+                moment: string;
+                /** @description What `state` means for this answer, in one or two sentences */
+                state: string;
+            };
+        };
+        HumidityGridFeature: {
+            /** @enum {string} */
+            type: "Feature";
+            /**
+             * @description `cell:` and the latitude and longitude of the point: the same point has the same id at every moment
+             * @example cell:40,-77.5
+             */
+            id: string;
+            geometry: {
+                /** @enum {string} */
+                type: "Point";
+                /** @description Longitude, latitude */
+                coordinates: number[];
+            };
+            properties: {
+                /** @enum {string} */
+                kind: "humidity";
+                /** @description Relative humidity at the point at `at`, percent, one decimal: the weight of the point */
+                humidityPct: number;
+                /** @description True when the humidity, as a whole percentage, is above `threshold` */
+                above: boolean;
+            };
         };
         /**
          * @description Which rule or screen raised the issue
@@ -7783,6 +7947,57 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+        };
+    };
+    getHumidityGrid: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The moment of the layer, as `at` of `GET /shipments/map`: a time of the application date, UTC, as HH:MM or HH:MM:SS, or a moment with its date, UTC, as `2026-12-15T12:00:00Z`, `2026-12-15T12:00` or `2026-12-15` (its noon), from the application date to the last second of the horizon. Default: now
+                 * @example 15:30
+                 */
+                at?: string;
+                /**
+                 * @description Look ahead: answer for this day instead of the application date, with the
+                 *     data as it is now. From `applicationDate` to `previewUntil` of `/meta`;
+                 *     anything else is a 400. Nothing is stored.
+                 * @example 2026-12-18
+                 */
+                today?: components["parameters"]["Today"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The layer, or an empty one with the reason */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumidityGrid"];
+                    "application/geo+json": components["schemas"]["HumidityGrid"];
+                };
+            };
+            /** @description `at` is no time of the day and no moment, or lies outside the application date and its horizon */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "bad_request",
+                     *         "message": "'at' is a time of the day, UTC, as HH:MM or HH:MM:SS."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     listIssues: {

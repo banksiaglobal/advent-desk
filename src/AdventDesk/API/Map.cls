@@ -24,24 +24,16 @@ Parameter ALMOSTTHERE = 0.97;
 /// leaves from (suppliers[].route.encodedPolyline)
 Parameter ROADPOINTS = 48;
 
+/// What an 'at' without a date is told when it is no time of the day
+Parameter NOTIME = "'at' is a time of the day, UTC, as HH:MM or HH:MM:SS.";
+
 /// What an 'at' with a date is told when it is no moment
 Parameter NOMOMENT = "'at' with a date is a moment, UTC, as 2026-12-15T12:00:00Z or 2026-12-15T12:00, or a day as 2026-12-15, which is its noon.";
 
 ClassMethod Get() As %Status
 {
-    set at = $get(%request.Data("at", 1)), moment = ""
-    if at [ "-" {
-        // A moment with its date: today, or ahead as far as the board looks
-        set moment = ..Moment(at)
-        if moment = "" quit ..BadRequest(..#NOMOMENT)
-        do ..Range(.first, .last)
-        if (moment < first) || (moment > last) quit ..BadRequest("'at' is a moment from "_##class(AdventDesk.Core.Route).Stamp(first)_" to "_##class(AdventDesk.Core.Route).Stamp(last)_", the day of the desk to the end of its horizon. "_##class(AdventDesk.Core.Route).Stamp(moment)_" is outside.")
-        set second = $piece($ztimestamp, ",", 2) \ 1
-    } else {
-        if (at '= "") && (at '? 2N1":"2N) && (at '? 2N1":"2N1":"2N) quit ..BadRequest("'at' is a time of the day, UTC, as HH:MM or HH:MM:SS.")
-        set second = $select(at = "": $piece($ztimestamp, ",", 2) \ 1, 1: $ztimeh(at, 1, ""))
-        if second = "" quit ..BadRequest("'at' is a time of the day, UTC, as HH:MM or HH:MM:SS.")
-    }
+    set problem = ..ReadAt($get(%request.Data("at", 1)), .second, .moment)
+    if problem '= "" quit ..BadRequest(problem)
     set format = $zconvert($get(%request.Data("format", 1), "json"), "L")
     if (format '= "json") && (format '= "geojson") quit ..BadRequest("format is json or geojson.")
     set body = ..Body(second, moment)
@@ -51,6 +43,29 @@ ClassMethod Get() As %Status
         quit $$$OK
     }
     quit ..Send(body)
+}
+
+/// Reads the 'at' of a request, for every layer of the map (the trucks here, the
+/// humidity in AdventDesk.API.Humidity), so that one slider moves them all.
+/// second is the second of the application date the facts are of: now, or the
+/// time of the day 'at' names. moment is "" unless 'at' has a date; then it is
+/// that moment, in seconds since the day 0 of $horolog. Returns "", or what a
+/// 400 says about an 'at' that is none.
+ClassMethod ReadAt(at As %String, Output second As %Integer, Output moment As %String) As %String
+{
+    set moment = "", second = $piece($ztimestamp, ",", 2) \ 1
+    if at [ "-" {
+        // A moment with its date: today, or ahead as far as the board looks
+        set moment = ..Moment(at)
+        if moment = "" quit ..#NOMOMENT
+        do ..Range(.first, .last)
+        if (moment < first) || (moment > last) quit "'at' is a moment from "_##class(AdventDesk.Core.Route).Stamp(first)_" to "_##class(AdventDesk.Core.Route).Stamp(last)_", the day of the desk to the end of its horizon. "_##class(AdventDesk.Core.Route).Stamp(moment)_" is outside."
+        quit ""
+    }
+    if (at '= "") && (at '? 2N1":"2N) && (at '? 2N1":"2N1":"2N) quit ..#NOTIME
+    if at '= "" set second = $ztimeh(at, 1, "")
+    if second = "" quit ..#NOTIME
+    quit ""
 }
 
 /// "2026-12-15T12:00:00Z", "2026-12-15T12:00" or "2026-12-15" (its noon) as
