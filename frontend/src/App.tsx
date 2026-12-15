@@ -20,6 +20,7 @@ import { HumidityPage } from './pages/Humidity'
 import { LotsPage } from './pages/Lots'
 import { NotFound } from './pages/NotFound'
 import { PortfolioPage } from './pages/Portfolio'
+import { NightPage } from './pages/Night'
 import { LabelsPage, PickItemPage, PickPage } from './pages/Pick'
 import { Issues } from './pages/Issues'
 import { SupplierPage } from './pages/Supplier'
@@ -102,6 +103,7 @@ const router = createHashRouter([
       { path: 'baskets', element: <BasketsPage /> },
       { path: 'baskets/:id', element: <BasketPage /> },
       { path: 'portfolio', element: <PortfolioPage /> },
+      { path: 'night', element: <NightPage /> },
       { path: 'pick', element: <PickPage /> },
       { path: 'pick/:item', element: <PickItemPage /> },
       { path: 'labels', element: <LabelsPage /> },

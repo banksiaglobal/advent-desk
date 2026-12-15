@@ -5,7 +5,7 @@ import { request, type Loaded, type Query } from './client'
 import { usePreviewDay } from '../lib/preview'
 import type {
   Advent, AlertList, AlertSettings, AskAnswer, AskExamples, BasketDetail, CallSheet, NewPromise, SupplierPromise, BasketList, Humidity, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, ModelAccuracy, ContestChecklist, NewIssue, NextLot, StoreList, SupplierDetail,
-  PortfolioChoice, PortfolioCurve, ShipmentDelay, SimilarCase, Summary, SupplierList, InboundShipmentList, Today, TruckMap, Writeoff, WriteoffResult,
+  NightAction, NightPolicy, NightPolicyChange, NightReport, NightRun, PortfolioChoice, PortfolioCurve, ShipmentDelay, SimilarCase, Summary, SupplierList, InboundShipmentList, Today, TruckMap, Writeoff, WriteoffResult,
 } from './types'
 
 function useGet<T>(path: string, query?: Query, enabled = true) {
@@ -328,3 +328,26 @@ export function useRunPortfolio() {
     },
   })
 }
+
+// The night shift: what the desk did by itself while it was closed and what waits for
+// a signature. Every change reads the report and the morning brief again.
+export const useNight = () => useGet<NightReport>('/night')
+export const useNightPolicy = () => useGet<NightPolicy>('/night/policy')
+function useNightChange<A, T>(fn: (arg: A) => Promise<{ data: T; sample: boolean }>) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: ({ sample }) => {
+      if (!sample) client.invalidateQueries({ predicate: (q) => ['/night', '/night/policy', '/summary'].includes(String(q.queryKey[0])) })
+    },
+  })
+}
+/** Runs the night shift now; a second run of the day adds nothing */
+export const useRunNight = () => useNightChange(() => request<NightRun>('POST', '/night/run'))
+/** approve, reject or cancel (take back) one action of the journal */
+export const useNightDecision = () =>
+  useNightChange(({ id, how }: { id: number; how: 'approve' | 'reject' | 'cancel' }) =>
+    request<NightAction>('POST', `/night/actions/${id}/${how}`))
+/** What the desk may do by itself, kind by kind; null puts a kind back to its default */
+export const useSetNightPolicy = () =>
+  useNightChange((levels: NightPolicyChange['levels']) => request<NightPolicy>('PUT', '/night/policy', { body: { levels } }))

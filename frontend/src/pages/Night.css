@@ -1,0 +1,125 @@
+/* The night shift */
+
+/* The night in a sentence, and a run by hand */
+.night__run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s3) var(--s5);
+  margin-bottom: var(--s5);
+  padding: var(--s4) var(--s5);
+  border-left: 3px solid var(--violet-500);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: rgba(255, 255, 255, 0.04);
+}
+.night__run.is-preview { border-left-color: var(--amber); }
+.night__headline { margin: 0; font-size: 17px; line-height: 1.5; }
+.night__ran, .night__added { margin: var(--s1) 0 0; font-size: 13px; }
+.night__added { color: var(--mint); }
+.night__error { margin: var(--s2) 0 0; font-size: 13px; color: var(--red); }
+
+.night__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: var(--s5);
+  align-items: start;
+}
+.night__actions { display: grid; gap: var(--s5); }
+@media (max-width: 1000px) {
+  .night__body { grid-template-columns: 1fr; }
+}
+.night__empty { margin: 0; }
+
+.night-list { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
+
+/* One action */
+.night-card {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s4) var(--s5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--night-800);
+}
+.night-card--awaiting { border-color: rgba(255, 200, 97, 0.45); }
+.night-card--failed { border-color: rgba(255, 77, 94, 0.45); }
+.night-card--rejected,
+.night-card--cancelled { opacity: 0.72; }
+
+.night-card__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); font-size: 12px; }
+.night-card__kind {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--peach);
+}
+.night-card__status {
+  padding: 2px var(--s2);
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  color: var(--ink-soft);
+}
+.night-card__status--done,
+.night-card__status--approved { border-color: var(--status-ok); color: var(--status-ok); }
+.night-card__status--awaiting,
+.night-card__status--planned { border-color: var(--status-watching); color: var(--status-watching); }
+.night-card__status--failed { border-color: var(--red); color: var(--red); }
+.night-card__impact { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--ink); font-size: 13px; }
+
+.night-card__what { margin: 0; font-size: 16px; line-height: 1.4; }
+.night-card__why { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-soft); }
+.night-card__result { margin: 0; font-size: 14px; padding-left: var(--s3); border-left: 2px solid var(--line-strong); }
+.night-card__request,
+.night-card__who,
+.night-card__undo { margin: 0; font-size: 12px; }
+
+.night-card__letter summary { cursor: pointer; font-size: 13px; color: var(--ink-soft); }
+.night-card__letter pre {
+  margin: var(--s2) 0;
+  padding: var(--s3) var(--s4);
+  border-radius: var(--radius-s);
+  background: rgba(255, 255, 255, 0.04);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.night-card__letter p { margin: 0; font-size: 12px; }
+
+.night-card__foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-top: var(--s1); }
+.night-card__confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s2); font-size: 13px; }
+.night-card__open { margin-left: auto; font-size: 13px; }
+
+/* What the desk may do */
+.night-policy { display: grid; gap: var(--s4); margin: 0; padding: 0; list-style: none; }
+.night-policy li { display: grid; gap: var(--s1); }
+.night-policy p { margin: 0; font-size: 13px; line-height: 1.45; }
+.night-policy__levels { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s1); }
+.night-policy__level {
+  height: var(--control-h-small);
+  padding: 0 var(--s3);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.night-policy__level:hover:not(:disabled) { border-color: var(--line-strong); }
+.night-policy__level.is-on { border-color: var(--coral); background: rgba(255, 122, 92, 0.12); color: var(--ink); }
+.night-policy__level:disabled { cursor: default; }
+.night-policy__never { color: var(--amber); }
+.night-policy__reset {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-mute);
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.night-policy__letters { margin: var(--s4) 0 0; font-size: 12px; }

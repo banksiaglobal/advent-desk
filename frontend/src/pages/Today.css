@@ -66,6 +66,13 @@
   color: var(--ink-mute);
 }
 
+.brief__night {
+  margin: var(--s3) 0 0;
+  padding-top: var(--s3);
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+
 .brief__by {
   margin: var(--s2) 0 0;
   font-size: 13px;

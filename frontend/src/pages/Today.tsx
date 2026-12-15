@@ -115,6 +115,12 @@ function Brief() {
               : 'Put together from the numbers below.'}
             {brief.data.sample && <> <SampleBadge /></>}
           </p>
+          {/* What the desk did while it was closed: its own line, not one of the sentences */}
+          {brief.data.data.night && (
+            <p className="brief__night">
+              <Link to="/night">{brief.data.data.night} <span aria-hidden>→</span></Link>
+            </p>
+          )}
         </>
       )}
     </section>
