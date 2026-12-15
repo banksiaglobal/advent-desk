@@ -42,11 +42,16 @@ test('the slider of the map asks for a moment ahead and shows it as a forecast',
   // The list says where each one is by then
   await expect(page.locator('.map-list__then.is-here')).toHaveCount(1)
   await expect(page.locator('.map-list__then.is-late')).toHaveCount(1)
+  // What the forecast is made of, beside it; the one at the dock is a count on the warehouse
+  await expect(page.locator('.map-moment__note')).toHaveText(AHEAD.notes.moment)
+  await expect(page.locator('.truck-map__warehouse text')).toContainText('1 truck at the dock')
 
   await page.getByRole('button', { name: 'Back to now' }).click()
   await expect(page.locator('.map-moment__when')).toHaveText('Now')
   await expect(page.locator('.map-moment__summary')).toHaveCount(0)
   await expect(page.locator('.map-list__then')).toHaveCount(0)
+  await expect(page.locator('.map-moment__note')).toHaveCount(0)
+  await expect(page.locator('.truck-map__warehouse text')).not.toContainText('at the dock')
 })
 
 test('a moment the server refuses leaves the map at now and says why', async ({ page }) => {

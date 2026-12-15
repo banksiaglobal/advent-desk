@@ -40,15 +40,21 @@ export function SuppliersPage() {
       <PageHeader code="SUP" title="Suppliers" sample={sample}>
         On time means delivered on the committed day or earlier.
         {kpi && <> Below {kpi.watchingThreshold ?? 75}% is worth watching, below {kpi.warningThreshold ?? 50}% is a problem (thresholds of the SCO Business KPI <span className="mono">{kpi.name}</span>).</>}
+        {data.orderKpi && totals.ordersOnTimePct != null && <> An order is on time when every shipment that carried it was (SCO Business KPI <span className="mono">{data.orderKpi.name}</span>{data.orderKpi.source === 'sql' && ', counted by SQL while SCO has no answer'}).</>}
       </PageHeader>
 
-      <section className="stat-strip">
+      <section className={`stat-strip${totals.ordersOnTimePct != null ? ' stat-strip--4' : ''}`}>
         <Stat label="On time, all deliveries" value={fmtPct(totals.onTimePct)} sub={`${fmtInt(totals.onTime)} of ${fmtInt(totals.deliveries)}`} status={onTimeStatus(totals.onTimePct, kpi)}>
           <Garland pct={totals.onTimePct} status={onTimeStatus(totals.onTimePct, kpi)} bulbs={25} />
         </Stat>
         <Stat label={`On time, ${week.name} (${week.label})`} value={fmtPct(totals.weekOnTimePct)} sub={`${fmtInt(totals.weekOnTime)} of ${fmtInt(totals.weekDeliveries)}`} status={onTimeStatus(totals.weekOnTimePct, kpi)}>
           <Garland pct={totals.weekOnTimePct} status={onTimeStatus(totals.weekOnTimePct, kpi)} bulbs={25} />
         </Stat>
+        {totals.ordersOnTimePct != null && (
+          <Stat label="Orders on time" value={fmtPct(totals.ordersOnTimePct)} sub={`${fmtInt(totals.ordersOnTime ?? 0)} of ${fmtInt(totals.orders ?? 0)} closed orders`} status={onTimeStatus(totals.ordersOnTimePct, data.orderKpi ?? kpi)}>
+            <Garland pct={totals.ordersOnTimePct} status={onTimeStatus(totals.ordersOnTimePct, data.orderKpi ?? kpi)} bulbs={25} />
+          </Stat>
+        )}
         <Stat label="On the road now" value={fmtInt(onRoad)} sub={`${fmtInt(likelyLate)} past due or likely late`} status={likelyLate > onRoad / 2 ? 'warning' : likelyLate > 0 ? 'watching' : 'ok'} />
       </section>
 
@@ -94,13 +100,16 @@ export function SuppliersPage() {
 
 function SupplierTable({ list }: { list: SupplierList }) {
   const navigate = useNavigate()
-  const cols = { ['--cols' as string]: '16px 1.8fr 1.7fr 1.2fr 0.8fr 0.7fr 0.7fr 0.8fr' }
+  // Orders on time only when the server counts them
+  const orders = list.suppliers.some((s) => s.ordersOnTimePct != null)
+  const cols = { ['--cols' as string]: `16px 1.8fr 1.7fr${orders ? ' 1fr' : ''} 1.2fr 0.8fr 0.7fr 0.7fr 0.8fr` }
   return (
     <div className="grid-table sup-table">
       <div className="grid-table__row grid-table__row--head" style={cols}>
         <span />
         <span>Supplier</span>
         <span>On time</span>
+        {orders && <span>Orders</span>}
         <span>{list.week.label}</span>
         <span className="right">Avg late</span>
         <span className="right">Open POs</span>
@@ -125,6 +134,12 @@ function SupplierTable({ list }: { list: SupplierList }) {
             <Garland pct={s.onTimePct} status={onTimeStatus(s.onTimePct, list.kpi)} bulbs={16} />
             <span className="num mono">{fmtPct(s.onTimePct)}</span>
           </span>
+          {orders && (
+            <span className="sup-table__week">
+              <span className={`num mono sup-table__week-pct sup-table__week-pct--${onTimeStatus(s.ordersOnTimePct ?? 0, list.orderKpi ?? list.kpi)}`}>{s.ordersOnTimePct != null ? fmtPct(s.ordersOnTimePct) : '–'}</span>
+              <span className="muted">{s.ordersOnTime ?? 0} of {s.orders ?? 0}</span>
+            </span>
+          )}
           <span className="sup-table__week">
             <span className={`num mono sup-table__week-pct sup-table__week-pct--${onTimeStatus(s.weekOnTimePct, list.kpi)}`}>{fmtPct(s.weekOnTimePct)}</span>
             <span className="muted">{s.weekOnTime} of {s.weekDeliveries}</span>

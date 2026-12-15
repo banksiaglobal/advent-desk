@@ -242,7 +242,8 @@
     gap: var(--s2);
   }
 
-  .header__mode {
+  .header__mode,
+  .header__docs {
     display: none;
   }
 

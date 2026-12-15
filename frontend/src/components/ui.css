@@ -156,6 +156,13 @@
   margin-bottom: var(--s5);
 }
 
+/* Four numbers: two rows of two below a wide screen */
+.stat-strip--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+@media (max-width: 1180px) {
+  .stat-strip--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 @media (max-width: 860px) {
   .stat-strip {
     grid-template-columns: 1fr;

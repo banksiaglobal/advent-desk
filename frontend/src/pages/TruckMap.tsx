@@ -39,10 +39,6 @@ export function TruckMapPage() {
   // Another day of the desk has another range of moments: back to now
   const today = answer?.today
   useEffect(() => setAt(null), [today])
-  // A truck at the dock by then is not drawn on the map: they would all lie on the warehouse
-  const onMap = useMemo(
-    () => answer && (answer.forecast ? { ...answer, trucks: answer.trucks.filter((t) => !t.arrived?.expected) } : answer),
-    [answer])
 
   if (map.isError && !at) return <div className="page"><PageHeader code="MAP" title="Trucks on the road" /><ErrorState error={map.error} /></div>
   if (!map.data) return <div className="page"><Loading what="Finding the trucks" /></div>
@@ -69,7 +65,7 @@ export function TruckMapPage() {
         <section className="panel map-page__map">
           <MomentSlider map={m} at={at} onChange={ask} busy={map.isFetching && map.isPlaceholderData} refused={refused} />
           <LayerToggles data={m} layers={layers} onChange={setLayers} />
-          <TruckMapView data={onMap ?? m} layers={layers} selected={chosen} onSelect={(id) => choose(id === chosen ? null : id)} popup={(t) => <TruckBrief truck={t} />} />
+          <TruckMapView data={m} layers={layers} selected={chosen} onSelect={(id) => choose(id === chosen ? null : id)} popup={(t) => <TruckBrief truck={t} />} />
           {m.map?.state === 'no-key' && (
             <p className="map-page__nokey muted">The server has no key of Google Maps, so this is a plain chart of the coordinates.</p>
           )}
@@ -161,6 +157,7 @@ function MomentSlider({ map: m, at, onChange, busy, refused }: {
         onChange={(e) => setDraft(Number(e.target.value))} />
       <div className="map-moment__ends muted"><span>Now</span><span>{fmtDay(m.horizon)}</span></div>
       {forecast && m.moment && <p className="map-moment__summary">{m.moment.summary}</p>}
+      {forecast && m.notes.moment && <p className="map-moment__note muted">{m.notes.moment}</p>}
       {refused && <p className="map-moment__refused" role="alert">The server did not give that moment: {refused}</p>}
     </div>
   )
@@ -226,6 +223,13 @@ function TruckCard({ truck: t, onClose }: { truck: MapTruck; onClose: () => void
         {t.route && <><dt>Way</dt><dd>{wayText(t.route)}</dd></>}
       </dl>
 
+      {t.slack && (
+        <p className={`truck-card__slack${t.slackDays != null && t.slackDays <= 3 ? ' is-tight' : ''}`}>
+          {t.slackDays != null && <strong className="num">{plural(t.slackDays, 'day')} to spare</strong>}
+          <span>{t.slack}</span>
+        </p>
+      )}
+
       <h3>Carries</h3>
       <ul className="truck-card__cargo">
         {t.cargo.map((c) => <li key={c.item}><span>{c.itemName}</span><span className="num">{fmtInt(c.quantity)}</span></li>)}
@@ -254,7 +258,6 @@ function MapNotes({ map: m }: { map: TruckMap }) {
         <li>{n.position}</li>
         <li>{n.forecast}</li>
         <li>{n.price}</li>
-        {m.forecast && n.moment && <li>{n.moment}</li>}
         {m.counts.withoutPlace > 0 && <li>{plural(m.counts.withoutPlace, 'truck')} without a place: in the list, not on the map.</li>}
         <li>Positions for {fmtMoment(m.at)}.{m.map?.attribution && ` ${m.map.attribution}`}</li>
       </ul>

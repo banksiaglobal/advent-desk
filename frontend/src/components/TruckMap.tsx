@@ -48,6 +48,10 @@ function roadsOf(data: TruckMap): Map<string, google.maps.LatLng[]> {
   return roads
 }
 
+/** On a forecast, a truck at the dock by then is drawn as a count on the warehouse, not as a dot on it */
+const atDock = (data: TruckMap, t: MapTruck) => !!data.forecast && !!t.arrived?.expected
+const dockText = (n: number) => `${plural(n, 'truck')} at the dock`
+
 const whereNow = (t: MapTruck) => (t.position?.expected ?? t.position?.planned ?? null) as Point | null
 
 /** Where it should be by its plan, when that is not where the forecast puts it */
@@ -240,7 +244,7 @@ function GoogleTruckMap({ data, layers, mapsKey, selected, focus, onSelect, onSu
     const roads = roadsOf(data)
     for (const t of data.trucks) {
       const tone = truckTone(t)
-      if (!layers[tone]) continue
+      if (!layers[tone] || atDock(data, t)) continue
       const on = t.id === selected
       // The whole road of its place; its 48 points when the place has none
       const road = isRoad(t) && t.origin ? roads.get(`${t.supplierId}@${t.origin.locationId}`) : undefined
@@ -286,7 +290,12 @@ function GoogleTruckMap({ data, layers, mapsKey, selected, focus, onSelect, onSu
     }
     if (data.warehouse) {
       const w = data.warehouse
-      bulbs.push({ key: 'warehouse', at: [w.lat, w.lon], kind: 'warehouse', z: 100, title: `${w.name}, ${w.city}` })
+      const docked = data.trucks.filter((t) => layers[truckTone(t)] && atDock(data, t)).length
+      bulbs.push({
+        key: 'warehouse', at: [w.lat, w.lon], kind: 'warehouse', z: 100,
+        title: `${w.name}, ${w.city}${docked ? `: ${dockText(docked)} by then` : ''}`,
+        label: docked && !compact ? dockText(docked) : undefined,
+      })
     }
     drawn.push(bulbLayer(map, bulbs))
     return () => drawn.forEach((d) => d.setMap(null))
@@ -421,7 +430,9 @@ function SchemeMap({ data, layers, selected, focus, onSelect, onSupplier, onAnch
   const { h, xy } = frame
   const line = (pts: Point[]) => pts.map((p) => xy(p).map((n) => n.toFixed(1)).join(',')).join(' ')
   // The chosen one is drawn last, on top
-  const trucks = data.trucks.filter((t) => layers[truckTone(t)]).sort((a, b) => Number(a.id === selected) - Number(b.id === selected))
+  const shown = data.trucks.filter((t) => layers[truckTone(t)])
+  const docked = shown.filter((t) => atDock(data, t)).length
+  const trucks = shown.filter((t) => !atDock(data, t)).sort((a, b) => Number(a.id === selected) - Number(b.id === selected))
 
   return (
     <svg ref={svg} onClick={compact || !onSelect ? undefined : () => onSelect(null)} className={`truck-map truck-map--scheme${compact ? ' truck-map--compact' : ''}`} viewBox={`0 0 ${W} ${h}`} role="img" aria-label="Map of the trucks on the road">
@@ -471,8 +482,8 @@ function SchemeMap({ data, layers, selected, focus, onSelect, onSupplier, onAnch
         const [x, y] = xy([data.warehouse.lat, data.warehouse.lon])
         return (
           <g className="truck-map__warehouse">
-            <circle cx={x} cy={y} r={11}><title>{`${data.warehouse.name}, ${data.warehouse.city}`}</title></circle>
-            {!compact && <text x={x} y={y + 30}>{data.warehouse.city}</text>}
+            <circle cx={x} cy={y} r={11}><title>{`${data.warehouse.name}, ${data.warehouse.city}${docked ? `: ${dockText(docked)} by then` : ''}`}</title></circle>
+            {!compact && <text x={x} y={y + 30}>{data.warehouse.city}{docked ? ` · ${dockText(docked)}` : ''}</text>}
           </g>
         )
       })()}
