@@ -1,0 +1,278 @@
+/* The trucks on the road, big */
+.map-page__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: var(--s5);
+  align-items: start;
+  margin-top: var(--s6);
+}
+
+.map-page__side {
+  max-height: 720px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+@media (max-width: 960px) {
+  .map-page__body {
+    grid-template-columns: 1fr;
+  }
+
+  .map-page__side {
+    max-height: none;
+  }
+}
+
+/* The trucks to watch first */
+.map-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.map-list__item {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  width: 100%;
+  padding: var(--s3) var(--s2);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.map-list__item:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.map-list__item.is-on {
+  background: rgba(255, 122, 92, 0.1);
+  box-shadow: inset 3px 0 0 var(--coral);
+}
+
+.map-list__dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--mint);
+}
+
+.map-list__item--late .map-list__dot { background: var(--red); box-shadow: 0 0 8px var(--red); }
+.map-list__item--risk .map-list__dot { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+
+.map-list__who {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+}
+
+.map-list__who .muted {
+  font-size: 12.5px;
+}
+
+.map-list__tone {
+  flex: none;
+  font-size: 12px;
+  color: var(--ink-mute);
+}
+
+.map-list__item--late .map-list__tone { color: var(--red); }
+.map-list__item--risk .map-list__tone { color: var(--amber); }
+
+/* Where it is by the moment of a forecast, under its state */
+.map-list__tone { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.map-list__then { font-size: 11px; color: var(--ink-mute); white-space: nowrap; }
+.map-list__then.is-here { color: var(--mint); }
+.map-list__then.is-late { color: var(--red); }
+
+/* The moment of the map: now, or a forecast ahead */
+.map-moment {
+  margin-bottom: var(--s3);
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.map-moment.is-forecast { border-color: rgba(255, 200, 97, 0.45); background: rgba(255, 200, 97, 0.05); }
+.map-moment__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  min-height: var(--control-h-small);
+}
+.map-moment__when { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.map-moment__head .btn { flex: none; white-space: nowrap; }
+.map-moment__tag {
+  margin-left: var(--s2);
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--amber);
+  background: rgba(255, 200, 97, 0.14);
+}
+.map-moment__range { width: 100%; margin: var(--s2) 0 0; accent-color: var(--coral); }
+.map-moment__ends { display: flex; justify-content: space-between; font-size: 12px; }
+.map-moment__summary { margin: var(--s2) 0 0; font-size: 13px; color: var(--ink-soft); }
+.map-moment__refused { margin: var(--s2) 0 0; font-size: 13px; color: var(--red); }
+
+/* The popup beside a truck on the map: short */
+.truck-brief {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: var(--s8);
+  font-size: 13px;
+}
+
+.truck-brief__who {
+  font-size: 15px;
+}
+
+/* Everything about the truck chosen, beside the map */
+.truck-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+}
+
+.truck-card__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--s3);
+}
+
+.truck-card__head h2 {
+  margin: var(--s1) 0;
+}
+
+.truck-card__tone {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--mint);
+}
+
+.truck-card__tone--late { color: var(--red); }
+.truck-card__tone--risk { color: var(--amber); }
+
+.truck-card__close {
+  flex: none;
+  width: var(--control-h-small);
+  height: var(--control-h-small);
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink-soft);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.truck-card__close:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.truck-card__risk {
+  margin: 0;
+  padding: var(--s3);
+  border-radius: var(--radius-s);
+  background: rgba(255, 77, 94, 0.08);
+  font-size: 14px;
+}
+
+.truck-card--risk .truck-card__risk {
+  background: rgba(255, 200, 97, 0.08);
+}
+
+.truck-card__facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--s1) var(--s4);
+  margin: 0;
+  font-size: 14px;
+}
+
+.truck-card__facts dt {
+  color: var(--ink-mute);
+}
+
+.truck-card__facts dd {
+  margin: 0;
+}
+
+.truck-card__late {
+  color: var(--red);
+  white-space: nowrap;
+}
+
+.truck-card h3 {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.truck-card__cargo {
+  margin: calc(-1 * var(--s2)) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+
+.truck-card__cargo li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding: var(--s1) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.truck-card__lost {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  font-size: 13px;
+}
+
+.truck-card__lost strong {
+  font-size: 18px;
+  color: var(--coral);
+}
+
+.truck-card .btn {
+  align-self: flex-start;
+}
+
+.map-page__nokey {
+  margin: var(--s3) 0 0;
+  font-size: 13px;
+}
+
+/* What on the map is data and what is drawn */
+.map-notes {
+  margin-top: var(--s4);
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.map-notes summary {
+  cursor: pointer;
+  color: var(--ink);
+}
+
+.map-notes ul {
+  margin: var(--s2) 0 0;
+  padding-left: var(--s5);
+}

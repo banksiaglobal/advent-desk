@@ -1,0 +1,338 @@
+/* The trucks on the road on a map */
+.truck-map {
+  display: block;
+  width: 100%;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: radial-gradient(ellipse at 50% 40%, rgba(61, 63, 138, 0.35), transparent 70%), var(--night-900);
+}
+
+.truck-map--google {
+  height: 560px;
+  overflow: hidden;
+}
+
+.truck-map--google.truck-map--compact {
+  height: 260px;
+}
+
+/* On a phone the country is wide and low: so is the map */
+@media (max-width: 720px) {
+  .truck-map--google {
+    height: 340px;
+  }
+
+  .truck-map--google.truck-map--compact {
+    height: 220px;
+  }
+}
+
+.truck-map--scheme {
+  height: auto;
+  max-height: 560px;
+}
+
+.truck-map--scheme.truck-map--compact {
+  max-height: 260px;
+}
+
+.truck-map--empty {
+  display: grid;
+  place-items: center;
+  min-height: 200px;
+  padding: var(--s6);
+}
+
+.truck-map__way {
+  fill: none;
+  stroke-width: 2;
+  stroke-opacity: 0.45;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.truck-map__way--late { stroke: var(--red); }
+.truck-map__way--risk { stroke: var(--amber); }
+.truck-map__way--ok { stroke: var(--mint); }
+.truck-map__way.is-dim { stroke-opacity: 0.15; }
+.truck-map__way.is-on { stroke-opacity: 0.95; stroke-width: 4; }
+
+.truck-map__supplier circle {
+  fill: var(--ice);
+  stroke: var(--night-900);
+  stroke-width: 2;
+  filter: drop-shadow(0 0 6px rgba(143, 211, 255, 0.7));
+}
+
+.truck-map__warehouse circle {
+  fill: var(--coral);
+  stroke: var(--paper);
+  stroke-width: 2;
+  filter: drop-shadow(0 0 10px rgba(255, 122, 92, 0.8));
+}
+
+.truck-map text {
+  fill: var(--ink-soft);
+  font: 500 15px var(--font-sans);
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: var(--night-900);
+  stroke-width: 4px;
+}
+
+.truck-map__truck {
+  stroke: var(--night-900);
+  stroke-width: 2;
+}
+
+.truck-map__truck--late { fill: var(--red); filter: drop-shadow(0 0 6px rgba(255, 77, 94, 0.8)); }
+.truck-map__truck--risk { fill: var(--amber); filter: drop-shadow(0 0 6px rgba(255, 200, 97, 0.7)); }
+.truck-map__truck--ok { fill: var(--mint); }
+.truck-map__truck.is-on { stroke: var(--ink); stroke-width: 3; }
+
+/* The dots of the scheme glow too */
+.truck-map__truck--ok { filter: drop-shadow(0 0 5px rgba(127, 224, 181, 0.7)); }
+.truck-map--scheme:not(.truck-map--compact) .truck-map__truck,
+.truck-map--scheme:not(.truck-map--compact) .truck-map__supplier { cursor: pointer; }
+
+/* Plan against forecast: hollow where the plan puts the truck, dashed to the forecast */
+.truck-map__plan line {
+  stroke-width: 2;
+  stroke-dasharray: 4 5;
+}
+
+.truck-map__plan circle {
+  fill: none;
+  stroke-width: 2;
+}
+
+.truck-map__plan--late line, .truck-map__plan--late circle { stroke: var(--red); }
+.truck-map__plan--risk line, .truck-map__plan--risk circle { stroke: var(--amber); }
+.truck-map__plan--ok line, .truck-map__plan--ok circle { stroke: var(--mint); }
+
+/* The layers, as chips that are also the legend */
+.map-layers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin-bottom: var(--s3);
+  font-size: 13px;
+}
+
+.map-layers__fixed,
+.map-layers__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: var(--control-h-chip);
+  padding: 0 var(--s3);
+  border-radius: 999px;
+  color: var(--ink-soft);
+}
+
+.map-layers__chip {
+  border: 1px solid var(--line);
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.map-layers__chip:hover {
+  border-color: var(--line-strong);
+}
+
+.map-layers__chip.is-on {
+  border-color: var(--line-strong);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink);
+}
+
+.map-layers__chip:not(.is-on) i {
+  opacity: 0.35;
+}
+
+.map-layers__n {
+  color: var(--ink-mute);
+}
+
+.map-layers i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.map-layers .is-warehouse { background: var(--coral); }
+.map-layers .is-suppliers { background: var(--ice); }
+.map-layers .is-late { background: var(--red); }
+.map-layers .is-risk { background: var(--amber); }
+.map-layers .is-ok { background: var(--mint); }
+.map-layers .is-plan { border: 2px dashed var(--ink-soft); }
+
+/* The preview on Suppliers */
+.map-preview {
+  position: relative;
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+.map-preview:hover .truck-map {
+  border-color: var(--line-strong);
+}
+
+.map-preview__foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s3);
+  margin-top: var(--s3);
+}
+
+/* The popup beside the chosen truck: see-through coral, as the popup of a coupon */
+.truck-map-wrap {
+  position: relative;
+}
+
+.map-popup {
+  position: absolute;
+  z-index: 5;
+  width: min(240px, calc(100% - 16px));
+  padding: var(--s3) var(--s4);
+  border-radius: var(--radius);
+  background: linear-gradient(rgba(255, 122, 92, 0.16), rgba(255, 122, 92, 0.16)), rgba(14, 20, 48, 0.78);
+  box-shadow: inset 0 0 0 1px rgba(255, 122, 92, 0.5), var(--shadow-card);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.map-popup__close {
+  position: absolute;
+  top: var(--s2);
+  right: var(--s2);
+  width: var(--control-h-small);
+  height: var(--control-h-small);
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink-soft);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.map-popup__close:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* The popup beside a supplier */
+.supplier-brief {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding-right: var(--s8);
+  font-size: 13px;
+}
+
+.supplier-brief__kind {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ice);
+}
+
+.supplier-brief__who {
+  font-size: 15px;
+}
+
+.supplier-brief__tones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--s3);
+  margin: var(--s1) 0 var(--s2);
+  padding: 0;
+  list-style: none;
+}
+
+.supplier-brief__tones li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.supplier-brief__tones i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.supplier-brief__tones .is-late { background: var(--red); }
+.supplier-brief__tones .is-risk { background: var(--amber); }
+.supplier-brief__tones .is-ok { background: var(--mint); }
+
+/* ---------- The bulbs of the garland, over the Google map: lit, not blinking ---------- */
+
+.map-bulb {
+  --size: 12px;
+  --bulb: var(--mint);
+  --bulb-halo: rgba(127, 224, 181, 0.45);
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  /* A target larger than the light */
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.map-bulb.is-still { pointer-events: none; cursor: default; }
+
+.map-bulb__light {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--size);
+  height: var(--size);
+  margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
+  border-radius: 50%;
+  /* A glass bulb: a bright spot up left, the colour around it */
+  background: radial-gradient(circle at 35% 30%, #fff 0 12%, var(--bulb) 45%);
+  box-shadow: 0 0 3px 0 var(--bulb), 0 0 8px 2px var(--bulb-halo);
+}
+
+.map-bulb--late { --bulb: var(--red); --bulb-halo: rgba(255, 77, 94, 0.55); }
+.map-bulb--risk { --bulb: var(--amber); --bulb-halo: rgba(255, 200, 97, 0.5); }
+.map-bulb--supplier { --size: 10px; --bulb: var(--ice); --bulb-halo: rgba(143, 211, 255, 0.4); }
+.map-bulb--warehouse { --size: 18px; --bulb: var(--coral); --bulb-halo: rgba(255, 122, 92, 0.6); }
+.map-bulb.is-on { z-index: 60 !important; }
+.map-bulb.is-on .map-bulb__light {
+  --size: 18px;
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.map-bulb:focus-visible { outline: none; }
+.map-bulb:focus-visible .map-bulb__light { outline: 2px solid var(--coral); outline-offset: 3px; }
+
+.map-bulb__label {
+  position: absolute;
+  left: 50%;
+  top: 22px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-soft);
+  text-shadow: 0 0 3px #0e1430, 0 0 3px #0e1430;
+  pointer-events: none;
+}

@@ -64,3 +64,8 @@ export type PortfolioChoice = S['PortfolioChoice']
 export type PortfolioCurve = S['PortfolioCurve']
 export type PortfolioAction = S['PortfolioAction']
 export type PortfolioSaved = S['PortfolioSaved']
+
+export type TruckMap = S['TruckMap']
+export type MapTruck = S['MapTruck']
+export type MapPlace = S['MapPlace']
+export type MapSupplier = S['TruckMap']['suppliers'][number]

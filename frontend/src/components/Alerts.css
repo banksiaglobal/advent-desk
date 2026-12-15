@@ -210,6 +210,8 @@
 /* While you were away, on Today: spaced from the game below as the game is from the brief */
 .away {
   display: grid;
+  /* As narrow as the screen: the content never widens the page */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s3);
   margin-bottom: var(--s6);
 }
@@ -237,7 +239,7 @@
 
 .away__list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
   gap: var(--s3);
 }
 
@@ -336,6 +338,11 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s2) var(--s3);
+}
+
+.channel__locked {
+  font-size: 13px;
+  color: var(--ink-mute);
 }
 
 .thresholds__done,
