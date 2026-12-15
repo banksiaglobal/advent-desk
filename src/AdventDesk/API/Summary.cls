@@ -6,7 +6,11 @@ Class AdventDesk.API.Summary Extends AdventDesk.API.Base
 
 ClassMethod Get() As %Status
 {
-    quit ..Send(##class(AdventDesk.Summary.Brief).Body())
+    set body = ##class(AdventDesk.Summary.Brief).Body()
+    // One line on the night shift, apart from the sentences: their numbers are
+    // checked against the Today screen, and this line is not from it
+    do ##class(AdventDesk.API.Shipments).SetOrNull(body, "night", ##class(AdventDesk.Night.Shift).Line())
+    quit ..Send(body)
 }
 
 }

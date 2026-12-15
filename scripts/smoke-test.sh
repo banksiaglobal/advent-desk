@@ -1064,6 +1064,28 @@ if [ -n "${PROMISE_ISSUE:-}" ]; then
   fi
 fi
 
+# The night shift: the journal, the policy and what it never allows. Nothing here
+# changes anything: every change below is one the desk refuses.
+check "/night" 200 "{\"today\":\"$TODAY\",\"night\":\"$TODAY\",\"preview\":false,\"counts\":{\"done\":" '"actions":[' '"headline":"' '"line":"' '"policy":{"levels":{"truck.issue":"' '"kinds":[{"kind":"truck.issue","level":"'
+check "/night?night=soon" 400 "'night' is a date, YYYY-MM-DD."
+check "/night?night=2000-01-01" 200 '"night":"2000-01-01"' '"actions":[]' '"headline":"The night shift has not run for this day yet."' '"line":""'
+if [ -n "$AHEAD" ]; then
+  check "/night?today=$AHEAD" 200 "{\"today\":\"$AHEAD\",\"night\":\"$AHEAD\",\"preview\":true," '"ranAt":null' '"headline":"On this day the desk would '
+  [ "$(count_of "/night?today=$AHEAD" '"status":"planned"')" = "$(curl -s -u "$AUTH" "$BASE/night?today=$AHEAD" | sed -n 's/.*"planned":\([0-9]*\)}.*/\1/p')" ] || { echo "FAIL /night?today=$AHEAD: the planned actions and their count differ"; FAILED=1; }
+fi
+check "/night/policy" 200 '{"levels":{"truck.issue":"' '"kinds":[{"kind":"truck.issue","level":"' '"default":"auto","allowed":["auto","sign","off"]' '"kind":"lot.writeoff","level":"' '"allowed":["sign","off"]' '"never":"Expired lots are never written off without a person' '"never":"A letter to a store never leaves without a person' '"letters":{"leave":'
+POLICY="$(curl -s -u "$AUTH" "$BASE/night/policy")"
+METHOD=PUT send "/night/policy" '{"levels":{"lot.writeoff":"auto"}}' 400 'Expired lots are never written off without a person: the level of lot.writeoff is sign or off.'
+METHOD=PUT send "/night/policy" '{"levels":{"truck.issue":"sign","store.letter":"auto"}}' 400 'A letter to a store never leaves without a person: the level of store.letter is sign or off.'
+METHOD=PUT send "/night/policy" '{"levels":{"truck.wash":"auto"}}' 400 "'truck.wash' is no kind of action."
+METHOD=PUT send "/night/policy" '{"levels":{"truck.issue":"always"}}' 400 'The level of truck.issue is one of: auto, sign, off.'
+METHOD=PUT send "/night/policy" '[]' 400 "The body is a JSON object with 'levels'"
+[ "$(curl -s -u "$AUTH" "$BASE/night/policy")" = "$POLICY" ] || { echo "FAIL /night/policy: a refused change was stored"; FAILED=1; }
+send "/night/run?today=$TODAY" '' 400 "'today' looks at a later day and changes nothing"
+send "/night/actions/999999999/approve" '' 404 'The journal of the night shift has no action 999999999.'
+send "/night/actions/soon/cancel" '' 404 'The journal of the night shift has no action soon.'
+check "/summary" 200 '"night":'
+
 # The supplier answers himself. Nothing is configured to reach a supplier on this stack
 # and no simulator answers, so the desk holds the links: one question is answered
 # through the door of the suppliers, as a supplier would, and one is left alone until
@@ -1172,6 +1194,90 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
       send "/alerts/read" '{"all":true}' 200 '"unread":0'
     fi
   fi
+fi
+
+# The night shift, run by hand. For the test the desk does nothing by itself: every
+# kind waits for a signature, so the run changes nothing until the test signs. One
+# action is rejected, a letter is approved and taken back, an issue for a truck is
+# logged and withdrawn; the expired lots are left alone.
+if [ "${SMOKE_WRITE:-}" = "1" ]; then
+  echo "SMOKE_WRITE=1: the night shift at $BASE"
+  LAST_EVENT="$(curl -s -u "$AUTH" "$BASE/events" | sed -n 's/^{"lastId":\([0-9]*\),"events":\[\]}$/\1/p')"
+  METHOD=PUT send "/night/policy" '{"levels":{"truck.issue":"sign","truck.ask":"sign"}}' 200 '{"levels":{"truck.issue":"sign","truck.ask":"sign","lot.writeoff":"'
+  ANSWER="$(curl -s -u "$AUTH" -X POST "$BASE/night/run")"
+  MADE="$(sed -n 's/.*"run":{"made":\([0-9]*\),"done":0,"awaiting":\([0-9]*\),"failed":0,.*/\1 \2/p' <<<"$ANSWER")"
+  read -r MADE WAITING <<<"$MADE"
+  if [ -z "${MADE:-}" ] || [ "$MADE" != "${WAITING:-}" ] || ! grep -qF '"ranAt":"20' <<<"$ANSWER"; then
+    echo "FAIL POST /night/run: $(cut -c1-300 <<<"$ANSWER")"; FAILED=1
+  else
+    echo "ok   POST /night/run: $MADE action(s), all prepared for a signature"
+    send "/night/run" '' 200 '"run":{"made":0,"done":0,"awaiting":0,"failed":0,"closed":0}'
+    if [ "$MADE" != "0" ]; then
+      # On a stack whose night shift has run already (the daily task, or a run by
+      # hand before this test) the report counts what was done then as well
+      DID="nothing itself"
+      grep -qF '"counts":{"done":0,' <<<"$ANSWER" || DID=""
+      check "/night" 200 '"status":"awaiting","nightOf":"'"$TODAY"'"' '"can":{"approve":true,"reject":true,"cancel":false}' "\"headline\":\"While the desk was closed it did $DID"
+      check "/summary" 200 "\"night\":\"Night shift: the desk did $DID"
+      check "/events?after=$LAST_EVENT&limit=200" 200 "\"type\":\"night.report\",\"title\":\"Night shift: the desk did $DID" "\"target\":\"today\",\"params\":{\"night\":\"$TODAY\"}"
+    fi
+    NIGHT="$(curl -s -u "$AUTH" "$BASE/night")"
+    action_of() { grep -o "{\"id\":[0-9]*,\"kind\":\"$1\",\"level\":\"sign\",\"status\":\"awaiting\"" <<<"$NIGHT" | sed -n '1s/{"id":\([0-9]*\),.*/\1/p'; }
+    LETTER="$(action_of store.letter)"; ISSUE="$(action_of truck.issue)"; LOTS="$(action_of lot.writeoff)"
+    if [ -n "$LOTS" ]; then
+      check "/night" 200 "{\"id\":$LOTS,\"kind\":\"lot.writeoff\",\"level\":\"sign\",\"status\":\"awaiting\"" '"what":"Write off ' 'Expired lots are never written off without a person.' '"impact":{"currency":"USD","display":"Safety first","baskets":null,"revenue":null}' '"lots":["'
+      send "/night/actions/$LOTS/cancel" '' 409 'Nothing was done yet, so there is nothing to take back: reject it instead.'
+    else
+      echo "ok   /night: no expired lot on the shelves, nothing to write off"
+    fi
+    if [ -n "$LETTER" ]; then
+      check "/night" 200 "{\"id\":$LETTER,\"kind\":\"store.letter\",\"level\":\"sign\",\"status\":\"awaiting\"" '"what":"Write to ' '"letter":{"toName":"' '"subject":"Your order for ' '"sent":false' '"target":"baskets"'
+      send "/night/actions/$LETTER/approve" '' 200 "{\"id\":$LETTER,\"kind\":\"store.letter\",\"level\":\"sign\",\"status\":\"approved\"" '"result":"Approved. No letter leaves this server: it stays a draft."' '"decidedBy":"' '"can":{"approve":false,"reject":false,"cancel":true}'
+      send "/night/actions/$LETTER/approve" '' 409 "Action $LETTER does not wait for a signature: it is approved."
+      send "/night/actions/$LETTER/cancel" '' 200 "{\"id\":$LETTER,\"kind\":\"store.letter\",\"level\":\"sign\",\"status\":\"cancelled\"" 'Taken back: the letter is withdrawn, it was never sent.' '"cancelledBy":"' '"can":{"approve":false,"reject":false,"cancel":false}'
+      send "/night/actions/$LETTER/cancel" '' 409 "Action $LETTER is cancelled: there is nothing to take back."
+      SECOND="$(grep -o '{"id":[0-9]*,"kind":"store.letter","level":"sign","status":"awaiting"' <<<"$NIGHT" | sed -n '2s/{"id":\([0-9]*\),.*/\1/p')"
+      if [ -n "$SECOND" ]; then
+        send "/night/actions/$SECOND/reject" '' 200 "{\"id\":$SECOND,\"kind\":\"store.letter\",\"level\":\"sign\",\"status\":\"rejected\"" '"result":"Rejected: the desk leaves it alone and does not propose it again."'
+        send "/night/actions/$SECOND/reject" '' 409 "Action $SECOND does not wait for a signature: it is rejected."
+        send "/night/actions/$SECOND/cancel" '' 409 "Action $SECOND is rejected: there is nothing to take back."
+      fi
+    else
+      echo "ok   /night: no basket is short, no letter to write"
+    fi
+    if [ -n "$ISSUE" ]; then
+      check "/night" 200 "{\"id\":$ISSUE,\"kind\":\"truck.issue\",\"level\":\"sign\",\"status\":\"awaiting\"" '"what":"Log an issue in SCO: the truck ' 'and SCO Issue Management has no open issue about it.' '"target":"suppliers","params":{"supplier":"'
+      ANSWER="$(curl -s -u "$AUTH" -X POST "$BASE/night/actions/$ISSUE/approve")"
+      LOGGED="$(sed -n 's/.*"status":"approved".*"result":"Issue \([A-Za-z0-9-]*\) is in SCO Issue Management\.".*/\1/p' <<<"$ANSWER")"
+      if [ -z "$LOGGED" ] || ! grep -qF "\"issueId\":\"$LOGGED\"" <<<"$ANSWER"; then
+        echo "FAIL POST /night/actions/$ISSUE/approve: $(cut -c1-300 <<<"$ANSWER")"; FAILED=1
+      else
+        echo "ok   POST /night/actions/$ISSUE/approve: issue $LOGGED is in SCO"
+        check "/api/SC/scdata/v1/issues/$LOGGED" 200 '"impactedObjectType":"SupplyShipment"' '"status":"open"'
+        # SCO closes no issue while it analyses it: the desk says so, and the test waits
+        TAKEN=""
+        for attempt in $(seq 1 80); do
+          ANSWER="$(curl -s -u "$AUTH" -X POST "$BASE/night/actions/$ISSUE/cancel")"
+          if grep -qF '"status":"cancelled"' <<<"$ANSWER"; then TAKEN=1; break; fi
+          grep -qF "SCO is still analysing issue $LOGGED" <<<"$ANSWER" || break
+          sleep 3
+        done
+        if [ -n "$TAKEN" ]; then
+          echo "ok   POST /night/actions/$ISSUE/cancel: issue $LOGGED is withdrawn"
+          check "/api/SC/scdata/v1/issues/$LOGGED" 200 '"status":"closed"' '"resolutionNote":"Withdrawn by '
+          send "/night/actions/$ISSUE/cancel" '' 409 "Action $ISSUE is cancelled: there is nothing to take back."
+        elif grep -qF "SCO is still analysing issue $LOGGED" <<<"$ANSWER"; then
+          echo "ok   POST /night/actions/$ISSUE/cancel: the analysis of $LOGGED still waits behind the others in the production"
+        else
+          echo "FAIL POST /night/actions/$ISSUE/cancel: $(cut -c1-300 <<<"$ANSWER")"; FAILED=1
+        fi
+      fi
+    else
+      echo "ok   /night: no truck at risk holds baskets without an open issue"
+    fi
+    send "/night/run" '' 200 '"run":{"made":0,"done":0,"awaiting":0,"failed":0,"closed":0}'
+  fi
+  METHOD=PUT send "/night/policy" '{"levels":{"truck.issue":null,"truck.ask":null}}' 200 '{"levels":{"truck.issue":"auto","truck.ask":"'
 fi
 
 if [ "$FAILED" = "0" ]; then echo "SMOKE_TEST=OK"; else echo "SMOKE_TEST=FAILED"; exit 1; fi

@@ -706,6 +706,168 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/night": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The report of the night, what the desk did itself and what waits for a signature
+         * @description The journal of the night of the application date, or of `night`, in the
+         *     order the actions were made, and with it everything from the nights before
+         *     that still waits for a signature. `headline` says it in a sentence, `line`
+         *     in the one line the morning brief (`GET /summary`, `night`), the PDF report
+         *     and the event `night.report` carry.
+         *
+         *     The night shift runs by itself every night, after the daily feed, and by
+         *     hand with `POST /night/run`. What it has done or proposed once it does not
+         *     do or propose again: a cause has one action, also after it was rejected or
+         *     taken back.
+         *
+         *     With `?today=` (a later day) or a played scenario nothing is read from the
+         *     journal: `actions` is what the desk would do on that day, each with
+         *     `status: planned` and no id, and nothing is stored.
+         */
+        get: operations["getNight"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/night/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run the night shift now
+         * @description What the nightly task does, by hand: the desk looks at the day and makes the
+         *     actions its policy allows. Safe to repeat: a second run of the same day
+         *     finds every cause in the journal and adds nothing (`run.made: 0`). No body.
+         *     At most 20 runs a day (UTC) by hand. Not with `?today=`, which changes
+         *     nothing, and not while a scenario is played.
+         *
+         *     The run also tidies up after itself: an issue the desk logged for a truck
+         *     that has arrived since is closed (`run.closed`).
+         */
+        post: operations["runNight"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/night/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the desk may do by itself, kind by kind */
+        get: operations["getNightPolicy"];
+        /**
+         * Change what the desk may do by itself
+         * @description The kinds that are named change; `null` puts a kind back to its default.
+         *     Nothing changes when anything in the body is wrong. `lot.writeoff` and
+         *     `store.letter` take `sign` or `off` only: `auto` is refused with `400`.
+         *     With `truck.ask` on `auto` the rounds of the production ask the suppliers
+         *     of the trucks at risk by themselves (`GET /supplier-requests`,
+         *     `settings.autoAsk`); the desk needs a way to reach them for that.
+         */
+        put: operations["setNightPolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/night/actions/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign an action the desk prepared, and it is done
+         * @description For an action with `status: awaiting`. The desk does it now, on the
+         *     authority of the account that signs, and `result` says what came of it:
+         *     `truck.issue` logs the issue in SCO, `truck.ask` sends the question to the
+         *     supplier (or makes one whose link you hold when nothing reaches a supplier
+         *     from this server), `lot.writeoff` writes off the lots of the proposal that
+         *     are still expired and on the shelves, as `POST /writeoff` does, and
+         *     `store.letter` sends the letter by the e-mail channel of the alerts where
+         *     the server was told to (`GET /night/policy`, `letters.leave`), and keeps it
+         *     a draft anywhere else. `status` is `approved`, or `failed` when the desk
+         *     could not do it. No body.
+         */
+        post: operations["approveNightAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/night/actions/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign an action the desk prepared as not to be done
+         * @description For an action with `status: awaiting`. Nothing is done, and the desk does
+         *     not propose the same again. No body.
+         */
+        post: operations["rejectNightAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/night/actions/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take back what was done, where that is honestly possible
+         * @description For an action with `can.cancel: true`; `undo` of the action says in a
+         *     sentence what taking back means, or why it cannot be. An issue the desk
+         *     logged is closed in SCO with a note of who withdrew it, while it is open. A
+         *     letter that was approved and never sent is withdrawn. A question that has
+         *     left, a write-off and a letter that was sent cannot be taken back, and the
+         *     answer is `409` with the reason. SCO closes no issue while it analyses it:
+         *     that is a `409` too, for a minute or two. No body.
+         */
+        post: operations["cancelNightAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reply/{token}": {
         parameters: {
             query?: never;
@@ -1831,6 +1993,14 @@ export interface components {
             generatedAt: string;
             /** @description True when the brief was written earlier and the numbers have not changed since */
             cached: boolean;
+            /**
+             * @description One line on the night shift (`GET /night`, `line`), as "Night shift: the
+             *     desk did 1 thing itself, 7 things wait for a signature."; null when its
+             *     journal has nothing for the day. Apart from the sentences: it is not
+             *     from the Today screen. In every answer; not in `required` because the
+             *     first example is older than it is.
+             */
+            night?: string | null;
         };
         Item: {
             id: string;
@@ -2850,6 +3020,222 @@ export interface components {
             /** @example Kept 3 of 4 promises. Names a day 1.5 days after the committed one on average. Answered 4 of 5 questions of the desk, silent once. */
             verdict: string;
         };
+        /**
+         * @description auto: the desk does it itself and writes it into the journal. sign: the desk prepares it, a person approves or rejects. off: the desk leaves it alone
+         * @enum {string}
+         */
+        NightLevel: "auto" | "sign" | "off";
+        /**
+         * @description `truck.issue`: an issue in SCO for a truck at risk (past its committed date,
+         *     or likely late by the model) that baskets wait for and that has no open
+         *     issue. `truck.ask`: a question to the supplier of such a truck that nobody
+         *     has asked today and nothing is promised or open about. `lot.writeoff`: the
+         *     expired lots that are still on the shelves, one proposal for the lot of
+         *     them. `store.letter`: a letter to a store that has baskets on order which
+         *     the warehouse cannot build in full even if every truck arrives; at most
+         *     five a night, the stores with the most on order first.
+         * @enum {string}
+         */
+        NightKind: "truck.issue" | "truck.ask" | "lot.writeoff" | "store.letter";
+        NightPolicy: {
+            /** @description The level of every kind now */
+            levels: {
+                "truck.issue": components["schemas"]["NightLevel"];
+                "truck.ask": components["schemas"]["NightLevel"];
+                /** @enum {string} */
+                "lot.writeoff": "sign" | "off";
+                /** @enum {string} */
+                "store.letter": "sign" | "off";
+            };
+            /** @description The same, kind by kind, with what a person needs to set it */
+            kinds: {
+                kind: components["schemas"]["NightKind"];
+                level: components["schemas"]["NightLevel"];
+                /** @description The level when nobody set one. For `truck.ask`: `auto` where the server is told to ask its suppliers (`ADVENT_DESK_SUPPLIER_REQUESTS`) or a simulator answers, `sign` anywhere else */
+                default: components["schemas"]["NightLevel"];
+                /** @description The levels the kind takes */
+                allowed: components["schemas"]["NightLevel"][];
+                /** @description What the kind is */
+                what: string;
+                /** @description Whether an action of the kind can be taken back */
+                undo: string;
+                /** @description Why the kind is never `auto`; null for a kind that can be */
+                never: string | null;
+            }[];
+            letters: {
+                /** @description Does an approved letter leave by e-mail? Only where the server is told to (`ADVENT_DESK_NIGHT_LETTERS`) and the e-mail channel of the alerts is on */
+                leave: boolean;
+                /** @description The same in a sentence */
+                note: string;
+            };
+        };
+        NightPolicyChange: {
+            /** @description The kinds to change. `null` puts a kind back to its default */
+            levels: {
+                "truck.issue"?: components["schemas"]["NightLevel"] | null;
+                "truck.ask"?: components["schemas"]["NightLevel"] | null;
+                /** @enum {string|null} */
+                "lot.writeoff"?: "sign" | "off" | null;
+                /** @enum {string|null} */
+                "store.letter"?: "sign" | "off" | null;
+            };
+        };
+        NightAction: {
+            /** @description null for an action that is only planned (`?today=`) */
+            id: number | null;
+            kind: components["schemas"]["NightKind"];
+            /**
+             * @description The authority the desk had when it made the action. It does not change when the policy does
+             * @enum {string}
+             */
+            level: "auto" | "sign";
+            /**
+             * @description `done`: the desk did it itself (`level: auto`). `awaiting`: prepared, waits
+             *     for a signature. `approved`: a person signed and it was done. `rejected`: a
+             *     person signed it off as not to be done. `cancelled`: done and taken back.
+             *     `failed`: the desk could not do it, `result` says why. `planned`: only in a
+             *     look ahead, what the desk would do.
+             * @enum {string}
+             */
+            status: "done" | "awaiting" | "approved" | "rejected" | "cancelled" | "failed" | "planned";
+            /**
+             * Format: date
+             * @description The application date of the night
+             */
+            nightOf: string;
+            /**
+             * Format: date-time
+             * @description When the desk made the action
+             */
+            at: string;
+            /** @description Who started the run that made it: `desk` for the nightly run and the rounds of the production, else the account */
+            by: string | null;
+            /** @description What */
+            what: string;
+            /** @description Why */
+            why: string;
+            /**
+             * @description The figure, counted as everywhere on the desk (`GET /today`, "The price of
+             *     a decision"). For a truck: the baskets of the plan that cannot be built
+             *     if it does not arrive by the horizon, and what they sell for. For a
+             *     letter: the baskets the store has on order of the kinds that will be
+             *     short, and what they sell for. A write-off has no basket figure.
+             */
+            impact: {
+                currency: string;
+                /** @description Ready to show: "67 baskets, $3,814", "Safety first", "No basket waits for it" */
+                display: string;
+                baskets: number | null;
+                revenue: number | null;
+            } | null;
+            /** @description What came of it */
+            result: string | null;
+            /** @description The account that approved or rejected it */
+            decidedBy: string | null;
+            /** Format: date-time */
+            decidedAt: string | null;
+            /** @description The account that took it back */
+            cancelledBy: string | null;
+            /** Format: date-time */
+            cancelledAt: string | null;
+            /** @description What a person can do about it now, for the buttons */
+            can: {
+                approve: boolean;
+                reject: boolean;
+                /** @description True only for something done that can honestly be taken back now */
+                cancel: boolean;
+            };
+            /** @description What taking it back means, or why it cannot be taken back, in a sentence */
+            undo: string;
+            /** @description The truck */
+            shipmentId: string | null;
+            supplierId: string | null;
+            /** @description The store */
+            storeId: string | null;
+            /** @description The SCO issue the action logged, as in `GET /issues` */
+            issueId: string | null;
+            /** @description The question the action started, as in `GET /supplier-requests` */
+            requestId: number | null;
+            /** @description How that question stands now. The journal keeps what was done; the answer comes later */
+            request: {
+                /** @enum {string} */
+                status: "waiting" | "answered" | "escalated" | "closed" | "failed";
+                summary: string;
+                id: number;
+            } | null;
+            /** @description The lot ids of a `lot.writeoff`, as in `GET /writeoff` */
+            lots: string[] | null;
+            /** @description The letter of a `store.letter`, written from a template with the figures of the basket board */
+            letter: {
+                /** @description The store */
+                toName: string;
+                subject: string;
+                /** @description Plain text with line breaks */
+                text: string;
+                /** @description Always null: the dataset has no addresses of stores. A server that sends letters sends them to the address of the alerts */
+                to: string | null;
+                /** @description True when the letter left by e-mail */
+                sent: boolean;
+            } | null;
+            /** @description The screen that shows what the action is about */
+            target: components["schemas"]["Screen"] | null;
+            /** @description What to preselect on the target screen, as for a to-do */
+            params: {
+                supplier?: string;
+                shipment?: string;
+            };
+        };
+        NightReport: {
+            /**
+             * Format: date
+             * @description The application date
+             */
+            today: string;
+            /**
+             * Format: date
+             * @description The night that is reported
+             */
+            night: string;
+            /** @description True for a look ahead or a played scenario: `actions` is what the desk would do, and nothing is stored */
+            preview: boolean;
+            /** @description The actions of the answer by status */
+            counts: {
+                done: number;
+                awaiting: number;
+                approved: number;
+                rejected: number;
+                cancelled: number;
+                failed: number;
+                planned: number;
+            };
+            /** @description The actions of the night in the order they were made, and what still waits for a signature from the nights before */
+            actions: components["schemas"]["NightAction"][];
+            /**
+             * Format: date-time
+             * @description When the night shift last ran for the night; null when it has not, and in a look ahead
+             */
+            ranAt: string | null;
+            /** @description The night in a sentence */
+            headline: string;
+            /** @description The one line of the morning brief, the PDF report and the event; empty when the journal has nothing for the night */
+            line: string;
+            policy: components["schemas"]["NightPolicy"];
+        };
+        NightRun: components["schemas"]["NightReport"] & {
+            /** @description What this run added */
+            run: {
+                /** @description New actions in the journal */
+                made: number;
+                /** @description Of them */
+                done: number;
+                /** @description Of them */
+                awaiting: number;
+                /** @description Of them */
+                failed: number;
+                /** @description Issues the desk logged on an earlier night and closed now */
+                closed: number;
+            };
+        };
         SupplierWordList: {
             /** Format: date */
             today: string;
@@ -3284,9 +3670,13 @@ export interface components {
              *     SUP-0001, shipment: feed-20261212-ss-026, alert: 97 } }`. A broken promise
              *     is an alert too, so its `promise.broken` is followed by an `alert.raised`
              *     with the same title.
+             *     `night.report`: a run of the night shift added to its journal (`GET
+             *     /night`), one event per such run, as `{ type: night.report, title:
+             *     "Night shift: the desk did 1 thing itself, 7 things wait for a signature.",
+             *     target: today, params: { night: "2026-12-14" } }`.
              * @enum {string}
              */
-            type: "issue.opened" | "issue.closed" | "lots.writtenOff" | "delivery.late" | "task.opened" | "task.done" | "request.sent" | "request.answered" | "request.escalated" | "promise.kept" | "promise.broken" | "alert.raised";
+            type: "issue.opened" | "issue.closed" | "lots.writtenOff" | "delivery.late" | "task.opened" | "task.done" | "request.sent" | "request.answered" | "request.escalated" | "promise.kept" | "promise.broken" | "alert.raised" | "night.report";
             /** @description One line for the person at the desk */
             title: string;
             target: components["schemas"]["Screen"];
@@ -3304,6 +3694,11 @@ export interface components {
                 task?: number;
                 /** @description With the `request.` events: the id of the question in `GET /supplier-requests` */
                 request?: number;
+                /**
+                 * Format: date
+                 * @description With `night.report`: the night, as in `GET /night?night=`
+                 */
+                night?: string;
             };
         };
         AlertList: {
@@ -5757,6 +6152,467 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["SupplierWordList"];
+                };
+            };
+        };
+    };
+    getNight: {
+        parameters: {
+            query?: {
+                /** @description The night to report, YYYY-MM-DD. Default: the application date */
+                night?: string;
+                /**
+                 * @description Look ahead: answer for this day instead of the application date, with the
+                 *     data as it is now. From `applicationDate` to `previewUntil` of `/meta`;
+                 *     anything else is a 400. Nothing is stored.
+                 * @example 2026-12-18
+                 */
+                today?: components["parameters"]["Today"];
+                /**
+                 * @description Play a humidity scenario for this one answer, whatever the desk is set to:
+                 *     `storm` is the damp week of the own dataset, `live` the forecast of the
+                 *     weather service. Nothing is stored, nothing is switched and no issue is
+                 *     raised; the next request shows the scenario in use again.
+                 * @example storm
+                 */
+                scenario?: components["parameters"]["Scenario"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NightReport"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+        };
+    };
+    runNight: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report of the night after the run, with what the run added in `run` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NightRun"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description The night shift is running already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "conflict",
+                     *         "message": "The night shift is running already"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Today has had its runs by hand */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "The night shift runs 20 times a day by hand at most, and today has had them. It runs by itself every night."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getNightPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The policy */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "levels": {
+                     *         "truck.issue": "auto",
+                     *         "truck.ask": "sign",
+                     *         "lot.writeoff": "sign",
+                     *         "store.letter": "sign"
+                     *       },
+                     *       "kinds": [
+                     *         {
+                     *           "kind": "truck.issue",
+                     *           "level": "auto",
+                     *           "default": "auto",
+                     *           "allowed": [
+                     *             "auto",
+                     *             "sign",
+                     *             "off"
+                     *           ],
+                     *           "what": "Log an issue in SCO for a truck at risk that baskets wait for, so that it is in Issue Management with what it costs",
+                     *           "undo": "Can be taken back while the issue is open: the desk closes it in SCO and says who withdrew it.",
+                     *           "never": null
+                     *         },
+                     *         {
+                     *           "kind": "truck.ask",
+                     *           "level": "sign",
+                     *           "default": "sign",
+                     *           "allowed": [
+                     *             "auto",
+                     *             "sign",
+                     *             "off"
+                     *           ],
+                     *           "what": "Ask the supplier of a truck at risk when it arrives (the supplier answers himself)",
+                     *           "undo": "Cannot be taken back: the question has left and an answer may still come.",
+                     *           "never": null
+                     *         },
+                     *         {
+                     *           "kind": "lot.writeoff",
+                     *           "level": "sign",
+                     *           "default": "sign",
+                     *           "allowed": [
+                     *             "sign",
+                     *             "off"
+                     *           ],
+                     *           "what": "Write off the expired lots that are still on the shelves",
+                     *           "undo": "Cannot be taken back: the desk has no way to put written-off units back on the shelves. The write-off log keeps what was taken.",
+                     *           "never": "Expired lots are never written off without a person: the level of lot.writeoff is sign or off."
+                     *         },
+                     *         {
+                     *           "kind": "store.letter",
+                     *           "level": "sign",
+                     *           "default": "sign",
+                     *           "allowed": [
+                     *             "sign",
+                     *             "off"
+                     *           ],
+                     *           "what": "Write to a store whose baskets will be short even if every truck arrives",
+                     *           "undo": "A letter that was sent cannot be taken back. A letter that was approved on a server that sends none can: it stays a draft.",
+                     *           "never": "A letter to a store never leaves without a person: the level of store.letter is sign or off."
+                     *         }
+                     *       ],
+                     *       "letters": {
+                     *         "leave": false,
+                     *         "note": "No letter leaves this server: an approved letter stays a draft. A server sends them only when ADVENT_DESK_NIGHT_LETTERS is set and the e-mail channel of the alerts is on."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["NightPolicy"];
+                };
+            };
+        };
+    };
+    setNightPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "levels": {
+                 *         "truck.ask": "off"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["NightPolicyChange"];
+            };
+        };
+        responses: {
+            /** @description The policy as it is now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "levels": {
+                     *         "truck.issue": "auto",
+                     *         "truck.ask": "off",
+                     *         "lot.writeoff": "sign",
+                     *         "store.letter": "sign"
+                     *       },
+                     *       "kinds": [],
+                     *       "letters": {
+                     *         "leave": false,
+                     *         "note": "No letter leaves this server: an approved letter stays a draft. A server sends them only when ADVENT_DESK_NIGHT_LETTERS is set and the e-mail channel of the alerts is on."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["NightPolicy"];
+                };
+            };
+            /** @description A kind or a level the desk does not know, or a level the kind never takes */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "bad_request",
+                     *         "message": "Expired lots are never written off without a person: the level of lot.writeoff is sign or off."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    approveNightAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of the action in `GET /night` */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The action as it is now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NightAction"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description The action does not wait for a signature */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "conflict",
+                     *         "message": "Action 4 does not wait for a signature: it is approved. (sam)"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    rejectNightAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of the action in `GET /night` */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The action as it is now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": 5,
+                     *       "kind": "store.letter",
+                     *       "level": "sign",
+                     *       "status": "rejected",
+                     *       "nightOf": "2026-12-14",
+                     *       "at": "2026-12-14T14:04:42Z",
+                     *       "by": "sam",
+                     *       "what": "Write to Riverbend Pharmacy: 13 baskets it has on order may be short",
+                     *       "why": "Riverbend Pharmacy has open orders due by Dec 24 for baskets the warehouse cannot build in full even if every truck on the road arrives: 7 x Chocolate Deluxe Basket: the plan to Dec 24 needs 346, the shelf and every truck on the road build 317, held back by Dark Chocolate Santas; 6 x Office Party Sharing Tray: the plan to Dec 24 needs 541, the shelf and every truck on the road build 496, held back by Dark Chocolate Santas. Which orders go short is not decided, so the store hears early. The figure is what the store has on order of these baskets.",
+                     *       "impact": {
+                     *         "currency": "USD",
+                     *         "display": "13 baskets, $750",
+                     *         "baskets": 13,
+                     *         "revenue": 749.87
+                     *       },
+                     *       "result": "Rejected: the desk leaves it alone and does not propose it again.",
+                     *       "decidedBy": "sam",
+                     *       "decidedAt": "2026-12-14T14:04:43Z",
+                     *       "cancelledBy": null,
+                     *       "cancelledAt": null,
+                     *       "can": {
+                     *         "approve": false,
+                     *         "reject": false,
+                     *         "cancel": false
+                     *       },
+                     *       "undo": "A letter that was sent cannot be taken back. A letter that was approved on a server that sends none can: it stays a draft.",
+                     *       "shipmentId": null,
+                     *       "supplierId": null,
+                     *       "storeId": "CUST005",
+                     *       "issueId": null,
+                     *       "requestId": null,
+                     *       "request": null,
+                     *       "lots": null,
+                     *       "letter": {
+                     *         "toName": "Riverbend Pharmacy",
+                     *         "subject": "Your order for Dec 24: 13 baskets may be short",
+                     *         "text": "Dear Riverbend Pharmacy,\n\nwe are writing early, so that you can plan. You have 13 baskets on order with us for delivery by Dec 24 that we may not be able to send in full. Even if every truck on the road to us arrives, the warehouse cannot build every basket of these kinds that the season asks for:\n\n- 7 x Chocolate Deluxe Basket: the plan to Dec 24 needs 346, the shelf and every truck on the road build 317, held back by Dark Chocolate Santas.\n- 6 x Office Party Sharing Tray: the plan to Dec 24 needs 541, the shelf and every truck on the road build 496, held back by Dark Chocolate Santas.\n\nPart of your order may arrive late or incomplete. Tell us which of these baskets matter most to you, or whether another basket would do instead, and we will pack with that in mind.\n\nThe warehouse desk, CrunchCo Distribution Center\n",
+                     *         "to": null,
+                     *         "sent": false
+                     *       },
+                     *       "target": "baskets",
+                     *       "params": {}
+                     *     }
+                     */
+                    "application/json": components["schemas"]["NightAction"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description The action does not wait for a signature */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cancelNightAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of the action in `GET /night` */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The action as it is now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": 4,
+                     *       "kind": "store.letter",
+                     *       "level": "sign",
+                     *       "status": "cancelled",
+                     *       "nightOf": "2026-12-14",
+                     *       "at": "2026-12-14T14:04:42Z",
+                     *       "by": "sam",
+                     *       "what": "Write to Evergreen Grocers: 13 baskets it has on order may be short",
+                     *       "why": "Evergreen Grocers has open orders due by Dec 24 for baskets the warehouse cannot build in full even if every truck on the road arrives: 7 x Chocolate Deluxe Basket: the plan to Dec 24 needs 346, the shelf and every truck on the road build 317, held back by Dark Chocolate Santas; 6 x Office Party Sharing Tray: the plan to Dec 24 needs 541, the shelf and every truck on the road build 496, held back by Dark Chocolate Santas. Which orders go short is not decided, so the store hears early. The figure is what the store has on order of these baskets.",
+                     *       "impact": {
+                     *         "currency": "USD",
+                     *         "display": "13 baskets, $750",
+                     *         "baskets": 13,
+                     *         "revenue": 749.87
+                     *       },
+                     *       "result": "Approved. No letter leaves this server: it stays a draft. Taken back: the letter is withdrawn, it was never sent.",
+                     *       "decidedBy": "sam",
+                     *       "decidedAt": "2026-12-14T14:04:43Z",
+                     *       "cancelledBy": "sam",
+                     *       "cancelledAt": "2026-12-14T14:04:43Z",
+                     *       "can": {
+                     *         "approve": false,
+                     *         "reject": false,
+                     *         "cancel": false
+                     *       },
+                     *       "undo": "Taken back already.",
+                     *       "shipmentId": null,
+                     *       "supplierId": null,
+                     *       "storeId": "CUST002",
+                     *       "issueId": null,
+                     *       "requestId": null,
+                     *       "request": null,
+                     *       "lots": null,
+                     *       "letter": {
+                     *         "toName": "Evergreen Grocers",
+                     *         "subject": "Your order for Dec 24: 13 baskets may be short",
+                     *         "text": "Dear Evergreen Grocers,\n\nwe are writing early, so that you can plan. You have 13 baskets on order with us for delivery by Dec 24 that we may not be able to send in full. Even if every truck on the road to us arrives, the warehouse cannot build every basket of these kinds that the season asks for:\n\n- 7 x Chocolate Deluxe Basket: the plan to Dec 24 needs 346, the shelf and every truck on the road build 317, held back by Dark Chocolate Santas.\n- 6 x Office Party Sharing Tray: the plan to Dec 24 needs 541, the shelf and every truck on the road build 496, held back by Dark Chocolate Santas.\n\nPart of your order may arrive late or incomplete. Tell us which of these baskets matter most to you, or whether another basket would do instead, and we will pack with that in mind.\n\nThe warehouse desk, CrunchCo Distribution Center\n",
+                     *         "to": null,
+                     *         "sent": false
+                     *       },
+                     *       "target": "baskets",
+                     *       "params": {}
+                     *     }
+                     */
+                    "application/json": components["schemas"]["NightAction"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description There is nothing to take back, or it cannot be taken back */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "conflict",
+                     *         "message": "Nothing was done yet, so there is nothing to take back: reject it instead."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description SCO did not close the issue */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };

@@ -65,6 +65,7 @@ Issue Management and checks the next day whether the truck came:
     - [Roads from Google Maps](#roads-from-google-maps)
   - [Alerts when the desk is closed](#alerts-when-the-desk-is-closed)
   - [The supplier answers himself](#the-supplier-answers-himself)
+  - [The night shift](#the-night-shift)
   - [The calendar](#the-calendar)
 - [The web interface](#the-web-interface)
   - [Today](#today)
@@ -274,6 +275,9 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
                           weighs the answer, the door a supplier answers at without an account,
                           the reader of the Telegram chat, the simulator, who keeps their word
   Data/RoadRoute.cls      the roads a routing service gave, one per pair of places, deleted before they are 30 days old
+  Data/NightAction.cls    the journal of the night shift: what the desk did itself and what it prepared
+  Night/*.cls             the night shift: the run, the policy of what the desk may do by itself,
+                          the letter to a store
   Data/PastCase.cls       past cases with a vector each, searched by IRIS Vector Search
   Data/Event.cls          the log of events: issues opened and closed, write-offs, late deliveries,
                           promises kept and broken, alerts raised
@@ -1406,6 +1410,110 @@ kept, `mixed` from 50%, `breaks-word` below, `no-record` while no promise is
 decided). A promise is decided by the daily check, so a fresh stack has
 `no-record` everywhere; the figures fill as the days pass.
 
+### The night shift
+
+Nobody sits at the desk at night, and the new day arrives then: the feed writes it,
+trucks have come or not, lots have expired. The desk looks at it and acts as far as
+it is allowed, so that Sam reads in the morning what was done and what waits for
+him, instead of finding it out.
+
+```text
+nightly task ──> the feed ──> the night shift ──> auto: done, and written into the journal
+                                    │         └─> sign: prepared ──> approve ──> done
+                                    │                            └─> reject ──> left alone, not proposed again
+                                    └─> off: left alone
+```
+
+What it looks at ([`AdventDesk.Night.Shift`](src/AdventDesk/Night/Shift.cls)):
+
+| Kind | What the desk does | Default | Can it be taken back? |
+| --- | --- | --- | --- |
+| `truck.issue` | logs an issue in SCO Issue Management for a truck at risk (past its committed date, or likely late by the model) that baskets wait for and that has no open issue; the analysis process of the production writes the recommendation | `auto` | yes, while the issue is open: the desk closes it with a note of who withdrew it |
+| `truck.ask` | asks the supplier of such a truck when it arrives ([The supplier answers himself](#the-supplier-answers-himself)) | `sign`; `auto` where the server is told to ask (`ADVENT_DESK_SUPPLIER_REQUESTS`) or the simulator answers | no: the question has left |
+| `lot.writeoff` | proposes to write off the expired lots that are still on the shelves, one proposal for all of them | `sign`, never `auto` | no: the desk cannot put units back; the write-off log keeps what was taken |
+| `store.letter` | drafts a letter to a store that has baskets on order which the warehouse cannot build in full even if every truck arrives; five a night at most, the stores with the most on order first | `sign`, never `auto` | only while it was never sent |
+
+Every action goes into a journal ([`AdventDesk.Data.NightAction`](src/AdventDesk/Data/NightAction.cls))
+with what, why, when, on whose authority (`level`) and its state: `done` (the desk
+did it itself), `awaiting`, `approved`, `rejected`, `cancelled` (done and taken
+back) or `failed`. The figure of an action is the one of the desk everywhere, from
+[`AdventDesk.API.Impact`](src/AdventDesk/API/Impact.cls) on the basket board: for a
+truck the baskets that cannot be built without it and what they sell for, for a
+letter the baskets the store has on order of the kinds that will be short. A cause
+has one action: what the desk did or proposed once it does not do or propose again,
+also after it was rejected. A later run closes the issues the desk logged for trucks
+that have arrived since.
+
+```bash
+curl -u sam http://localhost:52773/api/advent-desk/v1/night
+curl -u sam -X POST http://localhost:52773/api/advent-desk/v1/night/run
+curl -u sam -X POST http://localhost:52773/api/advent-desk/v1/night/actions/4/approve
+curl -u sam -X POST http://localhost:52773/api/advent-desk/v1/night/actions/4/cancel
+curl -u sam -X POST http://localhost:52773/api/advent-desk/v1/night/actions/5/reject
+```
+
+The night shift is a step of the nightly task
+([`AdventDesk.Tasks.DailyFeed`](src/AdventDesk/Tasks/DailyFeed.cls)), after the feed,
+the model and the issues SCO raises. A stack that has just been installed has not
+had a night yet: `GET /night` says "The night shift has not run for this day yet."
+and `POST /night/run` runs it by hand, at most 20 times a day. On the data of
+December 14 the first run makes eight actions:
+
+```text
+While the desk was closed it did 1 thing itself and prepared 7 for a signature.
+
+done      truck.issue   Log an issue in SCO: the truck due Dec 12 of North Pole Confections
+                        is past its committed date by 2 days            67 baskets, $3,814
+awaiting  truck.ask     Ask North Pole Confections when the truck due Dec 12 arrives
+                                                                         67 baskets, $3,814
+awaiting  lot.writeoff  Write off 10 expired lots: 7,691 units           Safety first
+awaiting  store.letter  Write to Evergreen Grocers: 13 baskets it has on order may be short
+                                                                         13 baskets, $750
+awaiting  store.letter  ... and four more stores
+```
+
+and a second run of the same day makes none. `GET /night?today=2026-12-16` looks
+ahead: it lists what the desk would do on that day (`status: planned`) and stores
+nothing.
+
+#### The policy
+
+`GET /night/policy` lists the kinds with their levels, `PUT /night/policy` changes
+them ([`AdventDesk.Night.Policy`](src/AdventDesk/Night/Policy.cls)):
+
+```bash
+curl -u sam -X PUT -H 'Content-Type: application/json' -d '{"levels":{"truck.ask":"off"}}' http://localhost:52773/api/advent-desk/v1/night/policy
+```
+
+The defaults are cautious: by itself the desk only does what stays inside SCO and
+can be taken back. Two kinds never take `auto`, whoever asks: **expired lots are
+never written off without a person, and a letter to a store never leaves without
+one**; the answer is `400` with that sentence. With `truck.ask` on `auto` the rounds
+of the production ask the suppliers of the trucks at risk, and each question is in
+the journal as done by the desk; on `sign` the desk proposes the questions about the
+trucks that hold baskets and asks nobody until a person approves.
+
+#### Letters
+
+A letter is written from a template
+([`AdventDesk.Night.Letter`](src/AdventDesk/Night/Letter.cls)) with the figures of
+the basket board: what the store has on order, what the plan needs, what the shelf
+and every truck on the road build, and the part that holds the basket back. It says
+"may": which orders go short is not decided, and the letter does not pretend it is.
+A letter stays a draft until a person approves it. It leaves by e-mail only where
+the server is told to (`ADVENT_DESK_NIGHT_LETTERS=1`) and the e-mail channel of the
+alerts is on, and then to the address of the alerts: the dataset has no addresses
+of stores. Anywhere else an approved letter stays a draft, and can be taken back.
+Leave the variable empty on a public demo.
+
+#### In the morning
+
+The morning brief (`GET /summary`, field `night`), the PDF report and the event
+`night.report` (`GET /events`) carry one line, for example "Night shift: the desk did 1
+thing itself, 7 things wait for a signature." The line stands apart from the three
+sentences of the brief: their numbers are checked against the Today screen, and
+this one is not from it.
+
 ### The calendar
 
 The dataset is a diary of November 20 to December 11, 2026 and one picture of the
@@ -1593,7 +1701,8 @@ The API also describes itself, from its own routes: `GET /docs`, see
   `/suppliers/{id}/promises` (GET and POST), `/suppliers/word`, `/shipments/inbound`,
   `/shipments/map`, `/shipments/{id}/delay`, `/shipments/{id}/scenario` (POST),
   `/shipments/{id}/request` (POST), `/supplier-requests`, `/supplier-requests/demo` (POST),
-  `/tasks`, `/tasks/{id}/complete` (POST), `/stores`,
+  `/tasks`, `/tasks/{id}/complete` (POST), `/night`, `/night/run` (POST), `/night/policy`
+  (GET and PUT), `/night/actions/{id}/approve`, `/reject` and `/cancel` (POST), `/stores`,
   `/humidity` (GET), `/humidity/threshold` (PUT), `/humidity/history`, `/advent`,
   `/issues` (GET and POST), `/issues/{id}/resolve`, `/issues/{id}/similar`, `/baskets`,
   `/baskets/{id}`, `/report.pdf`, `/events`, `/alerts`, `/alerts/read` (POST),

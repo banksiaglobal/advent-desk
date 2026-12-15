@@ -1,6 +1,7 @@
 /// Task Manager task "Advent Desk daily feed": every night it writes the day that
 /// has just started (see AdventDesk.Feed.Daily), refreshes the late-delivery model
 /// and brings the cubes behind the Business KPIs up to the new date. Then the
+/// night shift of the desk looks at the new day (AdventDesk.Night.Shift) and the
 /// portfolio of decisions of the new day is counted (AdventDesk.Portfolio.Plan).
 /// When the server was off for a few days, the next run writes all of them.
 Class AdventDesk.Tasks.DailyFeed Extends %SYS.Task.Definition
@@ -15,6 +16,9 @@ Method OnTask() As %Status
     set sc = $system.Status.AppendStatus(sc, ##class(AdventDesk.Analytics.Kpi).Synchronize())
     // The cubes are those of the new day: SCO raises and closes the issues that follow
     set sc = $system.Status.AppendStatus(sc, ##class(AdventDesk.Issues.Sco).Raise())
+    // The night shift: what the desk does about the new day by itself, and what
+    // it prepares for a signature (AdventDesk.Night.Shift)
+    set sc = $system.Status.AppendStatus(sc, ##class(AdventDesk.Night.Shift).Run("desk"))
     // and the desk tells its screens: new issues, the late deliveries of the day
     do ##class(AdventDesk.Events.Watch).Collect(1)
     // The roads a routing service gave are deleted before they are 30 days old,

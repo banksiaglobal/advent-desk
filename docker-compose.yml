@@ -107,6 +107,9 @@ services:
       FRONTEND_GOOGLE_MAPS_API_KEY: ${FRONTEND_GOOGLE_MAPS_API_KEY:-}
       # Requests to the Routes API in a day at most. Empty: 30
       ADVENT_DESK_GOOGLE_ROUTES_DAILY: ${ADVENT_DESK_GOOGLE_ROUTES_DAILY:-}
+      # The night shift: 1 lets a letter to a store that a person approved leave by
+      # the e-mail channel of the alerts. Empty: letters stay drafts.
+      ADVENT_DESK_NIGHT_LETTERS: ${ADVENT_DESK_NIGHT_LETTERS:-}
       # Where the contest dataset is downloaded to (inside the durable volume).
       DATASET_DIR: /durable/advent-desk/dataset
       # Optional pinned commit of the contest dataset repository.
