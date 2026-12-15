@@ -4,11 +4,15 @@
 
 import { Fragment, useEffect, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useShipmentDelay } from '../api/hooks'
+import { ApiError } from '../api/client'
+import { replyPage, replyToken } from '../api/door'
+import { useAskScenario, useAskSupplier, useShipmentDelay, useSupplierRequests } from '../api/hooks'
 import type { InboundShipmentList, ShipmentDelay } from '../api/types'
-import { fmtDay, fmtInt, plural } from '../lib/format'
+import { fmtDay, fmtInt, fmtMoment, plural } from '../lib/format'
 import { ImpactExplain, ImpactFigure } from './Impact'
 import { ErrorState, Loading, SampleBadge } from './ui'
+import { usePreviewDay } from '../lib/preview'
+import { ReplyLink } from '../pages/Requests'
 import './Inbound.css'
 
 type Shipment = InboundShipmentList['shipments'][number]
@@ -81,7 +85,7 @@ export function InboundTable({ shipments, showSupplier = true, limit, opened }: 
               If late <span aria-hidden>{open === s.id ? '▴' : '▾'}</span>
             </button>
           </div>
-          {open === s.id && <Delay id={s.id} />}
+          {open === s.id && <Delay id={s.id} supplier={s.supplierId} />}
         </Fragment>
       ))}
     </div>
@@ -93,14 +97,108 @@ export function InboundTable({ shipments, showSupplier = true, limit, opened }: 
  * day: up to slackDays late costs nothing, one day more costs what not arriving costs,
  * so one answer is enough for every day of the slider.
  */
-function Delay({ id }: { id: string }) {
+function Delay({ id, supplier }: { id: string; supplier: string }) {
   const delay = useShipmentDelay(id, true)
   return (
     <section className="delay" id={`delay-${id}`} aria-label="What if this truck is late">
       {delay.isPending ? <Loading what="Counting the baskets" />
         : delay.isError ? <ErrorState error={delay.error} title="No answer for this truck" />
-        : <DelayAnswer data={delay.data.data} sample={delay.data.sample} />}
+        : <>
+            <DelayAnswer data={delay.data.data} sample={delay.data.sample} />
+            <ScenarioBlock id={id} data={delay.data.data} />
+          </>}
+      <AskSupplier shipment={id} supplier={supplier} />
     </section>
+  )
+}
+
+/**
+ * Who counted the figures above, and SCO's own count: its scenario analysis builds a
+ * snapshot per delay and counts each (POST /shipments/{id}/scenario). The answer is
+ * queued; the delay of the truck is read again until SCO has counted.
+ */
+function ScenarioBlock({ id, data }: { id: string; data: ShipmentDelay }) {
+  const ask = useAskScenario(id)
+  const preview = !!usePreviewDay()
+  const sc = data.scenario
+  const bySco = data.source === 'sco-scenario-analysis'
+  return (
+    <div className="delay__sco">
+      <p className="delay__source">
+        <span className={`delay__badge${bySco ? ' is-sco' : ''}`}>{bySco ? 'Counted by SCO' : 'Counted by the desk'}</span>
+        {bySco && sc ? `Scenario analysis of SCO, issue ${sc.issueId}${sc.completedAt ? `, ${fmtMoment(sc.completedAt)}` : ''}.`
+          : 'The plan to the horizon, counted by the desk. SCO can count the same in its scenario analysis.'}
+      </p>
+      {sc?.status === 'queued' && <p className="delay__sco-wait" role="status">SCO is counting it (issue {sc.issueId}): a snapshot per delay, usually within a minute…</p>}
+      {sc?.status === 'failed' && <p className="delay__error">SCO could not count it{sc.message ? `: ${sc.message}` : '.'}</p>}
+      {sc?.status === 'complete' && (
+        <>
+          <ul className="delay__options">
+            {sc.options.map((o) => (
+              <li key={o.option} className={o.recommended ? 'is-recommended' : undefined}>
+                <span>{o.days == null ? 'Does not arrive' : `${plural(o.days, 'day')} late`}</span>
+                <strong>{o.display}</strong>
+                {o.recommended && <em>SCO recommends acting on this one</em>}
+              </li>
+            ))}
+          </ul>
+          {sc.followUp === 'task' && sc.task && (
+            <p className="delay__sco-next">
+              {sc.task.status === 'open' ? 'SCO made a task to call the supplier: ' : 'The call is done: '}
+              <Link to="/tasks">{sc.task.subject} →</Link>
+            </p>
+          )}
+          {sc.followUp === 'none' && <p className="delay__sco-next muted">No delay loses a basket: the issue is closed.</p>}
+        </>
+      )}
+      {!preview && sc?.status !== 'queued' && (
+        <button type="button" className="btn btn-small delay__ask-sco" disabled={ask.isPending} onClick={() => ask.mutate(undefined)}>
+          {ask.isPending ? 'Asking SCO…' : sc ? 'Ask SCO again' : 'Ask SCO to count it'}
+        </button>
+      )}
+      {ask.isError && <p className="delay__error" role="alert">{ask.error.message}</p>}
+    </div>
+  )
+}
+
+/**
+ * Ask the supplier when the truck comes (POST /shipments/{id}/request). A truck is
+ * asked once at a time. On a server with no way to reach a supplier the question can
+ * still be made with its link held, to answer it on the supplier's page.
+ */
+function AskSupplier({ shipment, supplier }: { shipment: string; supplier: string }) {
+  const list = useSupplierRequests(undefined, supplier)
+  const ask = useAskSupplier()
+  const preview = !!usePreviewDay()
+  const asked = list.data?.data.requests.find((r) => r.shipmentId === shipment)
+  const open = asked && (asked.status === 'waiting' || asked.status === 'escalated')
+  const made = ask.data?.data
+  const noWay = ask.error instanceof ApiError && ask.error.status === 409
+  const token = asked?.status === 'waiting' ? replyToken(asked.replyUrl) : null
+  return (
+    <div className="delay__ask">
+      {made ? <ReplyLink request={made} /> : asked && (
+        <p className="delay__asked">
+          {asked.summary}
+          {token && <> <a href={replyPage(token)} target="_blank" rel="noopener noreferrer">Answer as the supplier ↗</a></>}
+          {' '}<Link to="/requests">All questions →</Link>
+        </p>
+      )}
+      {!made && !open && !preview && (
+        <span className="delay__ask-do">
+          {noWay ? (
+            <button type="button" className="btn btn-small" disabled={ask.isPending} onClick={() => ask.mutate({ shipment, hold: true })}>
+              Make the question, I hold the link
+            </button>
+          ) : (
+            <button type="button" className="btn btn-small" disabled={ask.isPending} onClick={() => ask.mutate({ shipment, hold: false })}>
+              {ask.isPending ? 'Asking…' : asked ? 'Ask the supplier again' : 'Ask the supplier when it comes'}
+            </button>
+          )}
+        </span>
+      )}
+      {ask.isError && <p className={noWay ? 'delay__note' : 'delay__error'} role="alert">{ask.error.message}</p>}
+    </div>
   )
 }
 

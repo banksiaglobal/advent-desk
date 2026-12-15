@@ -123,6 +123,7 @@
 .map-moment__range { width: 100%; margin: var(--s2) 0 0; accent-color: var(--coral); }
 .map-moment__ends { display: flex; justify-content: space-between; font-size: 12px; }
 .map-moment__summary { margin: var(--s2) 0 0; font-size: 13px; color: var(--ink-soft); }
+.map-moment__note { margin: var(--s1) 0 0; font-size: 12px; }
 .map-moment__refused { margin: var(--s2) 0 0; font-size: 13px; color: var(--red); }
 
 /* The popup beside a truck on the map: short */
@@ -196,6 +197,20 @@
 .truck-card--risk .truck-card__risk {
   background: rgba(255, 200, 97, 0.08);
 }
+
+.truck-card__slack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding-left: var(--s3);
+  border-left: 3px solid var(--status-ok);
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.truck-card__slack strong { color: var(--ink); font-size: 14px; }
+.truck-card__slack.is-tight { border-left-color: var(--status-watching); }
 
 .truck-card__facts {
   display: grid;
@@ -276,3 +291,20 @@
   margin: var(--s2) 0 0;
   padding-left: var(--s5);
 }
+
+/* The humidity layer: the scale under the map */
+.map-humidity { display: grid; gap: var(--s2); margin: var(--s3) 0 0; font-size: 12px; }
+.map-humidity p { margin: 0; }
+.map-humidity--off { display: block; }
+.map-humidity__scale { display: grid; grid-template-columns: auto minmax(120px, 280px); gap: 2px var(--s3); align-items: center; }
+.map-humidity__bar { position: relative; height: 10px; border-radius: 999px; border: 1px solid var(--line); }
+.map-humidity__bar i {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink);
+}
+.map-humidity__ends { position: relative; grid-column: 2; display: flex; justify-content: space-between; font-size: 11px; }
+.map-humidity__mark { position: absolute; transform: translateX(-50%); color: var(--ink-soft); }

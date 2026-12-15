@@ -49,6 +49,15 @@ export function Header() {
               <span className="header__contest-label">Contest</span>
             </NavLink>
           )}
+          {/* What the API says it answers, built from its own routes: beside this page on the server */}
+          {m && (
+            <a href="docs/index.html" className="header__contest header__docs" title="API documentation: every route, with Try it out">
+              <svg viewBox="0 0 24 24" aria-hidden>
+                <path d="M8 6l-5 6 5 6M16 6l5 6-5 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <span className="header__contest-label">API docs</span>
+            </a>
+          )}
           {/* Only once signed in, as the events: the bell is read again on every event */}
           {m && <AlertBell />}
           {m && (

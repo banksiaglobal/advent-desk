@@ -40,7 +40,8 @@ function matches(template: string, path: string) {
  */
 export async function contractExample(method: HttpMethod, path: string, name?: string): Promise<Example | null> {
   const all = await loadPaths()
-  const template = Object.keys(all).find((t) => matches(t, path))
+  // A path of its own (/suppliers/word) before a template that also takes it (/suppliers/{id})
+  const template = all[path] ? path : Object.keys(all).find((t) => matches(t, path))
   const operation = template ? all[template][method.toLowerCase()] : undefined
   if (!operation?.responses) return null
   for (const [code, response] of Object.entries(operation.responses)) {

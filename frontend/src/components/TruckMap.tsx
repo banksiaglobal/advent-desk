@@ -7,7 +7,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useShipmentMap } from '../api/hooks'
-import type { MapPlace, MapTruck, TruckMap } from '../api/types'
+import type { HumidityGrid, MapPlace, MapTruck, TruckMap } from '../api/types'
+import { humidityRaster, type Raster } from '../lib/humidityRaster'
 import { plural } from '../lib/format'
 import { ErrorState, Loading } from './ui'
 import { loadGoogleMaps, NIGHT_STYLE, onMapsAuthFailure } from '../lib/googleMaps'
@@ -20,10 +21,10 @@ export const truckTone = (t: MapTruck): Tone => (t.pastDue || t.overdue ? 'late'
 
 export const TONE_LABEL: Record<Tone, string> = { late: 'Past due', risk: 'Likely late', ok: 'On time' }
 
-/** What can be switched off on the big map: trucks by state, plan against forecast, suppliers */
-export type Layer = Tone | 'plan' | 'suppliers'
+/** What can be switched on and off on the big map: trucks by state, plan against forecast, suppliers, humidity */
+export type Layer = Tone | 'plan' | 'suppliers' | 'humidity'
 export type Layers = Record<Layer, boolean>
-export const START_LAYERS: Layers = { late: true, risk: true, ok: true, plan: false, suppliers: true }
+export const START_LAYERS: Layers = { late: true, risk: true, ok: true, plan: false, suppliers: true, humidity: false }
 
 const COLOR: Record<Tone, string> = { late: '#ff4d5e', risk: '#ffc861', ok: '#7fe0b5' }
 
@@ -48,6 +49,10 @@ function roadsOf(data: TruckMap): Map<string, google.maps.LatLng[]> {
   return roads
 }
 
+/** On a forecast, a truck at the dock by then is drawn as a count on the warehouse, not as a dot on it */
+const atDock = (data: TruckMap, t: MapTruck) => !!data.forecast && !!t.arrived?.expected
+const dockText = (n: number) => `${plural(n, 'truck')} at the dock`
+
 const whereNow = (t: MapTruck) => (t.position?.expected ?? t.position?.planned ?? null) as Point | null
 
 /** Where it should be by its plan, when that is not where the forecast puts it */
@@ -61,9 +66,11 @@ function planGap(t: MapTruck): [Point, Point] | null {
 type Select = (id: string | null) => void
 type Anchor = (at: Point | null) => void
 
-export function TruckMapView({ data, selected, onSelect, compact = false, popup, layers = START_LAYERS }: {
+export function TruckMapView({ data, selected, onSelect, compact = false, popup, layers = START_LAYERS, humidity }: {
   data: TruckMap
   layers?: Layers
+  /** The humidity forecast at the same moment, drawn under everything while its layer is on */
+  humidity?: HumidityGrid | null
   selected?: string | null
   /** A truck clicked, or null when the popup is closed */
   onSelect?: Select
@@ -88,11 +95,12 @@ export function TruckMapView({ data, selected, onSelect, compact = false, popup,
   const key = data.map?.state === 'ready' ? data.map.browserKey : null
   const [failed, setFailed] = useState(false)
   const onGoogle = !!key && !failed
+  const raster = useMemo(() => (layers.humidity && humidity ? humidityRaster(humidity) : null), [layers.humidity, humidity])
   return (
     <div className="truck-map-wrap">
       {onGoogle
-        ? <GoogleTruckMap data={data} layers={layers} mapsKey={key} selected={selected} focus={focus} onSelect={select} onSupplier={pickSupplier} onAnchor={setAnchor} compact={compact} onFail={() => setFailed(true)} />
-        : <SchemeMap data={data} layers={layers} selected={selected} focus={focus} onSelect={select} onSupplier={pickSupplier} onAnchor={setAnchor} compact={compact} />}
+        ? <GoogleTruckMap data={data} layers={layers} raster={raster} mapsKey={key} selected={selected} focus={focus} onSelect={select} onSupplier={pickSupplier} onAnchor={setAnchor} compact={compact} onFail={() => setFailed(true)} />
+        : <SchemeMap data={data} layers={layers} raster={raster} selected={selected} focus={focus} onSelect={select} onSupplier={pickSupplier} onAnchor={setAnchor} compact={compact} />}
       {focus && anchor && (supplier
         ? <MapPopup key={supplierKey} label="Supplier" at={anchor} onClose={() => setSupplierKey(null)}><SupplierBrief supplier={supplier} trucks={data.trucks} /></MapPopup>
         : shownTruck && popup && <MapPopup key={shownTruck.id} label="Truck" at={anchor} onClose={() => onSelect?.(null)}>{popup(shownTruck)}</MapPopup>)}
@@ -163,8 +171,9 @@ function MapPopup({ at, label, onClose, children }: { at: Point; label: string; 
 
 /* ---------------- Google ---------------- */
 
-function GoogleTruckMap({ data, layers, mapsKey, selected, focus, onSelect, onSupplier, onAnchor, compact, onFail }: {
+function GoogleTruckMap({ data, layers, raster, mapsKey, selected, focus, onSelect, onSupplier, onAnchor, compact, onFail }: {
   data: TruckMap
+  raster: Raster | null
   layers: Layers
   mapsKey: string
   selected?: string | null
@@ -240,7 +249,7 @@ function GoogleTruckMap({ data, layers, mapsKey, selected, focus, onSelect, onSu
     const roads = roadsOf(data)
     for (const t of data.trucks) {
       const tone = truckTone(t)
-      if (!layers[tone]) continue
+      if (!layers[tone] || atDock(data, t)) continue
       const on = t.id === selected
       // The whole road of its place; its 48 points when the place has none
       const road = isRoad(t) && t.origin ? roads.get(`${t.supplierId}@${t.origin.locationId}`) : undefined
@@ -286,11 +295,25 @@ function GoogleTruckMap({ data, layers, mapsKey, selected, focus, onSelect, onSu
     }
     if (data.warehouse) {
       const w = data.warehouse
-      bulbs.push({ key: 'warehouse', at: [w.lat, w.lon], kind: 'warehouse', z: 100, title: `${w.name}, ${w.city}` })
+      const docked = data.trucks.filter((t) => layers[truckTone(t)] && atDock(data, t)).length
+      bulbs.push({
+        key: 'warehouse', at: [w.lat, w.lon], kind: 'warehouse', z: 100,
+        title: `${w.name}, ${w.city}${docked ? `: ${dockText(docked)} by then` : ''}`,
+        label: docked && !compact ? dockText(docked) : undefined,
+      })
     }
     drawn.push(bulbLayer(map, bulbs))
     return () => drawn.forEach((d) => d.setMap(null))
   }, [map, data, layers, selected, compact])
+
+  // Humidity under everything else, its own overlay: the trucks redraw without it
+  useEffect(() => {
+    if (!map || !raster) return
+    const layer = new google.maps.GroundOverlay(raster.url,
+      { north: raster.north, south: raster.south, west: raster.west, east: raster.east }, { clickable: false })
+    layer.setMap(map)
+    return () => layer.setMap(null)
+  }, [map, raster])
 
   // The truck chosen in the list comes into view
   useEffect(() => {
@@ -366,8 +389,9 @@ function bulbLayer(map: google.maps.Map, bulbs: Bulb[]): google.maps.OverlayView
 
 const W = 1000
 
-function SchemeMap({ data, layers, selected, focus, onSelect, onSupplier, onAnchor, compact }: {
+function SchemeMap({ data, layers, raster, selected, focus, onSelect, onSupplier, onAnchor, compact }: {
   data: TruckMap
+  raster: Raster | null
   layers: Layers
   selected?: string | null
   focus: Point | null
@@ -421,10 +445,17 @@ function SchemeMap({ data, layers, selected, focus, onSelect, onSupplier, onAnch
   const { h, xy } = frame
   const line = (pts: Point[]) => pts.map((p) => xy(p).map((n) => n.toFixed(1)).join(',')).join(' ')
   // The chosen one is drawn last, on top
-  const trucks = data.trucks.filter((t) => layers[truckTone(t)]).sort((a, b) => Number(a.id === selected) - Number(b.id === selected))
+  const shown = data.trucks.filter((t) => layers[truckTone(t)])
+  const docked = shown.filter((t) => atDock(data, t)).length
+  const trucks = shown.filter((t) => !atDock(data, t)).sort((a, b) => Number(a.id === selected) - Number(b.id === selected))
 
   return (
     <svg ref={svg} onClick={compact || !onSelect ? undefined : () => onSelect(null)} className={`truck-map truck-map--scheme${compact ? ' truck-map--compact' : ''}`} viewBox={`0 0 ${W} ${h}`} role="img" aria-label="Map of the trucks on the road">
+      {raster && (() => {
+        const [x1, y1] = xy([raster.north, raster.west])
+        const [x2, y2] = xy([raster.south, raster.east])
+        return <image className="truck-map__humidity" href={raster.url} x={x1} y={y1} width={x2 - x1} height={y2 - y1} preserveAspectRatio="none" />
+      })()}
       {trucks.map((t) => {
         const way = arcOf(t)
         return way.length > 1 && (
@@ -471,8 +502,8 @@ function SchemeMap({ data, layers, selected, focus, onSelect, onSupplier, onAnch
         const [x, y] = xy([data.warehouse.lat, data.warehouse.lon])
         return (
           <g className="truck-map__warehouse">
-            <circle cx={x} cy={y} r={11}><title>{`${data.warehouse.name}, ${data.warehouse.city}`}</title></circle>
-            {!compact && <text x={x} y={y + 30}>{data.warehouse.city}</text>}
+            <circle cx={x} cy={y} r={11}><title>{`${data.warehouse.name}, ${data.warehouse.city}${docked ? `: ${dockText(docked)} by then` : ''}`}</title></circle>
+            {!compact && <text x={x} y={y + 30}>{data.warehouse.city}{docked ? ` · ${dockText(docked)}` : ''}</text>}
           </g>
         )
       })()}
@@ -487,6 +518,7 @@ export function LayerToggles({ data, layers, onChange }: { data: TruckMap; layer
     ...(['late', 'risk', 'ok'] as Tone[]).map((tone) => ({ layer: tone, label: TONE_LABEL[tone], n: count(tone) })),
     { layer: 'plan', label: 'Plan vs forecast' },
     { layer: 'suppliers', label: 'Suppliers', n: data.suppliers.length },
+    { layer: 'humidity', label: 'Humidity' },
   ]
   return (
     <div className="map-layers" role="group" aria-label="Layers">

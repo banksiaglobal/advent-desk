@@ -7,7 +7,8 @@ import type { DeskEvent, Screen } from '../api/types'
 export function screenPath(target: Screen, params: DeskEvent['params'] = {}): string {
   switch (target) {
     case 'today':
-      return '/'
+      // A run of the night shift (night.report) opens its journal
+      return params.night ? '/night' : '/'
     case 'lots':
       return params.item ? `/lots?item=${encodeURIComponent(params.item)}` : '/lots'
     case 'suppliers':

@@ -4,8 +4,8 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { request, type Loaded, type Query } from './client'
 import { usePreviewDay } from '../lib/preview'
 import type {
-  Advent, AlertList, AlertSettings, AskAnswer, AskExamples, BasketDetail, CallSheet, NewPromise, SupplierPromise, BasketList, Humidity, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, ModelAccuracy, ContestChecklist, NewIssue, NextLot, StoreList, SupplierDetail,
-  PortfolioChoice, PortfolioCurve, ShipmentDelay, SimilarCase, Summary, SupplierList, InboundShipmentList, Today, TruckMap, Writeoff, WriteoffResult,
+  Advent, AlertList, AlertSettings, AskAnswer, AskExamples, BasketDetail, CallSheet, NewPromise, SupplierPromise, BasketList, Humidity, HumidityGrid, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, ModelAccuracy, ContestChecklist, NewIssue, NextLot, StoreList, SupplierDetail,
+  NightAction, NightPolicy, ShipmentScenario, Task, TaskAnswer, TaskList, SupplierRequestList, SupplierRequestStarted, SupplierWordList, NightPolicyChange, NightReport, NightRun, PortfolioChoice, PortfolioCurve, ShipmentDelay, SimilarCase, Summary, SupplierList, InboundShipmentList, Today, TruckMap, Writeoff, WriteoffResult,
 } from './types'
 
 function useGet<T>(path: string, query?: Query, enabled = true) {
@@ -42,10 +42,30 @@ export function useShipmentMap(at?: string | null) {
     placeholderData: keepPreviousData,
   })
 }
+/** The humidity forecast over the map at the same moment as the trucks; asked only while its layer is on */
+export function useHumidityGrid(at: string | null, enabled: boolean) {
+  const day = usePreviewDay()
+  return useQuery({
+    queryKey: ['/humidity/grid', day, at],
+    queryFn: () => request<HumidityGrid>('GET', '/humidity/grid', at ? { query: { at } } : undefined),
+    enabled,
+    refetchInterval: 30 * 60_000,
+    placeholderData: keepPreviousData,
+  })
+}
 // What a truck on the road costs if it is late: the days it can lose for free and the
 // price past them. Asked when Sam opens the truck, not for every row.
-export const useShipmentDelay = (id: string, enabled: boolean) =>
-  useGet<ShipmentDelay>(`/shipments/${encodeURIComponent(id)}/delay`, undefined, enabled)
+// While SCO counts it in its scenario analysis, asked again every few seconds.
+export function useShipmentDelay(id: string, enabled: boolean) {
+  const day = usePreviewDay()
+  const path = `/shipments/${encodeURIComponent(id)}/delay`
+  return useQuery({
+    queryKey: [path, {}, day],
+    queryFn: () => request<ShipmentDelay>('GET', path),
+    enabled,
+    refetchInterval: (q) => (q.state.data?.data.scenario?.status === 'queued' ? 4000 : false),
+  })
+}
 // What Sam has in hand when calling a supplier: its trucks on the road, the dearest
 // first, what each costs if it does not come, and the promises made so far
 export const useCallSheet = (id?: string) =>
@@ -325,6 +345,75 @@ export function useRunPortfolio() {
     mutationFn: () => request<PortfolioCurve>('POST', '/portfolio/run'),
     onSuccess: ({ sample }) => {
       if (!sample) client.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith('/portfolio') })
+    },
+  })
+}
+
+// The night shift: what the desk did by itself while it was closed and what waits for
+// a signature. Every change reads the report and the morning brief again.
+export const useNight = () => useGet<NightReport>('/night')
+export const useNightPolicy = () => useGet<NightPolicy>('/night/policy')
+function useNightChange<A, T>(fn: (arg: A) => Promise<{ data: T; sample: boolean }>) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: ({ sample }) => {
+      if (!sample) client.invalidateQueries({ predicate: (q) => ['/night', '/night/policy', '/summary'].includes(String(q.queryKey[0])) })
+    },
+  })
+}
+/** Runs the night shift now; a second run of the day adds nothing */
+export const useRunNight = () => useNightChange(() => request<NightRun>('POST', '/night/run'))
+/** approve, reject or cancel (take back) one action of the journal */
+export const useNightDecision = () =>
+  useNightChange(({ id, how }: { id: number; how: 'approve' | 'reject' | 'cancel' }) =>
+    request<NightAction>('POST', `/night/actions/${id}/${how}`))
+/** What the desk may do by itself, kind by kind; null puts a kind back to its default */
+export const useSetNightPolicy = () =>
+  useNightChange((levels: NightPolicyChange['levels']) => request<NightPolicy>('PUT', '/night/policy', { body: { levels } }))
+
+// The questions to suppliers: when a truck comes, asked by the desk, answered on a page
+// of their own (the reply door). Every question started reads the list again.
+export const useSupplierRequests = (status?: string, supplier?: string) =>
+  useGet<SupplierRequestList>('/supplier-requests', { status: status === 'all' ? undefined : status, supplier })
+export const useSupplierWord = () => useGet<SupplierWordList>('/suppliers/word')
+function useRequestChange<A>(fn: (arg: A) => Promise<{ data: SupplierRequestStarted; sample: boolean }>) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: ({ sample }) => {
+      if (!sample) client.invalidateQueries({ predicate: (q) => ['/supplier-requests', '/suppliers/word', '/night'].includes(String(q.queryKey[0])) })
+    },
+  })
+}
+/** Asks the supplier of a truck when it comes; hold: nothing is sent, the link is ours to answer */
+export const useAskSupplier = () =>
+  useRequestChange(({ shipment, hold }: { shipment: string; hold: boolean }) =>
+    request<SupplierRequestStarted>('POST', `/shipments/${encodeURIComponent(shipment)}/request`, { body: { hold } }))
+/** "I am the supplier": a fresh question about the dearest truck nothing is open about, with its link */
+export const useDemoRequest = () => useRequestChange(() => request<SupplierRequestStarted>('POST', '/supplier-requests/demo'))
+
+// SCO's own count of a late truck: an issue analysed by its scenario analysis module.
+// The answer comes at once as queued; the delay of the truck carries the result.
+export function useAskScenario(shipment: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (days?: number) =>
+      request<ShipmentScenario>('POST', `/shipments/${encodeURIComponent(shipment)}/scenario`, days ? { body: { days } } : undefined),
+    onSuccess: ({ sample }) => {
+      if (!sample) client.invalidateQueries({ queryKey: [`/shipments/${encodeURIComponent(shipment)}/delay`] })
+    },
+  })
+}
+
+/** The Workflow tasks of the warehouse manager in SCO: call the supplier */
+export const useTasks = (status: 'open' | 'done' | 'all') => useGet<TaskList>('/tasks', { status: status === 'open' ? undefined : status })
+export function useCompleteTask() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, answer }: { id: number; answer: TaskAnswer }) => request<Task>('POST', `/tasks/${id}/complete`, { body: answer }),
+    onSuccess: ({ sample }) => {
+      if (!sample) client.invalidateQueries()
     },
   })
 }

@@ -21,6 +21,8 @@ test('the map opens from Suppliers and a truck opens its popup on the map', asyn
   await expect(page.locator('.truck-card h2')).toHaveText(who)
   // Its way in km: by road with the driving time, or as the crow flies
   await expect(page.locator('.truck-card__facts')).toContainText(/\d km (by road|as the crow flies)/)
+  // How late it can be and still be here by the horizon
+  await expect(page.locator('.truck-card__slack')).toContainText(/to spare|any delay/)
   await expect(page.getByRole('link', { name: 'Open the truck →' })).toBeVisible()
 
   await popup.getByRole('button', { name: 'Close' }).click()
@@ -57,4 +59,19 @@ test('a supplier on the map opens its popup with its trucks', async ({ page }) =
   await expect(popup.getByRole('link', { name: 'Open the supplier →' })).toHaveAttribute('href', /#\/suppliers\/.+/)
   await page.keyboard.press('Escape')
   await expect(popup).toHaveCount(0)
+})
+
+test('the humidity layer draws the forecast of the grid under the trucks, with its scale', async ({ page }) => {
+  await page.route('https://maps.googleapis.com/**', (route) => route.abort())
+  await page.goto('/#/map')
+  const humidity = page.getByRole('group', { name: 'Layers' }).getByRole('button', { name: 'Humidity' })
+  // Off until asked for
+  await expect(humidity).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator('.truck-map__humidity')).toHaveCount(0)
+  await expect(page.getByLabel('Humidity legend')).toHaveCount(0)
+
+  await humidity.click()
+  await expect(page.locator('.truck-map__humidity')).toHaveAttribute('href', /^data:image\/png/)
+  await expect(page.getByLabel('Humidity legend')).toContainText('52 of 132 points above 80%')
+  await expect(page.getByLabel('Humidity legend')).toContainText('Open-Meteo')
 })

@@ -3,8 +3,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { useShipmentMap } from '../api/hooks'
-import type { MapTruck, TruckMap } from '../api/types'
+import { useHumidityGrid, useShipmentMap } from '../api/hooks'
+import type { HumidityGrid, MapTruck, TruckMap } from '../api/types'
+import { HUMIDITY_FLOOR, humidityGradient } from '../lib/humidityRaster'
 import { LayerToggles, START_LAYERS, TONE_LABEL, TruckMapView, truckTone, type Layers } from '../components/TruckMap'
 import { ErrorState, Loading, PageHeader, Stat } from '../components/ui'
 import { fmtDay, fmtInt, fmtMoment, plural } from '../lib/format'
@@ -35,14 +36,12 @@ export function TruckMapPage() {
   const [params, setParams] = useSearchParams()
   const chosen = params.get('truck')
   const [layers, setLayers] = useState<Layers>(START_LAYERS)
+  // The humidity of the same moment as the trucks, only while its layer is on
+  const grid = useHumidityGrid(at, layers.humidity)
   const answer = map.data?.data
   // Another day of the desk has another range of moments: back to now
   const today = answer?.today
   useEffect(() => setAt(null), [today])
-  // A truck at the dock by then is not drawn on the map: they would all lie on the warehouse
-  const onMap = useMemo(
-    () => answer && (answer.forecast ? { ...answer, trucks: answer.trucks.filter((t) => !t.arrived?.expected) } : answer),
-    [answer])
 
   if (map.isError && !at) return <div className="page"><PageHeader code="MAP" title="Trucks on the road" /><ErrorState error={map.error} /></div>
   if (!map.data) return <div className="page"><Loading what="Finding the trucks" /></div>
@@ -69,7 +68,12 @@ export function TruckMapPage() {
         <section className="panel map-page__map">
           <MomentSlider map={m} at={at} onChange={ask} busy={map.isFetching && map.isPlaceholderData} refused={refused} />
           <LayerToggles data={m} layers={layers} onChange={setLayers} />
-          <TruckMapView data={onMap ?? m} layers={layers} selected={chosen} onSelect={(id) => choose(id === chosen ? null : id)} popup={(t) => <TruckBrief truck={t} />} />
+          <TruckMapView data={m} layers={layers} humidity={grid.data?.data} selected={chosen} onSelect={(id) => choose(id === chosen ? null : id)} popup={(t) => <TruckBrief truck={t} />} />
+          {layers.humidity && (
+            grid.isError ? <p className="map-humidity map-humidity--off muted" role="alert">No humidity for this moment: {grid.error.message}</p>
+              : grid.data ? <HumidityLegend grid={grid.data.data} />
+              : <p className="map-humidity muted">Reading the humidity…</p>
+          )}
           {m.map?.state === 'no-key' && (
             <p className="map-page__nokey muted">The server has no key of Google Maps, so this is a plain chart of the coordinates.</p>
           )}
@@ -161,6 +165,7 @@ function MomentSlider({ map: m, at, onChange, busy, refused }: {
         onChange={(e) => setDraft(Number(e.target.value))} />
       <div className="map-moment__ends muted"><span>Now</span><span>{fmtDay(m.horizon)}</span></div>
       {forecast && m.moment && <p className="map-moment__summary">{m.moment.summary}</p>}
+      {forecast && m.notes.moment && <p className="map-moment__note muted">{m.notes.moment}</p>}
       {refused && <p className="map-moment__refused" role="alert">The server did not give that moment: {refused}</p>}
     </div>
   )
@@ -226,6 +231,13 @@ function TruckCard({ truck: t, onClose }: { truck: MapTruck; onClose: () => void
         {t.route && <><dt>Way</dt><dd>{wayText(t.route)}</dd></>}
       </dl>
 
+      {t.slack && (
+        <p className={`truck-card__slack${t.slackDays != null && t.slackDays <= 3 ? ' is-tight' : ''}`}>
+          {t.slackDays != null && <strong className="num">{plural(t.slackDays, 'day')} to spare</strong>}
+          <span>{t.slack}</span>
+        </p>
+      )}
+
       <h3>Carries</h3>
       <ul className="truck-card__cargo">
         {t.cargo.map((c) => <li key={c.item}><span>{c.itemName}</span><span className="num">{fmtInt(c.quantity)}</span></li>)}
@@ -242,6 +254,35 @@ function TruckCard({ truck: t, onClose }: { truck: MapTruck; onClose: () => void
   )
 }
 
+/** What the blue over the map means, and when there is none, why */
+function HumidityLegend({ grid: g }: { grid: HumidityGrid }) {
+  if (g.state !== 'ready' || !g.features.length) {
+    return <p className="map-humidity map-humidity--off muted">{g.notes.state}</p>
+  }
+  const s = g.summary
+  const at = (p: number) => `${((p - HUMIDITY_FLOOR) / (100 - HUMIDITY_FLOOR)) * 100}%`
+  return (
+    <div className="map-humidity" aria-label="Humidity legend">
+      <div className="map-humidity__scale">
+        <span className="muted">Humidity {g.forecast ? 'forecast' : 'now'}</span>
+        <span className="map-humidity__bar" style={{ background: humidityGradient() }}>
+          {g.threshold > HUMIDITY_FLOOR && <i style={{ left: at(g.threshold) }} title={`Alert threshold ${g.threshold}%`} />}
+        </span>
+        <span className="map-humidity__ends muted">
+          <span>{HUMIDITY_FLOOR}%</span>
+          {g.threshold > HUMIDITY_FLOOR && <span className="map-humidity__mark" style={{ left: at(g.threshold) }}>{g.threshold}%</span>}
+          <span>100%</span>
+        </span>
+      </div>
+      <p className="muted">
+        {s.above} of {s.points} points above {g.threshold}%
+        {s.minPct != null && s.maxPct != null && `, ${Math.round(s.minPct)}–${Math.round(s.maxPct)}%`}.
+        {' '}Weather around the ways of the trucks, not the alert of the warehouse. {g.attribution}
+      </p>
+    </div>
+  )
+}
+
 /** What on the map is data and what is drawn */
 function MapNotes({ map: m }: { map: TruckMap }) {
   const n = m.notes
@@ -254,7 +295,6 @@ function MapNotes({ map: m }: { map: TruckMap }) {
         <li>{n.position}</li>
         <li>{n.forecast}</li>
         <li>{n.price}</li>
-        {m.forecast && n.moment && <li>{n.moment}</li>}
         {m.counts.withoutPlace > 0 && <li>{plural(m.counts.withoutPlace, 'truck')} without a place: in the list, not on the map.</li>}
         <li>Positions for {fmtMoment(m.at)}.{m.map?.attribution && ` ${m.map.attribution}`}</li>
       </ul>
