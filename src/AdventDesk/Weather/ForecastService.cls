@@ -1,6 +1,7 @@
 /// A Business Service that reads the weather forecast for the warehouse from
 /// Open-Meteo once per call interval (an hour, as the forecast is renewed) and sends
-/// it to the operation that stores it in the SCO data model.
+/// it to the operation that stores it in the SCO data model. On the same beat it
+/// has the forecast over the map of the trucks renewed when that is due.
 /// Without a network there is nothing to send: the service logs a warning and
 /// tries again at the next interval.
 Class AdventDesk.Weather.ForecastService Extends Ens.BusinessService
@@ -15,6 +16,14 @@ Parameter SETTINGS = "TargetConfigName:Weather:selector?context={Ens.ContextSear
 
 Method OnProcessInput(pInput As %RegisteredObject, Output pOutput As %RegisteredObject) As %Status
 {
+    // The forecast over the map of the trucks is renewed here too, a few times a
+    // day and kept outside SCO (AdventDesk.Weather.Grid). It fails nothing.
+    try {
+        set grid = ##class(AdventDesk.Weather.Grid).Renew()
+        if grid '= "" $$$LOGWARNING("No humidity forecast for the map: "_grid)
+    } catch ex {
+        $$$LOGWARNING("No humidity forecast for the map: "_ex.DisplayString())
+    }
     if ..TargetConfigName = "" quit $$$OK
     set sc = ##class(AdventDesk.Weather.Forecast).Fetch(.hours)
     if $$$ISERR(sc) {

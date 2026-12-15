@@ -7,6 +7,8 @@
 /// writes into the SCO object HumidityDay (AdventDesk.Weather.Forecast).
 /// PUT /humidity/threshold changes the threshold, which is the warning threshold of
 /// the SCO Business KPI WarehouseHumidityHigh.
+/// GET /humidity/grid gives the forecast over the map of the trucks for a moment,
+/// as GeoJSON: a layer for that map (AdventDesk.Weather.Grid).
 /// 
 /// A day counts as damp when its average humidity is above the threshold. The daily
 /// maximum is no use for that: the air is close to saturated on most nights, so the
@@ -119,6 +121,108 @@ ClassMethod ForecastBody() As %DynamicObject
         do body.peak.%Set("humidityPct", ##class(AdventDesk.Weather.Forecast).Pct(day(peak, "humidity")), "number")
     }
     set body.softGoods = ..SoftGoods(todayH)
+    quit body
+}
+
+/// GET /humidity/grid?at=...: the humidity over the map of the trucks at a
+/// moment. 'at' is the one of GET /shipments/map, read by the same code.
+ClassMethod Grid() As %Status
+{
+    set problem = ##class(AdventDesk.API.Map).ReadAt($get(%request.Data("at", 1)), .second, .moment)
+    if problem '= "" quit ..BadRequest(problem)
+    // GeoJSON by its own name, unless the client asks for JSON and not for GeoJSON
+    set accept = $zconvert(%request.GetCgiEnv("HTTP_ACCEPT"), "L")
+    set %response.Status = "200 OK", %response.CharSet = "utf-8"
+    set %response.ContentType = $select((accept [ "application/json") && (accept '[ "geo+json"): "application/json", 1: "application/geo+json")
+    do ..GridBody(second, moment).%ToJSON()
+    quit $$$OK
+}
+
+/// The HumidityGrid of the contract: a GeoJSON feature collection (RFC 7946) with
+/// a point for every point of the grid that has a forecast for the moment.
+/// second and moment are those of AdventDesk.API.Map.Body(). With fetch = 0 the
+/// weather service is not asked, whatever is kept.
+ClassMethod GridBody(second As %Integer, moment As %String = "", fetch As %Boolean = 1) As %DynamicObject
+{
+    set todayH = ##class(AdventDesk.Config).TodayH(), threshold = ##class(AdventDesk.Config).HumidityThreshold()
+    // now is the moment of the layer, base the moment of the clock: as on the map
+    set base = (todayH * 86400) + second
+    set now = $select(moment = "": base, 1: moment)
+    if now < base set base = now
+    set failure = $select(fetch: ##class(AdventDesk.Weather.Grid).Ensure(), 1: "")
+    set has = ##class(AdventDesk.Weather.Grid).Kept(.kept)
+    if has {
+        do ##class(AdventDesk.Weather.Grid).At(now, .cell)
+    } else {
+        set cell = 0
+        // The grid the desk would ask for, so that a map can say where it will be
+        do ##class(AdventDesk.Weather.Grid).Places(.place)
+        if ##class(AdventDesk.Weather.Grid).Layout(.place, ##class(AdventDesk.Weather.Grid).MaxPoints(), .kept) set kept("hours") = 0
+    }
+
+    set body = {"type": "FeatureCollection", "today": (##class(AdventDesk.Core.Dates).ToISO(todayH)), "at": (##class(AdventDesk.Core.Route).Stamp(now)), "asOf": (##class(AdventDesk.Core.Route).Stamp(base))}
+    do body.%Set("forecast", now > base, "boolean")
+    set state = $select('has: "no-forecast", cell = 0: "outside", 1: "ready")
+    set body.state = state
+    if failure = "" set failure = ##class(AdventDesk.Weather.Grid).Failed()
+    do ##class(AdventDesk.API.Shipments).SetOrNull(body, "reason", $case(state, "ready": "", "outside": "outside-coverage", : $select(failure = "": "not-fetched", 1: failure)))
+    set body.source = ##class(AdventDesk.Weather.Grid).#SOURCE, body.attribution = ..#FORECASTATTRIBUTION
+    do ##class(AdventDesk.API.Shipments).SetOrNull(body, "fetchedAt", $select(has: $translate(kept("fetchedAt"), " ", "T")_"Z", 1: ""))
+    do body.%Set("threshold", threshold, "number")
+
+    // Where the points are, and from when to when they have a forecast
+    if $data(kept("step")) {
+        set north = kept("south") + ((kept("rows") - 1) * kept("step")), east = kept("west") + ((kept("columns") - 1) * kept("step"))
+        set body.bbox = []
+        for edge = kept("west"), kept("south"), east, north {
+            do body.bbox.%Push(+edge, "number")
+        }
+        set body.grid = {}
+        do body.grid.%Set("points", kept("rows") * kept("columns"), "number")
+        do body.grid.%Set("rows", kept("rows"), "number")
+        do body.grid.%Set("columns", kept("columns"), "number")
+        do body.grid.%Set("stepDegrees", +kept("step"), "number")
+    } else {
+        do body.%Set("grid", "", "null")
+    }
+    if has && (kept("hours") > 0) {
+        set body.coverage = {"from": (##class(AdventDesk.Core.Route).Stamp(kept("fromH") * 86400)), "to": (##class(AdventDesk.Core.Route).Stamp((kept("fromH") * 86400) + ((kept("hours") - 1) * 3600)))}
+    } else {
+        do body.%Set("coverage", "", "null")
+    }
+
+    set body.features = []
+    set above = 0, sum = 0, (low, high) = ""
+    for n = 1:1:cell {
+        set lat = $list(cell(n), 1), lon = $list(cell(n), 2), humidity = $list(cell(n), 3)
+        // Damp as the desk judges a day: by the whole percentage it shows
+        set damp = ##class(AdventDesk.Weather.Forecast).Pct(humidity) > threshold
+        set properties = {}
+        do properties.%Set("humidityPct", humidity, "number")
+        do properties.%Set("above", damp, "boolean")
+        set feature = ##class(AdventDesk.API.Map).Feature("humidity", ##class(AdventDesk.API.Map).LonLat(lat, lon), properties)
+        set feature.id = "cell:"_lat_","_lon
+        do body.features.%Push(feature)
+        set sum = sum + humidity, above = above + damp
+        if (low = "") || (humidity < low) set low = humidity
+        if (high = "") || (humidity > high) set high = humidity
+    }
+    set body.summary = {}
+    do body.summary.%Set("points", cell, "number")
+    do body.summary.%Set("above", above, "number")
+    do ..SetOrNull(body.summary, "minPct", low, 1)
+    do ..SetOrNull(body.summary, "maxPct", high, 1)
+    do ..SetOrNull(body.summary, "averagePct", $select(cell = 0: "", 1: sum / cell), 1)
+
+    set body.notes = {}
+    set body.notes.source = "The forecast of Open-Meteo for every point of the grid: relative humidity two metres above the ground, hour by hour, in UTC. Between two hours the value lies on the line between theirs. The desk keeps the forecast and asks for it again about every "_##class(AdventDesk.Weather.Grid).#REFRESHHOURS_" hours."
+    set body.notes.grid = "The points cover the warehouse and the places of the suppliers of SC_Data.Location, "_##class(AdventDesk.Weather.Grid).#MARGIN_" degrees beyond them on every side. They are weather around the ways of the trucks, not measurements: the desk has no sensor on a truck."
+    set body.notes.threshold = "above is true where the humidity, as a whole percentage, is above the threshold of the humidity alert (PUT /humidity/threshold). The alert itself stands on the daily average at the warehouse (GET /humidity), not on these points."
+    set body.notes.moment = "'at' is the moment of GET /shipments/map: asked with the same 'at', the two answers are of the same moment. forecast is true when it is ahead of asOf, the moment of the clock. The storm scenario (?scenario=storm) is a file for the warehouse alone and does not change these points."
+    set body.notes.state = $case(state,
+        "ready": "A forecast for "_cell_" point"_$select(cell = 1: "", 1: "s")_" at this moment.",
+        "outside": "The forecast the desk keeps does not reach this moment: Open-Meteo forecasts "_##class(AdventDesk.Weather.OpenMeteo).#FORECASTDAYS_" days from the day of the clock. coverage says from when to when there are points.",
+        : "The desk has no forecast for the grid"_$case($piece(body.reason, ":", 1), "daily-limit": ": it has asked Open-Meteo as often as it does in a day.", "off": ": the grid is switched off (the setting humidityGridDaily is 0).", "no-places": ": no place of SC_Data.Location has coordinates.", "no-window": ": the day of the desk is further ahead than Open-Meteo forecasts.", "busy": " yet: it is being fetched, ask again in a moment.", "not-fetched": " yet.", : ": Open-Meteo did not answer, and the desk asks again in a while.")_" The map is drawn without this layer.")
     quit body
 }
 
