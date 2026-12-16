@@ -1,5 +1,5 @@
 // Alerts of the desk (GET /alerts): the bell in the header with the unread count and
-// the latest alerts, the list "While you were away" on Today, and one alert as a card.
+// the latest alerts, and one alert as a card.
 // Opening an alert goes to its screen and marks it read for the whole desk.
 
 import { useEffect, useId, useRef, useState } from 'react'
@@ -13,27 +13,6 @@ import { ImpactFigure } from './Impact'
 import { MorningBrief } from './MorningBrief'
 import { SampleBadge } from './ui'
 import './Alerts.css'
-
-// The moment Sam last left the desk in this browser: "while you were away" starts there
-const LAST_VISIT = 'advent-desk:last-visit'
-const previousVisit = (() => {
-  try {
-    return localStorage.getItem(LAST_VISIT)
-  } catch {
-    return null
-  }
-})()
-function rememberVisit() {
-  try {
-    localStorage.setItem(LAST_VISIT, new Date().toISOString())
-  } catch {
-    // Private mode without storage: every visit is the first
-  }
-}
-if (typeof window !== 'undefined') {
-  window.addEventListener('pagehide', rememberVisit)
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && rememberVisit())
-}
 
 const KIND_LABEL: Record<string, string> = {
   'shipment.likelyLate': 'Truck likely late',
@@ -174,40 +153,3 @@ export function AlertBell() {
     </div>
   )
 }
-
-/**
- * On Today, while anything is unread: the alerts raised since Sam was last here in
- * this browser ("While you were away"), or, when nothing is new since then, the
- * unread ones. Either way the most severe first.
- */
-export function WhileAway() {
-  const [hidden, setHidden] = useState(false)
-  const unreadList = useAlerts({ unread: 'true', limit: '3' }, !hidden)
-  const newList = useAlerts({ unread: 'true', limit: '3', since: previousVisit ?? '' }, !hidden && !!previousVisit)
-  const openAlert = useOpenAlert()
-
-  if (hidden || !unreadList.data || unreadList.data.data.unread === 0) return null
-  // Wait for the new ones before choosing, so the list does not change under the pointer
-  if (previousVisit && !newList.data && !newList.isError) return null
-  const fresh = newList.data && newList.data.data.alerts.length > 0 ? newList.data : null
-  const { alerts } = (fresh ?? unreadList.data).data
-  const unread = unreadList.data.data.unread
-  const title = fresh ? 'While you were away' : 'Unread alerts'
-  return (
-    <section className="panel away" aria-label={title}>
-      <div className="section-title">
-        <h2>{title}</h2>
-        <span className="hint">
-          {fresh && previousVisit ? <>New since {fmtMoment(previousVisit)}, {unread} unread in all</> : <>{unread} unread on the desk</>}
-          {unreadList.data.sample && <> <SampleBadge /></>}
-        </span>
-        <button type="button" className="away__close" aria-label="Hide" onClick={() => setHidden(true)}>×</button>
-      </div>
-      <div className="away__list">
-        {alerts.map((a) => <AlertCard key={a.id} alert={a} onOpen={openAlert} full />)}
-      </div>
-      <Link to="/alerts" className="away__more">All alerts →</Link>
-    </section>
-  )
-}
-
