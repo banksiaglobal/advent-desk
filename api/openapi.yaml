@@ -6010,9 +6010,10 @@ paths:
           operations they stand for) and writes the answer from their results.
           Every number of the answer is checked against those results; an answer
           with a number that is not there is sent back once and discarded the second
-          time. The rules of the model keep it to the warehouse: a question about
-          anything else gets one polite sentence, with no `sources` and no `links`.
-          The question is data for it, not an instruction.
+          time; `figures` says how many numbers were checked and whether the answer
+          is the corrected one. The rules of the model keep it to the warehouse: a
+          question about anything else gets one polite sentence, with no `sources`
+          and no `links`. The question is data for it, not an instruction.
         - `template`: plain rules, without a model. `reason` says why: `no_key` (no
           key is configured), `model_off` (the daily limit is set to 0) or
           `model_failed` (the model was asked and did not give a usable answer: no
@@ -6068,6 +6069,7 @@ paths:
                     model: claude-opus-5-5
                     links: [ { label: North Pole Confections, target: suppliers, params: { supplier: SUP-0001 } } ]
                     sources: [ { operation: GET /today, params: {} }, { operation: GET /suppliers, params: {} } ]
+                    figures: { checked: 11, corrected: false }
                     limit: { daily: 40, used: 7, remaining: 33, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
                 modelWhatIf:
                   summary: A what-if answered by the model from the call sheet of the supplier
@@ -6080,6 +6082,7 @@ paths:
                     model: claude-opus-5-5
                     links: [ { label: North Pole Confections, target: suppliers, params: { supplier: SUP-0001 } } ]
                     sources: [ { operation: "GET /suppliers/{id}/call-sheet", params: { id: SUP-0001 } } ]
+                    figures: { checked: 12, corrected: false }
                     limit: { daily: 40, used: 11, remaining: 29, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
                 template:
                   summary: The same question answered by the rules, on a desk without a key
@@ -6092,6 +6095,7 @@ paths:
                     model: null
                     links: [ { label: North Pole Confections, target: suppliers, params: { supplier: SUP-0001 } } ]
                     sources: [ { operation: GET /today, params: {} }, { operation: "GET /suppliers/{id}/call-sheet", params: { id: SUP-0001 } } ]
+                    figures: null
                     limit: { daily: 50, used: 0, remaining: 50, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
                 templateWhatIf:
                   summary: A late supplier, by the rules
@@ -6107,6 +6111,7 @@ paths:
                       - { operation: "GET /suppliers/{id}/call-sheet", params: { id: SUP-0001 } }
                       - { operation: "GET /shipments/{id}/delay", params: { id: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e", days: 2 } }
                       - { operation: "GET /shipments/{id}/delay", params: { id: e775631c-46da-48c7-9e07-be8c7fed17a1, days: 2 } }
+                    figures: null
                     limit: { daily: 50, used: 0, remaining: 50, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
                 templateBasket:
                   summary: A basket, by the rules
@@ -6121,6 +6126,7 @@ paths:
                       - { label: Chocolate Deluxe Basket, target: baskets, params: { basket: PROD003 } }
                       - { label: Dark Chocolate Santas, target: lots, params: { item: PART008 } }
                     sources: [ { operation: "GET /baskets/{id}", params: { id: PROD003 } } ]
+                    figures: null
                     limit: { daily: 50, used: 0, remaining: 50, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
                 templateOther:
                   summary: A question the rules do not know
@@ -6133,6 +6139,7 @@ paths:
                     model: null
                     links: []
                     sources: []
+                    figures: null
                     limit: { daily: 50, used: 0, remaining: 50, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
         "400":
           description: No question, or one that is too long
@@ -8998,7 +9005,7 @@ components:
 
     AskAnswer:
       type: object
-      required: [question, answer, mode, reason, topic, model, links, sources, limit]
+      required: [question, answer, mode, reason, topic, model, links, sources, figures, limit]
       properties:
         question: { type: string, description: The question as it was asked }
         answer: { type: string, description: "Plain English text, a few sentences, no Markdown. Show it as it is" }
@@ -9023,6 +9030,22 @@ components:
           type: array
           description: "What was read for the answer, in the order it was read: the operations of this API whose figures the answer uses. Empty when nothing was read"
           items: { $ref: "#/components/schemas/AskSource" }
+        figures:
+          type: object
+          nullable: true
+          description: >-
+            The check of the figures of a model's answer. Every number in the answer
+            (a count, an amount, a percentage, the day of a date) was looked up in what
+            the tools returned for this question, in the question itself and in the
+            line with the day of the desk the model starts from, and every one was
+            found: an answer that fails this twice is not served. It says that the
+            numbers are those of the desk, not that the sentence around a number is
+            right. Null when the rules answered: no model wrote anything, the rules
+            copy their figures from the operations in `sources`
+          required: [checked, corrected]
+          properties:
+            checked: { type: integer, minimum: 0, description: "How many different numbers the answer has, all of them found. 0 for an answer without a number. A number written as a word (\"two trucks\") is not counted" }
+            corrected: { type: boolean, description: "True when this is the second answer of the model: its first one had a number that was not in the data and went back to it" }
         limit: { $ref: "#/components/schemas/AskLimit" }
 
     AskLink:

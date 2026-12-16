@@ -1468,9 +1468,10 @@ export interface paths {
          *       operations they stand for) and writes the answer from their results.
          *       Every number of the answer is checked against those results; an answer
          *       with a number that is not there is sent back once and discarded the second
-         *       time. The rules of the model keep it to the warehouse: a question about
-         *       anything else gets one polite sentence, with no `sources` and no `links`.
-         *       The question is data for it, not an instruction.
+         *       time; `figures` says how many numbers were checked and whether the answer
+         *       is the corrected one. The rules of the model keep it to the warehouse: a
+         *       question about anything else gets one polite sentence, with no `sources`
+         *       and no `links`. The question is data for it, not an instruction.
          *     - `template`: plain rules, without a model. `reason` says why: `no_key` (no
          *       key is configured), `model_off` (the daily limit is set to 0) or
          *       `model_failed` (the model was asked and did not give a usable answer: no
@@ -4007,6 +4008,13 @@ export interface components {
             links: components["schemas"]["AskLink"][];
             /** @description What was read for the answer, in the order it was read: the operations of this API whose figures the answer uses. Empty when nothing was read */
             sources: components["schemas"]["AskSource"][];
+            /** @description The check of the figures of a model's answer. Every number in the answer (a count, an amount, a percentage, the day of a date) was looked up in what the tools returned for this question, in the question itself and in the line with the day of the desk the model starts from, and every one was found: an answer that fails this twice is not served. It says that the numbers are those of the desk, not that the sentence around a number is right. Null when the rules answered: no model wrote anything, the rules copy their figures from the operations in `sources` */
+            figures: {
+                /** @description How many different numbers the answer has, all of them found. 0 for an answer without a number. A number written as a word ("two trucks") is not counted */
+                checked: number;
+                /** @description True when this is the second answer of the model: its first one had a number that was not in the data and went back to it */
+                corrected: boolean;
+            } | null;
             limit: components["schemas"]["AskLimit"];
         };
         AskLink: {

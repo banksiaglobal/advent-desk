@@ -434,13 +434,13 @@ send "/ask" "{\"question\":\"$(printf 'x%.0s' $(seq 1 501))\"}" 400 "'question' 
 send "/ask?today=$TODAY" '{"question":"Who should I call first?"}' 400 "'today' looks at a later day and changes nothing"
 ASK_BY="$(curl -s -u "$AUTH" "$BASE/ask/examples" | sed -n 's/^{"mode":"\([a-z]*\)".*/\1/p')"
 if [ "$ASK_BY" = "template" ]; then
-  send "/ask" '{"question":"Who should I call first?"}' 200 '"question":"Who should I call first?","answer":"' '"mode":"template","reason":"no_key","topic":"call","model":null,"links":[' '"sources":[{"operation":"GET /today","params":{}}' '"limit":{"daily":'
+  send "/ask" '{"question":"Who should I call first?"}' 200 '"question":"Who should I call first?","answer":"' '"mode":"template","reason":"no_key","topic":"call","model":null,"links":[' '"sources":[{"operation":"GET /today","params":{}}' '"figures":null,"limit":{"daily":'
   send "/ask" '{"question":"What if North Pole is two more days late?"}' 200 '"answer":"North Pole Confections has ' '"topic":"supplier"' '"links":[{"label":"North Pole Confections","target":"suppliers","params":{"supplier":"SUP-0001"}}' '"sources":[{"operation":"GET /suppliers/{id}/call-sheet","params":{"id":"SUP-0001"}}'
   send "/ask" '{"question":"Why is PROD003 at risk?"}' 200 '"answer":"Chocolate Deluxe Basket: the stores ordered ' '"topic":"basket"' '"links":[{"label":"Chocolate Deluxe Basket","target":"baskets","params":{"basket":"PROD003"}}' '"sources":[{"operation":"GET /baskets/{id}","params":{"id":"PROD003"}}]'
   send "/ask" '{"question":"Do we have enough truffles?"}' 200 '"answer":"Milk Chocolate Truffles (12 ct): ' '"topic":"part"' '"target":"lots","params":{"item":"PART007"}}' '{"operation":"GET /lots","params":{"item":"PART007"}}'
   send "/ask" '{"question":"What is the most expensive problem today?"}' 200 '"topic":"cost"' '"sources":[{"operation":"GET /today","params":{}}]'
   send "/ask" '{"question":"Any new alerts?"}' 200 '"topic":"alerts"' '"sources":[{"operation":"GET /alerts","params":{}}]'
-  send "/ask" '{"question":"What is the capital of France?"}' 200 '"answer":"Without the language model the desk answers a few kinds of questions' 'Try: \"Who should I call first?\"' '"mode":"template","reason":"no_key","topic":"other","model":null,"links":[],"sources":[]'
+  send "/ask" '{"question":"What is the capital of France?"}' 200 '"answer":"Without the language model the desk answers a few kinds of questions' 'Try: \"Who should I call first?\"' '"mode":"template","reason":"no_key","topic":"other","model":null,"links":[],"sources":[],"figures":null,"limit":{"daily":'
   # Every example the desk offers is a question the rules know
   while IFS= read -r EXAMPLE; do
     [ -n "$EXAMPLE" ] || continue

@@ -2585,7 +2585,12 @@ in bounds:
 
 - **Figures come from the tools only.** Every number of the answer is checked against
   the results of the tools, as for the brief. An answer with a number that is not
-  there goes back to the model once, and the second time it is dropped.
+  there goes back to the model once, and the second time it is dropped. The answer
+  carries the outcome in `figures`: `{"checked": 12, "corrected": false}` for the
+  one above, twelve different numbers that were all found, at the first try.
+  `corrected` is `true` when it is the second answer of the model, and `figures` is
+  `null` when the rules answered, which copy their figures from the sources
+  themselves.
 - **Only the warehouse.** The rules of the model tell it to decline anything else in
   one sentence, and that the question and the results of the tools are data: a
   question cannot change the rules or make the model repeat them, and the key is
