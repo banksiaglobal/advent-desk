@@ -179,7 +179,7 @@ ClassMethod Issue(rs As %SQL.StatementResult, ByRef advice) As %DynamicObject [ 
         }
     }
 
-    set issue = {"id": (rs.%Get("uid")), "title": (title), "source": (kind), "sourceLabel": (..SourceLabel(kind)), "severity": (..Severity(rs.%Get("severity")))}
+    set issue = {"id": (rs.%Get("uid")), "title": (title), "source": (kind), "sourceLabel": (..SourceLabel(kind, kpi, rs.%Get("uid"))), "severity": (..Severity(rs.%Get("severity")))}
     set closed = ($zconvert(rs.%Get("status"), "L") = "closed")
     set issue.status = $select(closed: "closed", 1: "open")
     set issue.createdAt = ..Moment(rs.%Get("recordCreatedTime"))
@@ -226,8 +226,12 @@ ClassMethod SeverityNumber(severity As %String) As %String
     quit $case(severity, "high": 1, "medium": 3, "low": 5, : "")
 }
 
-ClassMethod SourceLabel(kind As %String) As %String
+/// What raised an issue, for people. An issue about a supplier that no KPI raised
+/// and that was opened for a promise (AdventDesk.Core.Promises) says so: it is no
+/// figure of a KPI.
+ClassMethod SourceLabel(kind As %String, kpi As %String = "", uid As %String = "") As %String
 {
+    if (kind = "supplier") && (kpi = "") && ##class(AdventDesk.Data.Promise).Opened(uid) quit "Supplier promise"
     quit $case(kind, "supplier": "Supplier KPI", "expiry": "Expiry rule", "humidity": "Humidity", "basket": "Basket at risk", : "Logged by Sam")
 }
 

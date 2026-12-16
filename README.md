@@ -800,7 +800,10 @@ trucks on the road, three past their date, and together they hold 96 baskets
 ([`AdventDesk.Data.Promise`](src/AdventDesk/Data/Promise.cls)) and written into SCO
 Issue Management, the way the desk writes every issue: into the open issue about the
 truck or the supplier when there is one, into a new issue about the supplier
-otherwise. The analysis process of the SCO production then renews the
+otherwise ("Supplier promise" is its source in the list of issues). A promise for the
+committed day of the truck or an earlier one opens no new issue: a truck that is
+promised on time is nothing to act on, so it is only written down and checked. The
+analysis process of the SCO production then renews the
 recommendation of that issue: "North Pole Confections promised a truck for Dec 16.
 Check on Dec 17." One open promise per truck; a promise for a day that has passed,
 for a truck of another supplier or for one that has arrived is refused with the

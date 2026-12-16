@@ -117,6 +117,64 @@ Method TestAdviceForASupplier()
     do $$$AssertEquals(##class(AdventDesk.Issues.Advice).For("manual", "LOC-WARE-001", .advice), 0, "and nothing about an issue logged by hand")
 }
 
+/// The advice to order urgently is given only when a part is short, and names
+/// that part and a supplier that delivers it
+Method TestUrgentOrder()
+{
+    set advice = "AdventDesk.Issues.Advice"
+    do ##class(AdventDesk.API.Suppliers).Collect(.stats)
+    set about = ##class(AdventDesk.API.Suppliers).ListBody().suppliers.%Get(0)
+    // The short parts of the board, and the one that misses the most
+    do ##class(AdventDesk.Core.Baskets).Board(.board)
+    set part = "", worst = "", most = 0, short = ""
+    for {
+        set part = $order(board("part", part))
+        quit:part=""
+        continue:$get(board("part", part, "status"))'="short"
+        set short = short_$listbuild(part)
+        set missing = board("part", part, "needed") - board("part", part, "onShelf") - board("part", part, "onRoad")
+        if missing > most set most = missing, worst = part
+    }
+    set sentence = $classmethod(advice, "UrgentOrder", about.id, .stats)
+    do $classmethod(advice, "For", "supplier", about.id, .given)
+    do $$$AssertTrue(given("recommendation") '[ "Order urgent parts", "the advice never says to order urgent parts without naming one: "_given("recommendation"))
+    if worst = "" {
+        do $$$AssertEquals(sentence, "", "no part is short: nothing is to be ordered urgently")
+        quit
+    }
+    set opening = "Order "_##class(AdventDesk.API.Today).PlainName(board("part", worst, "name"))_" urgently from "
+    do $$$AssertEquals($extract(sentence, 1, $length(opening)), opening, "the part that misses the most units is the one to order: "_sentence)
+    set named = $extract(sentence, $length(opening) + 1, * - 1), supplier = ""
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.Supplier WHERE name = ?", named)
+    if rs.%Next() set supplier = rs.%Get("uid")
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Data.SupplyShipmentLine l JOIN SC_Data.SupplyShipment s ON s.uid = l.supplyShipmentId WHERE l.productId = ? AND UPPER(s.supplierId) = UPPER(?)", worst, supplier)
+    if 'rs.%Next() || (rs.%Get("n") = 0) set supplier = ""
+    do $$$AssertTrue((supplier '= "") && (supplier '= about.id), "from a supplier that has shipped that part, and not the one the advice is about: "_named)
+    if (given("recommendation") [ "urgently") do $$$AssertTrue(given("recommendation") [ sentence, "the advice about "_about.name_" carries the sentence when it fits")
+
+    // With the shelves full no part is short, and the sentence is left out
+    tstart
+    try {
+        for n = 1:1:$listlength(short) {
+            set lot = ""
+            set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 uid FROM SC_Data.ProductInventory WHERE productId = ? AND siteLocationId = ? AND quantity > 0 ORDER BY expirationDate DESC", $list(short, n), ##class(AdventDesk.Config).WarehouseId())
+            if rs.%Next() set lot = rs.%Get("uid")
+            if lot '= "" do ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.ProductInventory SET quantity = quantity + 10000000 WHERE uid = ?", lot)
+        }
+        do ##class(AdventDesk.Core.Baskets).Board(.full)
+        if $get(full("count", "short")) = 0 {
+            do $$$AssertEquals($classmethod(advice, "UrgentOrder", about.id, .stats), "", "with every part covered nothing is to be ordered urgently")
+            do $classmethod(advice, "For", "supplier", about.id, .given)
+            do $$$AssertTrue(given("recommendation") '[ "urgent", "and the advice does not say so: "_given("recommendation"))
+        } else {
+            do $$$AssertTrue(1, "the shelves could not be filled for the test")
+        }
+    } catch ex {
+        do $$$AssertStatusOK(ex.AsStatus(), "filling the shelves")
+    }
+    trollback
+}
+
 /// The days of the storm scenario: they are a file, so the numbers are known
 Method TestAdviceForADampDay()
 {

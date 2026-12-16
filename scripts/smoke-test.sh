@@ -969,27 +969,40 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
   echo "SMOKE_WRITE=1: writing a promise of a supplier down at $BASE"
   # Sam calls North Pole Confections about its first truck and is promised it for today.
   # The promise is written into an issue of SCO: the one SCO raised about the supplier
-  # when it is open, a new one otherwise
+  # when it is open, a new one otherwise. A promise for the committed day of the
+  # truck or an earlier one opens no new issue: it is written down and checked,
+  # and has an issue only when one was open about the supplier already
   if [ -z "$TRUCK" ]; then
     echo "skip POST /suppliers/SUP-0001/promises: no truck on the road"
   elif [ "$(count_of "/suppliers/SUP-0001/call-sheet" "\"shipmentId\":\"$TRUCK\",\"promisedDate\":\"$TODAY\"")" != "0" ]; then
     echo "skip POST /suppliers/SUP-0001/promises: this stack has the promise of an earlier run"
   else
     OPEN_PROMISES="$(curl -s -u "$AUTH" "$BASE/suppliers/SUP-0001/promises" | sed -n 's/.*"counts":{"open":\([0-9]*\),.*/\1/p')"
+    SUPPLIER_ISSUES="$(count_of "/issues?status=open" '"impactedObjectId":"SUP-0001"')"
     PROMISE="$(curl -s -u "$AUTH" -X POST -H 'Content-Type: application/json' --data-raw "{\"shipmentId\":\"$TRUCK\",\"promisedDate\":\"$TODAY\",\"note\":\"Smoke test: the driver says this afternoon\"}" "$BASE/suppliers/SUP-0001/promises")"
     PROMISE_ID="$(sed -n 's/^{"id":\([0-9]*\),"supplierId":"SUP-0001".*/\1/p' <<<"$PROMISE")"
     PROMISE_ISSUE="$(sed -n 's/.*"issueId":"\([^"]*\)".*/\1/p' <<<"$PROMISE")"
-    if [ -z "$PROMISE_ID" ] || [ -z "$PROMISE_ISSUE" ]; then
-      echo "FAIL POST /suppliers/SUP-0001/promises: no promise with an issue came back: $PROMISE"; FAILED=1
+    TRUCK_DUE="$(sed -n 's/.*"committedDeliveryDate":"\([0-9-]*\)".*/\1/p' <<<"$PROMISE")"
+    ON_TIME=0; [ -n "$TRUCK_DUE" ] && [ ! "$TODAY" \> "$TRUCK_DUE" ] && ON_TIME=1
+    if [ -z "$PROMISE_ID" ]; then
+      echo "FAIL POST /suppliers/SUP-0001/promises: no promise came back: $PROMISE"; FAILED=1
+    elif [ -z "$PROMISE_ISSUE" ] && { [ "$ON_TIME" = "0" ] || [ "$SUPPLIER_ISSUES" != "0" ]; }; then
+      echo "FAIL POST /suppliers/SUP-0001/promises: a promise for $TODAY about a truck due $TRUCK_DUE came back without an issue ($SUPPLIER_ISSUES open about the supplier before it): $PROMISE"; FAILED=1
+    elif [ -n "$PROMISE_ISSUE" ] && [ "$ON_TIME" = "1" ] && [ "$SUPPLIER_ISSUES" = "0" ] && [ "$(count_of "/issues?status=open" "\"id\":\"$PROMISE_ISSUE\",\"title\":\"North Pole Confections promised ")" != "0" ]; then
+      echo "FAIL POST /suppliers/SUP-0001/promises: a promise for $TODAY about a truck due $TRUCK_DUE, on time, opened the issue $PROMISE_ISSUE"; FAILED=1
     else
-      echo "ok   POST /suppliers/SUP-0001/promises: promise $PROMISE_ID, written into issue $PROMISE_ISSUE"
-      check "/suppliers/SUP-0001/promises" 200 "\"counts\":{\"open\":$((OPEN_PROMISES + 1))," "\"promises\":[{\"id\":$PROMISE_ID,\"supplierId\":\"SUP-0001\",\"supplierName\":\"North Pole Confections\",\"shipmentId\":\"$TRUCK\",\"promisedDate\":\"$TODAY\"" '"note":"Smoke test: the driver says this afternoon","status":"open","verdict":"Promised for today. The desk checks it on ' "\"madeOn\":\"$TODAY\"" "\"arrivalDate\":null,\"daysLate\":null,\"checkedOn\":null,\"issueId\":\"$PROMISE_ISSUE\",\"lines\":[{\"item\":\""
+      echo "ok   POST /suppliers/SUP-0001/promises: promise $PROMISE_ID, $([ -n "$PROMISE_ISSUE" ] && echo "written into issue $PROMISE_ISSUE" || echo "on time for the truck due $TRUCK_DUE: no issue is opened for it")"
+      check "/suppliers/SUP-0001/promises" 200 "\"counts\":{\"open\":$((OPEN_PROMISES + 1))," "\"promises\":[{\"id\":$PROMISE_ID,\"supplierId\":\"SUP-0001\",\"supplierName\":\"North Pole Confections\",\"shipmentId\":\"$TRUCK\",\"promisedDate\":\"$TODAY\"" '"note":"Smoke test: the driver says this afternoon","status":"open","verdict":"Promised for today. The desk checks it on ' "\"madeOn\":\"$TODAY\"" "\"arrivalDate\":null,\"daysLate\":null,\"checkedOn\":null,\"issueId\":$([ -n "$PROMISE_ISSUE" ] && echo "\"$PROMISE_ISSUE\"" || echo null),\"lines\":[{\"item\":\""
       check "/suppliers/SUP-0001/promises?status=open" 200 "\"id\":$PROMISE_ID,"
       check "/suppliers/SUP-0001/call-sheet" 200 "\"promise\":{\"id\":$PROMISE_ID," "\"openPromises\":[{\"id\":$PROMISE_ID,"
-      # The issue is one of SCO Issue Management, open and about the supplier
-      check "/issues?status=open" 200 "\"id\":\"$PROMISE_ISSUE\"" '"impactedObjectType":"Supplier","impactedObjectId":"SUP-0001"'
-      # with an analysis by our process on its way: that is what renews its recommendation
-      check "/api/SC/scdata/v1/issues/$PROMISE_ISSUE" 200 '"status":"open"' '"impactedObjectId":"SUP-0001"' '"latestAnalysis":{' '"processName":"Advent Desk issue analysis"'
+      if [ -n "$PROMISE_ISSUE" ]; then
+        # The issue is one of SCO Issue Management, open and about the supplier
+        check "/issues?status=open" 200 "\"id\":\"$PROMISE_ISSUE\"" '"impactedObjectType":"Supplier","impactedObjectId":"SUP-0001"'
+        # with an analysis by our process on its way: that is what renews its recommendation
+        check "/api/SC/scdata/v1/issues/$PROMISE_ISSUE" 200 '"status":"open"' '"impactedObjectId":"SUP-0001"' '"latestAnalysis":{' '"processName":"Advent Desk issue analysis"'
+      else
+        [ "$(count_of "/issues?status=open" '"title":"North Pole Confections promised ')" = "0" ] || { echo "FAIL /issues: an issue about a promise to be on time"; FAILED=1; }
+      fi
       # One open promise per truck
       send "/suppliers/SUP-0001/promises" "{\"shipmentId\":\"$TRUCK\",\"promisedDate\":\"$TODAY\"}" 400 'This truck has an open promise already, for '
       # A look ahead, in which no truck arrives: the promise for today would be broken,

@@ -1885,7 +1885,8 @@ paths:
         then has its `arrivalDate` and how late it was.
 
         `issueId` is the issue of SCO Issue Management the promise is written into
-        (`GET /issues`). With `today` the answer shows how the promises would stand on
+        (`GET /issues`); it is `null` for a promise to be on time that found no
+        open issue (see the POST). With `today` the answer shows how the promises would stand on
         a later day if no further truck arrived; `checkedOn` stays `null` for a
         promise the check has not decided, and nothing is stored.
       operationId: listSupplierPromises
@@ -2026,10 +2027,17 @@ paths:
       description: |
         Stores the promise and writes it into SCO Issue Management: into the open
         issue about that truck or about the supplier when there is one, into a new
-        issue about the supplier (`ISS-<number>`, source `supplier`) otherwise. The
-        analysis process of the SCO production then renews the recommendation of that
-        issue, which names the promise and the day to check it; it shows up in
-        `GET /issues` a moment later. The issue comes back as `issueId`.
+        issue about the supplier (`ISS-<number>`, source `supplier`, `sourceLabel`
+        "Supplier promise") otherwise. The analysis process of the SCO production
+        then renews the recommendation of that issue, which names the promise and
+        the day to check it; it shows up in `GET /issues` a moment later. The issue
+        comes back as `issueId`.
+
+        A promise for the committed day of the truck, or an earlier one, opens no
+        new issue: a truck that is promised on time is nothing to act on. It is
+        stored and checked the day after like any other, it is still written into
+        an issue that is open already, and without one `issueId` is `null`. When it
+        is broken with the truck not here, the daily check opens its issue then.
 
         From then on the daily feed checks the promise (see the GET). When the
         promise is broken and the truck not here, the recommendation of the issue
@@ -5314,7 +5322,7 @@ paths:
                 openCount: 3
                 issues:
                   - { id: ISS-1001, title: "Dock door 3 sticks – call maintenance", source: manual, sourceLabel: Logged by Sam, severity: low, status: open, createdAt: "2026-12-11T08:12:00Z", closedAt: null, impactedObjectType: null, impactedObjectId: null, kpi: null, recommendation: null }
-                  - { id: DECEBAF7-F27B-11F1-9342-42236D89D395, title: "North Pole Confections: 1 of 20 deliveries on time, Dec 7–13", source: supplier, sourceLabel: Supplier KPI, severity: high, status: open, createdAt: "2026-12-13T07:00:05Z", closedAt: null, impactedObjectType: Supplier, impactedObjectId: SUP-0001, kpi: SuppliersOnNaughtyList, recommendation: "Call North Pole Confections about its 13 shipments on the road, 3 past due. Order urgent parts from Golden Oven Bakery." }
+                  - { id: DECEBAF7-F27B-11F1-9342-42236D89D395, title: "North Pole Confections: 1 of 20 deliveries on time, Dec 7–13", source: supplier, sourceLabel: Supplier KPI, severity: high, status: open, createdAt: "2026-12-13T07:00:05Z", closedAt: null, impactedObjectType: Supplier, impactedObjectId: SUP-0001, kpi: SuppliersOnNaughtyList, recommendation: "Call North Pole Confections about its 13 shipments on the road, 3 past due." }
                   - { id: DEC1A69D-F27B-11F1-9342-42236D89D395, title: "Chocolate Covered Pretzels (8 oz): lot expired Nov 21, 230 units still on the shelf", source: expiry, sourceLabel: Expiry rule, severity: high, status: open, createdAt: "2026-12-11T07:00:04Z", closedAt: null, impactedObjectType: ProductInventory, impactedObjectId: 3a6f0d52-91c4-4a0b-8f55-7c2e1d0b9a44, kpi: InventoryExpired, recommendation: null }
         "400": { $ref: "#/components/responses/BadRequest" }
     post:
@@ -8886,7 +8894,7 @@ components:
         arrivalDate: { type: string, format: date, nullable: true, description: The day the truck arrived; null while it is on the road }
         daysLate: { type: integer, nullable: true, description: "For a broken promise: days after the promised day that the truck arrived, or has been missing so far. Null otherwise" }
         checkedOn: { type: string, format: date, nullable: true, description: The application date of the check that decided the promise; null while it is open }
-        issueId: { type: string, nullable: true, description: "The issue of SCO Issue Management the promise is written into, `id` of `GET /issues`" }
+        issueId: { type: string, nullable: true, description: "The issue of SCO Issue Management the promise is written into, `id` of `GET /issues`. Null for a promise for the committed day of its truck or an earlier one, when no issue about the truck or the supplier was open: such a promise opens none" }
         source: { type: string, enum: [desk, supplier], description: "desk: the warehouse manager wrote down what he heard on the phone. supplier: the supplier answered a question of the desk himself (`GET /supplier-requests`). In every answer; not in `required` because the first example is older than it is" }
         lines:
           type: array
@@ -9268,7 +9276,7 @@ components:
         id: { type: string, description: "uid of the SCO issue: a GUID for an issue SCO raised from a KPI, `ISS-<number>` for one logged with `POST /issues`" }
         title: { type: string, description: "What the issue is about. For an issue from a KPI the desk writes it from the record: the lot, the supplier, the day." }
         source: { $ref: "#/components/schemas/IssueSource" }
-        sourceLabel: { type: string, description: "Supplier KPI, Expiry rule, Humidity, Basket at risk or Logged by Sam" }
+        sourceLabel: { type: string, description: "Supplier KPI, Expiry rule, Humidity, Basket at risk or Logged by Sam. \"Supplier promise\" for an issue with the source `supplier` that no KPI raised and that the desk opened for a promise of a supplier (`POST /suppliers/{id}/promises`)", example: Supplier promise }
         severity: { $ref: "#/components/schemas/Severity" }
         status: { type: string, enum: [open, closed] }
         createdAt: { type: string, format: date-time, description: When SCO stored the issue (UTC of the server clock) }
