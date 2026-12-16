@@ -10,9 +10,10 @@
 # asks two suppliers about their trucks (one answers through the door of the
 # suppliers, one stays silent until the desk gives the call to the warehouse manager),
 # moves the humidity threshold and back, writes one expired lot off for real, lowers
-# the threshold of the late-chance alerts and back and marks every alert as read, and
-# looks for the events of all that. It changes the data for good, so it is
-# meant for a stack that is thrown away afterwards (GitHub Actions).
+# the threshold of the late-chance alerts and back and marks every alert as read,
+# looks for the events of all that, and at the end logs and closes one more issue the
+# way an AI assistant does it (the tools of POST /mcp). It changes the data for good,
+# so it is meant for a stack that is thrown away afterwards (GitHub Actions).
 # MAILPIT_URL=http://localhost:8025 also sends a test e-mail and looks for it, and for
 # the e-mail of the alerts, in the Mailpit mailbox of `docker compose --profile mail`
 # (the stack needs ADVENT_DESK_SMTP_HOST=mailpit, ADVENT_DESK_SMTP_PORT=1025 and a
@@ -102,6 +103,34 @@ door() {
     fi
   done
   echo "ok   supplier$path $shown ($status, no account)"
+}
+
+# mcp <revision of the protocol, "" for none> <json message> <expected status> [text the body must contain]...
+# One message of the Model Context Protocol for POST /mcp. A client of the revision
+# without a handshake (2026-07-28 and later) repeats the method and the name of the
+# tool in headers, so these are taken from the message. ORIGIN=... sends the Origin
+# header a browser would.
+mcp() {
+  local revision="$1" json="$2" expected="$3"; shift 3
+  local body status shown="${json:0:120}" method="" tool="" origin="${ORIGIN:-}"
+  case "$revision" in "" | 2025-*) ;; *)
+    method="$(sed -n 's/.*"method":"\([^"]*\)".*/\1/p' <<<"$json")"
+    tool="$(sed -n 's/.*"method":"tools\/call","params":{"name":"\([^"]*\)".*/\1/p' <<<"$json")" ;;
+  esac
+  body="$(curl -s -u "$AUTH" -X POST -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+    ${revision:+-H "MCP-Protocol-Version: $revision"} ${method:+-H "Mcp-Method: $method"} ${tool:+-H "Mcp-Name: $tool"} ${origin:+-H "Origin: $origin"} \
+    --data-raw "$json" -w $'\n%{http_code}' "$BASE/mcp")"
+  status="${body##*$'\n'}"
+  body="${body%$'\n'*}"
+  if [ "$status" != "$expected" ]; then
+    echo "FAIL POST /mcp $shown: status $status, expected $expected"; FAILED=1; return
+  fi
+  for text in "$@"; do
+    if ! grep -qF -- "$text" <<<"$body"; then
+      echo "FAIL POST /mcp $shown: body does not contain $text"; FAILED=1; return
+    fi
+  done
+  echo "ok   POST /mcp $shown ($status)"
 }
 
 # count_of <path> <text>: how many times the body has the text
@@ -450,6 +479,39 @@ if [ "$ASK_BY" = "template" ]; then
 else
   echo "skip the answers of /ask: the model would answer them (mode ${ASK_BY:-unknown})"
 fi
+# The same desk for an AI assistant: the Model Context Protocol at POST /mcp. First the
+# way of the clients with a handshake (2025-03-26 to 2025-11-25): the tools read what
+# the screens read, a tool that finds nothing says so in its result, and only a
+# message the protocol does not know is an error.
+mcp "" '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke-test","version":"1"}}}' 200 '"id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{' '"serverInfo":{"name":"advent-desk","title":"Advent Desk","version":"' '"instructions":"Advent Desk is the morning desk of Sam'
+mcp "" '{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"2030-01-01","capabilities":{},"clientInfo":{"name":"smoke-test","version":"1"}}}' 200 '"result":{"protocolVersion":"2025-11-25"'
+mcp 2025-06-18 '{"jsonrpc":"2.0","method":"notifications/initialized"}' 202
+mcp 2025-06-18 '{"jsonrpc":"2.0","id":3,"method":"ping"}' 200 '{"jsonrpc":"2.0","id":3,"result":{}}'
+mcp 2025-06-18 '{"jsonrpc":"2.0","id":4,"method":"tools/list"}' 200 '{"name":"today","title":"' '"inputSchema":{"type":"object","properties":{' '"annotations":{"title":"' '"readOnlyHint":true' '{"name":"supplier_call_sheet",' '{"name":"issues",' '{"name":"night_shift",'
+mcp 2025-06-18 '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"today","arguments":{}}}' 200 '"id":5,"result":{"content":[{"type":"text","text":"{' "\"structuredContent\":{\"today\":\"$TODAY\"" '"isError":false' '"global.banksia.advent-desk/sources":[{"operation":"GET /today","params":{}}]'
+mcp 2025-06-18 '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"supplier_call_sheet","arguments":{"supplier":"North Pole"}}}' 200 '"structuredContent":{' '"name":"North Pole Confections"' '"isError":false' '{"operation":"GET /suppliers/{id}/call-sheet","params":{"id":"SUP-0001"}}'
+mcp 2025-06-18 '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"stores"}}' 200 '"structuredContent":{' '"isError":false' '{"operation":"GET /stores","params":{}}'
+mcp 2025-06-18 '{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"basket","arguments":{"basket":"PROD999"}}}' 200 '"id":8,"result":{"content":[{"type":"text","text":"' '"isError":true'
+mcp 2025-06-18 '{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"order_reindeer","arguments":{}}}' 200 '"id":9,"error":{"code":-32602,"message":"Unknown tool: order_reindeer"}'
+mcp 2025-06-18 '{"jsonrpc":"2.0","id":10,"method":"resources/list"}' 200 '"id":10,"error":{"code":-32601,"message":"Method not found: resources/list"}'
+# The way of the newest revision (2026-07-28): no handshake, every message says who
+# asks, and the headers repeat what the message says
+MCP_META='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"smoke-test","version":"1"}}'
+mcp 2026-07-28 "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"server/discover\",\"params\":{$MCP_META}}" 200 '"id":11,"result":{"supportedVersions":["2026-07-28","2025-11-25","2025-06-18","2025-03-26"]' '"capabilities":{"tools":{' '"ttlMs":' '"cacheScope":"public"' '"resultType":"complete"' '"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"advent-desk"'
+mcp 2026-07-28 "{\"jsonrpc\":\"2.0\",\"id\":12,\"method\":\"tools/list\",\"params\":{$MCP_META}}" 200 '"result":{"tools":[{"name":"today",' '{"name":"portfolio",' '"ttlMs":' '"resultType":"complete"'
+mcp 2026-07-28 "{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":\"tools/call\",\"params\":{\"name\":\"issues\",\"arguments\":{\"status\":\"open\"},$MCP_META}}" 200 '"structuredContent":{' '"openCount":' '"isError":false' '"resultType":"complete"' '{"operation":"GET /issues","params":{"status":"open"}}'
+mcp 2026-07-28 "{\"jsonrpc\":\"2.0\",\"id\":14,\"method\":\"prompts/list\",\"params\":{$MCP_META}}" 404 '"id":14,"error":{"code":-32601,"message":"Method not found: prompts/list"}'
+mcp 2026-07-28 '{"jsonrpc":"2.0","id":15,"method":"tools/list"}' 400 '"id":15,"error":{"code":-32602,"message":"Invalid params: params._meta has no io.modelcontextprotocol/protocolVersion"}'
+mcp 2025-06-18 "{\"jsonrpc\":\"2.0\",\"id\":16,\"method\":\"tools/list\",\"params\":{$MCP_META}}" 400 '"id":16,"error":{"code":-32020,"message":"Header mismatch: MCP-Protocol-Version header value '"'2025-06-18'"' does not match body value '"'2026-07-28'"'"}'
+mcp 1900-01-01 '{"jsonrpc":"2.0","id":17,"method":"tools/list"}' 400 '"id":17,"error":{"code":-32022,"message":"Unsupported protocol version","data":{"supported":["2026-07-28",' '"requested":"1900-01-01"}'
+mcp "" '{oops' 400 '{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error'
+mcp "" '[{"jsonrpc":"2.0","id":18,"method":"ping"}]' 400 '"error":{"code":-32600,"message":"Invalid request'
+# Every message is a POST, and a page of another site may not send one
+check "/mcp" 405
+ORIGIN="https://elsewhere.example" mcp 2025-06-18 '{"jsonrpc":"2.0","id":19,"method":"ping"}' 403 '"error":{"code":-32600,"message":"'
+ORIGIN="http://localhost:6274" mcp 2025-06-18 '{"jsonrpc":"2.0","id":20,"method":"ping"}' 200 '"id":20,"result":{}'
+status="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data-raw '{"jsonrpc":"2.0","id":21,"method":"ping"}' "$BASE/mcp")"
+[ "$status" = "401" ] && echo "ok   POST /mcp wants the account (401 without)" || { echo "FAIL POST /mcp without an account: status $status, expected 401"; FAILED=1; }
 # The late-delivery model against what happened. Whatever the sample, the answer
 # says which one it is, and a bad number of weeks is refused.
 check "/model/late-delivery/accuracy" 200 "\"today\":\"$TODAY\",\"weeks\":1,\"period\":{\"from\":\"" "\"to\":\"$TODAY\"}" '"likelyLatePct":50' '"enough":true,"reason":null,"basis":{"kind":"' '"minRows":30' '"overall":{"shipments":' '"bands":[{"fromPct":0,"toPct":24,' '{"fromPct":75,"toPct":100,' '"summary":"' ' likely late, and ' '"model":{"name":"LateDelivery","trainedAt":"20'
@@ -1311,6 +1373,25 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
     send "/night/run" '' 200 '"run":{"made":0,"done":0,"awaiting":0,"failed":0,"closed":0}'
   fi
   METHOD=PUT send "/night/policy" '{"levels":{"truck.issue":null,"truck.ask":null}}' 200 '{"levels":{"truck.issue":"auto","truck.ask":"'
+fi
+
+if [ "${SMOKE_WRITE:-}" = "1" ]; then
+  echo "SMOKE_WRITE=1: logging and closing an issue the way an AI assistant does at $BASE"
+  # The tools that write take the road of POST /issues, so the issue is one of SCO. It
+  # comes last and closes without a comment: no check above meets it as a past case.
+  mcp 2025-06-18 '{"jsonrpc":"2.0","id":30,"method":"tools/call","params":{"name":"log_issue","arguments":{"title":"Smoke test: an assistant saw a wet pallet at the dock"}}}' 200 "'severity' is high, medium or low." '"isError":true'
+  mcp 2025-06-18 '{"jsonrpc":"2.0","id":31,"method":"tools/call","params":{"name":"resolve_issue","arguments":{"issue":"ISS-NOTHING"}}}' 200 'SCO has no issue ISS-NOTHING.' '"isError":true'
+  mcp 2025-06-18 '{"jsonrpc":"2.0","id":32,"method":"tools/call","params":{"name":"record_supplier_promise","arguments":{"supplier":"SUP-0001","shipment":"NO-SUCH-TRUCK","promisedDate":"2020-01-01"}}}' 200 '"isError":true'
+  BY_TOOL="$(curl -s -u "$AUTH" -X POST -H 'Content-Type: application/json' -H 'MCP-Protocol-Version: 2025-06-18' --data-raw '{"jsonrpc":"2.0","id":33,"method":"tools/call","params":{"name":"log_issue","arguments":{"title":"Smoke test: an assistant saw a wet pallet at the dock","severity":"low"}}}' "$BASE/mcp" | sed -n 's/.*"structuredContent":{"id":"\(ISS-[0-9]*\)".*/\1/p')"
+  if [ -z "$BY_TOOL" ]; then
+    echo "FAIL POST /mcp log_issue: no issue came back"; FAILED=1
+  else
+    check "/issues?status=open" 200 "{\"id\":\"$BY_TOOL\",\"title\":\"Smoke test: an assistant saw a wet pallet at the dock\",\"source\":\"manual\",\"sourceLabel\":\"Logged by Sam\",\"severity\":\"low\",\"status\":\"open\""
+    check "/api/SC/scdata/v1/issues/$BY_TOOL" 200 '"status":"open"'
+    mcp 2026-07-28 "{\"jsonrpc\":\"2.0\",\"id\":34,\"method\":\"tools/call\",\"params\":{\"name\":\"resolve_issue\",\"arguments\":{\"issue\":\"$BY_TOOL\"},$MCP_META}}" 200 "\"structuredContent\":{\"id\":\"$BY_TOOL\"" '"status":"closed"' '"isError":false' "{\"operation\":\"POST /issues/{id}/resolve\",\"params\":{\"id\":\"$BY_TOOL\"}}"
+    check "/api/SC/scdata/v1/issues/$BY_TOOL" 200 '"status":"closed"'
+    check "/issues?status=closed" 200 "\"id\":\"$BY_TOOL\""
+  fi
 fi
 
 if [ "$FAILED" = "0" ]; then echo "SMOKE_TEST=OK"; else echo "SMOKE_TEST=FAILED"; exit 1; fi

@@ -89,6 +89,7 @@ Issue Management and checks the next day whether the truck came:
   - [Real-time IntegratedML utility](#real-time-integratedml-utility)
   - [The morning brief](#the-morning-brief)
   - [Ask the desk](#ask-the-desk)
+  - [The desk for AI assistants](#the-desk-for-ai-assistants)
   - [The morning report as PDF](#the-morning-report-as-pdf)
   - [Alerts in real time](#alerts-in-real-time)
 - [Bonus table](#bonus-table)
@@ -1788,7 +1789,7 @@ The API also describes itself, from its own routes: `GET /docs`, see
   `/issues` (GET and POST), `/issues/{id}/resolve`, `/issues/{id}/similar`, `/baskets`,
   `/baskets/{id}`, `/report.pdf`, `/events`, `/alerts`, `/alerts/read` (POST),
   `/alerts/settings` (GET and PUT), `/alerts/test` (POST), `/ask` (POST), `/ask/examples`,
-  `/model/late-delivery/accuracy`, `/contest`
+  `/mcp` (POST), `/model/late-delivery/accuracy`, `/contest`
 - Apart from these, with no account: `/api/advent-desk/supplier/v1/reply/{token}` (GET
   and POST), where a supplier answers a question of the desk
   ([The supplier answers himself](#the-supplier-answers-himself))
@@ -2619,6 +2620,116 @@ the day, who would answer now, and where the daily limit stands.
 The unit tests never call a real model: its replies are scripted (a tool call, an
 answer, a failure, too many rounds, an invented number).
 
+### The desk for AI assistants
+
+An AI assistant can sit at the desk too. `POST /mcp` speaks the
+[Model Context Protocol](https://modelcontextprotocol.io) (MCP), so Claude, an IDE or
+an agent of your own reads what Sam reads and, when its user says so, logs an issue
+or writes a promise of a supplier down. The server is the API itself: ObjectScript
+classes in IRIS ([`AdventDesk.Mcp`](src/AdventDesk/Mcp)), no second process, no Node
+or Python next to the stack, and the same account as every other route.
+
+Claude Code, with the stack on this machine (`c2FtOmNvb2tpZXMtYmVmb3JlLWNvZmZlZQ==`
+is `sam:cookies-before-coffee`, the local demo account, in Base64):
+
+```bash
+claude mcp add --transport http advent-desk \
+  http://localhost:52773/api/advent-desk/v1/mcp \
+  --header "Authorization: Basic c2FtOmNvb2tpZXMtYmVmb3JlLWNvZmZlZQ=="
+```
+
+Then ask it "Who should Sam call first this morning, and what does it cost if he does
+not?". Any other client that speaks MCP over HTTP takes the same two things, the
+address and the header:
+
+```json
+{
+  "mcpServers": {
+    "advent-desk": {
+      "type": "http",
+      "url": "https://advent-desk.sandbox.banksia.global/api/advent-desk/v1/mcp",
+      "headers": { "Authorization": "Basic c2FtOmNvb2tpZXMtYmVmb3JlLWNvZmZlZQ==" }
+    }
+  }
+}
+```
+
+And by hand, without a client:
+
+```bash
+curl -u sam -H 'Content-Type: application/json' -H 'MCP-Protocol-Version: 2025-06-18' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"supplier_call_sheet","arguments":{"supplier":"North Pole"}}}' \
+  http://localhost:52773/api/advent-desk/v1/mcp
+```
+
+**The tools.** Twenty of them, each the answer of one operation of this API, so an
+assistant and a screen never show two different numbers:
+
+| Tool | What it answers | Operation |
+|---|---|---|
+| `today` | the numbers of the morning and the to-do list with its prices | `GET /today` |
+| `suppliers` | every supplier with its late rate | `GET /suppliers` |
+| `supplier_call_sheet` | what to say on the phone: the trucks, what each is worth, the promises | `GET /suppliers/{id}/call-sheet` |
+| `supplier_promises` | what a supplier promised and how it ended | `GET /suppliers/{id}/promises` |
+| `inbound_shipments` | the trucks on the road with their chance of a late arrival | `GET /shipments/inbound` |
+| `shipment_delay` | what one truck costs if it is late or does not come | `GET /shipments/{id}/delay` |
+| `baskets`, `basket` | the gift baskets of the plan, and one of them part by part | `GET /baskets`, `GET /baskets/{id}` |
+| `items`, `lots` | the parts, and the lots of one part with the lot to pack next | `GET /items`, `GET /lots` |
+| `alerts` | the alerts of the desk | `GET /alerts` |
+| `humidity_forecast` | the damp days ahead | `GET /humidity` |
+| `issues` | the issues of SCO Issue Management with what to do about each | `GET /issues` |
+| `similar_cases` | how an issue like this one ended before | `GET /issues/{id}/similar` |
+| `portfolio` | the decisions worth their money within a budget | `GET /portfolio` |
+| `night_shift` | what the night shift did and what waits for a yes | `GET /night` |
+| `stores` | the stores and their late orders | `GET /stores` |
+| `log_issue` | logs an issue in SCO Issue Management | `POST /issues` |
+| `resolve_issue` | closes one, with a comment | `POST /issues/{id}/resolve` |
+| `record_supplier_promise` | writes down the day a supplier promised for a truck | `POST /suppliers/{id}/promises` |
+
+The first twelve are the very tools the model of [Ask the desk](#ask-the-desk) calls
+(`AdventDesk.Ask.Tools`): one catalog, two ways in. A supplier, a basket or a part can
+be named by its id or by its name or a part of it ("North Pole"), and a name the
+desk does not know comes back as a result that lists the ones it has, so the assistant
+can correct itself. Every result is both text and `structuredContent`, and its
+`_meta` says which operations of the API were read, like `sources` of `POST /ask`.
+
+**It writes only when asked.** The three tools that write are marked as such
+(`readOnlyHint: false`), so a client can ask its user before it calls one, and their
+descriptions tell the model to call them only when the user says so. They take the
+road of the REST operations, with the same checks, and end in SCO: an issue an
+assistant logs is on the Issues screen and in SCO Workbench a moment later.
+`ADVENT_DESK_MCP_READONLY=1` takes them away altogether; the list then has seventeen
+tools, all marked read-only.
+
+**Both generations of the protocol.** The revision of the protocol of 2026-07-28
+dropped the handshake and the session: every message carries the version and who
+asks, and the server says what it can do in `server/discover`. The desk answers that
+way, and it answers the clients of the revisions before it (2025-03-26 to
+2025-11-25), which start with `initialize`. Either way the desk keeps nothing between
+two messages, so any number of assistants can ask at once and a restart of IRIS
+loses nothing. Checked against the official TypeScript clients of both generations
+(`@modelcontextprotocol/sdk` 1.x and `@modelcontextprotocol/client` 2.x).
+
+What keeps it in bounds:
+
+- **The account of the API.** No message is answered without it (`401`), and an
+  assistant can do nothing the account cannot do over REST.
+- **No page of another site.** A request with an `Origin` header is answered only when
+  the origin is the desk itself, its public address (`ADVENT_DESK_PUBLIC_URL`), this
+  machine (`localhost`) or one named in `ADVENT_DESK_MCP_ORIGINS`. Otherwise `403`, as
+  the specification asks, so a page open in a browser cannot talk to a desk on the
+  local network.
+- **No model on the server.** The tools return data and nothing else. The model is the
+  one of the assistant, so `POST /mcp` needs no API key and costs nothing to run.
+- **Every message is a POST with one answer.** No stream is kept open: `GET /mcp`
+  answers `405`, and a message over a megabyte is refused.
+
+The unit tests ([`AdventDesk.Test.Mcp`](src/AdventDesk/Test/Mcp.cls)) hold every
+read tool against the body of its API operation on the real data, walk both
+generations of the protocol message by message, and log and close an issue through
+the tools. The contract has the endpoint with examples: `POST /mcp` in
+[api/openapi.yaml](api/openapi.yaml).
+
 ### The morning report as PDF
 
 The same morning on paper, for the huddle at the dock door or for a mail to the
@@ -2746,13 +2857,13 @@ docker compose exec sco tail -n 40 /durable/advent-desk/install.log
 
 Tests. The unit tests cover the date helpers, the next-lot rule, the write-off, the
 late-delivery model, the real-time IntegratedML utility, the own dataset, the cubes and Business KPIs
-(against the SQL numbers of the API), the issues, the similar past cases, the baskets at risk, the price of a decision and of a late truck, the promises of a supplier (kept, broken, and their issue in SCO), the alerts (the rules, one alert per cause, the read mark, the settings, the delivery with the sending replaced, so no test touches the network), a question in plain words (the tools, the rules, the conversation with the model with its replies scripted, the limits), the morning report, the events of the desk, the look ahead, the played storm week and the daily feed. The
+(against the SQL numbers of the API), the issues, the similar past cases, the baskets at risk, the price of a decision and of a late truck, the promises of a supplier (kept, broken, and their issue in SCO), the alerts (the rules, one alert per cause, the read mark, the settings, the delivery with the sending replaced, so no test touches the network), a question in plain words (the tools, the rules, the conversation with the model with its replies scripted, the limits), the desk for AI assistants (both generations of the Model Context Protocol, every tool against the API, the tools that write), the morning report, the events of the desk, the look ahead, the played storm week and the daily feed. The
 smoke test calls every implemented endpoint and opens the WebSocket of the events. On December 11 it compares the answers
 with the contest dataset, on a later date it checks their shape. It changes nothing
 unless it is run with `SMOKE_WRITE=1`, which logs and closes an issue, writes a
 promise of a supplier down, moves the humidity threshold and back, writes one expired lot off for real, lowers the
-threshold of the late-chance alerts and back, marks every alert as read and looks for the
-event of each (GitHub Actions does that on its throwaway stack). With
+threshold of the late-chance alerts and back, marks every alert as read, looks for the
+event of each, and logs and closes one more issue through the tools of `POST /mcp` (GitHub Actions does that on its throwaway stack). With
 `MAILPIT_URL=http://localhost:8025` it also sends a test e-mail and looks for it in the
 Mailpit mailbox ([Alerts when the desk is closed](#alerts-when-the-desk-is-closed)):
 

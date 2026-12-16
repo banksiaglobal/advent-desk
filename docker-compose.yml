@@ -69,6 +69,12 @@ services:
       # whole desk: 50 and 10 unless set. A daily limit of 0 switches it off.
       ADVENT_DESK_ASK_DAILY_LIMIT: ${ADVENT_DESK_ASK_DAILY_LIMIT:-}
       ADVENT_DESK_ASK_PER_MINUTE: ${ADVENT_DESK_ASK_PER_MINUTE:-}
+      # The desk for AI assistants (POST /mcp, see README). 1: the tools that write
+      # into SCO are left out, an assistant only reads. And more origins a browser
+      # may call the endpoint from, with commas between them (the desk's own
+      # address and localhost always may).
+      ADVENT_DESK_MCP_READONLY: ${ADVENT_DESK_MCP_READONLY:-}
+      ADVENT_DESK_MCP_ORIGINS: ${ADVENT_DESK_MCP_ORIGINS:-}
       # Alerts (GET /alerts): what Sam should know before he opens the desk. They are
       # always kept; the two ways out below are off until their variables are set.
       # See README, "Alerts". Where the web interface is, for the links in a message:

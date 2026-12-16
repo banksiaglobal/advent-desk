@@ -1533,6 +1533,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The Model Context Protocol endpoint of the desk
+         * @description The address an MCP client is given: Claude Code, Claude Desktop, an IDE, an
+         *     agent of one's own. It speaks the [Model Context Protocol](https://modelcontextprotocol.io)
+         *     over its Streamable HTTP transport: the body of every POST is one JSON-RPC 2.0
+         *     message, and the answer to a request is one JSON object (`application/json`).
+         *     The desk answers at once, so it opens no event stream, sends no
+         *     notifications and asks the client for nothing; `GET` and `DELETE` answer `405`.
+         *
+         *     **Two generations of clients** are served at this one address, and which
+         *     one a request speaks is read from the request alone:
+         *
+         *     - Revision `2026-07-28` has no handshake and no session. Every request
+         *       carries `io.modelcontextprotocol/protocolVersion` and
+         *       `io.modelcontextprotocol/clientCapabilities` in `params._meta`, and the
+         *       headers `MCP-Protocol-Version`, `Mcp-Method` and, for `tools/call`,
+         *       `Mcp-Name` say the same as the body. Methods: `server/discover`,
+         *       `tools/list`, `tools/call`, `ping`. Results carry `resultType`, the name
+         *       of the server in `_meta`, and for the lists `ttlMs` and `cacheScope`.
+         *     - Revisions `2025-03-26`, `2025-06-18` and `2025-11-25` open with
+         *       `initialize` and `notifications/initialized`. The desk answers the
+         *       handshake and keeps nothing of it: there is no `Mcp-Session-Id`. Methods
+         *       after it: `tools/list`, `tools/call`, `ping`.
+         *
+         *     **The tools** (`tools/list`) are the calculations of the desk, each the
+         *     answer of an operation of this API, read inside the server:
+         *
+         *     - the twelve a question to the desk reads with (`POST /ask`), word for
+         *       word: `today`, `suppliers`, `supplier_call_sheet`, `shipment_delay`,
+         *       `inbound_shipments`, `baskets`, `basket`, `items`, `lots`, `alerts`,
+         *       `supplier_promises`, `humidity_forecast`;
+         *     - five more that read: `issues` (`GET /issues`), `similar_cases`
+         *       (`GET /issues/{id}/similar`), `portfolio` (`GET /portfolio`),
+         *       `night_shift` (`GET /night`), `stores` (`GET /stores`);
+         *     - three that write into SCO Issue Management, with the checks of their
+         *       operations: `log_issue` (`POST /issues`), `resolve_issue`
+         *       (`POST /issues/{id}/resolve`), `record_supplier_promise`
+         *       (`POST /suppliers/{id}/promises`). A server started with
+         *       `ADVENT_DESK_MCP_READONLY=1` leaves these three out.
+         *
+         *     The result of `tools/call` has the answer twice, as `structuredContent` and
+         *     as the same JSON in a text block, and names in
+         *     `_meta["global.banksia.advent-desk/sources"]` the operations of this API it
+         *     stands for. A tool that cannot answer (no such supplier, a date in the past)
+         *     says why in a result with `isError: true`, in words an assistant corrects
+         *     itself by. Only a call that is wrong as a call (no such tool, arguments that
+         *     are no object) is a JSON-RPC error.
+         *
+         *     **What is refused.** A body that is no JSON-RPC message, or a batch: `400`
+         *     with `-32700` or `-32600`. A request of revision `2026-07-28` whose headers
+         *     are missing or say something else than its body: `400` with `-32020`; one
+         *     without the required `_meta`: `400` with `-32602`. A revision the desk does
+         *     not speak: `400` with `-32022` and the revisions it does speak in
+         *     `error.data.supported`. A method the desk does not have: `-32601`, as `404`
+         *     in revision `2026-07-28` and as `200` after a handshake. A request with an
+         *     `Origin` header of a page the desk does not know: `403` (its own address,
+         *     the address in `ADVENT_DESK_PUBLIC_URL`, the origins named in
+         *     `ADVENT_DESK_MCP_ORIGINS` and `localhost` are known; a client that is no
+         *     browser sends no `Origin`).
+         *
+         *     The account is the one of the API, sent as HTTP Basic with every POST: a
+         *     tool that writes does so in its name. `?today=` is not accepted (`400`), as
+         *     on every operation that is not a `GET`.
+         */
+        post: operations["mcp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/model/late-delivery/accuracy": {
         parameters: {
             query?: never;
@@ -1782,6 +1862,32 @@ export interface components {
                 /** @enum {string} */
                 code: "bad_request" | "not_found" | "conflict" | "rate_limited" | "not_implemented" | "sco_unavailable" | "internal";
                 message: string;
+            };
+        };
+        /** @description One JSON-RPC 2.0 message of the Model Context Protocol: a request or a notification on the way in (`method`, with `id` for a request), a result or an error on the way out. What `params` and `result` hold is said by the revision of the protocol the request speaks, see https://modelcontextprotocol.io/specification. */
+        McpMessage: {
+            /** @enum {string} */
+            jsonrpc: "2.0";
+            /** @description The id of a request, repeated in its answer: a string or a number. Null in an error about a body whose id could not be read */
+            id?: (string | number) | null;
+            /**
+             * @description initialize, notifications/initialized, server/discover, tools/list, tools/call or ping
+             * @example tools/list
+             */
+            method?: string;
+            params?: {
+                [key: string]: unknown;
+            };
+            result?: {
+                [key: string]: unknown;
+            };
+            error?: {
+                /** @description A JSON-RPC code (-32700, -32600 to -32602) or one of the protocol: -32020 header mismatch, -32022 unsupported protocol version */
+                code: number;
+                message: string;
+                data?: {
+                    [key: string]: unknown;
+                };
             };
         };
         /**
@@ -8953,6 +9059,100 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AskExamples"];
+                };
+            };
+        };
+    };
+    mcp: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The revision of the protocol the request speaks. Required in revision 2026-07-28, sent by clients of 2025-06-18 and later after their handshake
+                 * @example 2026-07-28
+                 */
+                "MCP-Protocol-Version"?: string;
+                /**
+                 * @description The method of the body. Required in revision 2026-07-28
+                 * @example tools/call
+                 */
+                "Mcp-Method"?: string;
+                /**
+                 * @description The tool of a tools/call. Required in revision 2026-07-28
+                 * @example supplier_call_sheet
+                 */
+                "Mcp-Name"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpMessage"];
+            };
+        };
+        responses: {
+            /** @description The JSON-RPC answer to a request, a result or an error */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpMessage"];
+                };
+            };
+            /** @description A notification (`notifications/initialized`) was taken. No body. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No JSON-RPC message, headers that do not say what the body says, missing `_meta`, or a revision the desk does not speak */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpMessage"];
+                };
+            };
+            /** @description The `Origin` header names a page that may not call the endpoint */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "jsonrpc": "2.0",
+                     *       "id": null,
+                     *       "error": {
+                     *         "code": -32600,
+                     *         "message": "This origin may not call the MCP endpoint of the desk."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["McpMessage"];
+                };
+            };
+            /** @description Revision 2026-07-28: a method the desk does not have */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "jsonrpc": "2.0",
+                     *       "id": 5,
+                     *       "error": {
+                     *         "code": -32601,
+                     *         "message": "Method not found: prompts/list"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["McpMessage"];
                 };
             };
         };
