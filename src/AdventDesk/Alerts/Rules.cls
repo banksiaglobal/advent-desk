@@ -16,9 +16,17 @@
 /// operation that stores a new weather forecast, so there is no scheduler of its
 /// own. A request that only looks ahead (?today=) raises nothing.
 ///
+/// An alert about damp air is looked at again on every run: when the forecast of
+/// now has none of its days above the threshold any more, or they have passed,
+/// the alert is marked as no longer true (Dried()). It stays in the list, with
+/// when and why, and no longer counts as unread. Days that turn damp again later
+/// are a new alert. A change of the threshold runs the same look.
+///
 /// What the rules remember is kept in ^AdventDesk.Alerts:
 ///   ("lotDay")         the last application day the lots were looked at
-///   ("damp", day)      the alert a damp day belongs to
+///   ("damp", day)      the alert a damp day belongs to, 0 for a day that joined
+///                      a spell silently; the days of an alert that is no longer
+///                      true are forgotten
 Class AdventDesk.Alerts.Rules
 {
 
@@ -33,10 +41,11 @@ ClassMethod Run(only As %String = "", Output report As %DynamicObject) As %Statu
     quit sc
 }
 
-/// Looks and raises what is new. report says how many alerts of each kind.
+/// Looks and raises what is new. report says how many alerts of each kind, and
+/// how many alerts about damp air were found no longer true.
 ClassMethod Check(Output report As %DynamicObject, only As %String = "") As %Status
 {
-    set report = {"raised": 0, "likelyLate": 0, "tooClose": 0, "humidity": 0}
+    set report = {"raised": 0, "likelyLate": 0, "tooClose": 0, "humidity": 0, "noLongerTrue": 0}
     if ##class(AdventDesk.Config).Preview() quit $$$OK
     if '##class(AdventDesk.Setup.Dataset).IsLoaded() quit $$$OK
     lock +^AdventDesk.Alerts("check"):5
@@ -64,7 +73,11 @@ ClassMethod Check(Output report As %DynamicObject, only As %String = "") As %Sta
         }
         if (only = "") || (only = "humidity") {
             try {
-                set report.humidity = ..Humidity(##class(AdventDesk.API.Humidity).ForecastBody())
+                set humidity = ##class(AdventDesk.API.Humidity).ForecastBody()
+                // First the alerts the forecast has taken back: their days are forgotten,
+                // so a day that is damp next to them is a spell of its own
+                set report.noLongerTrue = ..Dried(humidity)
+                set report.humidity = ..Humidity(humidity)
             } catch ex {
                 set sc = $system.Status.AppendStatus(sc, ex.AsStatus())
             }
@@ -271,6 +284,72 @@ ClassMethod Humidity(humidity As %DynamicObject) As %Integer
     quit raised
 }
 
+/// The alerts about damp air that the forecast (the body of GET /humidity) has
+/// taken back. The days of an alert are its first day and the days that joined
+/// its spell. When every one of them has passed or is at or below the threshold
+/// in this forecast, the alert is marked as no longer true, with the reason in a
+/// sentence, its days are forgotten, and the screens that are open are told (the
+/// event alert.noLongerTrue). An alert with a day the forecast says nothing about
+/// is left as it is. Returns the number of alerts marked.
+ClassMethod Dried(humidity As %DynamicObject) As %Integer
+{
+    set marked = 0
+    set todayH = ##class(AdventDesk.Core.Dates).ToH(humidity.today)
+    set iterator = humidity.forecast.%GetIterator()
+    while iterator.%GetNext(.index, .day) {
+        set forecast(##class(AdventDesk.Core.Dates).ToH(day.date)) = $listbuild(day.humidityPct, ''day.above)
+    }
+    $$$ThrowOnError(##class(AdventDesk.Data.Alert).Standing("humidity.high", .rows))
+    for n = 1:1:rows {
+        set id = $list(rows(n), 1), first = ##class(AdventDesk.Core.Dates).ToH($piece($list(rows(n), 15), "|", 2))
+        continue:first=""
+        // Its days: the first, the days after it that are its own or joined
+        // silently (0), and the days before it that joined silently
+        kill days
+        set days(first) = ""
+        set d = first + 1
+        while $data(^AdventDesk.Alerts("damp", d), owner) && ((owner = id) || (+owner = 0)) { set days(d) = "", d = d + 1 }
+        set d = first - 1
+        while $data(^AdventDesk.Alerts("damp", d), owner) && (+owner = 0) { set days(d) = "", d = d - 1 }
+
+        set holds = 0, passed = "", dry = "", d = ""
+        for {
+            set d = $order(days(d))
+            quit:d=""
+            if d < todayH {
+                set passed = passed_$listbuild(##class(AdventDesk.Core.Dates).ShortLabel(d))
+            } elseif '$data(forecast(d), judged) || $list(judged, 2) {
+                // Still damp, or a day this forecast does not reach
+                set holds = 1
+                quit
+            } else {
+                set dry = dry_$listbuild($list(judged, 1)_"% for "_$select(d = todayH: "today", 1: $zdate(d, 12)))
+            }
+        }
+        continue:holds
+
+        // "The forecast of Dec 16, 18:48 UTC has 80% for Tuesday, not above the 80% threshold."
+        set fetched = humidity.fetchedAt
+        set who = $select(humidity.scenario = "storm": "the storm scenario", fetched = "": "the forecast", 1: "the forecast of "_##class(AdventDesk.Core.Dates).ShortLabel(##class(AdventDesk.Core.Dates).ToH(fetched))_", "_$extract(fetched, 12, 16)_" UTC")
+        set why = ""
+        if passed '= "" set why = ..List(passed)_$select($listlength(passed) = 1: " has", 1: " have")_" passed"
+        if dry '= "" set why = why_$select(why = "": "", 1: ", and ")_who_" has "_..List(dry)_", not above the "_humidity.threshold_"% threshold"
+        set why = $zconvert($extract(why), "U")_$extract(why, 2, *)_"."
+        continue:'##class(AdventDesk.Data.Alert).NoLongerTrue(id, why)
+        set marked = marked + 1
+        set d = ""
+        for {
+            set d = $order(days(d))
+            quit:d=""
+            kill ^AdventDesk.Alerts("damp", d)
+        }
+        set told = {}
+        do told.%Set("alert", id, "number")
+        do ##class(AdventDesk.Events.Log).Publish("alert.noLongerTrue", "No longer true: "_$list(rows(n), 6), $list(rows(n), 8), told, "alert|"_id_"|noLongerTrue")
+    }
+    quit marked
+}
+
 /// One alert for the damp days from one day to another. Returns its id.
 ClassMethod DampSpell(humidity As %DynamicObject, ByRef damp, first As %Integer, last As %Integer, todayH As %Integer) As %Integer
 {
@@ -304,6 +383,15 @@ ClassMethod Forget(about As %String) As %Boolean
     if 'id quit 0
     do ##class(AdventDesk.Data.Event).Forget("alert|"_id)
     quit ##class(AdventDesk.Data.Alert).Forget(about) > 0
+}
+
+/// The same for an alert by its id: one that is no longer true has given its
+/// "about" up
+ClassMethod ForgetId(id As %Integer) As %Boolean
+{
+    do ##class(AdventDesk.Data.Event).Forget("alert|"_id)
+    do ##class(AdventDesk.Data.Event).Forget("alert|"_id_"|noLongerTrue")
+    quit ##class(AdventDesk.Data.Alert).ForgetId(id) > 0
 }
 
 /// A supplier broke a promise: the alert that goes with the event promise.broken.

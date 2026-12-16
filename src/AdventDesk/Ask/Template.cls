@@ -327,6 +327,7 @@ ClassMethod Alerts(links As %DynamicArray) As %String
         quit:index>2
         set worth = ""
         if $isobject(alert.impact) && (alert.impact.baskets > 0) set worth = " ("_alert.impact.display_")"
+        if $isobject(alert.noLongerTrue) set worth = " (no longer true)"
         set text = text_$case(index, 0: " The first: ", 1: " Then: ", : "; ")_alert.title_worth_$select(index = 0: ".", 1: "")
         if (alert.target '= "") && (links.%Size() < 3) do links.%Push({"label": (alert.title), "target": (alert.target), "params": (..Params(alert))})
     }

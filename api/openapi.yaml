@@ -4920,7 +4920,10 @@ paths:
         Writes the warning threshold of the SCO Business KPI `WarehouseHumidityHigh`,
         which is behind the humidity alert. The watching threshold of the KPI follows
         10 points below. The days of the forecast are judged again at once, so the next
-        `/humidity` and `/today` answer with the new threshold.
+        `/humidity` and `/today` answer with the new threshold. The alerts follow at
+        once as well: a damp-air alert whose days are not above the new threshold
+        says it is no longer true (`noLongerTrue` in `GET /alerts`), and days that
+        are above it now become an alert.
       operationId: setHumidityThreshold
       requestBody:
         required: true
@@ -5552,7 +5555,11 @@ paths:
         - `lot.tooClose`: a lot came within the ship window: fewer than
           `thresholds.shipWindowDays` days from its date, so it cannot reach a store.
         - `humidity.high`: the forecast has days above `thresholds.humidityPct`.
-          Days in a row are one alert.
+          Days in a row are one alert. It is the one alert the desk takes back: when
+          a later forecast, a moved threshold or the calendar leaves none of its
+          days above the threshold, the alert says so in `noLongerTrue`, when and
+          why. It stays in the list with the read ones and is no longer counted in
+          `unread`. Days that turn damp again after that are a new alert.
         - `promise.broken`: a supplier broke what it promised on the phone (the
           event `promise.broken` of `POST /suppliers/{id}/promises`).
         - `request.unanswered`: the desk asked a supplier about a truck itself
@@ -5573,7 +5580,9 @@ paths:
 
         For a "while you were away" list ask with `since`: the moment of the last
         visit. Every new alert is also an event `alert.raised` (`GET /events` and
-        the WebSocket), with the id of the alert in `params.alert`.
+        the WebSocket), with the id of the alert in `params.alert`, and an alert
+        that is no longer true is an event `alert.noLongerTrue` with the same id:
+        read the list again on either.
 
         The answer is `400` with the reason when `unread` is not `true` or `false`
         (`"'unread' is true or false."`), `since` is neither a moment nor a day
@@ -5626,6 +5635,7 @@ paths:
                               - { shipmentId: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e", supplierId: SUP-0001, supplierName: North Pole Confections, committedDeliveryDate: "2026-12-15", item: PART008, itemName: Dark Chocolate Santas, quantity: 290, pastDue: false, lateChancePct: 18 }
                         read: false
                         readAt: null
+                        noLongerTrue: null
                         delivery: { email: sent, telegram: "off" }
                       - id: 97
                         at: "2026-12-13T18:10:59Z"
@@ -5654,6 +5664,7 @@ paths:
                               - { shipmentId: feed-20261212-ss-026, supplierId: SUP-0001, supplierName: North Pole Confections, committedDeliveryDate: "2026-12-12", item: PART008, itemName: Dark Chocolate Santas, quantity: 240, pastDue: false, lateChancePct: 75 }
                         read: false
                         readAt: null
+                        noLongerTrue: null
                         delivery: { email: sent, telegram: "off" }
                       - id: 5
                         at: "2026-12-13T18:07:51Z"
@@ -5682,6 +5693,7 @@ paths:
                               - { shipmentId: "7fb4a071-7102-4b65-8403-5f6a0772981a", supplierId: SUP-0005, supplierName: Prairie Crunch Snacks, committedDeliveryDate: "2026-12-12", item: PART008, itemName: Dark Chocolate Santas, quantity: 60, pastDue: false, lateChancePct: 93 }
                         read: false
                         readAt: null
+                        noLongerTrue: null
                         delivery: { email: sent, telegram: "off" }
                       - id: 1
                         at: "2026-12-13T18:04:49Z"
@@ -5704,6 +5716,7 @@ paths:
                           protects: Clearing the dock keeps soft goods out of the damp air on the 2 damp days of the forecast.
                         read: false
                         readAt: null
+                        noLongerTrue: null
                         delivery: { email: sent, telegram: "off" }
                       - id: 112
                         at: "2026-12-13T18:10:59Z"
@@ -5725,6 +5738,7 @@ paths:
                           explain: { steps: [], baskets: [], parts: [], trucks: [] }
                         read: false
                         readAt: null
+                        noLongerTrue: null
                         delivery: { email: sent, telegram: "off" }
                       - id: 111
                         at: "2026-12-13T18:10:59Z"
@@ -5746,6 +5760,39 @@ paths:
                           explain: { steps: [], baskets: [], parts: [], trucks: [] }
                         read: true
                         readAt: "2026-12-13T18:14:52Z"
+                        noLongerTrue: null
+                        delivery: { email: sent, telegram: "off" }
+                noLongerTrue:
+                  summary: "A later forecast took the damp days back: the alert says so, is read for everybody and is not counted in `unread`"
+                  value:
+                    today: "2026-12-11"
+                    unread: 7
+                    total: 8
+                    alerts:
+                      - id: 1
+                        at: "2026-12-16T15:24:41Z"
+                        raisedOn: "2026-12-11"
+                        kind: humidity.high
+                        severity: medium
+                        title: "Damp air ahead: humidity 82% Monday and 91% Tuesday, above the 80% threshold"
+                        text: "The forecast for CrunchCo Distribution Center has 2 days in a row above 80%, 91% at the peak. 34,276 units of soft goods go stale first, Butter Sugar Cookies most of all. Clear the loading dock by Sunday evening."
+                        target: humidity
+                        params: {}
+                        impact:
+                          kind: safety
+                          currency: USD
+                          display: Safety first
+                          summary: "No honest basket figure: the desk knows the 34,276 units of soft goods in the warehouse, not which of them stand on the dock."
+                          baskets: null
+                          revenue: null
+                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure."
+                          explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                          protects: Clearing the dock keeps soft goods out of the damp air on the 2 damp days of the forecast.
+                        read: true
+                        readAt: null
+                        noLongerTrue:
+                          at: "2026-12-16T18:48:02Z"
+                          reason: "The forecast of Dec 16, 18:48 UTC has 78% for Monday and 80% for Tuesday, not above the 80% threshold."
                         delivery: { email: sent, telegram: "off" }
                 none:
                   summary: A desk without alerts
@@ -5759,7 +5806,8 @@ paths:
       description: |
         Marks the named alerts, or every unread one, as read. The mark is one for
         the whole desk. An alert that is read already stays as it is and is not
-        counted in `marked`. Nothing brings an alert back to unread.
+        counted in `marked`, and neither is one that is no longer true: it was not
+        unread. Nothing brings an alert back to unread.
 
         The answer is `400` with the reason when the body is not
         `{"ids": [...]}` with at least one id or `{"all": true}`, or an id is not a
@@ -5869,8 +5917,11 @@ paths:
 
         After a changed threshold the rules look again at once, and `raised` says how
         many alerts that brought; they are sent over the channels that are on. A
-        lower threshold does not raise an alert twice, and a higher one takes no
-        alert back.
+        lower threshold does not raise an alert twice. A higher `lateChancePct`
+        takes no alert back: the truck was likely late when the desk said so. A
+        higher `humidityPct` does: an alert about damp air whose days are not above
+        the new threshold says it is no longer true (`noLongerTrue` in `GET
+        /alerts`), and `noLongerTrue` here counts them.
 
         The answer is `400` with the reason, and nothing is changed, when the body
         is not a JSON object, names nothing (`"Nothing to change: name a threshold
@@ -5919,16 +5970,17 @@ paths:
                 value: { thresholds: { lateChancePct: 50 }, channels: { email: { enabled: false } } }
       responses:
         "200":
-          description: The settings as they are now, and how many alerts the change raised
+          description: The settings as they are now, how many alerts the change raised and how many it left no longer true
           content:
             application/json:
               schema:
                 allOf:
                   - { $ref: "#/components/schemas/AlertSettings" }
                   - type: object
-                    required: [raised]
+                    required: [raised, noLongerTrue]
                     properties:
                       raised: { type: integer, description: "Alerts the rules raised with the changed threshold, 0 when no threshold changed" }
+                      noLongerTrue: { type: integer, description: "Alerts about damp air that are no longer true with the changed threshold, 0 when no threshold changed. The server always sends it" }
               examples:
                 lower:
                   summary: "Six trucks between 40% and 50% became alerts"
@@ -5938,6 +5990,7 @@ paths:
                       email: { configured: true, enabled: true, state: "on", to: "s***@crunchco.example", lastSentAt: "2026-12-13T18:15:12Z", lastError: null, lastErrorAt: null, hint: null }
                       telegram: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again." }
                     raised: 6
+                    noLongerTrue: 0
                 off:
                   summary: "A higher threshold raises nothing; the e-mail channel is off"
                   value:
@@ -5946,6 +5999,16 @@ paths:
                       email: { configured: true, enabled: false, state: "off", to: "s***@crunchco.example", lastSentAt: "2026-12-13T18:15:12Z", lastError: null, lastErrorAt: null, hint: null }
                       telegram: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again." }
                     raised: 0
+                    noLongerTrue: 0
+                drier:
+                  summary: "The humidity threshold went from 80% to 95%: the alert about Monday and Tuesday is no longer true"
+                  value:
+                    thresholds: { lateChancePct: 50, humidityPct: 95, shipWindowDays: 21 }
+                    channels:
+                      email: { configured: true, enabled: true, state: "on", to: "s***@crunchco.example", lastSentAt: "2026-12-13T18:15:12Z", lastError: null, lastErrorAt: null, hint: null }
+                      telegram: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again." }
+                    raised: 0
+                    noLongerTrue: 1
         "400":
           description: Nothing was changed
           content:
@@ -9160,11 +9223,18 @@ components:
             SUP-0001, shipment: feed-20261212-ss-026, alert: 97 } }`. A broken promise
             is an alert too, so its `promise.broken` is followed by an `alert.raised`
             with the same title.
+            `alert.noLongerTrue`: the desk found an alert no longer true (damp days
+            that a later forecast or a moved threshold takes back, `noLongerTrue` in
+            `GET /alerts`), one event per alert, with the target of the alert and
+            its id in `params.alert`, as `{ id: 68, at: "2026-12-16T15:34:19Z", type:
+            alert.noLongerTrue, title: "No longer true: Damp air ahead: humidity 82%
+            Monday and 91% Tuesday, above the 80% threshold", target: humidity,
+            params: { alert: 1 } }`. Read the alerts again: `unread` went down.
             `night.report`: a run of the night shift added to its journal (`GET
             /night`), one event per such run, as `{ type: night.report, title:
             "Night shift: the desk did 1 thing itself, 7 things wait for a signature.",
             target: today, params: { night: "2026-12-14" } }`.
-          enum: [issue.opened, issue.closed, lots.writtenOff, delivery.late, task.opened, task.done, request.sent, request.answered, request.escalated, promise.kept, promise.broken, alert.raised, night.report]
+          enum: [issue.opened, issue.closed, lots.writtenOff, delivery.late, task.opened, task.done, request.sent, request.answered, request.escalated, promise.kept, promise.broken, alert.raised, alert.noLongerTrue, night.report]
         title: { type: string, description: One line for the person at the desk }
         target: { $ref: "#/components/schemas/Screen" }
         params:
@@ -9176,7 +9246,7 @@ components:
             basket: { type: string }
             issue: { type: string }
             shipment: { type: string, description: "With `alert.raised` about a truck: the shipment, as in `GET /shipments/{id}/delay`" }
-            alert: { type: integer, description: "With `alert.raised`: the id of the alert in `GET /alerts`" }
+            alert: { type: integer, description: "With `alert.raised` and `alert.noLongerTrue`: the id of the alert in `GET /alerts`" }
             task: { type: integer, description: "With `task.opened` and `task.done`: the id of the task in `GET /tasks`" }
             request: { type: integer, description: "With the `request.` events: the id of the question in `GET /supplier-requests`" }
             night: { type: string, format: date, description: "With `night.report`: the night, as in `GET /night?night=`" }
@@ -9186,7 +9256,7 @@ components:
       required: [today, unread, total, alerts]
       properties:
         today: { type: string, format: date, description: The application date }
-        unread: { type: integer, description: "Unread alerts of the desk, whatever the filters: the number for the bell" }
+        unread: { type: integer, description: "Unread alerts of the desk, whatever the filters: the number for the bell. An alert that is no longer true is not counted" }
         total: { type: integer, description: "Alerts of the desk, whatever the filters" }
         alerts:
           type: array
@@ -9194,7 +9264,7 @@ components:
 
     Alert:
       type: object
-      required: [id, at, raisedOn, kind, severity, title, text, target, params, impact, read, readAt, delivery]
+      required: [id, at, raisedOn, kind, severity, title, text, target, params, impact, read, readAt, noLongerTrue, delivery]
       properties:
         id: { type: integer, description: Grows with every alert }
         at: { type: string, format: date-time, description: "When it was raised: server time, UTC" }
@@ -9236,8 +9306,21 @@ components:
             air: a safety line, without a figure. Null when there is no honest
             figure: a promise broken by a truck that has arrived, a lot of a part no
             basket of the plan uses.
-        read: { type: boolean }
-        readAt: { type: string, format: date-time, nullable: true, description: "When it was marked as read, UTC. Null while unread" }
+        read: { type: boolean, description: "True when somebody marked it as read, and for an alert that is no longer true: it asks for no look" }
+        readAt: { type: string, format: date-time, nullable: true, description: "When it was marked as read, UTC. Null while nobody marked it, also for an alert that is no longer true" }
+        noLongerTrue:
+          type: object
+          nullable: true
+          description: >-
+            Null while the alert holds. Otherwise the desk found it no longer true,
+            when and why: an alert about damp air whose days a later forecast or a
+            moved threshold leaves not above the threshold, or whose days have
+            passed. Show such an alert as taken back, with the reason; its title and
+            text stay as they were raised. The server always sends the field.
+          required: [at, reason]
+          properties:
+            at: { type: string, format: date-time, description: "When the desk found it: server time, UTC" }
+            reason: { type: string, description: "One sentence with the figures, as \"The forecast of Dec 16, 18:48 UTC has 78% for Monday and 80% for Tuesday, not above the 80% threshold.\" or \"Dec 14 and Dec 15 have passed.\"" }
         delivery:
           type: object
           description: >-

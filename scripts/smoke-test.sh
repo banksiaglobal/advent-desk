@@ -377,7 +377,7 @@ fi
 check "/alerts" 200 "\"today\":\"$TODAY\"" '"unread":' '"total":' '"alerts":['
 ALERTS="$(curl -s -u "$AUTH" "$BASE/alerts?limit=1" | sed -n 's/.*"total":\([0-9]*\).*/\1/p')"
 if [ "${ALERTS:-0}" != "0" ]; then
-  check "/alerts?limit=1" 200 '"alerts":[{"id":' '"at":"20' '"raisedOn":"20' '"kind":"' '"severity":"' '"title":"' '"text":"' '"target":"' '"params":{' '"read":' '"delivery":{"email":"'
+  check "/alerts?limit=1" 200 '"alerts":[{"id":' '"at":"20' '"raisedOn":"20' '"kind":"' '"severity":"' '"title":"' '"text":"' '"target":"' '"params":{' '"read":' '"noLongerTrue":' '"delivery":{"email":"'
   [ "$(count_of "/alerts?limit=1" '"raisedOn":"')" = "1" ] || { echo "FAIL /alerts?limit=1: more than one alert"; FAILED=1; }
 fi
 if [ "$TODAY" = "$SNAPSHOT" ]; then
@@ -995,7 +995,15 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
   # At 100% no day is damp. SCO has the threshold in its KPI definition; then it is put back.
   DAMP="$(count_of "/issues?status=open" '"kpi":"HumidityDampDays"')"
   CLOSED="$(count_of "/events?after=$LAST_EVENT&limit=200" '"type":"issue.closed"')"
+  DAMP_UNREAD="$(count_of "/alerts?unread=true&limit=500" '"kind":"humidity.high"')"
   METHOD=PUT send "/humidity/threshold" '{"threshold":100}' 200 '{"threshold":100}'
+  # An alert about damp air is no longer true at once: it says why, leaves the
+  # unread ones, and the open screens hear of it
+  [ "$(count_of "/alerts?unread=true&limit=500" '"kind":"humidity.high"')" = "0" ] || { echo "FAIL /alerts?unread=true: an alert about damp air is unread at a threshold of 100%"; FAILED=1; }
+  if [ "$DAMP_UNREAD" != "0" ]; then
+    check "/alerts?limit=500" 200 '"read":true,"readAt":null,"noLongerTrue":{"at":"20' ', not above the 100% threshold."}'
+    check "/events?after=$LAST_EVENT&limit=200" 200 '"type":"alert.noLongerTrue","title":"No longer true: Damp air ' '"target":"humidity","params":{"alert":'
+  fi
   check "/humidity" 200 '"threshold":100' '"watchingThreshold":90,"warningThreshold":100' '"daysAbove":0'
   check "/api/SC/scbi/v1/kpi/definitions/WarehouseHumidityHigh" 200 '"watchingThreshold":90,"warningThreshold":100'
   # SCO closes the issues of the days that are not damp any more, and they are open

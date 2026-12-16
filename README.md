@@ -282,7 +282,7 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Data/PastCase.cls       past cases with a vector each, searched by IRIS Vector Search
   Data/Event.cls          the log of events: issues opened and closed, write-offs, late deliveries,
                           promises kept and broken, alerts raised
-  Data/Alert.cls          the alerts of the desk, one per cause, with the read mark
+  Data/Alert.cls          the alerts of the desk, one per cause, with the read mark and what is no longer true
   Events/*.cls            what the desk notices by looking at SCO, the sign-in page and
                           the WebSocket that pushes the events to the screens
   Analytics/*.cls         six cubes of the desk and the SCO Business KPIs
@@ -1196,6 +1196,13 @@ The severity follows from it: `high` when baskets wait for the truck, when the
 promised truck is not here or the damp air comes today or tomorrow; `low` for a
 truck or a lot that costs no basket.
 
+An alert about damp air is the one alert the desk takes back. When a later forecast,
+a moved threshold or the calendar leaves none of its days above the threshold, the
+alert says so in `noLongerTrue`, when and why ("The forecast of Dec 16, 18:48 UTC
+has 78% for Monday and 80% for Tuesday, not above the 80% threshold."). It stays in
+the list, is no longer counted as unread, and the open screens hear of it as an
+event `alert.noLongerTrue`. Days that turn damp again after that are a new alert.
+
 ```bash
 curl -u sam "http://localhost:52773/api/advent-desk/v1/alerts"
 curl -u sam "http://localhost:52773/api/advent-desk/v1/alerts?unread=true"
@@ -1213,7 +1220,9 @@ list. There are no accounts behind the desk, so "read" is one mark for everybody
 who opens it. Every new alert is also an event, `alert.raised`
 ([Alerts in real time](#alerts-in-real-time)), so a screen that is open shows it at
 once. `PUT /alerts/settings` moves the two thresholds; the rules look again at
-once, and the answer says how many alerts that raised.
+once, and the answer says how many alerts that raised and how many alerts about
+damp air it left no longer true. `PUT /humidity/threshold` does the same for the
+humidity threshold.
 
 On the contest dataset (December 11) the installation raises seven alerts about
 likely late trucks, one of them high: "Prairie Crunch Snacks: the truck due Dec 12
