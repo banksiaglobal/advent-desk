@@ -173,13 +173,13 @@ ClassMethod Switch(channel As %String, on As %Boolean) As %Status
 }
 
 /// What a request to switch a channel is told on a server that keeps its channels
-Parameter LOCKED = "The channels of this server are set by its operator and are not switched here (ADVENT_DESK_ALERTS_LOCKED). The thresholds can be changed.";
+Parameter LOCKED = "The channels of this server are set by its operator and are not switched here. The thresholds can be changed.";
 
 /// What to do about a channel that is not configured
 ClassMethod Needs(channel As %String) As %String
 {
-    if channel = "email" quit "E-mail is not configured: set ADVENT_DESK_SMTP_HOST and ADVENT_DESK_ALERT_TO in .env and start the stack again."
-    quit "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again."
+    if channel = "email" quit "E-mail is not configured: the operator of the server gives it a mail server and the address the alerts go to, and starts the stack again."
+    quit "Telegram is not configured: the operator of the server gives it the token of a bot and the chat the alerts go to, and starts the stack again."
 }
 
 /// The state of a channel for GET /alerts/settings. "to" is a mask of where the

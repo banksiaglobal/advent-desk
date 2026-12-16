@@ -104,10 +104,13 @@ ClassMethod Call(links As %DynamicArray) As %String
     set sheet = ##class(AdventDesk.Ask.Tools).CallSheet(line.params.supplier)
     do links.%Push({"label": (sheet.supplier.name), "target": "suppliers", "params": {"supplier": (sheet.supplier.id)}})
     set text = "Call "_sheet.supplier.name_" first. "_line.why
-    if sheet.impact.baskets > 0 {
-        set text = text_" "_sheet.impact.summary_" At stake: "_sheet.impact.display_"."
+    // The call of an open task is about one truck, and so is its figure on the list
+    set truck = (line.params.task '= "") && $isobject(line.impact)
+    set impact = $select(truck: line.impact, 1: sheet.impact)
+    if impact.baskets > 0 {
+        set text = text_" "_impact.summary_" At stake: "_impact.display_"."
     } else {
-        set text = text_" No basket of the plan depends on its trucks."
+        set text = text_$select(truck: " No basket of the plan waits for this truck.", 1: " No basket of the plan depends on its trucks.")
     }
     // The next call on the list, when there is one
     set next = ..CallLine(today, line.rank)
@@ -135,7 +138,7 @@ ClassMethod Supplier(id As %String, intent As %DynamicObject, links As %DynamicA
     do links.%Push({"label": (name), "target": "suppliers", "params": {"supplier": (id)}})
 
     if 'intent.late {
-        set text = name_": "_sheet.supplier.weekOnTime_" of "_sheet.supplier.weekDeliveries_" deliveries on time this week. "_sheet.headline
+        set text = name_": "_sheet.supplier.weekOnTime_" of "_sheet.supplier.weekDeliveries_" deliveries on time in the last "_##class(AdventDesk.Core.Dates).#REPORTDAYS_" days. "_sheet.headline
         if sheet.impact.baskets > 0 set text = text_" At stake: "_sheet.impact.display_"."
         if sheet.openPromises.%Size() > 0 set text = text_" "_..Count(sheet.openPromises.%Size(), "promise")_" on the phone "_$select(sheet.openPromises.%Size() = 1: "is", 1: "are")_" still open."
         quit text
@@ -324,6 +327,7 @@ ClassMethod Alerts(links As %DynamicArray) As %String
         quit:index>2
         set worth = ""
         if $isobject(alert.impact) && (alert.impact.baskets > 0) set worth = " ("_alert.impact.display_")"
+        if $isobject(alert.noLongerTrue) set worth = " (no longer true)"
         set text = text_$case(index, 0: " The first: ", 1: " Then: ", : "; ")_alert.title_worth_$select(index = 0: ".", 1: "")
         if (alert.target '= "") && (links.%Size() < 3) do links.%Push({"label": (alert.title), "target": (alert.target), "params": (..Params(alert))})
     }

@@ -41,11 +41,24 @@ Parameter FILTER = "status = 'Shipped' AND late IS NULL AND lineCount > 0";
 /// Version marker of answers given by the ObjectScript fallback
 Parameter FALLBACKVERSION = "objectscript";
 
-/// A shipment is "likely late" at or above this chance, percent
+/// The line of the model itself: the chance, percent, at or above which it
+/// says "late" rather than "on time". The desk starts from it (LikelyLatePct()),
+/// and the accuracy of the model is always measured against it (ML/Accuracy)
 Parameter LIKELYLATEPCT = 50;
 
 /// Numeric features, columns of the view AdventDesk_ML.ShipmentFeatures
 Parameter NUMERIC = "plannedTransitDays,etaVsCommittedDays,committedVsRequestedDays,lineCount,quantity";
+
+/// The one line of "likely late", percent: a truck on the road with this chance of
+/// a late arrival or more is likely late on every screen (the inbound list, the
+/// baskets, the suppliers, the calendar, the price of a delay, the advice of an
+/// issue, the question to a supplier) and gets its alert. It is the setting
+/// alertLateChancePct that PUT /alerts/settings changes, and the line of the
+/// model (LIKELYLATEPCT) while nobody has changed it.
+ClassMethod LikelyLatePct() As %Integer
+{
+    quit +##class(AdventDesk.Config).Get("alertLateChancePct", ..#LIKELYLATEPCT)
+}
 
 /// Trains the model when there is none yet, then makes sure every shipment on the
 /// road has a chance from the current version of the model. The production is

@@ -9,8 +9,8 @@ Method TestRender()
     set model = {"meta": {"today": "2026-12-11", "dateLabel": "Friday, December 11, 2026", "daysToChristmasEve": 13, "warehouse": "Test (warehouse)", "generatedAt": "2026-12-11 07:00 UTC"}}
     set model.brief = {"sentences": ["One sentence.", "Another – with a dash."], "by": "Put together"}
     set model.coupons = [{"code": "EXP", "label": "Expired, still on shelves", "display": "8 lots", "note": "5,091 units to write off", "status": "warning", "sourceLabel": "SCO KPI"}]
-    set model.todos = [{"rank": 1, "title": "Pull 8 expired lots off the shelves", "why": "5,091 units.", "status": "warning"}, {"rank": 2, "title": "Call North Pole Confections", "why": "1 of 20 deliveries on time.", "status": "warning", "impact": {"kind": "revenue", "baskets": 96, "revenue": 5489.04, "display": "96 baskets, $5,489"}}]
-    set model.suppliers = {"weekLabel": "Dec 7–11", "kpi": "SupplierOnTimeDelivery", "watchingThreshold": 75, "warningThreshold": 50, "rows": [{"name": "North Pole Confections", "weekOnTimePct": 5, "weekOnTime": 1, "weekDeliveries": 20, "status": "warning"}, {"name": "Nobody Delivered", "weekOnTimePct": 0, "weekOnTime": 0, "weekDeliveries": 0, "status": "ok"}]}
+    set model.todos = [{"rank": 1, "title": "Pull 8 expired lots off the shelves", "why": "5,091 units.", "status": "warning"}, {"rank": 2, "title": "Call North Pole Confections", "why": "15 of 56 deliveries on time in the last 7 days.", "status": "warning", "impact": {"kind": "revenue", "baskets": 96, "revenue": 5489.04, "display": "96 baskets, $5,489"}}]
+    set model.suppliers = {"weekLabel": "Dec 5–11", "kpi": "SupplierOnTimeDelivery", "watchingThreshold": 75, "warningThreshold": 50, "rows": [{"name": "North Pole Confections", "weekOnTimePct": 26.8, "weekOnTime": 15, "weekDeliveries": 56, "weekJudged": true, "status": "warning"}, {"name": "One Truck Only", "weekOnTimePct": 0, "weekOnTime": 0, "weekDeliveries": 1, "weekJudged": false, "status": "watching"}, {"name": "Nobody Delivered", "weekOnTimePct": 0, "weekOnTime": 0, "weekDeliveries": 0, "status": "ok"}]}
     set model.baskets = {"horizonLabel": "Dec 24", "summary": {"short": 1, "dependOnTrucks": 0, "covered": 0}, "rows": [{"name": "Chocolate Deluxe Basket", "demand": 517, "canBuild": 46, "withTrucks": 277, "short": 240, "status": "short"}]}
     set model.humidity = {"threshold": 80, "scenario": "live", "attribution": "Weather data by Open-Meteo.com, CC BY 4.0", "days": [{"label": "Fri 11", "humidityPct": 85, "above": true}, {"label": "Sat 12", "humidityPct": 69, "above": false}]}
     set model.issues = {"openCount": 1, "rows": [{"title": "Погрузчик 2 (battery)", "sourceLabel": "Logged by Sam", "severity": "low", "recommendation": null}]}
@@ -21,9 +21,17 @@ Method TestRender()
         do $$$AssertTrue(pdf [ text, "it says "_text)
     }
     do $$$AssertTrue(pdf [ "(Test \(warehouse\))", "brackets in a text are escaped")
+    do $$$AssertTrue(pdf [ "(0%  \(0 of 1\), too few to judge)", "a supplier with fewer deliveries than it takes to judge it is marked so")
+    do $$$AssertTrue(pdf [ "(26.8%  \(15 of 56\))", "and one with enough is not")
     do $$$AssertTrue(pdf [ "with a dash", "a dash is written in the encoding of the standard fonts")
     do $$$AssertTrue(pdf [ "\226", "as its code")
     do $$$AssertTrue(pdf [ "(????????? 2 \(battery\))", "letters the fonts do not have become question marks")
+
+    // A line that was marked done today says so, and the heading counts it
+    set model.todos.%Get(0).done = {"at": "2026-12-11T09:15:00Z", "by": "sam"}
+    set pdf = ##class(AdventDesk.Report.Morning).Render(model.%ToJSON())
+    do $$$AssertTrue((pdf [ "(Pull 8 expired lots off the shelves \(done today\))") && (pdf [ "(2 things, safety first, then by the revenue at stake, 1 done today)"), "the report says which line of the to-do list is done")
+    do model.todos.%Get(0).%Remove("done")
 
     set pdf = ##class(AdventDesk.Report.Morning).Render("{}")
     do ..Sound(pdf, 2, "a report of nothing")

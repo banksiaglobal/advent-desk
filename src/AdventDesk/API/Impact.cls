@@ -3,6 +3,11 @@
 /// truck of GET /shipments/{id}/delay. The counting is AdventDesk.Core.Impact;
 /// this class says what was counted, with the baskets, parts and trucks behind
 /// every figure, so no figure stands without its explanation.
+///
+/// A line that is about goods themselves (expired lots, soft goods in damp air,
+/// lots that can no longer ship) carries a second figure, `stock`: the value of
+/// those goods at purchase price (Stock()). It is a figure of its own and is never
+/// added to the revenue of baskets.
 Class AdventDesk.API.Impact Extends AdventDesk.API.Base
 {
 
@@ -10,10 +15,15 @@ Class AdventDesk.API.Impact Extends AdventDesk.API.Base
 Parameter RULE = "A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders.";
 
 /// The order of the to-do list, in one sentence
-Parameter ORDER = "Safety lines first (expired stock on the shelves, a damp dock): they carry no revenue figure and no sum outranks them. Then the lines by the revenue that depends on them, largest first.";
+Parameter ORDER = "Safety lines first (expired stock on the shelves, a damp dock): they are about the goods themselves and carry the value of that stock at purchase price, not revenue, and no sum outranks them. Then the lines by the revenue of baskets that depends on them, largest first.";
+
+/// What the figure of stock is and is not: its "how", and the end of the "how" of
+/// a line that carries it
+Parameter STOCKRULE = "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.";
 
 /// What the figures of one answer are counted from, read once:
 ///   ctx("price", ...)          AdventDesk.Core.Impact.Prices()
+///   ctx("cost", UPPER(part))   AdventDesk.Core.Impact.Costs(), with ctx("costCurrency")
 ///   ctx("line", n)             AdventDesk.Core.Baskets.RoadLines()
 ///   ctx("supplier", UPPER(id)) the name of a supplier
 ///   ctx("truck", shipment)     $listbuild(past due, chance of a late arrival in percent or "")
@@ -24,6 +34,9 @@ ClassMethod Context(ByRef board, Output ctx)
     kill ctx
     do ##class(AdventDesk.Core.Impact).Prices(.price)
     merge ctx("price") = price
+    do ##class(AdventDesk.Core.Impact).Costs(.cost, .currency)
+    merge ctx("cost") = cost
+    set ctx("costCurrency") = currency
     do ##class(AdventDesk.Core.Baskets).RoadLines(.lines)
     merge ctx("line") = lines
     do ##class(AdventDesk.API.Shipments).Names("SC_Data.Supplier", .names)
@@ -39,7 +52,7 @@ ClassMethod Context(ByRef board, Output ctx)
         // A shipment past its committed date is late already, no chance to estimate
         set chance = $select(pastDue: "", 1: ##class(AdventDesk.ML.LateDelivery).ChancePct(shipment))
         set ctx("truck", shipment) = $listbuild(pastDue, chance)
-        if pastDue || ((chance '= "") && (chance >= ##class(AdventDesk.ML.LateDelivery).#LIKELYLATEPCT)) set ctx("late", shipment) = ""
+        if pastDue || ((chance '= "") && (chance >= ##class(AdventDesk.ML.LateDelivery).LikelyLatePct())) set ctx("late", shipment) = ""
     }
 }
 
@@ -91,6 +104,33 @@ ClassMethod Supplier(ByRef board, ByRef ctx, supplier As %String, name As %Strin
     quit impact
 }
 
+/// "Call X" about one truck, for an open task to call: the baskets that wait for
+/// that truck alone, as GET /shipments/{id}/delay counts a truck that is not here
+/// by the horizon.
+ClassMethod Truck(ByRef board, ByRef ctx, shipment As %String, name As %String) As %DynamicObject
+{
+    if '$data(board("basket")) quit ..None()
+    merge price = ctx("price"), lines = ctx("line")
+    do ##class(AdventDesk.Core.Impact).Delay(.board, .lines, shipment, "", .price, .worth)
+    set impact = ..Figure(.board, .ctx, .worth)
+    if 'worth("found") {
+        set impact.summary = "No basket waits for this truck of "_name_": it is no longer on the road."
+    } elseif worth("baskets") = 0 {
+        set impact.summary = "No basket waits for this truck of "_name_": the shelf and the other trucks cover every part it brings."
+    } else {
+        set impact.summary = ..Plural(worth("baskets"), "basket")_" of the plan to "_ctx("by")_" can be built only if this truck of "_name_" arrives by then."
+        set item = ""
+        for {
+            set item = $order(worth("part", item), 1, part)
+            quit:item=""
+            do impact.explain.steps.%Push(..PartLine(.board, item)_", of which "_..Count($list(part, 1))_" are on this truck.")
+        }
+    }
+    do ..Unpriced(.board, .worth, impact)
+    set impact.how = "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. "_..#RULE
+    quit impact
+}
+
 /// "Order N more X": the baskets the ordered units add
 ClassMethod Order(ByRef board, ByRef ctx, item As %String, units As %Numeric) As %DynamicObject
 {
@@ -111,10 +151,18 @@ ClassMethod Order(ByRef board, ByRef ctx, item As %String, units As %Numeric) As
 }
 
 /// "Pack X from LOT-...": the baskets that need the units of the lot. lot is a Lot
-/// of the contract (lotCode, quantity, expirationDate).
-ClassMethod Lot(ByRef board, ByRef ctx, item As %String, itemName As %String, lot As %DynamicObject) As %DynamicObject
+/// of the contract (lotCode, quantity, expirationDate). stuckUnits in stuckLots are
+/// the older lots of the part that can no longer ship, the reason of the line: the
+/// impact carries what they cost to buy as its figure of stock.
+ClassMethod Lot(ByRef board, ByRef ctx, item As %String, itemName As %String, lot As %DynamicObject, stuckUnits As %Numeric = 0, stuckLots As %Integer = 0) As %DynamicObject
 {
-    if '$data(board("basket")) quit ..None()
+    set stock = ""
+    if stuckUnits > 0 {
+        set goods(item) = stuckUnits, goods(item, "name") = itemName
+        merge cost = ctx("cost")
+        set stock = ..Stock(.goods, "the "_..Count(stuckUnits)_" units of "_##class(AdventDesk.API.Today).PlainName(itemName)_" in "_..Plural(stuckLots, "older lot")_" that "_$select(stuckLots = 1: "expires", 1: "expire")_" before they could reach a store", .cost, $get(ctx("costCurrency")))
+    }
+    if '$data(board("basket")) quit ..WithStock(..None(), stock)
     merge price = ctx("price")
     set units = +lot.quantity, expH = ##class(AdventDesk.Core.Dates).ToH(lot.expirationDate)
     set window = ##class(AdventDesk.Config).ShipWindowDays()
@@ -143,21 +191,25 @@ ClassMethod Lot(ByRef board, ByRef ctx, item As %String, itemName As %String, lo
     }
     do ..Unpriced(.board, .worth, impact)
     set impact.how = "The baskets that the shelf and every truck on the road build, less the baskets they build without the "_..Count(units)_" units of this lot. "_..#RULE
-    quit impact
+    quit ..WithStock(impact, stock)
 }
 
-/// "Pull N expired lots": no basket, and what it protects. writeoff is the body of GET /writeoff.
-ClassMethod Expired(writeoff As %DynamicObject) As %DynamicObject
+/// "Pull N expired lots": no basket, what the expired units cost to buy, and what
+/// it protects. writeoff is the body of GET /writeoff; without its lots there is
+/// no figure of stock. cost is AdventDesk.Core.Impact.Costs(), when the caller has it.
+ClassMethod Expired(writeoff As %DynamicObject, ByRef cost, currency As %String = "") As %DynamicObject
 {
     set impact = ..Safety()
     set impact.summary = "No basket figure: expired lots are already left out of every count, so pulling them changes no basket."
     set impact.protects = "It keeps "_..Count(writeoff.totalQuantity)_" expired units in "_..Plural(writeoff.lotCount, "lot")_" out of the boxes that go to the stores."
-    quit impact
+    do ..Goods(writeoff.lots, .goods)
+    quit ..WithStock(impact, ..Stock(.goods, ..Count(writeoff.totalQuantity)_" expired units in "_..Plural(writeoff.lotCount, "lot")_" still on the shelves", .cost, currency))
 }
 
-/// "Clear the loading dock": no honest basket figure, and what it protects.
-/// humidity is the body of GET /humidity.
-ClassMethod Dock(humidity As %DynamicObject) As %DynamicObject
+/// "Clear the loading dock": no honest basket figure, what the soft goods the line
+/// names cost to buy, and what it protects. humidity is the body of GET /humidity.
+/// cost is AdventDesk.Core.Impact.Costs(), when the caller has it.
+ClassMethod Dock(humidity As %DynamicObject, ByRef cost, currency As %String = "") As %DynamicObject
 {
     set impact = ..Safety()
     set units = 0
@@ -167,6 +219,106 @@ ClassMethod Dock(humidity As %DynamicObject) As %DynamicObject
     }
     set impact.summary = "No honest basket figure: the desk knows the "_..Count(units)_" units of soft goods in the warehouse, not which of them stand on the dock."
     set impact.protects = "Clearing the dock keeps soft goods out of the damp air on the "_..Plural(humidity.daysAbove, "damp day")_" of the forecast."
+    do ..Goods(humidity.softGoods, .goods)
+    // All the soft goods of the warehouse: the most the damp air can touch
+    set stock = ..Stock(.goods, "the "_..Count(units)_" units of soft goods in the warehouse, the most the damp air can touch", .cost, currency)
+    if $isobject(stock) set impact.summary = "No honest basket figure: the desk does not know which of them stand on the dock."
+    quit ..WithStock(impact, stock)
+}
+
+/// goods(item) = the units of a part, goods(item, "name") = its name, from rows
+/// that have `item`, `itemName` and `quantity`: lots, or the soft goods
+ClassMethod Goods(rows As %DynamicArray, Output goods)
+{
+    kill goods
+    quit:'$isobject(rows)
+    set iterator = rows.%GetIterator()
+    while iterator.%GetNext(.index, .row) {
+        continue:row.item=""
+        set goods(row.item) = $get(goods(row.item)) + row.quantity, goods(row.item, "name") = row.itemName
+    }
+}
+
+/// The value of the goods a line is about, at purchase price: units times what a
+/// unit of the part costs to buy. goods(item) = the units, goods(item, "name") =
+/// the name of the part. what names the goods in the summary ("5,091 expired units
+/// in 8 lots still on the shelves"). cost is AdventDesk.Core.Impact.Costs(), read
+/// here when the caller has none: the same cost the portfolio prices an order with.
+/// A part that no purchase order prices adds no value, and the summary says so.
+/// "" when there are no goods to value.
+ClassMethod Stock(ByRef goods, what As %String, ByRef cost, currency As %String = "") As %DynamicObject
+{
+    if '$data(cost) do ##class(AdventDesk.Core.Impact).Costs(.cost, .currency)
+    if currency = "" set currency = "USD"
+    set (value, units, unpriced) = 0, names = "", item = ""
+    for {
+        set item = $order(goods(item), 1, count)
+        quit:item=""
+        continue:+count'>0
+        set units = units + count
+        if $data(cost($zconvert(item, "U")), each) {
+            set worth = +$fnumber(count * each, "", 2), value = value + worth
+            set sorted(-worth, item) = $listbuild(count, each, worth)
+        } else {
+            // After every part that has a price
+            set unpriced = unpriced + count, names = names_$listbuild(##class(AdventDesk.API.Today).PlainName($get(goods(item, "name"), item)))
+            set sorted(1, item) = $listbuild(count, "", "")
+        }
+    }
+    if units = 0 quit ""
+
+    set stock = {}
+    do stock.%Set("value", value, "number")
+    set stock.currency = currency
+    do stock.%Set("units", units, "number")
+    do stock.%Set("unpricedUnits", unpriced, "number")
+    set without = $select(unpriced = 0: "", 1: "No purchase order gives a price to "_##class(AdventDesk.Alerts.Rules).List(names)_": "_..Plural(unpriced, "unit")_" counted without value.")
+    if value > 0 {
+        set stock.display = ..Money(value, currency)_" of stock"
+        set stock.summary = stock.display_" at purchase price: "_what_"."_$select(without = "": "", 1: " "_without)
+    } else {
+        set stock.display = "No purchase price"
+        set stock.summary = "No value at purchase price for "_what_". "_without
+    }
+    set stock.how = ..#STOCKRULE
+    set stock.parts = [], first = ""
+    for {
+        set first = $order(sorted(first))
+        quit:first=""
+        set item = ""
+        for {
+            set item = $order(sorted(first, item), 1, row)
+            quit:item=""
+            set part = {"item": (item), "itemName": ($get(goods(item, "name"), item))}
+            do part.%Set("units", $list(row, 1), "number")
+            if $list(row, 2) = "" {
+                do part.%Set("unitCost", "", "null")
+                do part.%Set("value", "", "null")
+            } else {
+                do part.%Set("unitCost", $list(row, 2), "number")
+                do part.%Set("value", $list(row, 3), "number")
+            }
+            do stock.parts.%Push(part)
+        }
+    }
+    quit stock
+}
+
+/// Gives an impact its figure of stock, "" for none, and returns the impact. The
+/// figure is a second one: it stands after the first in `display`, and the basket
+/// figure and its revenue stay what they were. A safety line has no other figure,
+/// so its summary opens with the stock; a line with baskets says it as a step.
+ClassMethod WithStock(impact As %DynamicObject, stock As %DynamicObject) As %DynamicObject
+{
+    if '$isobject(stock) quit impact
+    set impact.stock = stock
+    if stock.value > 0 set impact.display = impact.display_$select(impact.kind = "safety": ", ", 1: "; ")_stock.display
+    if impact.kind = "safety" {
+        set impact.summary = stock.summary_" "_impact.summary
+    } else {
+        do impact.explain.steps.%Push(stock.summary)
+    }
+    set impact.how = impact.how_" "_..#STOCKRULE
     quit impact
 }
 
@@ -295,7 +447,8 @@ ClassMethod Figure(ByRef board, ByRef ctx, ByRef worth) As %DynamicObject
     quit impact
 }
 
-/// A line that is about the goods themselves: no figure, and it goes first
+/// A line that is about the goods themselves: no basket figure, and it goes first.
+/// What the goods cost to buy is added by WithStock().
 ClassMethod Safety() As %DynamicObject
 {
     set impact = {"kind": "safety", "currency": "USD", "display": "Safety first", "summary": ""}

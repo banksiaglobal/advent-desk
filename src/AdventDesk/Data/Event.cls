@@ -11,7 +11,7 @@ Class AdventDesk.Data.Event Extends %Persistent [ SqlTableName = DeskEvent ]
 Property at As %TimeStamp [ Required ];
 
 /// issue.opened, issue.closed, lots.writtenOff, delivery.late, promise.kept,
-/// promise.broken or alert.raised
+/// promise.broken, alert.raised, alert.noLongerTrue and the others of the contract
 Property type As %String(MAXLEN = 40) [ Required ];
 
 /// One line for the person at the desk

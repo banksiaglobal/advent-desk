@@ -137,7 +137,10 @@ ClassMethod Compare(ByRef rows, ByRef kept, weeks As %Integer, fromH As %Integer
     do body.%Set("weeks", weeks, "number")
     set body.period = {"from": ($zdate(fromH, 3)), "to": ($zdate(toH, 3))}
     do body.%Set("delivered", delivered, "number")
+    // The model is measured against its own line, whatever line the desk is set to:
+    // a moved setting changes what the screens call likely late, not how good the model is
     do body.%Set("likelyLatePct", ##class(AdventDesk.ML.LateDelivery).#LIKELYLATEPCT, "number")
+    do body.%Set("deskLikelyLatePct", ##class(AdventDesk.ML.LateDelivery).LikelyLatePct(), "number")
     set compared = tally("n"), enough = (compared >= minRows)
     do body.%Set("enough", enough, "boolean")
 
@@ -306,7 +309,11 @@ ClassMethod Summary(period As %String, body As %DynamicObject) As %String
         set text = period_": the model called "_..Count(called.shipments)_" of "_..Deliveries(all.shipments)_" likely late, and "_..Count(called.late)_" of them "_$select(called.late = 1: "was", 1: "were")_" late ("_called.latePct_"%)."
     }
     if missed.shipments > 0 set text = text_" Of the "_..Count(missed.shipments)_" it did not call, "_..Count(missed.late)_" "_$select(missed.late = 1: "was", 1: "were")_" late ("_missed.latePct_"%)."
-    quit text_" Overall "_all.latePct_"% arrived late."
+    set text = text_" Overall "_all.latePct_"% arrived late."
+    // Measured against the line of the model. When the desk was set to another one, say so:
+    // the screens then call other trucks likely late than this sentence counts
+    if body.deskLikelyLatePct '= body.likelyLatePct set text = text_" Called means "_body.likelyLatePct_"% or more, the line of the model; the screens and the alerts are set to "_body.deskLikelyLatePct_"%."
+    quit text
 }
 
 /// "1 delivery", "1,708 deliveries"

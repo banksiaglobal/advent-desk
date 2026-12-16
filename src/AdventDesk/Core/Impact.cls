@@ -34,6 +34,24 @@ ClassMethod Prices(Output price)
     }
 }
 
+/// What a unit of a part costs to buy: cost(UPPER(part)) = the value of its lines
+/// in the purchase orders divided by their units. A part that no purchase order
+/// prices has no cost. The one place the desk reads it: the portfolio prices an
+/// order and an expedite with it (AdventDesk.Portfolio.Plan), and the to-do list
+/// the stock a line is about (AdventDesk.API.Impact.Stock).
+ClassMethod Costs(Output cost, Output currency As %String)
+{
+    kill cost
+    set currency = ""
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT productId, SUM(""value"") AS spent, SUM(quantity) AS units, MAX(valueCurrency) AS currency FROM SC_Data.PurchaseOrderLine WHERE ""value"" > 0 AND quantity > 0 GROUP BY productId")
+    if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message)
+    while rs.%Next() {
+        if +rs.%Get("units") > 0 set cost($zconvert(rs.%Get("productId"), "U")) = +$fnumber(rs.%Get("spent") / rs.%Get("units"), "", 2)
+        if currency = "" set currency = rs.%Get("currency")
+    }
+    if currency = "" set currency = "USD"
+}
+
 /// supply(item) = the shelf and every truck on the road, for every part of the board
 ClassMethod Supply(ByRef board, Output supply)
 {

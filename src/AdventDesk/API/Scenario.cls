@@ -171,6 +171,10 @@ ClassMethod TaskObject(run As AdventDesk.Data.Scenario) As %DynamicObject
     do task.%Set("revenue", +run.revenue, "number")
     set task.currency = "USD", task.display = ..Display(run.baskets, run.revenue)
     set task.createdAt = ..Stamp(run.taskCreatedAt)
+    // When the desk asked the supplier, for a task that came of its question: the
+    // message says what was asked, the moment is this field
+    set request = $select(own: ##class(AdventDesk.Data.Request).%OpenId(+$piece(run.analysisId, ":", 2)), 1: "")
+    do ..SetOrNull(task, "askedAt", $select($isobject(request): ..Stamp(request.askedAt), 1: ""))
     set task.outcomes = []
     for i = 1:1:$length(##class(AdventDesk.Scenario.Desk).#OUTCOMES, ",") {
         do task.outcomes.%Push($piece(##class(AdventDesk.Scenario.Desk).#OUTCOMES, ",", i))

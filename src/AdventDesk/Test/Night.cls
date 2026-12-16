@@ -109,6 +109,12 @@ Method TestDryRun()
         if (action.kind = "lot.writeoff") || (action.kind = "store.letter"), action.level '= "sign" set wrong = wrong_" level"_index
         if action.kind = "truck.issue" set issues = issues + 1 if action.impact.baskets '> 0 set wrong = wrong_" figure"_index
         if action.kind = "truck.ask" set asks = asks + 1
+        // The journal names a truck by its supplier, its day and what it carries, never by its id, and has no clock time in its words
+        if (action.kind = "truck.issue") || (action.kind = "truck.ask") {
+            set carries = ##class(AdventDesk.Scenario.Desk).Carries(action.shipmentId)
+            if (action.what [ action.shipmentId) || (action.why [ action.shipmentId) || ((carries '= "") && (action.what '[ (" with "_carries))) set wrong = wrong_" truck"_index
+        }
+        if (action.what [ " UTC") || (action.why [ " UTC") || (action.result [ " UTC") set wrong = wrong_" clock"_index
         if action.kind = "lot.writeoff" set lots = lots + 1
     }
     do $$$AssertEquals(wrong, "", "every action is planned, says what and why, and has no id; a truck has baskets behind it; lots and letters wait for a person")

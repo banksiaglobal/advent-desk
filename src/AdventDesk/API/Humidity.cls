@@ -48,6 +48,9 @@ ClassMethod SetThreshold() As %Status
     // The SCO issues follow the threshold now, not a minute later: a day that is no
     // longer damp loses its issue, a day that is damp again gets it back
     do ##class(AdventDesk.Issues.UpdateService).Ask("humidity threshold "_(+threshold))
+    // And so do the alerts: one about days that are not damp by the new threshold
+    // says that it is no longer true, days that are damp by it are a new alert
+    do ##class(AdventDesk.Alerts.Rules).Run("humidity")
     set body = {}
     do body.%Set("threshold", ##class(AdventDesk.Config).HumidityThreshold(), "number")
     quit ..Send(body)

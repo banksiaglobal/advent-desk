@@ -291,6 +291,85 @@ Method TestTake()
     do $$$AssertEquals(##class(AdventDesk.Data.Request).ByCode("A1B2C3"), 0, "the test leaves no question behind")
 }
 
+/// The desk has waited in vain. A truck baskets wait for becomes a task to call
+/// and an alert. A truck no basket waits for becomes neither: its question is
+/// closed, keeps its reason and says that no call is needed.
+Method TestCallOnlyWithBaskets()
+{
+    // A truck of each kind by the count of the desk, with nothing open about it
+    do ##class(AdventDesk.Core.Baskets).Board(.board)
+    do ##class(AdventDesk.API.Impact).Context(.board, .context)
+    set with = "", without = ""
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.SupplyShipment WHERE status = 'Shipped' ORDER BY committedTimeOfArrival, uid")
+    while (rs.%SQLCODE = 0) && rs.%Next() && ((with = "") || (without = "")) {
+        set id = rs.%Get("uid")
+        continue:##class(AdventDesk.Data.Promise).OpenFor(id)||##class(AdventDesk.Data.Request).ActiveFor(id)||##class(AdventDesk.Data.Scenario).OpenTaskFor(id)
+        continue:'##class(AdventDesk.Core.Promises).Shipment(id, .info)||'info("onTheRoad")
+        set option = ##class(AdventDesk.API.Impact).Delay(.board, .context, id, "")
+        continue:'$isobject(option)||(option.impact.kind'="revenue")
+        if option.impact.baskets > 0 { set:with="" with = id } else { set:without="" without = id }
+    }
+    if (with = "") || (without = "") {
+        do $$$AssertTrue(1, "the trucks on the road are not of both kinds: baskets wait for all of them, or for none")
+        quit
+    }
+    // No channel is configured: the alert of the test leaves the desk nowhere
+    set %AdventDeskAlertSetting("alertTelegramToken") = "", %AdventDeskAlertSetting("alertSmtpHost") = ""
+    tstart
+    try {
+        for id = without, with {
+            do ##class(AdventDesk.Core.Promises).Shipment(id, .info)
+            set request = ..Question(.info)
+            set request.code = $select(id = with: "A1B2C3", 1: "D4E5F6"), request.held = 1
+            do $$$AssertStatusOK(request.%Save(), "a question nobody answers")
+            set requestId = request.%Id()
+            set verdict = ##class(AdventDesk.Supplier.Desk).Decide(requestId, .subject, .message)
+            do request.%Reload()
+            set body = ##class(AdventDesk.API.Requests).RequestObject(request)
+            set alert = ##class(AdventDesk.Data.Alert).IdOf("request|"_requestId)
+            if id = without {
+                do $$$AssertEquals(verdict_"|"_subject, "settled|", "no basket waits for the truck: the process is told that nothing is left to do")
+                do $$$AssertEquals(request.status_"|"_request.reason_"|"_request.noCall_"|"_request.active_"|"_request.taskRunId_"|"_request.alertId, "closed|silent|1|0|0|0", "the question is closed without a task and without an alert, and keeps its reason")
+                do $$$AssertEquals(alert_"|"_##class(AdventDesk.Data.Scenario).OpenTaskFor(id), "0|0", "no alert is raised and no task is open for the truck")
+                do $$$AssertEquals(body.status_"|"_body.needsCall_"|"_body.noCall_"|"_body.reason_"|"_body.%GetTypeOf("taskId")_"|"_body.price.baskets, "closed|0|1|silent|null|0", "GET /supplier-requests says so")
+                set card = {}.%FromJSON(request.card)
+                set words = ##class(AdventDesk.Scenario.Desk).TruckWords(id, ##class(AdventDesk.Core.Dates).ToH(card.committedDeliveryDate))
+                do $$$AssertEquals(body.summary, card.supplierName_" did not answer about "_words_". No call needed: no basket waits for the truck.", "in a sentence")
+                do $$$AssertTrue((words [ card.truck) && (words [ " with ") && (body.summary '[ id), "which names the truck by its day and what it carries, not by its id: "_words)
+                do $$$AssertEquals(##class(AdventDesk.Data.Request).ActiveFor(id), 0, "and the truck has no open question")
+            } else {
+                do $$$AssertEquals(verdict, "escalate", "baskets wait for the truck: the warehouse manager has to call")
+                do $$$AssertTrue(($extract(subject, 1, 5) = "Call ") && (subject [ " at stake"), "the task says what is at stake: "_subject)
+                do $$$AssertEquals(request.status_"|"_request.reason_"|"_request.noCall_"|"_(request.taskRunId > 0)_"|"_(request.alertId > 0), "escalated|silent|0|1|1", "the question is escalated, with a task and an alert")
+                do $$$AssertEquals((alert > 0)_"|"_(##class(AdventDesk.Data.Scenario).OpenTaskFor(id) = request.taskRunId), "1|1", "the alert is raised and the task is open for the truck")
+                do $$$AssertEquals(body.status_"|"_body.needsCall_"|"_body.noCall_"|"_(body.price.baskets > 0), "escalated|1|0|1", "GET /supplier-requests says who has to call")
+                // The sentences for the warehouse manager name the truck by its supplier, its day and
+                // what it carries, never by its id, and carry no clock time: a moment is a field
+                set card = {}.%FromJSON(request.card)
+                set words = ##class(AdventDesk.Scenario.Desk).TruckWords(id, ##class(AdventDesk.Core.Dates).ToH(card.committedDeliveryDate))
+                do $$$AssertEquals($extract(message, 1, $length("The desk asked "_card.supplierName_" about "_words_" and waited ")), "The desk asked "_card.supplierName_" about "_words_" and waited ", "the task says what the desk asked about: "_message)
+                set task = ##class(AdventDesk.API.Scenario).TaskObject(##class(AdventDesk.Data.Scenario).%OpenId(request.taskRunId))
+                do ##class(AdventDesk.Data.Alert).Row(request.alertId, .alertRow)
+                set text = ##class(AdventDesk.API.Alerts).AlertObject(alertRow).text
+                do $$$AssertTrue(text [ ("The truck carries "_##class(AdventDesk.Scenario.Desk).Carries(id)_"."), "the alert says what the truck carries: "_text)
+                set wrong = ""
+                for sentence = subject, message, task.subject, task.message, body.summary, text {
+                    if (sentence [ id) || (sentence [ " UTC") set wrong = wrong_" | "_sentence
+                }
+                do $$$AssertEquals(wrong, "", "no id of the truck and no clock time in the subject and text of the task, the line of the question and the alert")
+                do $$$AssertEquals(task.askedAt_"|"_body.askedAt, body.askedAt_"|"_##class(AdventDesk.API.Scenario).Stamp(request.askedAt), "when the desk asked is a field of the task, as of the question")
+                do $$$AssertTrue(body.waitUntil ? 4N1"-"2N1"-"2N1"T"2N1":"2N1":"2N1"Z", "and until when it waited is a field of the question: "_body.waitUntil)
+            }
+        }
+        set list = ##class(AdventDesk.API.Requests).ListBody("closed")
+        do $$$AssertTrue((list.counts.noCall >= 1) && (list.counts.needCall >= 1), "the list counts both: "_list.counts.%ToJSON())
+    } catch ex {
+        do $$$AssertStatusOK(ex.AsStatus(), "deciding about a question nobody answered")
+    }
+    trollback
+    do $$$AssertEquals(##class(AdventDesk.Data.Request).ByCode("A1B2C3")_"|"_##class(AdventDesk.Data.Request).ByCode("D4E5F6"), "0|0", "the test leaves no question behind")
+}
+
 /// The API that asked, the operation that sent and the process that waits write
 /// to the row of a question within the same moment, each from its own process and
 /// each with the row as it read it. Nothing one of them wrote is lost to another.

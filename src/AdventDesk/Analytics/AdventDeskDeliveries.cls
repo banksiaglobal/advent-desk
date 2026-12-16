@@ -8,6 +8,9 @@
 /// week member without deliveries would exist, and SCO divides by that zero when a
 /// percentage KPI is broken down by week. A shipment enters the cube when it is
 /// delivered and the cube is synchronised.
+/// The level Window says whether a delivery is in the last 7 days, the days the
+/// supplier numbers are reported on. It depends on the application date: the cube
+/// is built again when the date moves (AdventDesk.Analytics.Kpi.BuildDeliveries()).
 /// The class carries the name of its cube, as the cubes of SCO do: SCO Workbench
 /// finds a cube by the last part of its class name.
 Class AdventDesk.Analytics.AdventDeskDeliveries Extends %DeepSee.CubeDefinition [ DependsOn = (SC.Data.SupplyShipment, AdventDesk.Analytics.Facts) ]
@@ -36,6 +39,11 @@ XData Cube [ XMLNamespace = "http://www.intersystems.com/deepsee" ]
   <dimension name="DeliveryWeek" displayName="Week of delivery" hasAll="false" type="data">
     <hierarchy name="H1">
       <level name="Week" displayName="Week starting" description="Monday of the week the shipment was delivered in" sourceExpression="##class(AdventDesk.Analytics.Facts).DeliveryWeek(%source.status,%source.actualTimeOfArrival)"/>
+    </hierarchy>
+  </dimension>
+  <dimension name="Window" displayName="Reported days" hasAll="false" type="data">
+    <hierarchy name="H1">
+      <level name="Window" displayName="Reported days" description="Last 7 days: delivered in the 7 days up to the application date the cube was built for, the days the supplier numbers are reported on. Earlier: before them" sourceExpression="##class(AdventDesk.Analytics.Facts).DeliveryWindow(%source.status,%source.actualTimeOfArrival)"/>
     </hierarchy>
   </dimension>
   <dimension name="Status" displayName="Shipment status" hasAll="false" type="data">

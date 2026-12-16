@@ -22,7 +22,8 @@ Property token As %String(MAXLEN = 64) [ Required ];
 Property code As %String(MAXLEN = 8);
 
 /// waiting for the answer, answered (nothing left to do), escalated (the
-/// warehouse manager has to call), closed (the call is made), failed
+/// warehouse manager has to call), closed (the call is made, or none was
+/// needed: noCall), failed
 Property status As %String(MAXLEN = 12) [ InitialExpression = "waiting", Required ];
 
 /// 1 when somebody holds the link to answer as the supplier himself: the
@@ -73,8 +74,9 @@ Property answeredAt As %TimeStamp;
 /// 1 when the answer came after the desk had stopped waiting
 Property late As %Boolean [ InitialExpression = 0 ];
 
-/// Why the warehouse manager has to call: silent, dont-know, not-coming,
-/// past-horizon or not-sent; "" when he does not
+/// Why the answer settled nothing: silent, dont-know, not-coming, past-horizon
+/// or not-sent; "" when it did. The warehouse manager has to call then, unless
+/// no basket waits for the truck (noCall)
 Property reason As %String(MAXLEN = 16);
 
 /// The delay the answer stands for, in days as GET /shipments/{id}/delay counts
@@ -106,6 +108,10 @@ Property alertId As %Integer [ InitialExpression = 0 ];
 Property active As %Boolean [ InitialExpression = 1 ];
 
 Property closedAt As %TimeStamp;
+
+/// 1 when the answer settled nothing (reason) and still nobody was asked to
+/// call: by the count of the desk no basket waits for the truck
+Property noCall As %Boolean [ InitialExpression = 0 ];
 
 Index TokenIndex On token [ Unique ];
 

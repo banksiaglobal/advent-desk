@@ -84,17 +84,17 @@ Method TestAdviceForALot()
     do $$$AssertEquals($data(advice), 0, "and nothing left over")
 }
 
-/// Every supplier: the title is the week GET /suppliers reports
+/// Every supplier: the title is the days GET /suppliers reports on
 Method TestAdviceForASupplier()
 {
     set body = ##class(AdventDesk.API.Suppliers).ListBody()
     set iterator = body.suppliers.%GetIterator()
     while iterator.%GetNext(.index, .supplier) {
         if '$$$AssertEquals(##class(AdventDesk.Issues.Advice).For("supplier", supplier.id, .advice), 1, supplier.id) continue
-        if supplier.weekDeliveries > 0 {
+        if supplier.weekJudged {
             do $$$AssertEquals(advice("title"), supplier.name_": "_supplier.weekOnTime_" of "_supplier.weekDeliveries_" deliveries on time, "_body.week.label, "the title of "_supplier.id)
         } else {
-            do $$$AssertTrue(advice("title") [ " deliveries on time so far", "no delivery in the week: the title of "_supplier.id)
+            do $$$AssertTrue(advice("title") [ " deliveries on time so far", "too few deliveries in the last 7 days to judge by: the title of "_supplier.id)
         }
         // A supplier that promised a truck on the phone is asked about the promise first
         do ##class(AdventDesk.Core.Promises).Standing(supplier.id, ##class(AdventDesk.Config).TodayH(), .standing)
@@ -115,6 +115,64 @@ Method TestAdviceForASupplier()
     do $$$AssertEquals(##class(AdventDesk.Issues.Advice).For("supplier", "SUP-NO-SUCH", .advice), 0, "nothing about a supplier SCO does not have")
     do $$$AssertEquals(##class(AdventDesk.Issues.Advice).For("supplier", "", .advice), 0, "or about no supplier at all")
     do $$$AssertEquals(##class(AdventDesk.Issues.Advice).For("manual", "LOC-WARE-001", .advice), 0, "and nothing about an issue logged by hand")
+}
+
+/// The advice to order urgently is given only when a part is short, and names
+/// that part and a supplier that delivers it
+Method TestUrgentOrder()
+{
+    set advice = "AdventDesk.Issues.Advice"
+    do ##class(AdventDesk.API.Suppliers).Collect(.stats)
+    set about = ##class(AdventDesk.API.Suppliers).ListBody().suppliers.%Get(0)
+    // The short parts of the board, and the one that misses the most
+    do ##class(AdventDesk.Core.Baskets).Board(.board)
+    set part = "", worst = "", most = 0, short = ""
+    for {
+        set part = $order(board("part", part))
+        quit:part=""
+        continue:$get(board("part", part, "status"))'="short"
+        set short = short_$listbuild(part)
+        set missing = board("part", part, "needed") - board("part", part, "onShelf") - board("part", part, "onRoad")
+        if missing > most set most = missing, worst = part
+    }
+    set sentence = $classmethod(advice, "UrgentOrder", about.id, .stats)
+    do $classmethod(advice, "For", "supplier", about.id, .given)
+    do $$$AssertTrue(given("recommendation") '[ "Order urgent parts", "the advice never says to order urgent parts without naming one: "_given("recommendation"))
+    if worst = "" {
+        do $$$AssertEquals(sentence, "", "no part is short: nothing is to be ordered urgently")
+        quit
+    }
+    set opening = "Order "_##class(AdventDesk.API.Today).PlainName(board("part", worst, "name"))_" urgently from "
+    do $$$AssertEquals($extract(sentence, 1, $length(opening)), opening, "the part that misses the most units is the one to order: "_sentence)
+    set named = $extract(sentence, $length(opening) + 1, * - 1), supplier = ""
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.Supplier WHERE name = ?", named)
+    if rs.%Next() set supplier = rs.%Get("uid")
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Data.SupplyShipmentLine l JOIN SC_Data.SupplyShipment s ON s.uid = l.supplyShipmentId WHERE l.productId = ? AND UPPER(s.supplierId) = UPPER(?)", worst, supplier)
+    if 'rs.%Next() || (rs.%Get("n") = 0) set supplier = ""
+    do $$$AssertTrue((supplier '= "") && (supplier '= about.id), "from a supplier that has shipped that part, and not the one the advice is about: "_named)
+    if (given("recommendation") [ "urgently") do $$$AssertTrue(given("recommendation") [ sentence, "the advice about "_about.name_" carries the sentence when it fits")
+
+    // With the shelves full no part is short, and the sentence is left out
+    tstart
+    try {
+        for n = 1:1:$listlength(short) {
+            set lot = ""
+            set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 uid FROM SC_Data.ProductInventory WHERE productId = ? AND siteLocationId = ? AND quantity > 0 ORDER BY expirationDate DESC", $list(short, n), ##class(AdventDesk.Config).WarehouseId())
+            if rs.%Next() set lot = rs.%Get("uid")
+            if lot '= "" do ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.ProductInventory SET quantity = quantity + 10000000 WHERE uid = ?", lot)
+        }
+        do ##class(AdventDesk.Core.Baskets).Board(.full)
+        if $get(full("count", "short")) = 0 {
+            do $$$AssertEquals($classmethod(advice, "UrgentOrder", about.id, .stats), "", "with every part covered nothing is to be ordered urgently")
+            do $classmethod(advice, "For", "supplier", about.id, .given)
+            do $$$AssertTrue(given("recommendation") '[ "urgent", "and the advice does not say so: "_given("recommendation"))
+        } else {
+            do $$$AssertTrue(1, "the shelves could not be filled for the test")
+        }
+    } catch ex {
+        do $$$AssertStatusOK(ex.AsStatus(), "filling the shelves")
+    }
+    trollback
 }
 
 /// The days of the storm scenario: they are a file, so the numbers are known
@@ -232,6 +290,15 @@ Method TestIssuesFollowTheKpis()
     do $$$AssertEquals(body.openCount, ..Number("SELECT COUNT(*) FROM SC_Data.Issue WHERE status IS NULL OR status <> 'closed'"), "the open issues of SCO")
     do $$$AssertEquals(body.issues.%Size(), ..Number("SELECT COUNT(*) FROM SC_Data.Issue"), "and all of them")
     do $$$AssertEquals(##class(AdventDesk.API.Today).IssueCoupon().value, body.openCount, "the coupon of Today counts the open ones")
+    // The coupon is a warning when an open issue has high severity, worth watching with open issues without one, ok with none
+    set high = 0, iterator = body.issues.%GetIterator()
+    while iterator.%GetNext(.index, .issue) {
+        if (issue.status '= "closed") && (issue.severity = "high") set high = high + 1
+    }
+    set coupon = ##class(AdventDesk.API.Today).IssueCoupon()
+    do $$$AssertEquals(coupon.status, $select(body.openCount = 0: "ok", high > 0: "warning", 1: "watching"), "its status is by the severity of the open issues: "_high_" of "_body.openCount_" are high")
+    do $$$AssertEquals(coupon.note, $select(high > 0: high_" of high severity", 1: "in Supply Chain Orchestrator"), "and its note says how many are")
+    do $$$AssertTrue($isobject(coupon.how) && ##class(AdventDesk.API.Today).Agrees(coupon, coupon.how), "how it was counted agrees with the figure")
     set good = 1, ordered = 1, previous = "", open = 0, titled = 1
     set iterator = body.issues.%GetIterator()
     while iterator.%GetNext(.index, .issue) {

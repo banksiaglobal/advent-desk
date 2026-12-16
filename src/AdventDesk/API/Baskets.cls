@@ -124,7 +124,7 @@ ClassMethod Verdict(ByRef board, id As %String, trucks As %DynamicArray) As %Str
     set count = trucks.%Size(), (late, pastDue) = 0
     set iterator = trucks.%GetIterator()
     while iterator.%GetNext(.index, .truck) {
-        if truck.pastDue { set pastDue = pastDue + 1 } elseif (truck.%GetTypeOf("lateChancePct") = "number") && (truck.lateChancePct >= ##class(AdventDesk.ML.LateDelivery).#LIKELYLATEPCT) { set late = late + 1 }
+        if truck.pastDue { set pastDue = pastDue + 1 } elseif (truck.%GetTypeOf("lateChancePct") = "number") && (truck.lateChancePct >= ##class(AdventDesk.ML.LateDelivery).LikelyLatePct()) { set late = late + 1 }
     }
     set truckWord = $select(count = 1: "the truck", 1: "all "_count_" trucks")
 

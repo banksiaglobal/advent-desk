@@ -39,8 +39,11 @@ info:
       not switched and SCO raises no issue. The coupon `HUM` then comes from SQL,
       the brief is the template (`reason: preview`), and `POST` and `PUT` with
       `scenario` answer 400.
-    - "The week" of the supplier numbers runs from Monday to the application date.
-      On a Monday it is the whole previous week (`week.name` is then `last week`).
+    - "The week" of the supplier numbers is the last 7 days up to and including the
+      application date, on every day of the week (`week.name` is `in the last 7
+      days`). A supplier is judged by those days only when it delivered at least 3
+      times in them (`weekJudged`): with fewer its status comes from all its
+      deliveries, and it is not on the naughty list.
     - `source` on a number says where it comes from: `sco-kpi` (SCO Business KPI API),
       `sql` (query over `SC_Data`), `model` (late-delivery model), `weather` (Open-Meteo).
     - Errors use the `Error` schema with a 4xx or 5xx status.
@@ -72,8 +75,8 @@ info:
       change may take several seconds, so ask for it apart from `/today`.
     - `/issues` are the issues of SCO Issue Management. SCO raises one for every record
       behind an issue KPI: an expired lot with stock (`InventoryExpired`), a damp day of
-      the forecast (`HumidityDampDays`), a supplier with under 10% of the week's
-      deliveries on time (`SuppliersOnNaughtyList`), a basket that is short even if
+      the forecast (`HumidityDampDays`), a supplier with under 10% of its deliveries
+      of the last 7 days on time, of at least 3 (`SuppliersOnNaughtyList`), a basket that is short even if
       every truck arrives (`BasketsShort`). When the record stops matching (the
       lot is written off, the threshold moves) SCO closes the issue by itself; when it
       matches again the issue is open again. The `recommendation` is written by a process
@@ -203,9 +206,48 @@ paths:
         first, then the lines without a figure. `rank` is the place in that order.
         `impact` follows `?today=` and `?scenario=storm` like the rest of the answer.
 
+        The "Call" line is a call the warehouse manager is asked to make. While
+        `GET /tasks` has open tasks, it is the first of them: the truck with the most
+        revenue waiting for it, then the most baskets, then a truck past its committed
+        date before one that is not, then the oldest task. Its `why` names the truck
+        and what its supplier said, `params` carry `supplier`, `shipment` and `task`
+        (the `id` of the task), and `impact` is the count for that truck on the day of
+        the answer. `calls.open` says how many such tasks are open, for a link to
+        "N calls to make". Without an open task the line is the supplier with the
+        worst week and `params` carry only `supplier`. The example `callFromTask`
+        shows the line with two tasks open.
+
         The examples `live` and `storm` show the list as it was before it had a price
         (no `impact`, the earlier order): the tests of the web interface read the first
         one. `ranked` is the answer of the server with the price of every line.
+
+        The headlines of four coupons say what they are about. `BSK` is the baskets
+        that stay short even if every truck on the road arrives, out of all baskets
+        ("2 / 8", label "Baskets short by Dec 24"); its note says how many more wait
+        for trucks on the road, or that the shelves cover the rest. `SUP` is the
+        share of supply deliveries on time in the days the supplier numbers are
+        reported on (`week` of `GET /suppliers`, the last 7 days): the SCO Business
+        KPI `SupplierOnTimeLast7Days`, or SQL while SCO has no answer and on a look
+        ahead; its note has the share over all deliveries and the day they start
+        from ("in Dec 5–11; 59.6% of all deliveries since Nov 20"). With no delivery
+        in those days the headline is the share over all deliveries
+        (`SupplierOnTimeDelivery`) and the note says "no deliveries in Dec 5–11".
+        `HUM` is the dampest day of the forecast, its daily average ("Dampest day
+        ahead"), which is not `peakPct` of `GET /humidity/forecast`, the dampest
+        hour of a day. The note of `STR` names the days its figure covers ("26.8%
+        of 3,934 delivered since Nov 20").
+
+        `ISS` counts the open issues of SCO Issue Management. It is a `warning`
+        when one of them has high severity (the note then says how many: "10 of
+        high severity"), `watching` with open issues and none of them high, `ok`
+        with no open issue.
+
+        A line of `todos` can be marked done for the day
+        (`PUT /today/todos/{key}/done`). `key` names the line by its `kind` and
+        what it is about, never by its `rank`, which follows the data. `done` is
+        `null` or says when and by whom; a line that is done stays in the list, in
+        its place. The marks are of the application day only: the next day, and a
+        look ahead with `?today=`, have none.
 
         Every coupon also says how its figure was computed, in `how`: the formula in
         words, the numbers behind the figure and where they come from. The numbers
@@ -236,18 +278,18 @@ paths:
                     today: "2026-12-11"
                     daysToChristmasEve: 13
                     coupons:
-                      - { code: BSK, label: Baskets at risk by Dec 24, value: 6, total: 8, unit: count, display: "6 / 8", note: 2 short even if every truck arrives, status: warning, target: baskets, source: sql }
-                      - { code: SUP, label: Suppliers on time, value: 59.6, unit: percent, display: "59.6%", note: "only 20.3% in Dec 7–11", status: watching, target: suppliers, source: sco-kpi, kpi: SupplierOnTimeDelivery }
-                      - { code: LOT, label: Lots expiring in 3 weeks, value: 51, total: 120, unit: count, display: "51 / 120", note: "61,189 units can't ship", status: watching, target: lots, source: sco-kpi, kpi: InventoryExpiringSoon }
+                      - { code: BSK, label: Baskets short by Dec 24, value: 2, total: 8, unit: count, display: "2 / 8", note: 4 more wait for trucks on the road, status: warning, target: baskets, source: sql }
+                      - { code: SUP, label: Suppliers on time, value: 34.6, unit: percent, display: "34.6%", note: "in Dec 5–11; 59.6% of all deliveries since Nov 20", status: warning, target: suppliers, source: sco-kpi, kpi: SupplierOnTimeLast7Days }
+                      - { code: LOT, label: Lots expiring in 3 weeks, value: 51, total: 119, unit: count, display: "51 / 119", note: "61,189 units can't ship, $317,034 of stock", status: watching, target: lots, params: { item: PART003 }, source: sco-kpi, kpi: InventoryExpiringSoon, stock: { value: 317033.5, currency: USD, units: 61189, unpricedUnits: 0, display: "$317,034 of stock", summary: "$317,034 of stock at purchase price: the 61,189 units in lots that can no longer ship.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART003, itemName: "Butter Sugar Cookies (12 ct)", units: 18894, unitCost: 4.25, value: 80299.5 }, { item: PART014, itemName: "Cranberry Granola Bars (6 ct)", units: 10742, unitCost: 3.5, value: 37597 }, { item: PART012, itemName: "Mixed Holiday Nuts (16 oz)", units: 3850, unitCost: 9, value: 34650 }, { item: PART007, itemName: "Milk Chocolate Truffles (12 ct)", units: 2880, unitCost: 8.5, value: 24480 }, { item: PART002, itemName: "Peppermint Bark (8 oz)", units: 3889, unitCost: 6, value: 23334 }, { item: PART006, itemName: Shortbread Tin, units: 2849, unitCost: 7.75, value: 22079.75 }, { item: PART015, itemName: "Chocolate Covered Pretzels (8 oz)", units: 3810, unitCost: 4.75, value: 18097.5 }, { item: PART013, itemName: Caramel Popcorn Tin, units: 2420, unitCost: 6.5, value: 15730 }, { item: PART010, itemName: "Roasted Cinnamon Almonds (8 oz)", units: 2700, unitCost: 5.5, value: 14850 }, { item: PART009, itemName: "Hot Cocoa Mix (6 pk)", units: 3760, unitCost: 3.75, value: 14100 }, { item: PART005, itemName: Gingerbread House Kit, units: 1116, unitCost: 12, value: 13392 }, { item: PART011, itemName: "Honey Roasted Cashews (8 oz)", units: 1659, unitCost: 6.25, value: 10368.75 }, { item: PART016, itemName: "Gift Basket & Wrap Set", units: 2290, unitCost: 3, value: 6870 }, { item: PART008, itemName: Dark Chocolate Santas, units: 240, unitCost: 3.25, value: 780 }, { item: PART004, itemName: "Gingerbread Cookies (10 ct)", units: 90, unitCost: 4.5, value: 405 } ] } }
                       - { code: EXP, label: "Expired, still on shelves", value: 8, unit: count, display: 8 lots, note: "5,091 units to write off", status: warning, target: writeoff, source: sco-kpi, kpi: InventoryExpired }
-                      - { code: HUM, label: Dock humidity peak, value: 91, unit: percent, display: "91%", note: "Wed, forecast", status: warning, target: humidity, source: sco-kpi, kpi: WarehouseHumidityHigh }
-                      - { code: STR, label: Late store deliveries, value: 1054, total: 3934, unit: count, display: "1,054", note: "26.8% of 3,934 delivered", status: ok, target: stores, source: sco-kpi, kpi: SalesOrdersLate }
-                      - { code: ISS, label: Open issues, value: 14, unit: count, display: "14", note: in Supply Chain Orchestrator, status: watching, target: issues, source: sql }
+                      - { code: HUM, label: Dampest day ahead, value: 91, unit: percent, display: "91%", note: "Wed, forecast", status: warning, target: humidity, source: sco-kpi, kpi: WarehouseHumidityHigh }
+                      - { code: STR, label: Late store deliveries, value: 1054, total: 3934, unit: count, display: "1,054", note: "26.8% of 3,934 delivered since Nov 20", status: ok, target: stores, source: sco-kpi, kpi: SalesOrdersLate }
+                      - { code: ISS, label: Open issues, value: 14, unit: count, display: "14", note: 10 of high severity, status: warning, target: issues, source: sql }
                     todos:
                       - { rank: 1, title: Pack Butter Sugar Cookies from LOT-003-006, why: "Good until Jan 11, 2027. 5 older lots (18,894 units) expire before they could reach a store.", status: watching, target: lots, params: { item: PART003 } }
                       - { rank: 2, title: "Order 1,969 more Dark Chocolate Santas today", why: "Office Party Sharing Tray and Chocolate Deluxe need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278.", status: warning, target: baskets, params: { basket: PROD008 } }
                       - { rank: 3, title: Pull 8 expired lots off the shelves, why: "5,091 units, oldest is Chocolate Covered Pretzels from Nov 21.", status: warning, target: writeoff, params: {} }
-                      - { rank: 4, title: Call North Pole Confections, why: "1 of 20 deliveries on time last week. 13 shipments on the road, about 10 likely late.", status: watching, target: suppliers, params: { supplier: SUP-0001 } }
+                      - { rank: 4, title: Call North Pole Confections, why: "15 of 56 deliveries on time in the last 7 days. 13 shipments on the road, about 10 likely late.", status: watching, target: suppliers, params: { supplier: SUP-0001 } }
                       - { rank: 5, title: Clear the loading dock by Monday evening, why: "Humidity forecast 86% Tuesday and 91% Wednesday. Cookies and candy canes go stale first.", status: warning, target: humidity, params: {} }
                     revenueByBasket:
                       - { productId: PROD007, name: Winter Wonderland Grand Basket, revenue: 79641, currency: USD }
@@ -264,18 +306,18 @@ paths:
                     today: "2026-12-11"
                     daysToChristmasEve: 13
                     coupons:
-                      - { code: BSK, label: Baskets at risk by Dec 24, value: 6, total: 8, unit: count, display: "6 / 8", note: 2 short even if every truck arrives, status: warning, target: baskets, source: sql }
-                      - { code: SUP, label: Suppliers on time, value: 59.6, unit: percent, display: "59.6%", note: "only 20.3% in Dec 7–11", status: watching, target: suppliers, source: sco-kpi, kpi: SupplierOnTimeDelivery }
-                      - { code: LOT, label: Lots expiring in 3 weeks, value: 51, total: 120, unit: count, display: "51 / 120", note: "61,189 units can't ship", status: watching, target: lots, source: sco-kpi, kpi: InventoryExpiringSoon }
+                      - { code: BSK, label: Baskets short by Dec 24, value: 2, total: 8, unit: count, display: "2 / 8", note: 4 more wait for trucks on the road, status: warning, target: baskets, source: sql }
+                      - { code: SUP, label: Suppliers on time, value: 34.6, unit: percent, display: "34.6%", note: "in Dec 5–11; 59.6% of all deliveries since Nov 20", status: warning, target: suppliers, source: sco-kpi, kpi: SupplierOnTimeLast7Days }
+                      - { code: LOT, label: Lots expiring in 3 weeks, value: 51, total: 119, unit: count, display: "51 / 119", note: "61,189 units can't ship, $317,034 of stock", status: watching, target: lots, params: { item: PART003 }, source: sco-kpi, kpi: InventoryExpiringSoon, stock: { value: 317033.5, currency: USD, units: 61189, unpricedUnits: 0, display: "$317,034 of stock", summary: "$317,034 of stock at purchase price: the 61,189 units in lots that can no longer ship.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART003, itemName: "Butter Sugar Cookies (12 ct)", units: 18894, unitCost: 4.25, value: 80299.5 }, { item: PART014, itemName: "Cranberry Granola Bars (6 ct)", units: 10742, unitCost: 3.5, value: 37597 }, { item: PART012, itemName: "Mixed Holiday Nuts (16 oz)", units: 3850, unitCost: 9, value: 34650 }, { item: PART007, itemName: "Milk Chocolate Truffles (12 ct)", units: 2880, unitCost: 8.5, value: 24480 }, { item: PART002, itemName: "Peppermint Bark (8 oz)", units: 3889, unitCost: 6, value: 23334 }, { item: PART006, itemName: Shortbread Tin, units: 2849, unitCost: 7.75, value: 22079.75 }, { item: PART015, itemName: "Chocolate Covered Pretzels (8 oz)", units: 3810, unitCost: 4.75, value: 18097.5 }, { item: PART013, itemName: Caramel Popcorn Tin, units: 2420, unitCost: 6.5, value: 15730 }, { item: PART010, itemName: "Roasted Cinnamon Almonds (8 oz)", units: 2700, unitCost: 5.5, value: 14850 }, { item: PART009, itemName: "Hot Cocoa Mix (6 pk)", units: 3760, unitCost: 3.75, value: 14100 }, { item: PART005, itemName: Gingerbread House Kit, units: 1116, unitCost: 12, value: 13392 }, { item: PART011, itemName: "Honey Roasted Cashews (8 oz)", units: 1659, unitCost: 6.25, value: 10368.75 }, { item: PART016, itemName: "Gift Basket & Wrap Set", units: 2290, unitCost: 3, value: 6870 }, { item: PART008, itemName: Dark Chocolate Santas, units: 240, unitCost: 3.25, value: 780 }, { item: PART004, itemName: "Gingerbread Cookies (10 ct)", units: 90, unitCost: 4.5, value: 405 } ] } }
                       - { code: EXP, label: "Expired, still on shelves", value: 8, unit: count, display: 8 lots, note: "5,091 units to write off", status: warning, target: writeoff, source: sco-kpi, kpi: InventoryExpired }
-                      - { code: HUM, label: Dock humidity peak, value: 93, unit: percent, display: "93%", note: "Thu, storm scenario", status: warning, target: humidity, source: sql }
-                      - { code: STR, label: Late store deliveries, value: 1054, total: 3934, unit: count, display: "1,054", note: "26.8% of 3,934 delivered", status: ok, target: stores, source: sco-kpi, kpi: SalesOrdersLate }
-                      - { code: ISS, label: Open issues, value: 14, unit: count, display: "14", note: in Supply Chain Orchestrator, status: watching, target: issues, source: sql }
+                      - { code: HUM, label: Dampest day ahead, value: 93, unit: percent, display: "93%", note: "Thu, storm scenario", status: warning, target: humidity, source: sql }
+                      - { code: STR, label: Late store deliveries, value: 1054, total: 3934, unit: count, display: "1,054", note: "26.8% of 3,934 delivered since Nov 20", status: ok, target: stores, source: sco-kpi, kpi: SalesOrdersLate }
+                      - { code: ISS, label: Open issues, value: 14, unit: count, display: "14", note: 10 of high severity, status: warning, target: issues, source: sql }
                     todos:
                       - { rank: 1, title: Pack Butter Sugar Cookies from LOT-003-006, why: "Good until Jan 11, 2027. 5 older lots (18,894 units) expire before they could reach a store.", status: watching, target: lots, params: { item: PART003 } }
                       - { rank: 2, title: "Order 1,969 more Dark Chocolate Santas today", why: "Office Party Sharing Tray and Chocolate Deluxe need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278.", status: warning, target: baskets, params: { basket: PROD008 } }
                       - { rank: 3, title: Pull 8 expired lots off the shelves, why: "5,091 units, oldest is Chocolate Covered Pretzels from Nov 21.", status: warning, target: writeoff, params: {} }
-                      - { rank: 4, title: Call North Pole Confections, why: "1 of 20 deliveries on time last week. 13 shipments on the road, about 10 likely late.", status: watching, target: suppliers, params: { supplier: SUP-0001 } }
+                      - { rank: 4, title: Call North Pole Confections, why: "15 of 56 deliveries on time in the last 7 days. 13 shipments on the road, about 10 likely late.", status: watching, target: suppliers, params: { supplier: SUP-0001 } }
                       - { rank: 5, title: Clear the loading dock by Sunday evening, why: "Storm scenario: humidity 82% Monday, 83% Tuesday, 84% Wednesday and 93% Thursday. 12,443 units of soft goods go stale first, Butter Sugar Cookies most of all.", status: warning, target: humidity, params: {} }
                     revenueByBasket:
                       - { productId: PROD007, name: Winter Wonderland Grand Basket, revenue: 79641, currency: USD }
@@ -292,13 +334,13 @@ paths:
                     today: "2026-12-11"
                     daysToChristmasEve: 13
                     coupons:
-                      - { code: BSK, label: Baskets at risk by Dec 24, value: 6, unit: count, display: "6 / 8", note: "2 short even if every truck arrives", status: warning, target: baskets, source: sql, total: 8 }
-                      - { code: SUP, label: Suppliers on time, value: 59.6, unit: percent, display: "59.6%", note: "only 20.3% in Dec 7–11", status: watching, target: suppliers, source: sco-kpi, kpi: SupplierOnTimeDelivery }
-                      - { code: LOT, label: Lots expiring in 3 weeks, value: 51, unit: count, display: "51 / 120", note: "61,189 units can't ship", status: watching, target: lots, source: sco-kpi, kpi: InventoryExpiringSoon, total: 120 }
+                      - { code: BSK, label: Baskets short by Dec 24, value: 2, unit: count, display: "2 / 8", note: "4 more wait for trucks on the road", status: warning, target: baskets, source: sql, total: 8 }
+                      - { code: SUP, label: Suppliers on time, value: 34.6, unit: percent, display: "34.6%", note: "in Dec 5–11; 59.6% of all deliveries since Nov 20", status: warning, target: suppliers, source: sco-kpi, kpi: SupplierOnTimeLast7Days }
+                      - { code: LOT, label: Lots expiring in 3 weeks, value: 51, unit: count, display: "51 / 119", note: "61,189 units can't ship, $317,034 of stock", status: watching, target: lots, params: { item: PART003 }, source: sco-kpi, kpi: InventoryExpiringSoon, total: 119, stock: { value: 317033.5, currency: USD, units: 61189, unpricedUnits: 0, display: "$317,034 of stock", summary: "$317,034 of stock at purchase price: the 61,189 units in lots that can no longer ship.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART003, itemName: "Butter Sugar Cookies (12 ct)", units: 18894, unitCost: 4.25, value: 80299.5 }, { item: PART014, itemName: "Cranberry Granola Bars (6 ct)", units: 10742, unitCost: 3.5, value: 37597 }, { item: PART012, itemName: "Mixed Holiday Nuts (16 oz)", units: 3850, unitCost: 9, value: 34650 }, { item: PART007, itemName: "Milk Chocolate Truffles (12 ct)", units: 2880, unitCost: 8.5, value: 24480 }, { item: PART002, itemName: "Peppermint Bark (8 oz)", units: 3889, unitCost: 6, value: 23334 }, { item: PART006, itemName: Shortbread Tin, units: 2849, unitCost: 7.75, value: 22079.75 }, { item: PART015, itemName: "Chocolate Covered Pretzels (8 oz)", units: 3810, unitCost: 4.75, value: 18097.5 }, { item: PART013, itemName: Caramel Popcorn Tin, units: 2420, unitCost: 6.5, value: 15730 }, { item: PART010, itemName: "Roasted Cinnamon Almonds (8 oz)", units: 2700, unitCost: 5.5, value: 14850 }, { item: PART009, itemName: "Hot Cocoa Mix (6 pk)", units: 3760, unitCost: 3.75, value: 14100 }, { item: PART005, itemName: Gingerbread House Kit, units: 1116, unitCost: 12, value: 13392 }, { item: PART011, itemName: "Honey Roasted Cashews (8 oz)", units: 1659, unitCost: 6.25, value: 10368.75 }, { item: PART016, itemName: "Gift Basket & Wrap Set", units: 2290, unitCost: 3, value: 6870 }, { item: PART008, itemName: Dark Chocolate Santas, units: 240, unitCost: 3.25, value: 780 }, { item: PART004, itemName: "Gingerbread Cookies (10 ct)", units: 90, unitCost: 4.5, value: 405 } ] } }
                       - { code: EXP, label: "Expired, still on shelves", value: 8, unit: count, display: "8 lots", note: "5,091 units to write off", status: warning, target: writeoff, source: sco-kpi, kpi: InventoryExpired }
-                      - { code: HUM, label: Dock humidity peak, value: 92, unit: percent, display: "92%", note: "Tue, forecast", status: warning, target: humidity, source: sco-kpi, kpi: WarehouseHumidityHigh }
-                      - { code: STR, label: Late store deliveries, value: 1054, unit: count, display: "1,054", note: "26.8% of 3,934 delivered", status: ok, target: stores, source: sco-kpi, kpi: SalesOrdersLate, total: 3934 }
-                      - { code: ISS, label: Open issues, value: 13, unit: count, display: "13", note: in Supply Chain Orchestrator, status: watching, target: issues, source: sql }
+                      - { code: HUM, label: Dampest day ahead, value: 92, unit: percent, display: "92%", note: "Tue, forecast", status: warning, target: humidity, source: sco-kpi, kpi: WarehouseHumidityHigh }
+                      - { code: STR, label: Late store deliveries, value: 1054, unit: count, display: "1,054", note: "26.8% of 3,934 delivered since Nov 20", status: ok, target: stores, source: sco-kpi, kpi: SalesOrdersLate, total: 3934 }
+                      - { code: ISS, label: Open issues, value: 12, unit: count, display: "12", note: 10 of high severity, status: warning, target: issues, source: sql }
                     todos:
                       - rank: 1
                         title: Pull 8 expired lots off the shelves
@@ -306,38 +348,49 @@ paths:
                         status: warning
                         target: writeoff
                         params: {}
+                        kind: writeoff
+                        key: writeoff
+                        done: null
                         impact:
                           kind: safety
                           currency: USD
-                          display: Safety first
-                          summary: "No basket figure: expired lots are already left out of every count, so pulling them changes no basket."
+                          display: "Safety first, $24,601 of stock"
+                          summary: "$24,601 of stock at purchase price: 5,091 expired units in 8 lots still on the shelves. No basket figure: expired lots are already left out of every count, so pulling them changes no basket."
                           baskets: null
                           revenue: null
-                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure."
+                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure. The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it."
                           explain: { steps: [], baskets: [], parts: [], trucks: [] }
                           protects: "It keeps 5,091 expired units in 8 lots out of the boxes that go to the stores."
+                          stock: { value: 24600.5, currency: USD, units: 5091, unpricedUnits: 0, display: "$24,601 of stock", summary: "$24,601 of stock at purchase price: 5,091 expired units in 8 lots still on the shelves.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART013, itemName: Caramel Popcorn Tin, units: 1815, unitCost: 6.5, value: 11797.5 }, { item: PART016, itemName: "Gift Basket & Wrap Set", units: 1766, unitCost: 3, value: 5298 }, { item: PART007, itemName: "Milk Chocolate Truffles (12 ct)", units: 340, unitCost: 8.5, value: 2890 }, { item: PART004, itemName: "Gingerbread Cookies (10 ct)", units: 320, unitCost: 4.5, value: 1440 }, { item: PART008, itemName: Dark Chocolate Santas, units: 350, unitCost: 3.25, value: 1137.5 }, { item: PART015, itemName: "Chocolate Covered Pretzels (8 oz)", units: 230, unitCost: 4.75, value: 1092.5 }, { item: PART014, itemName: "Cranberry Granola Bars (6 ct)", units: 270, unitCost: 3.5, value: 945 } ] }
                       - rank: 2
                         title: Clear the loading dock by Sunday evening
                         why: "Humidity forecast 88% Monday and 92% Tuesday. 34,276 units of soft goods go stale first, Butter Sugar Cookies most of all."
                         status: warning
                         target: humidity
                         params: {}
+                        kind: dock
+                        key: dock
+                        done: null
                         impact:
                           kind: safety
                           currency: USD
-                          display: Safety first
-                          summary: "No honest basket figure: the desk knows the 34,276 units of soft goods in the warehouse, not which of them stand on the dock."
+                          display: "Safety first, $164,965 of stock"
+                          summary: "$164,965 of stock at purchase price: the 34,276 units of soft goods in the warehouse, the most the damp air can touch. No honest basket figure: the desk does not know which of them stand on the dock."
                           baskets: null
                           revenue: null
-                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure."
+                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure. The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it."
                           explain: { steps: [], baskets: [], parts: [], trucks: [] }
                           protects: Clearing the dock keeps soft goods out of the damp air on the 2 damp days of the forecast.
+                          stock: { value: 164965.25, currency: USD, units: 34276, unpricedUnits: 0, display: "$164,965 of stock", summary: "$164,965 of stock at purchase price: the 34,276 units of soft goods in the warehouse, the most the damp air can touch.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART003, itemName: "Butter Sugar Cookies (12 ct)", units: 28294, unitCost: 4.25, value: 120249.5 }, { item: PART006, itemName: Shortbread Tin, units: 5519, unitCost: 7.75, value: 42772.25 }, { item: PART004, itemName: "Gingerbread Cookies (10 ct)", units: 393, unitCost: 4.5, value: 1768.5 }, { item: PART001, itemName: "Candy Canes (12 ct)", units: 70, unitCost: 2.5, value: 175 } ] }
                       - rank: 3
                         title: "Order 1,969 more Dark Chocolate Santas today"
                         why: "Office Party Sharing Tray and Chocolate Deluxe need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278."
                         status: warning
                         target: baskets
                         params: { basket: PROD008 }
+                        kind: order
+                        key: order-PROD008
+                        done: null
                         impact:
                           kind: revenue
                           baskets: 553
@@ -355,10 +408,13 @@ paths:
                             trucks: []
                       - rank: 4
                         title: Call North Pole Confections
-                        why: "1 of 20 deliveries on time this week. 13 shipments on the road, 3 already past the committed date."
+                        why: "15 of 56 deliveries on time in the last 7 days. 13 shipments on the road, 3 already past the committed date."
                         status: warning
                         target: suppliers
                         params: { supplier: SUP-0001 }
+                        kind: call
+                        key: call-SUP-0001
+                        done: null
                         impact:
                           kind: revenue
                           baskets: 96
@@ -383,17 +439,22 @@ paths:
                         status: watching
                         target: lots
                         params: { item: PART003 }
+                        kind: pack
+                        key: pack-PART003
+                        done: null
                         impact:
                           kind: revenue
                           baskets: 0
                           revenue: 0
                           currency: USD
-                          display: No baskets at stake
+                          display: "No baskets at stake; $80,300 of stock"
                           summary: "No basket depends on this lot: without it the shelf and the trucks on the road still give 12,256 Butter Sugar Cookies, and the plan to Dec 24 needs 2,477."
-                          how: "The baskets that the shelf and every truck on the road build, less the baskets they build without the 2,960 units of this lot. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
-                          explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                          how: "The baskets that the shelf and every truck on the road build, less the baskets they build without the 2,960 units of this lot. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders. The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it."
+                          explain: { steps: [ "$80,300 of stock at purchase price: the 18,894 units of Butter Sugar Cookies in 5 older lots that expire before they could reach a store." ], baskets: [], parts: [], trucks: [] }
                           protects: "Packing it first keeps its 2,960 units from being lost: after Dec 21 the lot is less than 3 weeks from its date and can no longer reach a store in time."
-                    todoOrder: "Safety lines first (expired stock on the shelves, a damp dock): they carry no revenue figure and no sum outranks them. Then the lines by the revenue that depends on them, largest first."
+                          stock: { value: 80299.5, currency: USD, units: 18894, unpricedUnits: 0, display: "$80,300 of stock", summary: "$80,300 of stock at purchase price: the 18,894 units of Butter Sugar Cookies in 5 older lots that expire before they could reach a store.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART003, itemName: "Butter Sugar Cookies (12 ct)", units: 18894, unitCost: 4.25, value: 80299.5 } ] }
+                    todoOrder: "Safety lines first (expired stock on the shelves, a damp dock): they are about the goods themselves and carry the value of that stock at purchase price, not revenue, and no sum outranks them. Then the lines by the revenue of baskets that depends on them, largest first."
+                    calls: { open: 0 }
                     revenueByBasket:
                       - { productId: PROD007, name: Winter Wonderland Grand Basket, revenue: 79641, currency: USD }
                       - { productId: PROD003, name: Chocolate Deluxe Basket, revenue: 53091, currency: USD }
@@ -410,62 +471,64 @@ paths:
                     daysToChristmasEve: 13
                     coupons:
                       - code: BSK
-                        label: Baskets at risk by Dec 24
-                        value: 6
+                        label: Baskets short by Dec 24
+                        value: 2
                         unit: count
-                        display: "6 / 8"
-                        note: "2 short even if every truck arrives"
+                        display: "2 / 8"
+                        note: "4 more wait for trucks on the road"
                         status: warning
                         target: baskets
                         source: sql
                         total: 8
                         how:
                           kind: share
-                          formula: "Baskets whose store orders due by Dec 24 the shelf alone cannot fill, out of all baskets. Some of them wait for trucks on the road, the others stay short even if every truck arrives."
-                          numerator: { label: baskets the shelf alone does not cover, value: 6 }
+                          formula: "Baskets whose store orders due by Dec 24 cannot be filled even if every truck on the road arrives, out of all baskets. 4 more baskets are covered only when the trucks on the road arrive, and are not counted here."
+                          numerator: { label: baskets short even if every truck arrives, value: 2 }
                           denominator: { label: baskets, value: 8 }
-                          pct: 75
-                          terms: [ { label: short even if every truck arrives, value: 2 }, { label: waiting for trucks on the road, value: 4 } ]
+                          pct: 25
+                          terms: []
                           source: "Core/Baskets (bills of materials, sales orders, lots and supply shipments of SC_Data)"
                           asOf: "2026-12-11"
                           period: { from: "2026-12-11", to: "2026-12-24" }
                       - code: SUP
                         label: Suppliers on time
-                        value: 59.6
+                        value: 34.6
                         unit: percent
-                        display: "59.6%"
-                        note: "only 20.3% in Dec 7–11"
-                        status: watching
+                        display: "34.6%"
+                        note: "in Dec 5–11; 59.6% of all deliveries since Nov 20"
+                        status: warning
                         target: suppliers
                         source: sco-kpi
-                        kpi: SupplierOnTimeDelivery
+                        kpi: SupplierOnTimeLast7Days
                         how:
                           kind: share
-                          formula: "Delivered supply shipments that arrived on the committed day or earlier, as a share of all delivered supply shipments."
-                          numerator: { label: arrived on the committed day or earlier, value: 994 }
-                          denominator: { label: delivered supply shipments, value: 1667 }
-                          pct: 59.6
+                          formula: "Supply shipments delivered in the last 7 days (Dec 5–11) that arrived on the committed day or earlier, as a share of all supply shipments delivered in those days. Over all deliveries since Nov 20 the share is 59.6% (994 of 1,667)."
+                          numerator: { label: arrived on the committed day or earlier, value: 112 }
+                          denominator: { label: supply shipments delivered in the last 7 days, value: 324 }
+                          pct: 34.6
                           terms: []
-                          source: SCO Business KPI SupplierOnTimeDelivery (cube AdventDeskDeliveries)
+                          source: "SCO Business KPI SupplierOnTimeLast7Days (cube AdventDeskDeliveries, level Window)"
                           asOf: "2026-12-11"
-                          period: { from: "2026-11-20", to: "2026-12-11" }
+                          period: { from: "2026-12-05", to: "2026-12-11" }
                       - code: LOT
                         label: Lots expiring in 3 weeks
                         value: 51
                         unit: count
-                        display: "51 / 120"
-                        note: "61,189 units can't ship"
+                        display: "51 / 119"
+                        note: "61,189 units can't ship, $317,034 of stock"
                         status: watching
                         target: lots
                         source: sco-kpi
                         kpi: InventoryExpiringSoon
-                        total: 120
+                        total: 119
+                        params: { item: PART003 }
+                        stock: { value: 317033.5, currency: USD, units: 61189, unpricedUnits: 0, display: "$317,034 of stock", summary: "$317,034 of stock at purchase price: the 61,189 units in lots that can no longer ship.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART003, itemName: "Butter Sugar Cookies (12 ct)", units: 18894, unitCost: 4.25, value: 80299.5 }, { item: PART014, itemName: "Cranberry Granola Bars (6 ct)", units: 10742, unitCost: 3.5, value: 37597 }, { item: PART012, itemName: "Mixed Holiday Nuts (16 oz)", units: 3850, unitCost: 9, value: 34650 }, { item: PART007, itemName: "Milk Chocolate Truffles (12 ct)", units: 2880, unitCost: 8.5, value: 24480 }, { item: PART002, itemName: "Peppermint Bark (8 oz)", units: 3889, unitCost: 6, value: 23334 }, { item: PART006, itemName: Shortbread Tin, units: 2849, unitCost: 7.75, value: 22079.75 }, { item: PART015, itemName: "Chocolate Covered Pretzels (8 oz)", units: 3810, unitCost: 4.75, value: 18097.5 }, { item: PART013, itemName: Caramel Popcorn Tin, units: 2420, unitCost: 6.5, value: 15730 }, { item: PART010, itemName: "Roasted Cinnamon Almonds (8 oz)", units: 2700, unitCost: 5.5, value: 14850 }, { item: PART009, itemName: "Hot Cocoa Mix (6 pk)", units: 3760, unitCost: 3.75, value: 14100 }, { item: PART005, itemName: Gingerbread House Kit, units: 1116, unitCost: 12, value: 13392 }, { item: PART011, itemName: "Honey Roasted Cashews (8 oz)", units: 1659, unitCost: 6.25, value: 10368.75 }, { item: PART016, itemName: "Gift Basket & Wrap Set", units: 2290, unitCost: 3, value: 6870 }, { item: PART008, itemName: Dark Chocolate Santas, units: 240, unitCost: 3.25, value: 780 }, { item: PART004, itemName: "Gingerbread Cookies (10 ct)", units: 90, unitCost: 4.5, value: 405 } ] }
                         how:
                           kind: share
-                          formula: "Lots of the warehouse that are not expired yet but expire within the ship window of 21 days, too soon to reach a store, out of all lots of the warehouse."
+                          formula: "Lots of the warehouse that are not expired yet but expire within the ship window of 21 days, too soon to reach a store, out of the lots of the warehouse with stock. An expired lot still on the shelves is one of them; the row of a lot that was packed out or written off is not. $317,034 of stock at purchase price: the 61,189 units in lots that can no longer ship."
                           numerator: { label: lots that expire within 21 days, value: 51 }
-                          denominator: { label: "lots of the warehouse, whatever their state", value: 120 }
-                          pct: 42.5
+                          denominator: { label: lots of the warehouse with stock, value: 119 }
+                          pct: 42.9
                           terms: []
                           source: SCO Business KPI InventoryExpiringSoon (cube AdventDeskLots)
                           asOf: "2026-12-11"
@@ -498,7 +561,7 @@ paths:
                           asOf: "2026-12-11"
                           period: null
                       - code: HUM
-                        label: Dock humidity peak
+                        label: Dampest day ahead
                         value: 89
                         unit: percent
                         display: "89%"
@@ -529,7 +592,7 @@ paths:
                         value: 1054
                         unit: count
                         display: "1,054"
-                        note: "26.8% of 3,934 delivered"
+                        note: "26.8% of 3,934 delivered since Nov 20"
                         status: ok
                         target: stores
                         source: sco-kpi
@@ -547,20 +610,20 @@ paths:
                           period: { from: "2026-11-20", to: "2026-12-09" }
                       - code: ISS
                         label: Open issues
-                        value: 13
+                        value: 12
                         unit: count
-                        display: "13"
-                        note: in Supply Chain Orchestrator
-                        status: watching
+                        display: "12"
+                        note: 10 of high severity
+                        status: warning
                         target: issues
                         source: sql
                         how:
                           kind: sum
-                          formula: "Issues in SCO Issue Management that are not closed, by what raised them."
+                          formula: "Issues in SCO Issue Management that are not closed, by what raised them. 10 of them have high severity, which makes the coupon a warning."
                           numerator: null
                           denominator: null
                           pct: null
-                          terms: [ { label: Basket at risk, value: 2 }, { label: Supplier KPI, value: 1 }, { label: Humidity, value: 2 }, { label: Expiry rule, value: 8 } ]
+                          terms: [ { label: Basket at risk, value: 2 }, { label: Humidity, value: 2 }, { label: Expiry rule, value: 8 } ]
                           source: "SQL over SC_Data.Issue (API/Issues)"
                           asOf: "2026-12-11"
                           period: null
@@ -571,38 +634,49 @@ paths:
                         status: warning
                         target: writeoff
                         params: {}
+                        kind: writeoff
+                        key: writeoff
+                        done: null
                         impact:
                           kind: safety
                           currency: USD
-                          display: Safety first
-                          summary: "No basket figure: expired lots are already left out of every count, so pulling them changes no basket."
+                          display: "Safety first, $24,601 of stock"
+                          summary: "$24,601 of stock at purchase price: 5,091 expired units in 8 lots still on the shelves. No basket figure: expired lots are already left out of every count, so pulling them changes no basket."
                           baskets: null
                           revenue: null
-                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure."
+                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure. The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it."
                           explain: { steps: [], baskets: [], parts: [], trucks: [] }
                           protects: "It keeps 5,091 expired units in 8 lots out of the boxes that go to the stores."
+                          stock: { value: 24600.5, currency: USD, units: 5091, unpricedUnits: 0, display: "$24,601 of stock", summary: "$24,601 of stock at purchase price: 5,091 expired units in 8 lots still on the shelves.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART013, itemName: Caramel Popcorn Tin, units: 1815, unitCost: 6.5, value: 11797.5 }, { item: PART016, itemName: "Gift Basket & Wrap Set", units: 1766, unitCost: 3, value: 5298 }, { item: PART007, itemName: "Milk Chocolate Truffles (12 ct)", units: 340, unitCost: 8.5, value: 2890 }, { item: PART004, itemName: "Gingerbread Cookies (10 ct)", units: 320, unitCost: 4.5, value: 1440 }, { item: PART008, itemName: Dark Chocolate Santas, units: 350, unitCost: 3.25, value: 1137.5 }, { item: PART015, itemName: "Chocolate Covered Pretzels (8 oz)", units: 230, unitCost: 4.75, value: 1092.5 }, { item: PART014, itemName: "Cranberry Granola Bars (6 ct)", units: 270, unitCost: 3.5, value: 945 } ] }
                       - rank: 2
                         title: Clear the loading dock by Sunday evening
                         why: "Humidity forecast 86% Monday and 89% Tuesday. 34,276 units of soft goods go stale first, Butter Sugar Cookies most of all."
                         status: warning
                         target: humidity
                         params: {}
+                        kind: dock
+                        key: dock
+                        done: null
                         impact:
                           kind: safety
                           currency: USD
-                          display: Safety first
-                          summary: "No honest basket figure: the desk knows the 34,276 units of soft goods in the warehouse, not which of them stand on the dock."
+                          display: "Safety first, $164,965 of stock"
+                          summary: "$164,965 of stock at purchase price: the 34,276 units of soft goods in the warehouse, the most the damp air can touch. No honest basket figure: the desk does not know which of them stand on the dock."
                           baskets: null
                           revenue: null
-                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure."
+                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure. The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it."
                           explain: { steps: [], baskets: [], parts: [], trucks: [] }
                           protects: Clearing the dock keeps soft goods out of the damp air on the 2 damp days of the forecast.
+                          stock: { value: 164965.25, currency: USD, units: 34276, unpricedUnits: 0, display: "$164,965 of stock", summary: "$164,965 of stock at purchase price: the 34,276 units of soft goods in the warehouse, the most the damp air can touch.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART003, itemName: "Butter Sugar Cookies (12 ct)", units: 28294, unitCost: 4.25, value: 120249.5 }, { item: PART006, itemName: Shortbread Tin, units: 5519, unitCost: 7.75, value: 42772.25 }, { item: PART004, itemName: "Gingerbread Cookies (10 ct)", units: 393, unitCost: 4.5, value: 1768.5 }, { item: PART001, itemName: "Candy Canes (12 ct)", units: 70, unitCost: 2.5, value: 175 } ] }
                       - rank: 3
                         title: "Order 1,969 more Dark Chocolate Santas today"
                         why: "Office Party Sharing Tray and Chocolate Deluxe need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278."
                         status: warning
                         target: baskets
                         params: { basket: PROD008 }
+                        kind: order
+                        key: order-PROD008
+                        done: null
                         impact:
                           kind: revenue
                           baskets: 553
@@ -620,10 +694,13 @@ paths:
                             trucks: []
                       - rank: 4
                         title: Call North Pole Confections
-                        why: "1 of 20 deliveries on time this week. 13 shipments on the road, 3 already past the committed date."
+                        why: "15 of 56 deliveries on time in the last 7 days. 13 shipments on the road, 3 already past the committed date."
                         status: warning
                         target: suppliers
                         params: { supplier: SUP-0001 }
+                        kind: call
+                        key: call-SUP-0001
+                        done: null
                         impact:
                           kind: revenue
                           baskets: 96
@@ -648,17 +725,22 @@ paths:
                         status: watching
                         target: lots
                         params: { item: PART003 }
+                        kind: pack
+                        key: pack-PART003
+                        done: null
                         impact:
                           kind: revenue
                           baskets: 0
                           revenue: 0
                           currency: USD
-                          display: No baskets at stake
+                          display: "No baskets at stake; $80,300 of stock"
                           summary: "No basket depends on this lot: without it the shelf and the trucks on the road still give 12,256 Butter Sugar Cookies, and the plan to Dec 24 needs 2,477."
-                          how: "The baskets that the shelf and every truck on the road build, less the baskets they build without the 2,960 units of this lot. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
-                          explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                          how: "The baskets that the shelf and every truck on the road build, less the baskets they build without the 2,960 units of this lot. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders. The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it."
+                          explain: { steps: [ "$80,300 of stock at purchase price: the 18,894 units of Butter Sugar Cookies in 5 older lots that expire before they could reach a store." ], baskets: [], parts: [], trucks: [] }
                           protects: "Packing it first keeps its 2,960 units from being lost: after Dec 21 the lot is less than 3 weeks from its date and can no longer reach a store in time."
-                    todoOrder: "Safety lines first (expired stock on the shelves, a damp dock): they carry no revenue figure and no sum outranks them. Then the lines by the revenue that depends on them, largest first."
+                          stock: { value: 80299.5, currency: USD, units: 18894, unpricedUnits: 0, display: "$80,300 of stock", summary: "$80,300 of stock at purchase price: the 18,894 units of Butter Sugar Cookies in 5 older lots that expire before they could reach a store.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART003, itemName: "Butter Sugar Cookies (12 ct)", units: 18894, unitCost: 4.25, value: 80299.5 } ] }
+                    todoOrder: "Safety lines first (expired stock on the shelves, a damp dock): they are about the goods themselves and carry the value of that stock at purchase price, not revenue, and no sum outranks them. Then the lines by the revenue of baskets that depends on them, largest first."
+                    calls: { open: 0 }
                     revenueByBasket:
                       - { productId: PROD007, name: Winter Wonderland Grand Basket, revenue: 79641, currency: USD }
                       - { productId: PROD003, name: Chocolate Deluxe Basket, revenue: 53091, currency: USD }
@@ -669,6 +751,113 @@ paths:
                       - { productId: PROD002, name: Peppermint Lovers Basket, revenue: 31491, currency: USD }
                       - { productId: PROD006, name: Fireside Snack Box, revenue: 26091, currency: USD }
                     revenueSource: { source: sco-kpi, kpi: RevenueByBasket }
+                callFromTask:
+                  summary: "With two open tasks to call: the Call line is the first of them. The coupons, the other lines and the baskets are as in `ranked` and left out here"
+                  value:
+                    today: "2026-12-11"
+                    daysToChristmasEve: 13
+                    coupons: []
+                    todos:
+                      - rank: 4
+                        title: Call Cocoa Ridge Chocolatiers
+                        why: "The truck due Dec 9 is 2 days past its committed date. Cocoa Ridge Chocolatiers did not answer the question of the desk. 1 more call is open."
+                        status: warning
+                        target: suppliers
+                        params: { supplier: SUP-0003, shipment: 7754ad7c-dda7-4931-b9c2-82673d2e8f26, task: 412 }
+                        kind: call
+                        key: call-7754ad7c-dda7-4931-b9c2-82673d2e8f26
+                        done: null
+                        impact:
+                          kind: revenue
+                          baskets: 126
+                          revenue: 7203.74
+                          currency: USD
+                          display: "126 baskets, $7,204"
+                          summary: "126 baskets of the plan to Dec 24 can be built only if this truck of Cocoa Ridge Chocolatiers arrives by then."
+                          how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                          explain:
+                            steps: [ "Dark Chocolate Santas: the plan needs 4,247, the shelf holds 380 and the trucks on the road bring 1,898, of which 450 are on this truck." ]
+                            baskets:
+                              - { id: PROD008, name: Office Party Sharing Tray, with: 361, without: 290, baskets: 71, price: 54.99, revenue: 3904.29 }
+                              - { id: PROD003, name: Chocolate Deluxe Basket, with: 277, without: 222, baskets: 55, price: 59.99, revenue: 3299.45 }
+                            parts: [ { item: PART008, itemName: Dark Chocolate Santas, needed: 4247, onShelf: 380, onRoad: 1898, units: 450, baskets: 126 } ]
+                            trucks:
+                              - { shipmentId: 7754ad7c-dda7-4931-b9c2-82673d2e8f26, supplierId: SUP-0003, supplierName: Cocoa Ridge Chocolatiers, committedDeliveryDate: "2026-12-09", item: PART008, itemName: Dark Chocolate Santas, quantity: 450, pastDue: true, lateChancePct: null }
+                    todoOrder: "Safety lines first (expired stock on the shelves, a damp dock): they are about the goods themselves and carry the value of that stock at purchase price, not revenue, and no sum outranks them. Then the lines by the revenue of baskets that depends on them, largest first."
+                    calls: { open: 2 }
+                    revenueByBasket: []
+
+  /today/todos/{key}/done:
+    parameters:
+      - name: key
+        in: path
+        required: true
+        description: "`key` of a line of `todos` in `GET /today`"
+        schema: { type: string }
+        example: writeoff
+    put:
+      tags: [Today]
+      summary: Mark a line of the to-do list done for today
+      description: |
+        The line is done for the application day: `GET /today` keeps it in the list,
+        in its place, with `done` saying when and by whom. Marking a line twice
+        keeps the first mark. The brief (`GET /summary`) and the PDF report name
+        the lines that are done and start with the others.
+
+        The mark is kept for the application day only: the next day the list starts
+        unmarked. It changes nothing else: the task of a call is still answered in
+        `POST /tasks/{id}/complete`, expired lots are still written off in
+        `POST /writeoff`. Like every write it is refused with `?today=`.
+      operationId: markTodoDone
+      responses:
+        "200":
+          description: The line as `GET /today` has it now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TodoMark" }
+              example:
+                today: "2026-12-11"
+                todo: { rank: 1, title: Pull 8 expired lots off the shelves, why: "5,091 units, oldest is Chocolate Covered Pretzels from Nov 21.", status: warning, target: writeoff, params: {}, kind: writeoff, key: writeoff, done: { at: "2026-12-11T09:15:00Z", by: sam } }
+        "400":
+          description: With `?today=`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: bad_request, message: "'today' looks at a later day and changes nothing: it goes with GET only." } }
+        "404":
+          description: The list of today has no line with this key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: not_found, message: "The to-do list of 2026-12-11 has no line 'pack-PART999'." } }
+    delete:
+      tags: [Today]
+      summary: Take the done mark of a line back
+      description: |
+        The line is no longer done: `done` is `null` again. A line that was not
+        marked stays as it is. Refused with `?today=`.
+      operationId: unmarkTodoDone
+      responses:
+        "200":
+          description: The line as `GET /today` has it now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TodoMark" }
+              example:
+                today: "2026-12-11"
+                todo: { rank: 1, title: Pull 8 expired lots off the shelves, why: "5,091 units, oldest is Chocolate Covered Pretzels from Nov 21.", status: warning, target: writeoff, params: {}, kind: writeoff, key: writeoff, done: null }
+        "400":
+          description: With `?today=`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: bad_request, message: "'today' looks at a later day and changes nothing: it goes with GET only." } }
+        "404":
+          description: The list of today has no line with this key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: not_found, message: "The to-do list of 2026-12-11 has no line 'pack-PART999'." } }
 
   /summary:
     get:
@@ -692,9 +881,9 @@ paths:
                 model: claude-opus-5-5
                 sentences:
                   - "With 13 days to Christmas Eve, the shelves need you more than the trucks do today."
-                  - "8 expired lots with 5,091 units are still on the shelves, and suppliers were on time only 20.3% in Dec 7–11."
+                  - "8 expired lots with 5,091 units are still on the shelves, and suppliers were on time only 34.6% in Dec 5–11."
                   - "Pull the 8 expired lots first, then call North Pole Confections."
-                text: "With 13 days to Christmas Eve, the shelves need you more than the trucks do today. 8 expired lots with 5,091 units are still on the shelves, and suppliers were on time only 20.3% in Dec 7–11. Pull the 8 expired lots first, then call North Pole Confections."
+                text: "With 13 days to Christmas Eve, the shelves need you more than the trucks do today. 8 expired lots with 5,091 units are still on the shelves, and suppliers were on time only 34.6% in Dec 5–11. Pull the 8 expired lots first, then call North Pole Confections."
                 checkedNumbers: 6
                 generatedAt: "2026-12-11T07:00:00Z"
                 cached: true
@@ -897,27 +1086,27 @@ paths:
                   summary: "The figures of the supply shipments, as the tests of the web interface read them (two of the six suppliers, without the purchase orders)"
                   value:
                     today: "2026-12-11"
-                    week: { from: "2026-12-07", to: "2026-12-11", label: "Dec 7–11", name: this week }
-                    totals: { deliveries: 1667, onTime: 994, onTimePct: 59.6, weekDeliveries: 138, weekOnTime: 28, weekOnTimePct: 20.3 }
+                    week: { from: "2026-12-05", to: "2026-12-11", label: "Dec 5–11", name: in the last 7 days, days: 7, minDeliveries: 3 }
+                    totals: { deliveries: 1667, onTime: 994, onTimePct: 59.6, weekDeliveries: 324, weekOnTime: 112, weekOnTimePct: 34.6 }
                     kpi: { name: SupplierOnTimeDelivery, watchingThreshold: 75, warningThreshold: 50 }
                     suppliers:
-                      - { id: SUP-0001, name: North Pole Confections, deliveries: 304, onTime: 169, onTimePct: 55.6, weekDeliveries: 20, weekOnTime: 1, weekOnTimePct: 5.0, avgDaysLate: 2.5, openOrders: 22, inbound: 13, overdue: 3, likelyLate: 3, status: warning, verdict: Naughty list this week. }
-                      - { id: SUP-0002, name: Golden Oven Bakery, deliveries: 292, onTime: 165, onTimePct: 56.5, weekDeliveries: 28, weekOnTime: 7, weekOnTimePct: 25.0, avgDaysLate: 2.4, openOrders: 20, inbound: 21, overdue: 3, likelyLate: 4, status: warning, verdict: Coal in the stocking this week. }
+                      - { id: SUP-0001, name: North Pole Confections, deliveries: 304, onTime: 169, onTimePct: 55.6, weekDeliveries: 56, weekOnTime: 15, weekOnTimePct: 26.8, weekJudged: true, avgDaysLate: 2.5, openOrders: 22, inbound: 13, overdue: 3, likelyLate: 3, status: warning, verdict: Coal in the stocking in the last 7 days. }
+                      - { id: SUP-0002, name: Golden Oven Bakery, deliveries: 292, onTime: 165, onTimePct: 56.5, weekDeliveries: 58, weekOnTime: 21, weekOnTimePct: 36.2, weekJudged: true, avgDaysLate: 2.4, openOrders: 20, inbound: 21, overdue: 3, likelyLate: 4, status: warning, verdict: Coal in the stocking in the last 7 days. }
                 withOrders:
                   summary: "The answer as the server gives it now, on December 11: every supplier also has its closed purchase orders and how many of them were delivered on time, read from the KPI PurchaseOrdersOnTime"
                   value:
                     today: "2026-12-11"
-                    week: { from: "2026-12-07", to: "2026-12-11", label: "Dec 7–11", name: this week }
-                    totals: { deliveries: 1667, onTime: 994, onTimePct: 59.6, weekDeliveries: 138, weekOnTime: 28, weekOnTimePct: 20.3, orders: 1250, ordersOnTime: 672, ordersOnTimePct: 53.8 }
+                    week: { from: "2026-12-05", to: "2026-12-11", label: "Dec 5–11", name: in the last 7 days, days: 7, minDeliveries: 3 }
+                    totals: { deliveries: 1667, onTime: 994, onTimePct: 59.6, weekDeliveries: 324, weekOnTime: 112, weekOnTimePct: 34.6, orders: 1250, ordersOnTime: 672, ordersOnTimePct: 53.8 }
                     kpi: { name: SupplierOnTimeDelivery, watchingThreshold: 75, warningThreshold: 50 }
                     orderKpi: { name: PurchaseOrdersOnTime, watchingThreshold: 75, warningThreshold: 50, source: sco-kpi }
                     suppliers:
-                      - { id: SUP-0001, name: North Pole Confections, deliveries: 304, onTime: 169, onTimePct: 55.6, weekDeliveries: 20, weekOnTime: 1, weekOnTimePct: 5, avgDaysLate: 2.5, openOrders: 22, orders: 236, ordersOnTime: 120, ordersOnTimePct: 50.8, inbound: 13, overdue: 3, likelyLate: 3, status: warning, verdict: Naughty list this week. }
-                      - { id: SUP-0002, name: Golden Oven Bakery, deliveries: 292, onTime: 165, onTimePct: 56.5, weekDeliveries: 28, weekOnTime: 7, weekOnTimePct: 25, avgDaysLate: 2.4, openOrders: 20, orders: 218, ordersOnTime: 110, ordersOnTimePct: 50.5, inbound: 21, overdue: 3, likelyLate: 4, status: warning, verdict: Coal in the stocking this week. }
-                      - { id: SUP-0003, name: Cocoa Ridge Chocolatiers, deliveries: 276, onTime: 185, onTimePct: 67, weekDeliveries: 26, weekOnTime: 6, weekOnTimePct: 23.1, avgDaysLate: 2.1, openOrders: 36, orders: 204, ordersOnTime: 122, ordersOnTimePct: 59.8, inbound: 20, overdue: 8, likelyLate: 8, status: warning, verdict: Coal in the stocking this week. }
-                      - { id: SUP-0004, name: Harvest Hollow Nut Co., deliveries: 259, onTime: 160, onTimePct: 61.8, weekDeliveries: 20, weekOnTime: 5, weekOnTimePct: 25, avgDaysLate: 2.6, openOrders: 33, orders: 189, ordersOnTime: 106, ordersOnTimePct: 56.1, inbound: 23, overdue: 4, likelyLate: 4, status: warning, verdict: Coal in the stocking this week. }
-                      - { id: SUP-0005, name: Prairie Crunch Snacks, deliveries: 267, onTime: 153, onTimePct: 57.3, weekDeliveries: 28, weekOnTime: 5, weekOnTimePct: 17.9, avgDaysLate: 2.4, openOrders: 12, orders: 199, ordersOnTime: 103, ordersOnTimePct: 51.8, inbound: 18, overdue: 3, likelyLate: 8, status: warning, verdict: Coal in the stocking this week. }
-                      - { id: SUP-0006, name: "Ribbon & Box Packaging", deliveries: 269, onTime: 162, onTimePct: 60.2, weekDeliveries: 16, weekOnTime: 4, weekOnTimePct: 25, avgDaysLate: 2.4, openOrders: 27, orders: 204, ordersOnTime: 111, ordersOnTimePct: 54.4, inbound: 15, overdue: 1, likelyLate: 2, status: warning, verdict: Coal in the stocking this week. }
+                      - { id: SUP-0001, name: North Pole Confections, deliveries: 304, onTime: 169, onTimePct: 55.6, weekDeliveries: 56, weekOnTime: 15, weekOnTimePct: 26.8, weekJudged: true, avgDaysLate: 2.5, openOrders: 22, orders: 236, ordersOnTime: 120, ordersOnTimePct: 50.8, inbound: 13, overdue: 3, likelyLate: 3, status: warning, verdict: Coal in the stocking in the last 7 days. }
+                      - { id: SUP-0002, name: Golden Oven Bakery, deliveries: 292, onTime: 165, onTimePct: 56.5, weekDeliveries: 58, weekOnTime: 21, weekOnTimePct: 36.2, weekJudged: true, avgDaysLate: 2.4, openOrders: 20, orders: 218, ordersOnTime: 110, ordersOnTimePct: 50.5, inbound: 21, overdue: 3, likelyLate: 4, status: warning, verdict: Coal in the stocking in the last 7 days. }
+                      - { id: SUP-0003, name: Cocoa Ridge Chocolatiers, deliveries: 276, onTime: 185, onTimePct: 67, weekDeliveries: 63, weekOnTime: 22, weekOnTimePct: 34.9, weekJudged: true, avgDaysLate: 2.1, openOrders: 36, orders: 204, ordersOnTime: 122, ordersOnTimePct: 59.8, inbound: 20, overdue: 8, likelyLate: 8, status: warning, verdict: Coal in the stocking in the last 7 days. }
+                      - { id: SUP-0004, name: Harvest Hollow Nut Co., deliveries: 259, onTime: 160, onTimePct: 61.8, weekDeliveries: 45, weekOnTime: 18, weekOnTimePct: 40, weekJudged: true, avgDaysLate: 2.6, openOrders: 33, orders: 189, ordersOnTime: 106, ordersOnTimePct: 56.1, inbound: 23, overdue: 4, likelyLate: 4, status: warning, verdict: Coal in the stocking in the last 7 days. }
+                      - { id: SUP-0005, name: Prairie Crunch Snacks, deliveries: 267, onTime: 153, onTimePct: 57.3, weekDeliveries: 49, weekOnTime: 14, weekOnTimePct: 28.6, weekJudged: true, avgDaysLate: 2.4, openOrders: 12, orders: 199, ordersOnTime: 103, ordersOnTimePct: 51.8, inbound: 18, overdue: 3, likelyLate: 8, status: warning, verdict: Coal in the stocking in the last 7 days. }
+                      - { id: SUP-0006, name: "Ribbon & Box Packaging", deliveries: 269, onTime: 162, onTimePct: 60.2, weekDeliveries: 53, weekOnTime: 22, weekOnTimePct: 41.5, weekJudged: true, avgDaysLate: 2.4, openOrders: 27, orders: 204, ordersOnTime: 111, ordersOnTimePct: 54.4, inbound: 15, overdue: 1, likelyLate: 2, status: warning, verdict: Coal in the stocking in the last 7 days. }
 
   /suppliers/{id}:
     get:
@@ -942,16 +1131,17 @@ paths:
                     deliveries: 304
                     onTime: 169
                     onTimePct: 55.6
-                    weekDeliveries: 20
-                    weekOnTime: 1
-                    weekOnTimePct: 5.0
+                    weekDeliveries: 56
+                    weekOnTime: 15
+                    weekOnTimePct: 26.8
+                    weekJudged: true
                     avgDaysLate: 2.5
                     openOrders: 22
                     inbound: 13
                     overdue: 3
                     likelyLate: 3
                     status: warning
-                    verdict: Naughty list this week.
+                    verdict: Coal in the stocking in the last 7 days.
                     weeks:
                       - { weekStart: "2026-11-16", label: Nov 16, deliveries: 4, onTime: 4, onTimePct: 100.0 }
                       - { weekStart: "2026-11-23", label: Nov 23, deliveries: 123, onTime: 75, onTimePct: 61.0 }
@@ -965,9 +1155,10 @@ paths:
                     deliveries: 304
                     onTime: 169
                     onTimePct: 55.6
-                    weekDeliveries: 20
-                    weekOnTime: 1
-                    weekOnTimePct: 5
+                    weekDeliveries: 56
+                    weekOnTime: 15
+                    weekOnTimePct: 26.8
+                    weekJudged: true
                     avgDaysLate: 2.5
                     openOrders: 22
                     orders: 236
@@ -977,7 +1168,7 @@ paths:
                     overdue: 3
                     likelyLate: 3
                     status: warning
-                    verdict: Naughty list this week.
+                    verdict: Coal in the stocking in the last 7 days.
                     weeks:
                       - { weekStart: "2026-11-16", label: Nov 16, deliveries: 4, onTime: 4, onTimePct: 100 }
                       - { weekStart: "2026-11-23", label: Nov 23, deliveries: 123, onTime: 75, onTimePct: 61 }
@@ -1024,7 +1215,7 @@ paths:
                   value:
                     today: "2026-12-11"
                     horizon: "2026-12-24"
-                    supplier: { id: SUP-0001, name: North Pole Confections, deliveries: 304, onTime: 169, onTimePct: 55.6, weekDeliveries: 20, weekOnTime: 1, weekOnTimePct: 5, avgDaysLate: 2.5, openOrders: 22, inbound: 13, overdue: 3, likelyLate: 3, status: warning, verdict: Naughty list this week. }
+                    supplier: { id: SUP-0001, name: North Pole Confections, deliveries: 304, onTime: 169, onTimePct: 55.6, weekDeliveries: 56, weekOnTime: 15, weekOnTimePct: 26.8, weekJudged: true, avgDaysLate: 2.5, openOrders: 22, inbound: 13, overdue: 3, likelyLate: 3, status: warning, verdict: Coal in the stocking in the last 7 days. }
                     headline: "13 trucks on the road, 3 past the committed date. 96 baskets of the plan to Dec 24 can be built only if the trucks of North Pole Confections that are on the road arrive."
                     impact:
                       kind: revenue
@@ -1827,7 +2018,8 @@ paths:
         then has its `arrivalDate` and how late it was.
 
         `issueId` is the issue of SCO Issue Management the promise is written into
-        (`GET /issues`). With `today` the answer shows how the promises would stand on
+        (`GET /issues`); it is `null` for a promise to be on time that found no
+        open issue (see the POST). With `today` the answer shows how the promises would stand on
         a later day if no further truck arrived; `checkedOn` stays `null` for a
         promise the check has not decided, and nothing is stored.
       operationId: listSupplierPromises
@@ -1968,10 +2160,17 @@ paths:
       description: |
         Stores the promise and writes it into SCO Issue Management: into the open
         issue about that truck or about the supplier when there is one, into a new
-        issue about the supplier (`ISS-<number>`, source `supplier`) otherwise. The
-        analysis process of the SCO production then renews the recommendation of that
-        issue, which names the promise and the day to check it; it shows up in
-        `GET /issues` a moment later. The issue comes back as `issueId`.
+        issue about the supplier (`ISS-<number>`, source `supplier`, `sourceLabel`
+        "Supplier promise") otherwise. The analysis process of the SCO production
+        then renews the recommendation of that issue, which names the promise and
+        the day to check it; it shows up in `GET /issues` a moment later. The issue
+        comes back as `issueId`.
+
+        A promise for the committed day of the truck, or an earlier one, opens no
+        new issue: a truck that is promised on time is nothing to act on. It is
+        stored and checked the day after like any other, it is still written into
+        an issue that is open already, and without one `issueId` is `null`. When it
+        is broken with the truck not here, the daily check opens its issue then.
 
         From then on the daily feed checks the promise (see the GET). When the
         promise is broken and the truck not here, the recommendation of the issue
@@ -2090,6 +2289,17 @@ paths:
     get:
       tags: [Suppliers]
       summary: Supply shipments on the road with the chance of being late
+      description: |
+        The trucks on the road, the soonest promised first: by
+        `committedDeliveryDate`, the day the warehouse plans with, so the trucks
+        that are past their date open the list and the ones due last close it. A
+        truck without a committed date comes after the others, by its estimate.
+
+        `eta` is the estimate of the carrier. It is `null` when that day is before
+        the application date: an estimate that has passed says nothing about a
+        truck that is not here, and `pastDue` and `lateChancePct` say how it
+        stands. The record of SCO keeps the estimate; `GET /shipments/map` and the
+        late-delivery model read it there.
       operationId: listInboundShipments
       parameters:
         - { name: supplier, in: query, required: false, schema: { type: string }, example: SUP-0001 }
@@ -2097,7 +2307,7 @@ paths:
         - { $ref: "#/components/parameters/Today" }
       responses:
         "200":
-          description: Shipments that have shipped but not arrived, soonest estimated arrival first
+          description: Shipments that have shipped but not arrived, soonest committed date first
           content:
             application/json:
               schema: { $ref: "#/components/schemas/InboundShipmentList" }
@@ -2105,7 +2315,7 @@ paths:
                 today: "2026-12-11"
                 model: { name: LateDelivery, provider: "IntegratedML, PMML import of a logistic regression fitted in Embedded Python (numpy)", trainedAt: "2026-12-11T06:00:00Z", trainedOn: 1667, integratedML: true, sqlModel: LateDelivery, trainedModel: LateDelivery_t1, holdout: { shipments: 334, accuracyPct: 79.3, baselineAccuracyPct: 57.5, auc: 0.887 } }
                 shipments:
-                  - { id: a9666c60-74c4-42e7-b14b-50ac26084815, supplierId: SUP-0002, supplierName: Golden Oven Bakery, carrier: DHL, shipDate: "2026-12-01", eta: "2026-12-04", committedDeliveryDate: "2026-12-07", pastDue: true, lateChancePct: null, likelyLate: true, scoredAt: "2026-12-11T06:00:04Z", lines: [ { item: PART005, itemName: Gingerbread House Kit, quantity: 300 } ] }
+                  - { id: a9666c60-74c4-42e7-b14b-50ac26084815, supplierId: SUP-0002, supplierName: Golden Oven Bakery, carrier: DHL, shipDate: "2026-12-01", eta: null, committedDeliveryDate: "2026-12-07", pastDue: true, lateChancePct: null, likelyLate: true, scoredAt: "2026-12-11T06:00:04Z", lines: [ { item: PART005, itemName: Gingerbread House Kit, quantity: 300 } ] }
                   - { id: 12071144-abe7-454d-af11-00c8880ed942, supplierId: SUP-0005, supplierName: Prairie Crunch Snacks, carrier: FedEx, shipDate: "2026-12-11", eta: "2026-12-12", committedDeliveryDate: "2026-12-14", pastDue: false, lateChancePct: 63, likelyLate: true, scoredAt: "2026-12-11T06:00:04Z", lines: [ { item: PART002, itemName: Peppermint Bark (8 oz), quantity: 340 } ] }
 
   /shipments/map:
@@ -3002,7 +3212,7 @@ paths:
                         status: "open"
                         role: "Warehouse manager"
                         subject: "Call Cocoa Ridge Chocolatiers about the truck due Dec 18: 44 baskets, $2,505 at stake"
-                        message: "SCO counted what a late arrival of shipment feed-20261212-ss-027 costs the plan to Dec 24 (issue ISS-1011). 1 day late: no baskets lost. 2 days late: no baskets lost. 3 days late: no baskets lost. 7 days late: 44 baskets, $2,505 lost. Not here by Dec 24: 44 baskets, $2,505 lost. Ask Cocoa Ridge Chocolatiers when the truck arrives and answer here: On time, New date (with the day they name, YYYY-MM-DD), Not coming or No answer."
+                        message: "SCO counted what a late arrival of the truck due Dec 18 with 160 Dark Chocolate Santas of Cocoa Ridge Chocolatiers costs the plan to Dec 24 (issue ISS-1011). 1 day late: no baskets lost. 2 days late: no baskets lost. 3 days late: no baskets lost. 7 days late: 44 baskets, $2,505 lost. Not here by Dec 24: 44 baskets, $2,505 lost. Ask Cocoa Ridge Chocolatiers when the truck arrives and answer here: On time, New date (with the day they name, YYYY-MM-DD), Not coming or No answer."
                         shipmentId: "feed-20261212-ss-027"
                         supplierId: "SUP-0003"
                         supplierName: "Cocoa Ridge Chocolatiers"
@@ -3164,7 +3374,7 @@ paths:
                   status: "open"
                   role: "Warehouse manager"
                   subject: "Call Cocoa Ridge Chocolatiers about the truck due Dec 18: 44 baskets, $2,505 at stake"
-                  message: "SCO counted what a late arrival of shipment feed-20261212-ss-027 costs the plan to Dec 24 (issue ISS-1011). 1 day late: no baskets lost. 2 days late: no baskets lost. 3 days late: no baskets lost. 7 days late: 44 baskets, $2,505 lost. Not here by Dec 24: 44 baskets, $2,505 lost. Ask Cocoa Ridge Chocolatiers when the truck arrives and answer here: On time, New date (with the day they name, YYYY-MM-DD), Not coming or No answer."
+                  message: "SCO counted what a late arrival of the truck due Dec 18 with 160 Dark Chocolate Santas of Cocoa Ridge Chocolatiers costs the plan to Dec 24 (issue ISS-1011). 1 day late: no baskets lost. 2 days late: no baskets lost. 3 days late: no baskets lost. 7 days late: 44 baskets, $2,505 lost. Not here by Dec 24: 44 baskets, $2,505 lost. Ask Cocoa Ridge Chocolatiers when the truck arrives and answer here: On time, New date (with the day they name, YYYY-MM-DD), Not coming or No answer."
                   shipmentId: "feed-20261212-ss-027"
                   supplierId: "SUP-0003"
                   supplierName: "Cocoa Ridge Chocolatiers"
@@ -3241,7 +3451,7 @@ paths:
                     status: "open"
                     role: "Warehouse manager"
                     subject: "Call Cocoa Ridge Chocolatiers about the truck due Dec 18: 44 baskets, $2,505 at stake"
-                    message: "SCO counted what a late arrival of shipment feed-20261212-ss-027 costs the plan to Dec 24 (issue ISS-1011). 1 day late: no baskets lost. 2 days late: no baskets lost. 3 days late: no baskets lost. 7 days late: 44 baskets, $2,505 lost. Not here by Dec 24: 44 baskets, $2,505 lost. Ask Cocoa Ridge Chocolatiers when the truck arrives and answer here: On time, New date (with the day they name, YYYY-MM-DD), Not coming or No answer."
+                    message: "SCO counted what a late arrival of the truck due Dec 18 with 160 Dark Chocolate Santas of Cocoa Ridge Chocolatiers costs the plan to Dec 24 (issue ISS-1011). 1 day late: no baskets lost. 2 days late: no baskets lost. 3 days late: no baskets lost. 7 days late: 44 baskets, $2,505 lost. Not here by Dec 24: 44 baskets, $2,505 lost. Ask Cocoa Ridge Chocolatiers when the truck arrives and answer here: On time, New date (with the day they name, YYYY-MM-DD), Not coming or No answer."
                     shipmentId: "feed-20261212-ss-027"
                     supplierId: "SUP-0003"
                     supplierName: "Cocoa Ridge Chocolatiers"
@@ -3300,7 +3510,7 @@ paths:
                 status: "done"
                 role: "Warehouse manager"
                 subject: "Call Harvest Hollow Nut Co. about the truck due Dec 16: 136 baskets, $7,744 at stake"
-                message: "SCO counted what a late arrival of shipment feed-20261212-ss-034 costs the plan to Dec 24 (issue ISS-1015). 1 day late: no baskets lost. 2 days late: no baskets lost. 3 days late: no baskets lost. 9 days late: 136 baskets, $7,744 lost. Not here by Dec 24: 136 baskets, $7,744 lost. Ask Harvest Hollow Nut Co. when the truck arrives and answer here: On time, New date (with the day they name, YYYY-MM-DD), Not coming or No answer."
+                message: "SCO counted what a late arrival of the truck due Dec 16 with 490 Dark Chocolate Santas and 410 Candy Canes of Harvest Hollow Nut Co. costs the plan to Dec 24 (issue ISS-1015). 1 day late: no baskets lost. 2 days late: no baskets lost. 3 days late: no baskets lost. 9 days late: 136 baskets, $7,744 lost. Not here by Dec 24: 136 baskets, $7,744 lost. Ask Harvest Hollow Nut Co. when the truck arrives and answer here: On time, New date (with the day they name, YYYY-MM-DD), Not coming or No answer."
                 shipmentId: "feed-20261212-ss-034"
                 supplierId: "SUP-0004"
                 supplierName: "Harvest Hollow Nut Co."
@@ -3359,10 +3569,16 @@ paths:
           count of the desk, and SCO is asked to count the same delay by its
           scenario analysis (`scenario`, as in `POST /shipments/{id}/scenario`).
         - no answer in time, "I do not know", "not coming", or a day past the
-          horizon: the question is `escalated`. The warehouse manager has a Workflow
-          task to call (`GET /tasks`, `kind: supplier-request`) and the desk raises
-          the alert `request.unanswered`. Answering the task closes the question.
-          A truck that has an open task already gets no second one.
+          horizon, for a truck baskets wait for by the count of the desk (`price`,
+          the truck not being here by the horizon): the question is `escalated`.
+          The warehouse manager has a Workflow task to call (`GET /tasks`, `kind:
+          supplier-request`) and the desk raises the alert `request.unanswered`.
+          Answering the task closes the question. A truck that has an open task
+          already gets no second one.
+        - the same for a truck no basket waits for: nobody has to call. The
+          question is `closed` at once with `noCall: true`, `reason` says what did
+          not settle it and `price.summary` why no basket is at stake. No task is
+          made and no alert is raised; the event `request.noCall` says so.
 
         The whole way is one session of the production (`productionSessionId`, for
         Visual Trace in the IRIS portal). The desk asks 200 questions a day at most.
@@ -3389,7 +3605,7 @@ paths:
                 supplierName: "North Pole Confections"
                 status: "waiting"
                 needsCall: false
-                summary: "Asked North Pole Confections about the truck due Dec 12; waiting for the answer until 13:32 UTC."
+                summary: "Asked North Pole Confections about the truck due Dec 12 with 340 Roasted Cinnamon Almonds, 240 Dark Chocolate Santas and 1 more part; waiting for the answer."
                 askedOn: "2026-12-14"
                 askedAt: "2026-12-14T13:32:26Z"
                 askedBy: "sam"
@@ -3447,7 +3663,8 @@ paths:
       description: |
         Newest first, 500 at most. `counts` are of every question whatever the
         filters; `counts.needCall` is how many wait for a call of the warehouse
-        manager. `settings` says how the desk asks on this server: by itself about
+        manager, `counts.noCall` how many settled nothing and still needed no
+        call, because no basket waits for the truck. `settings` says how the desk asks on this server: by itself about
         every truck at risk (`autoAsk`) or only when told, over which ways, and how
         long it waits. With `settings.simulator` the answers come from a simulator
         and not from suppliers: say so on the screen.
@@ -3471,15 +3688,53 @@ paths:
                   linkHours: 48
                   remainingToday: 198
                   note: "No way to reach a supplier is configured: a question can only be answered by whoever holds its link (POST /supplier-requests/demo)."
-                counts: { waiting: 0, answered: 1, escalated: 1, closed: 0, failed: 0, needCall: 1 }
+                counts: { waiting: 0, answered: 1, escalated: 1, closed: 1, failed: 0, needCall: 1, noCall: 1 }
                 requests:
+                  - id: 3
+                    shipmentId: "a9666c60-74c4-42e7-b14b-50ac26084815"
+                    supplierId: "SUP-0002"
+                    supplierName: "Golden Oven Bakery"
+                    status: "closed"
+                    needsCall: false
+                    noCall: true
+                    summary: "Golden Oven Bakery did not answer about the truck due Dec 7 with 300 Gingerbread House Kit. No call needed: no basket waits for the truck."
+                    askedOn: "2026-12-14"
+                    askedAt: "2026-12-14T13:40:05Z"
+                    askedBy: "sam"
+                    waitUntil: "2026-12-14T13:40:10Z"
+                    linkExpiresAt: "2026-12-16T13:40:05Z"
+                    channels: { email: "off", telegram: "off", simulator: "off", link: "held" }
+                    held: true
+                    replyUrl: null
+                    replyCode: null
+                    answer: null
+                    promisedDate: null
+                    note: null
+                    via: null
+                    answeredAt: null
+                    answeredLate: false
+                    reason: "silent"
+                    price:
+                      currency: "USD"
+                      source: "desk"
+                      baskets: 0
+                      revenue: 0
+                      display: "No baskets lost"
+                      summary: "No basket waits for this truck: the shelf and the other trucks cover every part it brings."
+                    promiseId: null
+                    taskId: null
+                    scenario: null
+                    productionSessionId: "371"
+                    target: "suppliers"
+                    params: { supplier: "SUP-0002", shipment: "a9666c60-74c4-42e7-b14b-50ac26084815" }
                   - id: 2
                     shipmentId: "feed-20261212-ss-026"
                     supplierId: "SUP-0001"
                     supplierName: "North Pole Confections"
                     status: "escalated"
                     needsCall: true
-                    summary: "North Pole Confections did not answer about the truck due Dec 12: the warehouse manager has to call."
+                    noCall: false
+                    summary: "North Pole Confections did not answer about the truck due Dec 12 with 340 Roasted Cinnamon Almonds, 240 Dark Chocolate Santas and 1 more part: the warehouse manager has to call."
                     askedOn: "2026-12-14"
                     askedAt: "2026-12-14T13:32:26Z"
                     askedBy: "sam"
@@ -3515,7 +3770,8 @@ paths:
                     supplierName: "Harvest Hollow Nut Co."
                     status: "answered"
                     needsCall: false
-                    summary: "Harvest Hollow Nut Co. answered about the truck due Dec 16: it arrives on Dec 17. No call needed."
+                    noCall: false
+                    summary: "Harvest Hollow Nut Co. answered about the truck due Dec 16 with 490 Dark Chocolate Santas and 410 Candy Canes: it arrives on Dec 17. No call needed."
                     askedOn: "2026-12-14"
                     askedAt: "2026-12-14T13:32:26Z"
                     askedBy: "sam (demo)"
@@ -3580,7 +3836,7 @@ paths:
                 supplierName: "Harvest Hollow Nut Co."
                 status: "waiting"
                 needsCall: false
-                summary: "Asked Harvest Hollow Nut Co. about the truck due Dec 16; waiting for the answer until 15:32 UTC."
+                summary: "Asked Harvest Hollow Nut Co. about the truck due Dec 16 with 490 Dark Chocolate Santas and 410 Candy Canes; waiting for the answer."
                 askedOn: "2026-12-14"
                 askedAt: "2026-12-14T13:32:26Z"
                 askedBy: "sam (demo)"
@@ -3730,7 +3986,7 @@ paths:
                         nightOf: "2026-12-14"
                         at: "2026-12-14T14:04:42Z"
                         by: "sam"
-                        what: "Log an issue in SCO: the truck due Dec 12 of North Pole Confections is past its committed date by 2 days"
+                        what: "Log an issue in SCO: the truck due Dec 12 with 340 Roasted Cinnamon Almonds, 240 Dark Chocolate Santas and 1 more part of North Pole Confections is past its committed date by 2 days"
                         why: "67 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then. The truck is past its committed date by 2 days, and SCO Issue Management has no open issue about it."
                         impact: { currency: "USD", display: "67 baskets, $3,814", baskets: 67, revenue: 3814.33 }
                         result: "Issue ISS-1001 is in SCO Issue Management."
@@ -3757,7 +4013,7 @@ paths:
                         nightOf: "2026-12-14"
                         at: "2026-12-14T14:04:42Z"
                         by: "sam"
-                        what: "Ask North Pole Confections when the truck due Dec 12 arrives"
+                        what: "Ask North Pole Confections when the truck due Dec 12 with 340 Roasted Cinnamon Almonds, 240 Dark Chocolate Santas and 1 more part arrives"
                         why: "67 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then. The truck is past its committed date by 2 days. Nobody has asked the supplier today and nothing is promised."
                         impact: { currency: "USD", display: "67 baskets, $3,814", baskets: 67, revenue: 3814.33 }
                         result: "Question 1 is made. Nothing reaches a supplier from this server, so its link is yours to pass on: GET /supplier-requests."
@@ -3774,7 +4030,7 @@ paths:
                         requestId: 1
                         request:
                           status: "waiting"
-                          summary: "Asked North Pole Confections about the truck due Dec 12; waiting for the answer until 16:04 UTC."
+                          summary: "Asked North Pole Confections about the truck due Dec 12 with 340 Roasted Cinnamon Almonds, 240 Dark Chocolate Santas and 1 more part; waiting for the answer."
                           id: 1
                         lots: null
                         letter: null
@@ -3788,8 +4044,8 @@ paths:
                         at: "2026-12-14T14:04:42Z"
                         by: "sam"
                         what: "Write off 10 expired lots: 7,691 units"
-                        why: "It keeps 7,691 expired units in 10 lots out of the boxes that go to the stores. The oldest expired 23 days ago. No basket figure: expired lots are already left out of every count, so pulling them changes no basket. Expired lots are never written off without a person."
-                        impact: { currency: "USD", display: "Safety first", baskets: null, revenue: null }
+                        why: "It keeps 7,691 expired units in 10 lots out of the boxes that go to the stores. The oldest expired 23 days ago. $34,521 of stock at purchase price: 7,691 expired units in 10 lots still on the shelves. No basket figure: expired lots are already left out of every count, so pulling them changes no basket. Expired lots are never written off without a person."
+                        impact: { currency: "USD", display: "Safety first, $34,521 of stock", baskets: null, revenue: null }
                         result: null
                         decidedBy: null
                         decidedAt: null
@@ -3951,7 +4207,7 @@ paths:
                         by: "preview"
                         what: "Write off 19 expired lots: 18,282 units"
                         why: "It keeps 18,282 expired units in 19 lots out of the boxes that go to the stores. The oldest expired 25 days ago. No basket figure: expired lots are already left out of every count, so pulling them changes no basket. Expired lots are never written off without a person."
-                        impact: { currency: "USD", display: "Safety first", baskets: null, revenue: null }
+                        impact: { currency: "USD", display: "Safety first, $34,521 of stock", baskets: null, revenue: null }
                         result: null
                         decidedBy: null
                         decidedAt: null
@@ -4020,7 +4276,7 @@ paths:
                         nightOf: "2026-12-14"
                         at: "2026-12-14T14:04:42Z"
                         by: "sam"
-                        what: "Log an issue in SCO: the truck due Dec 12 of North Pole Confections is past its committed date by 2 days"
+                        what: "Log an issue in SCO: the truck due Dec 12 with 340 Roasted Cinnamon Almonds, 240 Dark Chocolate Santas and 1 more part of North Pole Confections is past its committed date by 2 days"
                         why: "67 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then. The truck is past its committed date by 2 days, and SCO Issue Management has no open issue about it."
                         impact: { currency: "USD", display: "67 baskets, $3,814", baskets: 67, revenue: 3814.33 }
                         result: "Issue ISS-1001 is in SCO Issue Management."
@@ -4047,7 +4303,7 @@ paths:
                         nightOf: "2026-12-14"
                         at: "2026-12-14T14:04:42Z"
                         by: "sam"
-                        what: "Ask North Pole Confections when the truck due Dec 12 arrives"
+                        what: "Ask North Pole Confections when the truck due Dec 12 with 340 Roasted Cinnamon Almonds, 240 Dark Chocolate Santas and 1 more part arrives"
                         why: "67 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then. The truck is past its committed date by 2 days. Nobody has asked the supplier today and nothing is promised."
                         impact: { currency: "USD", display: "67 baskets, $3,814", baskets: 67, revenue: 3814.33 }
                         result: null
@@ -4075,8 +4331,8 @@ paths:
                         at: "2026-12-14T14:04:42Z"
                         by: "sam"
                         what: "Write off 10 expired lots: 7,691 units"
-                        why: "It keeps 7,691 expired units in 10 lots out of the boxes that go to the stores. The oldest expired 23 days ago. No basket figure: expired lots are already left out of every count, so pulling them changes no basket. Expired lots are never written off without a person."
-                        impact: { currency: "USD", display: "Safety first", baskets: null, revenue: null }
+                        why: "It keeps 7,691 expired units in 10 lots out of the boxes that go to the stores. The oldest expired 23 days ago. $34,521 of stock at purchase price: 7,691 expired units in 10 lots still on the shelves. No basket figure: expired lots are already left out of every count, so pulling them changes no basket. Expired lots are never written off without a person."
+                        impact: { currency: "USD", display: "Safety first, $34,521 of stock", baskets: null, revenue: null }
                         result: null
                         decidedBy: null
                         decidedAt: null
@@ -4225,7 +4481,7 @@ paths:
                     never: "A letter to a store never leaves without a person: the level of store.letter is sign or off."
                 letters:
                   leave: false
-                  note: "No letter leaves this server: an approved letter stays a draft. A server sends them only when ADVENT_DESK_NIGHT_LETTERS is set and the e-mail channel of the alerts is on."
+                  note: "No letter leaves this server: an approved letter stays a draft. A server sends them only when its operator has switched the letters on and the e-mail channel of the alerts is on."
     put:
       tags: [Night shift]
       summary: Change what the desk may do by itself
@@ -4258,7 +4514,7 @@ paths:
                 kinds: []
                 letters:
                   leave: false
-                  note: "No letter leaves this server: an approved letter stays a draft. A server sends them only when ADVENT_DESK_NIGHT_LETTERS is set and the e-mail channel of the alerts is on."
+                  note: "No letter leaves this server: an approved letter stays a draft. A server sends them only when its operator has switched the letters on and the e-mail channel of the alerts is on."
         "400":
           description: A kind or a level the desk does not know, or a level the kind never takes
           content:
@@ -4336,7 +4592,7 @@ paths:
                     nightOf: "2026-12-14"
                     at: "2026-12-14T14:04:42Z"
                     by: "sam"
-                    what: "Ask North Pole Confections when the truck due Dec 12 arrives"
+                    what: "Ask North Pole Confections when the truck due Dec 12 with 340 Roasted Cinnamon Almonds, 240 Dark Chocolate Santas and 1 more part arrives"
                     why: "67 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then. The truck is past its committed date by 2 days. Nobody has asked the supplier today and nothing is promised."
                     impact: { currency: "USD", display: "67 baskets, $3,814", baskets: 67, revenue: 3814.33 }
                     result: "Question 1 is made. Nothing reaches a supplier from this server, so its link is yours to pass on: GET /supplier-requests."
@@ -4353,7 +4609,7 @@ paths:
                     requestId: 1
                     request:
                       status: "waiting"
-                      summary: "Asked North Pole Confections about the truck due Dec 12; waiting for the answer until 16:04 UTC."
+                      summary: "Asked North Pole Confections about the truck due Dec 12 with 340 Roasted Cinnamon Almonds, 240 Dark Chocolate Santas and 1 more part; waiting for the answer."
                       id: 1
                     lots: null
                     letter: null
@@ -4875,7 +5131,10 @@ paths:
         Writes the warning threshold of the SCO Business KPI `WarehouseHumidityHigh`,
         which is behind the humidity alert. The watching threshold of the KPI follows
         10 points below. The days of the forecast are judged again at once, so the next
-        `/humidity` and `/today` answer with the new threshold.
+        `/humidity` and `/today` answer with the new threshold. The alerts follow at
+        once as well: a damp-air alert whose days are not above the new threshold
+        says it is no longer true (`noLongerTrue` in `GET /alerts`), and days that
+        are above it now become an alert.
       operationId: setHumidityThreshold
       requestBody:
         required: true
@@ -5207,7 +5466,7 @@ paths:
                 openCount: 3
                 issues:
                   - { id: ISS-1001, title: "Dock door 3 sticks – call maintenance", source: manual, sourceLabel: Logged by Sam, severity: low, status: open, createdAt: "2026-12-11T08:12:00Z", closedAt: null, impactedObjectType: null, impactedObjectId: null, kpi: null, recommendation: null }
-                  - { id: DECEBAF7-F27B-11F1-9342-42236D89D395, title: "North Pole Confections: 1 of 20 deliveries on time, Dec 7–11", source: supplier, sourceLabel: Supplier KPI, severity: high, status: open, createdAt: "2026-12-11T07:00:05Z", closedAt: null, impactedObjectType: Supplier, impactedObjectId: SUP-0001, kpi: SuppliersOnNaughtyList, recommendation: "Call North Pole Confections about its 13 shipments on the road, 3 past due. Order urgent parts from Golden Oven Bakery." }
+                  - { id: DECEBAF7-F27B-11F1-9342-42236D89D395, title: "North Pole Confections: 1 of 20 deliveries on time, Dec 7–13", source: supplier, sourceLabel: Supplier KPI, severity: high, status: open, createdAt: "2026-12-13T07:00:05Z", closedAt: null, impactedObjectType: Supplier, impactedObjectId: SUP-0001, kpi: SuppliersOnNaughtyList, recommendation: "Call North Pole Confections about its 13 shipments on the road, 3 past due." }
                   - { id: DEC1A69D-F27B-11F1-9342-42236D89D395, title: "Chocolate Covered Pretzels (8 oz): lot expired Nov 21, 230 units still on the shelf", source: expiry, sourceLabel: Expiry rule, severity: high, status: open, createdAt: "2026-12-11T07:00:04Z", closedAt: null, impactedObjectType: ProductInventory, impactedObjectId: 3a6f0d52-91c4-4a0b-8f55-7c2e1d0b9a44, kpi: InventoryExpired, recommendation: null }
         "400": { $ref: "#/components/responses/BadRequest" }
     post:
@@ -5227,14 +5486,14 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/NewIssue" }
-            example: { title: "Prairie Crunch Co.: 2 of 14 deliveries on time, Dec 7–11", source: supplier, severity: medium, impactedObjectType: Supplier, impactedObjectId: SUP-0004 }
+            example: { title: "Prairie Crunch Co.: 2 of 14 deliveries on time, Dec 5–11", source: supplier, severity: medium, impactedObjectType: Supplier, impactedObjectId: SUP-0004 }
       responses:
         "201":
           description: The issue as stored in SCO
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Issue" }
-              example: { id: ISS-1002, title: "Prairie Crunch Co.: 2 of 14 deliveries on time, Dec 7–11", source: supplier, sourceLabel: Supplier KPI, severity: medium, status: open, createdAt: "2026-12-11T08:12:00Z", closedAt: null, impactedObjectType: Supplier, impactedObjectId: SUP-0004, kpi: null, recommendation: null }
+              example: { id: ISS-1002, title: "Prairie Crunch Co.: 2 of 14 deliveries on time, Dec 5–11", source: supplier, sourceLabel: Supplier KPI, severity: medium, status: open, createdAt: "2026-12-11T08:12:00Z", closedAt: null, impactedObjectType: Supplier, impactedObjectId: SUP-0004, kpi: null, recommendation: null }
         "400": { $ref: "#/components/responses/BadRequest" }
 
   /issues/{id}/resolve:
@@ -5507,14 +5766,20 @@ paths:
         - `lot.tooClose`: a lot came within the ship window: fewer than
           `thresholds.shipWindowDays` days from its date, so it cannot reach a store.
         - `humidity.high`: the forecast has days above `thresholds.humidityPct`.
-          Days in a row are one alert.
+          Days in a row are one alert. It is the one alert the desk takes back: when
+          a later forecast, a moved threshold or the calendar leaves none of its
+          days above the threshold, the alert says so in `noLongerTrue`, when and
+          why. It stays in the list with the read ones and is no longer counted in
+          `unread`. Days that turn damp again after that are a new alert.
         - `promise.broken`: a supplier broke what it promised on the phone (the
           event `promise.broken` of `POST /suppliers/{id}/promises`).
         - `request.unanswered`: the desk asked a supplier about a truck itself
           (`GET /supplier-requests`) and that settled nothing: no answer in time, "I
           do not know", "not coming" or a day past the horizon. The warehouse
-          manager has a task to call. `high` when baskets wait for the truck,
-          `medium` otherwise; `params.request` is the id of the question.
+          manager has a task to call. Raised only when baskets wait for the truck
+          by the count of the desk, so it is `high`; a truck no basket waits for
+          gets no task and no alert (`noCall` of the question). `params.request`
+          is the id of the question.
 
         One cause is one alert: a truck, a lot, a damp spell and a promise alert
         once, however often the rules look. Nothing is raised for a day that is only
@@ -5528,7 +5793,9 @@ paths:
 
         For a "while you were away" list ask with `since`: the moment of the last
         visit. Every new alert is also an event `alert.raised` (`GET /events` and
-        the WebSocket), with the id of the alert in `params.alert`.
+        the WebSocket), with the id of the alert in `params.alert`, and an alert
+        that is no longer true is an event `alert.noLongerTrue` with the same id:
+        read the list again on either.
 
         The answer is `400` with the reason when `unread` is not `true` or `false`
         (`"'unread' is true or false."`), `since` is neither a moment nor a day
@@ -5581,6 +5848,7 @@ paths:
                               - { shipmentId: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e", supplierId: SUP-0001, supplierName: North Pole Confections, committedDeliveryDate: "2026-12-15", item: PART008, itemName: Dark Chocolate Santas, quantity: 290, pastDue: false, lateChancePct: 18 }
                         read: false
                         readAt: null
+                        noLongerTrue: null
                         delivery: { email: sent, telegram: "off" }
                       - id: 97
                         at: "2026-12-13T18:10:59Z"
@@ -5609,6 +5877,7 @@ paths:
                               - { shipmentId: feed-20261212-ss-026, supplierId: SUP-0001, supplierName: North Pole Confections, committedDeliveryDate: "2026-12-12", item: PART008, itemName: Dark Chocolate Santas, quantity: 240, pastDue: false, lateChancePct: 75 }
                         read: false
                         readAt: null
+                        noLongerTrue: null
                         delivery: { email: sent, telegram: "off" }
                       - id: 5
                         at: "2026-12-13T18:07:51Z"
@@ -5637,6 +5906,7 @@ paths:
                               - { shipmentId: "7fb4a071-7102-4b65-8403-5f6a0772981a", supplierId: SUP-0005, supplierName: Prairie Crunch Snacks, committedDeliveryDate: "2026-12-12", item: PART008, itemName: Dark Chocolate Santas, quantity: 60, pastDue: false, lateChancePct: 93 }
                         read: false
                         readAt: null
+                        noLongerTrue: null
                         delivery: { email: sent, telegram: "off" }
                       - id: 1
                         at: "2026-12-13T18:04:49Z"
@@ -5650,15 +5920,17 @@ paths:
                         impact:
                           kind: safety
                           currency: USD
-                          display: Safety first
-                          summary: "No honest basket figure: the desk knows the 34,276 units of soft goods in the warehouse, not which of them stand on the dock."
+                          display: "Safety first, $164,965 of stock"
+                          summary: "$164,965 of stock at purchase price: the 34,276 units of soft goods in the warehouse, the most the damp air can touch. No honest basket figure: the desk does not know which of them stand on the dock."
                           baskets: null
                           revenue: null
-                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure."
+                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure. The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it."
                           explain: { steps: [], baskets: [], parts: [], trucks: [] }
                           protects: Clearing the dock keeps soft goods out of the damp air on the 2 damp days of the forecast.
+                          stock: { value: 164965.25, currency: USD, units: 34276, unpricedUnits: 0, display: "$164,965 of stock", summary: "$164,965 of stock at purchase price: the 34,276 units of soft goods in the warehouse, the most the damp air can touch.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART003, itemName: "Butter Sugar Cookies (12 ct)", units: 28294, unitCost: 4.25, value: 120249.5 }, { item: PART006, itemName: Shortbread Tin, units: 5519, unitCost: 7.75, value: 42772.25 }, { item: PART004, itemName: "Gingerbread Cookies (10 ct)", units: 393, unitCost: 4.5, value: 1768.5 }, { item: PART001, itemName: "Candy Canes (12 ct)", units: 70, unitCost: 2.5, value: 175 } ] }
                         read: false
                         readAt: null
+                        noLongerTrue: null
                         delivery: { email: sent, telegram: "off" }
                       - id: 112
                         at: "2026-12-13T18:10:59Z"
@@ -5680,6 +5952,7 @@ paths:
                           explain: { steps: [], baskets: [], parts: [], trucks: [] }
                         read: false
                         readAt: null
+                        noLongerTrue: null
                         delivery: { email: sent, telegram: "off" }
                       - id: 111
                         at: "2026-12-13T18:10:59Z"
@@ -5687,7 +5960,7 @@ paths:
                         kind: lot.tooClose
                         severity: low
                         title: "LOT-007-004 can no longer ship: 2,900 Milk Chocolate Truffles, good until Jan 1"
-                        text: "Since Dec 12 the lot is fewer than 21 days from its date, Jan 1, and cannot reach a store in time. No basket of the plan to Dec 24 is lost with LOT-007-004: its 2,900 units would add none. Pack Milk Chocolate Truffles from LOT-007-005."
+                        text: "Since Dec 12 the lot is fewer than 21 days from its date, Jan 1, and cannot reach a store in time. No basket of the plan to Dec 24 is lost with LOT-007-004: its 2,900 units would add none. Its units cost $24,650 to buy. Pack Milk Chocolate Truffles from LOT-007-005."
                         target: lots
                         params: { item: PART007 }
                         impact:
@@ -5695,12 +5968,47 @@ paths:
                           baskets: 0
                           revenue: 0
                           currency: USD
-                          display: No baskets lost
+                          display: "No baskets lost; $24,650 of stock"
                           summary: "No basket of the plan to Dec 24 is lost with LOT-007-004: its 2,900 units would add none."
-                          how: "The baskets that the shelf, every truck on the road and the units of this lot would build, less the baskets the shelf and the trucks build without them. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
-                          explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                          how: "The baskets that the shelf, every truck on the road and the units of this lot would build, less the baskets the shelf and the trucks build without them. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders. The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it."
+                          explain: { steps: [ "$24,650 of stock at purchase price: the 2,900 units of LOT-007-004, which can no longer ship." ], baskets: [], parts: [], trucks: [] }
+                          stock: { value: 24650, currency: USD, units: 2900, unpricedUnits: 0, display: "$24,650 of stock", summary: "$24,650 of stock at purchase price: the 2,900 units of LOT-007-004, which can no longer ship.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART007, itemName: "Milk Chocolate Truffles (12 ct)", units: 2900, unitCost: 8.5, value: 24650 } ] }
                         read: true
                         readAt: "2026-12-13T18:14:52Z"
+                        noLongerTrue: null
+                        delivery: { email: sent, telegram: "off" }
+                noLongerTrue:
+                  summary: "A later forecast took the damp days back: the alert says so, is read for everybody and is not counted in `unread`"
+                  value:
+                    today: "2026-12-11"
+                    unread: 7
+                    total: 8
+                    alerts:
+                      - id: 1
+                        at: "2026-12-16T15:24:41Z"
+                        raisedOn: "2026-12-11"
+                        kind: humidity.high
+                        severity: medium
+                        title: "Damp air ahead: humidity 82% Monday and 91% Tuesday, above the 80% threshold"
+                        text: "The forecast for CrunchCo Distribution Center has 2 days in a row above 80%, 91% at the peak. 34,276 units of soft goods go stale first, Butter Sugar Cookies most of all. Clear the loading dock by Sunday evening."
+                        target: humidity
+                        params: {}
+                        impact:
+                          kind: safety
+                          currency: USD
+                          display: "Safety first, $164,965 of stock"
+                          summary: "$164,965 of stock at purchase price: the 34,276 units of soft goods in the warehouse, the most the damp air can touch. No honest basket figure: the desk does not know which of them stand on the dock."
+                          baskets: null
+                          revenue: null
+                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure. The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it."
+                          explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                          protects: Clearing the dock keeps soft goods out of the damp air on the 2 damp days of the forecast.
+                          stock: { value: 164965.25, currency: USD, units: 34276, unpricedUnits: 0, display: "$164,965 of stock", summary: "$164,965 of stock at purchase price: the 34,276 units of soft goods in the warehouse, the most the damp air can touch.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART003, itemName: "Butter Sugar Cookies (12 ct)", units: 28294, unitCost: 4.25, value: 120249.5 }, { item: PART006, itemName: Shortbread Tin, units: 5519, unitCost: 7.75, value: 42772.25 }, { item: PART004, itemName: "Gingerbread Cookies (10 ct)", units: 393, unitCost: 4.5, value: 1768.5 }, { item: PART001, itemName: "Candy Canes (12 ct)", units: 70, unitCost: 2.5, value: 175 } ] }
+                        read: true
+                        readAt: null
+                        noLongerTrue:
+                          at: "2026-12-16T18:48:02Z"
+                          reason: "The forecast of Dec 16 has 78% for Monday and 80% for Tuesday, not above the 80% threshold."
                         delivery: { email: sent, telegram: "off" }
                 none:
                   summary: A desk without alerts
@@ -5714,7 +6022,8 @@ paths:
       description: |
         Marks the named alerts, or every unread one, as read. The mark is one for
         the whole desk. An alert that is read already stays as it is and is not
-        counted in `marked`. Nothing brings an alert back to unread.
+        counted in `marked`, and neither is one that is no longer true: it was not
+        unread. Nothing brings an alert back to unread.
 
         The answer is `400` with the reason when the body is not
         `{"ids": [...]}` with at least one id or `{"all": true}`, or an id is not a
@@ -5802,21 +6111,26 @@ paths:
                     thresholds: { lateChancePct: 50, humidityPct: 80, shipWindowDays: 21 }
                     channels:
                       email: { configured: true, enabled: true, state: "on", to: "s***@crunchco.example", lastSentAt: "2026-12-13T18:10:59Z", lastError: null, lastErrorAt: null, hint: null }
-                      telegram: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again." }
+                      telegram: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "Telegram is not configured: the operator of the server gives it the token of a bot and the chat the alerts go to, and starts the stack again." }
                 nothingConfigured:
                   summary: "No channel is configured: the public demo, and a stack without the variables"
                   value:
                     thresholds: { lateChancePct: 50, humidityPct: 80, shipWindowDays: 21 }
                     channels:
-                      email: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "E-mail is not configured: set ADVENT_DESK_SMTP_HOST and ADVENT_DESK_ALERT_TO in .env and start the stack again." }
-                      telegram: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again." }
+                      email: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "E-mail is not configured: the operator of the server gives it a mail server and the address the alerts go to, and starts the stack again." }
+                      telegram: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "Telegram is not configured: the operator of the server gives it the token of a bot and the chat the alerts go to, and starts the stack again." }
     put:
       tags: [Alerts]
       summary: Change a threshold of the alerts, switch a channel off or on
       description: |
         Changes what the body names and leaves the rest. `thresholds.lateChancePct`
-        (1 to 100) is the chance from which a truck is called likely late by the
-        alerts; `thresholds.humidityPct` (40 to 100) is the humidity threshold of the
+        (1 to 100) is the chance from which a truck is called likely late: by the
+        alerts, and by every screen that says so (`likelyLate` of
+        `GET /shipments/inbound` and of the call sheet, the trucks a basket waits
+        for, `likelyLate` of `GET /suppliers` and of `GET /advent`, the price of
+        what is late, the advice of an issue, the trucks the desk asks a supplier
+        about). It is one line: a truck that gets an alert is marked likely late
+        on the screens, and the other way round. `thresholds.humidityPct` (40 to 100) is the humidity threshold of the
         desk, the same one as `PUT /humidity/threshold`: the warning threshold of the
         SCO Business KPI `WarehouseHumidityHigh`. `shipWindowDays` is shown and not
         changed here. `channels.email.enabled` and `channels.telegram.enabled` switch
@@ -5824,8 +6138,12 @@ paths:
 
         After a changed threshold the rules look again at once, and `raised` says how
         many alerts that brought; they are sent over the channels that are on. A
-        lower threshold does not raise an alert twice, and a higher one takes no
-        alert back.
+        lower threshold does not raise an alert twice. A higher `lateChancePct`
+        takes no alert back: the truck was likely late when the desk said so, while
+        the screens follow the new line at once. A
+        higher `humidityPct` does: an alert about damp air whose days are not above
+        the new threshold says it is no longer true (`noLongerTrue` in `GET
+        /alerts`), and `noLongerTrue` here counts them.
 
         The answer is `400` with the reason, and nothing is changed, when the body
         is not a JSON object, names nothing (`"Nothing to change: name a threshold
@@ -5874,16 +6192,17 @@ paths:
                 value: { thresholds: { lateChancePct: 50 }, channels: { email: { enabled: false } } }
       responses:
         "200":
-          description: The settings as they are now, and how many alerts the change raised
+          description: The settings as they are now, how many alerts the change raised and how many it left no longer true
           content:
             application/json:
               schema:
                 allOf:
                   - { $ref: "#/components/schemas/AlertSettings" }
                   - type: object
-                    required: [raised]
+                    required: [raised, noLongerTrue]
                     properties:
                       raised: { type: integer, description: "Alerts the rules raised with the changed threshold, 0 when no threshold changed" }
+                      noLongerTrue: { type: integer, description: "Alerts about damp air that are no longer true with the changed threshold, 0 when no threshold changed. The server always sends it" }
               examples:
                 lower:
                   summary: "Six trucks between 40% and 50% became alerts"
@@ -5891,16 +6210,27 @@ paths:
                     thresholds: { lateChancePct: 40, humidityPct: 80, shipWindowDays: 21 }
                     channels:
                       email: { configured: true, enabled: true, state: "on", to: "s***@crunchco.example", lastSentAt: "2026-12-13T18:15:12Z", lastError: null, lastErrorAt: null, hint: null }
-                      telegram: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again." }
+                      telegram: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "Telegram is not configured: the operator of the server gives it the token of a bot and the chat the alerts go to, and starts the stack again." }
                     raised: 6
+                    noLongerTrue: 0
                 off:
                   summary: "A higher threshold raises nothing; the e-mail channel is off"
                   value:
                     thresholds: { lateChancePct: 50, humidityPct: 80, shipWindowDays: 21 }
                     channels:
                       email: { configured: true, enabled: false, state: "off", to: "s***@crunchco.example", lastSentAt: "2026-12-13T18:15:12Z", lastError: null, lastErrorAt: null, hint: null }
-                      telegram: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again." }
+                      telegram: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "Telegram is not configured: the operator of the server gives it the token of a bot and the chat the alerts go to, and starts the stack again." }
                     raised: 0
+                    noLongerTrue: 0
+                drier:
+                  summary: "The humidity threshold went from 80% to 95%: the alert about Monday and Tuesday is no longer true"
+                  value:
+                    thresholds: { lateChancePct: 50, humidityPct: 95, shipWindowDays: 21 }
+                    channels:
+                      email: { configured: true, enabled: true, state: "on", to: "s***@crunchco.example", lastSentAt: "2026-12-13T18:15:12Z", lastError: null, lastErrorAt: null, hint: null }
+                      telegram: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "Telegram is not configured: the operator of the server gives it the token of a bot and the chat the alerts go to, and starts the stack again." }
+                    raised: 0
+                    noLongerTrue: 1
         "400":
           description: Nothing was changed
           content:
@@ -5912,13 +6242,13 @@ paths:
                   value: { error: { code: bad_request, message: lateChancePct is a whole number from 1 to 100. } }
                 notConfigured:
                   summary: A channel without its variables cannot be switched on
-                  value: { error: { code: bad_request, message: "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again." } }
+                  value: { error: { code: bad_request, message: "Telegram is not configured: the operator of the server gives it the token of a bot and the chat the alerts go to, and starts the stack again." } }
         "409":
           description: The server keeps its channels; nothing was changed
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
-              example: { error: { code: conflict, message: "The channels of this server are set by its operator and are not switched here (ADVENT_DESK_ALERTS_LOCKED). The thresholds can be changed." } }
+              example: { error: { code: conflict, message: "The channels of this server are set by its operator and are not switched here. The thresholds can be changed." } }
 
   /alerts/test:
     post:
@@ -5982,7 +6312,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
-              example: { error: { code: bad_request, message: "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again." } }
+              example: { error: { code: bad_request, message: "Telegram is not configured: the operator of the server gives it the token of a bot and the chat the alerts go to, and starts the stack again." } }
         "429":
           description: The channel has sent its test messages of this hour
           headers:
@@ -6067,7 +6397,7 @@ paths:
                   summary: Answered by the model, which read the to-do list and the suppliers (on a desk with a daily limit of 40)
                   value:
                     question: "Who should I call first?"
-                    answer: "Call North Pole Confections first. They're the only supplier on your to-do list today. This week they made 1 of 20 deliveries on time, which is 5%, the worst of any supplier. They have 13 trucks on the road and 3 are already past the committed date. The desk ties 96 baskets, worth $5,489, to those trucks arriving by Dec 24, but it puts the cost of them running late at 0 baskets. On the call, find out when the 3 overdue trucks will arrive. If they promise a date, record it on the North Pole Confections call sheet. The Dark Chocolate Santas order is worth more, with 553 baskets and $31,609 at stake, so place it today too."
+                    answer: "Call North Pole Confections first. They're the only supplier on your to-do list today. In the last 7 days they made 15 of 56 deliveries on time, which is 26.8%, the worst of any supplier. They have 13 trucks on the road and 3 are already past the committed date. The desk ties 96 baskets, worth $5,489, to those trucks arriving by Dec 24, but it puts the cost of them running late at 0 baskets. On the call, find out when the 3 overdue trucks will arrive. If they promise a date, record it on the North Pole Confections call sheet. The Dark Chocolate Santas order is worth more, with 553 baskets and $31,609 at stake, so place it today too."
                     mode: model
                     reason: null
                     topic: null
@@ -6093,7 +6423,7 @@ paths:
                   summary: The same question answered by the rules, on a desk without a key
                   value:
                     question: "Who should I call first?"
-                    answer: "Call North Pole Confections first. 1 of 20 deliveries on time this week. 13 shipments on the road, 3 already past the committed date. 96 baskets of the plan to Dec 24 can be built only if the trucks of North Pole Confections that are on the road arrive. At stake: 96 baskets, $5,489."
+                    answer: "Call North Pole Confections first. 15 of 56 deliveries on time in the last 7 days. 13 shipments on the road, 3 already past the committed date. 96 baskets of the plan to Dec 24 can be built only if the trucks of North Pole Confections that are on the road arrive. At stake: 96 baskets, $5,489."
                     mode: template
                     reason: "no_key"
                     topic: call
@@ -6450,8 +6780,12 @@ paths:
         trucks.
 
         A delivery is "called" when its chance, rounded to a whole percent as the
-        desk shows it, is `likelyLatePct` or more: the same mark that makes a truck
-        "likely late" on the screens. Late means arrived after the committed date.
+        desk shows it, is `likelyLatePct` or more. That is the line of the model
+        itself (50), and the model is always measured against it. The screens and
+        the alerts call a truck likely late from `deskLikelyLatePct`, the setting
+        `thresholds.lateChancePct` of `PUT /alerts/settings`: the same number until
+        somebody changes it, and when it differs `summary` ends with a sentence
+        that says so. Late means arrived after the committed date.
 
         The period always ends on the day of the desk: `?today=` changes nothing
         here, a later day has no deliveries yet. `400` when `weeks` is not a whole
@@ -6474,6 +6808,7 @@ paths:
                     period: { from: "2026-12-08", to: "2026-12-14" }
                     delivered: 190
                     likelyLatePct: 50
+                    deskLikelyLatePct: 50
                     enough: true
                     reason: null
                     basis: { kind: replay, text: "The desk has kept no chances of its own for these deliveries, so the days are replayed the way the nightly task works: for each day the model is fitted only on the deliveries that arrived before it (1,581 to 1,759 of them) and asked about the trucks that arrived that day. The model in use today is not the one compared: it has learned from these deliveries.", rows: 190, leftOut: 0, minRows: 30, from: "2026-12-08", to: "2026-12-14" }
@@ -6495,6 +6830,7 @@ paths:
                     period: { from: "2026-12-08", to: "2026-12-14" }
                     delivered: 190
                     likelyLatePct: 50
+                    deskLikelyLatePct: 50
                     enough: true
                     reason: null
                     basis: { kind: live, text: "The chances the desk kept while these trucks were on the road, set against how they arrived. Every chance was given before the arrival, by a model fitted without that delivery. 86 deliveries of the period have no kept chance and are left out.", rows: 104, leftOut: 86, minRows: 30, from: "2026-12-12", to: "2026-12-14" }
@@ -6516,6 +6852,7 @@ paths:
                     period: { from: "2026-11-21", to: "2026-12-11" }
                     delivered: 1665
                     likelyLatePct: 50
+                    deskLikelyLatePct: 50
                     enough: true
                     reason: null
                     basis: { kind: replay, text: "The desk has kept no chances of its own for these deliveries, so the days are replayed the way the nightly task works: for each day the model is fitted only on the deliveries that arrived before it (63 to 1,657 of them) and asked about the trucks that arrived that day. The model in use today is not the one compared: it has learned from these deliveries. 61 deliveries are left out: on their days fewer than 50 earlier deliveries were there to learn from, or they had all ended the same way.", rows: 1604, leftOut: 61, minRows: 30, from: "2026-11-24", to: "2026-12-11" }
@@ -6537,6 +6874,7 @@ paths:
                     period: { from: "2026-12-08", to: "2026-12-14" }
                     delivered: 12
                     likelyLatePct: 50
+                    deskLikelyLatePct: 50
                     enough: false
                     reason: None of the 12 deliveries of Dec 8 to Dec 14 can be compared honestly. Below 30 the percentages would mean nothing.
                     basis: { kind: replay, text: "The desk has kept chances of its own for only 5 of these deliveries, so the days are replayed the way the nightly task works: for each day the model is fitted only on the deliveries that arrived before it and asked about the trucks that arrived that day. The model in use today is not the one compared: it has learned from these deliveries. 12 deliveries are left out: on their days fewer than 50 earlier deliveries were there to learn from, or they had all ended the same way.", rows: 0, leftOut: 12, minRows: 30, from: null, to: null }
@@ -7202,14 +7540,29 @@ components:
         code: { type: string, enum: [BSK, SUP, LOT, EXP, HUM, STR, ISS] }
         label: { type: string }
         value: { type: number }
-        total: { type: number, description: Denominator when the coupon shows "value / total" }
+        total: { type: number, description: "Denominator when the coupon shows \"value / total\". For `BSK` it is all baskets, and `value` the ones that stay short even if every truck on the road arrives. For `LOT` it is the lots of the warehouse that have stock: the row of a lot that was packed out or written off is not counted, so the figure does not grow with every lot that is used up" }
         unit: { type: string, enum: [percent, count] }
         display: { type: string, description: Value formatted for the big number }
-        note: { type: string }
+        note: { type: string, description: "A few words under the figure. For `BSK` the baskets that wait for trucks on the road (\"4 more wait for trucks on the road\"), for `SUP` the days of the headline and the share over all deliveries (\"in Dec 5–11; 59.6% of all deliveries since Nov 20\"), for `STR` the share and the days it covers (\"26.8% of 3,934 delivered since Nov 20\"). For `LOT` it names the units that cannot ship and what they cost to buy: \"61,189 units can't ship, $317,034 of stock\"" }
         status: { $ref: "#/components/schemas/Status" }
         target: { $ref: "#/components/schemas/Screen" }
+        params:
+          type: object
+          description: >-
+            What to preselect on the `target` screen, as `params` of a to-do line.
+            Only with `LOT`: `item` is the part with the most units in lots too
+            close to ship, so the Lots screen opens on the lots the figure is
+            about. An empty object when no lot is too close to ship.
+          properties:
+            item: { type: string, example: PART003 }
         source: { $ref: "#/components/schemas/Source" }
-        kpi: { type: string, description: Name of the SCO Business KPI behind the number, when there is one }
+        kpi: { type: string, description: "Name of the SCO Business KPI behind the number, when there is one. For `SUP` it is `SupplierOnTimeLast7Days`, and `SupplierOnTimeDelivery` while nothing was delivered in the last 7 days" }
+        stock:
+          allOf: [ { $ref: "#/components/schemas/StockValue" } ]
+          description: >-
+            Only with `LOT`, when a lot is too close to ship: what the units of
+            those lots cost to buy, with the parts behind the value. The `note` and
+            the `formula` of `how` say the same in words.
         how:
           allOf: [ { $ref: "#/components/schemas/CouponHow" } ]
           description: >-
@@ -7218,6 +7571,38 @@ components:
             is all seven on the contest data; it is not in `required` because a
             coupon comes without it when its sources disagree, and because the
             examples `live`, `storm` and `ranked` of `/today` were taken before it.
+
+    StockValue:
+      type: object
+      description: >-
+        What goods cost to buy: the units of every part times the purchase price of
+        a unit, which is the value of the lines of the part in the purchase orders
+        divided by their units (`SC_Data.PurchaseOrderLine`), the same price the
+        portfolio of `GET /portfolio` gives an order. A figure of its own: never
+        revenue of baskets and never added to it. A part that no purchase order
+        prices adds no value: its units are in `unpricedUnits`, its row in `parts`
+        has no `unitCost` and no `value`, and `summary` says so.
+      required: [value, currency, units, unpricedUnits, display, summary, how, parts]
+      properties:
+        value: { type: number, description: "The value at purchase price, to the cent; 0 when no part of it has a price", example: 24600.5 }
+        currency: { type: string, example: USD }
+        units: { type: integer, description: "The units it is about, priced or not", example: 5091 }
+        unpricedUnits: { type: integer, description: "Those of them that belong to parts without a purchase price and count for no value", example: 0 }
+        display: { type: string, description: "The figure in a few words; \"No purchase price\" when the value is 0", example: "$24,601 of stock" }
+        summary: { type: string, description: "One or two sentences: the value, the goods, and the parts that have no price", example: "$24,601 of stock at purchase price: 5,091 expired units in 8 lots still on the shelves." }
+        how: { type: string, description: How the value is counted }
+        parts:
+          type: array
+          description: "The parts behind the value, the largest value first, the parts without a price last; their values add up to `value` and their units to `units`"
+          items:
+            type: object
+            required: [item, itemName, units, unitCost, value]
+            properties:
+              item: { type: string, description: "The part, as in `GET /lots?item=`" }
+              itemName: { type: string }
+              units: { type: integer }
+              unitCost: { type: number, nullable: true, description: "What a unit costs in the purchase orders; null when no purchase order prices the part" }
+              value: { type: number, nullable: true, description: "`units` times `unitCost`; null without a price" }
 
     CouponHow:
       type: object
@@ -7276,6 +7661,13 @@ components:
         label: { type: string, description: What the number counts, example: delivered supply shipments }
         value: { type: number }
 
+    TodoMark:
+      type: object
+      required: [today, todo]
+      properties:
+        today: { type: string, format: date, description: The application day the mark is of }
+        todo: { $ref: "#/components/schemas/Todo" }
+
     Todo:
       type: object
       required: [rank, title, why, status, target, params]
@@ -7292,6 +7684,24 @@ components:
             item: { type: string }
             supplier: { type: string }
             basket: { type: string }
+            shipment: { type: string, description: "With `supplier`, when the line is the call of an open task: the truck to call about, the `id` of `GET /shipments/inbound`" }
+            task: { type: integer, description: "With `shipment`: the task the call answers, the `id` of `GET /tasks`" }
+        kind:
+          type: string
+          enum: [pack, order, writeoff, call, dock]
+          description: "What the line is: pack a part from its next lot, order a part that is short, pull the expired lots, call a supplier, clear the loading dock. The server sends it with every line; it is not in `required` only because the examples `live` and `storm` of `/today` are older"
+        key:
+          type: string
+          example: pack-PART003
+          description: "The line by its kind and what it is about, safe in a path: `pack-<part>`, `order-<basket>`, `writeoff`, `dock`, `call-<shipment>` for the call of an open task and `call-<supplier>` for the call about a supplier. It is what `PUT` and `DELETE /today/todos/{key}/done` take. In every answer of the server"
+        done:
+          type: object
+          nullable: true
+          description: "The mark of `PUT /today/todos/{key}/done`: when the line was marked done today and by whom. `null` while it is not marked, on a later day and on a look ahead. In every answer of the server"
+          required: [at, by]
+          properties:
+            at: { type: string, format: date-time, example: "2026-12-11T09:15:00Z" }
+            by: { type: string, example: sam, description: The account that marked it }
         impact:
           allOf: [ { $ref: "#/components/schemas/Impact" } ]
           description: >-
@@ -7305,7 +7715,10 @@ components:
         What depends on a to-do line, or what a late truck costs: gift baskets of the
         plan to the horizon and their revenue, counted from the demand plan, the
         recipes, the shelf and the trucks on the road. `display`, `summary`, `how` and
-        `explain` say it in words and show the rows behind the figure.
+        `explain` say it in words and show the rows behind the figure. A line that
+        is about goods themselves (expired lots, soft goods in damp air, lots that
+        can no longer ship) has a second figure in `stock`: what those goods cost
+        to buy. It is never part of `revenue`.
       required: [kind, baskets, revenue, currency, display, summary, how, explain]
       properties:
         kind:
@@ -7314,14 +7727,25 @@ components:
           description: >-
             `revenue`: counted, `baskets` and `revenue` are numbers (0 when nothing
             depends on it). `safety`: a line about what goes into the boxes (expired
-            stock, a damp dock), with no honest basket figure. `none`: the data has no
-            basket with a recipe to count.
+            stock, a damp dock), with no honest basket figure; its figure is `stock`.
+            `none`: the data has no basket with a recipe to count.
         baskets: { type: integer, nullable: true, description: "Gift baskets of the plan that depend on it. Null when kind is safety or none" }
         revenue: { type: number, nullable: true, description: "Those baskets at their average price in the store orders. Null when kind is safety or none" }
         currency: { type: string, example: USD }
-        display: { type: string, description: "The figure in a few words, for the line itself", example: "553 baskets, $31,609" }
-        summary: { type: string, description: One sentence on what the figure means for this line }
-        how: { type: string, description: How the figure is counted }
+        display: { type: string, description: "The figure in a few words, for the line itself. With `stock` the value of the stock stands after it: \"Safety first, $24,601 of stock\", \"No baskets at stake; $80,300 of stock\"", example: "553 baskets, $31,609" }
+        summary: { type: string, description: "What the figure means for this line, in a sentence. On a safety line with `stock` it opens with the summary of the stock" }
+        how: { type: string, description: "How the figure is counted. With `stock` it ends with how the stock is valued" }
+        stock:
+          allOf: [ { $ref: "#/components/schemas/StockValue" } ]
+          description: >-
+            The value of the goods the line is about, at purchase price; absent when
+            the line is not about goods of its own (a call, an order) or there are
+            no units to value. "Pull N expired lots": the expired units still on the
+            shelves. "Clear the loading dock": all the soft goods of the warehouse
+            that the line names, the most the damp air can touch. "Pack X from
+            LOT-...": the older lots of the part that expire before they could reach
+            a store, the units the `why` names. An alert `lot.tooClose`: the units of
+            the lot. The order of the to-do list does not look at it.
         protects: { type: string, description: "For a line without baskets at stake: what doing it protects instead (units kept out of the boxes or from being lost)" }
         late:
           type: object
@@ -7407,6 +7831,12 @@ components:
           description: In the order of `todoOrder`
           items: { $ref: "#/components/schemas/Todo" }
         todoOrder: { type: string, description: "The rule the to-do list is ordered by, in one or two sentences. The server always sends it" }
+        calls:
+          type: object
+          description: "The calls the warehouse manager is asked to make: the open tasks of `GET /tasks`. The first of them is the \"Call\" line of `todos`. The server always sends it"
+          required: [open]
+          properties:
+            open: { type: integer, description: "How many tasks to call are open, 0 when none" }
         revenueByBasket:
           type: array
           description: "Revenue of the store orders by basket, largest first: the SCO Business KPI `RevenueByBasket` expanded by basket, see `revenueSource`"
@@ -7604,9 +8034,10 @@ components:
         deliveries: { type: integer, description: Delivered supply shipments in the snapshot }
         onTime: { type: integer, description: Delivered on or before the committed delivery date }
         onTimePct: { type: number }
-        weekDeliveries: { type: integer }
-        weekOnTime: { type: integer }
-        weekOnTimePct: { type: number }
+        weekDeliveries: { type: integer, description: "Deliveries in the reported days: the last 7 up to and including the application date (`week` of the list)" }
+        weekOnTime: { type: integer, description: Those of them that arrived on or before the committed delivery date }
+        weekOnTimePct: { type: number, description: "`weekOnTime` as a share of `weekDeliveries`, in percent with one decimal; 0 without deliveries in those days" }
+        weekJudged: { type: boolean, description: "True when the supplier delivered at least `week.minDeliveries` times (3) in the reported days, so it is judged by them. False with fewer: one late truck out of one says nothing, so `status` and `verdict` then come from all its deliveries, it is not on the naughty list and the \"Call\" line of `GET /today` does not pick it. Show `weekOnTimePct` of such a supplier as too few to judge. The server always sends it; it is not in `required` because the first example of `GET /suppliers` is older" }
         avgDaysLate: { type: number, description: Average days late among late deliveries }
         openOrders: { type: integer, description: Open purchase orders }
         orders: { type: integer, description: "Closed purchase orders: everything on them has shipped and arrived. The server always sends the three `orders` fields" }
@@ -7616,7 +8047,7 @@ components:
         overdue: { type: integer, description: Inbound shipments whose committed date has passed }
         likelyLate: { type: integer, nullable: true, description: "Inbound shipments that are past their committed date or that the model expects late, null until the model is trained" }
         status: { $ref: "#/components/schemas/Status" }
-        verdict: { type: string, description: "One line for the row. `status` is the worse of the all-time and the this-week on-time share against the KPI thresholds." }
+        verdict: { type: string, description: "One line for the row: \"Nice list.\", \"On thin ice.\", \"Coal in the stocking in the last 7 days.\", \"Naughty list in the last 7 days.\" (under 10% on time in those days), \"Coal in the stocking.\" (a warning from all its deliveries, with too few in the last 7 days to judge by), \"No deliveries yet.\". `status` is the worse of the all-time on-time share and, when `weekJudged`, the share of the last 7 days, against the KPI thresholds." }
         word:
           allOf:
             - { $ref: "#/components/schemas/SupplierWord" }
@@ -7629,12 +8060,17 @@ components:
         today: { type: string, format: date }
         week:
           type: object
+          description: >-
+            The reported days of the `week...` figures: the last 7 days up to and
+            including the application date, whatever the day of the week.
           required: [from, to, label, name]
           properties:
-            from: { type: string, format: date }
-            to: { type: string, format: date }
-            label: { type: string }
-            name: { type: string, enum: [this week, last week], description: "`last week` on a Monday, when the numbers are of the week that has just ended" }
+            from: { type: string, format: date, description: "The first of the 7 days: `to` less 6 days" }
+            to: { type: string, format: date, description: The application date }
+            label: { type: string, description: "The range of dates in words", example: "Dec 5–11" }
+            name: { type: string, description: "What sentences call the days, to stand where \"this week\" would: \"3 of 20 on time in the last 7 days\"", example: in the last 7 days }
+            days: { type: integer, description: "How many days are reported on. The server always sends it", example: 7 }
+            minDeliveries: { type: integer, description: "A supplier is judged by the reported days only with at least this many deliveries in them (`weekJudged` of a supplier). The server always sends it", example: 3 }
         totals:
           type: object
           required: [deliveries, onTime, onTimePct, weekDeliveries, weekOnTime, weekOnTimePct]
@@ -7707,11 +8143,11 @@ components:
               supplierName: { type: string }
               carrier: { type: string, nullable: true }
               shipDate: { type: string, format: date, nullable: true }
-              eta: { type: string, format: date, nullable: true }
-              committedDeliveryDate: { type: string, format: date, nullable: true }
+              eta: { type: string, format: date, nullable: true, description: "The estimated day of arrival. Null when there is none, and when the estimate is before the application date: a day that has passed is not an estimate any more" }
+              committedDeliveryDate: { type: string, format: date, nullable: true, description: "The day the supplier committed to. The list is ordered by it, soonest first" }
               pastDue: { type: boolean, description: The committed date has already passed }
               lateChancePct: { type: integer, nullable: true, description: "Chance of arriving after the committed date, 0 to 100. Null when pastDue or when the model is not trained" }
-              likelyLate: { type: boolean, nullable: true, description: "True when pastDue or when the chance is 50 or more, null when the model is not trained" }
+              likelyLate: { type: boolean, nullable: true, description: "True when pastDue or when the chance is `thresholds.lateChancePct` of `GET /alerts/settings` or more (50 unless changed), null when the model is not trained" }
               scoredAt: { type: string, format: date-time, nullable: true, description: "When the model was asked about the shipment. A new shipment is scored by the production within seconds, and every shipment again after the nightly training" }
               lines:
                 type: array
@@ -7739,7 +8175,7 @@ components:
             committedDeliveryDate: { type: string, format: date, nullable: true }
             pastDue: { type: boolean, description: The committed date has already passed }
             lateChancePct: { type: integer, nullable: true, description: "Chance of arriving after the committed date from the late-delivery model, 0 to 100. Null when pastDue or when the model is not trained" }
-            likelyLate: { type: boolean, nullable: true, description: "True when pastDue or when the chance is 50 or more, null when the model is not trained" }
+            likelyLate: { type: boolean, nullable: true, description: "True when pastDue or when the chance is `thresholds.lateChancePct` of `GET /alerts/settings` or more (50 unless changed), null when the model is not trained" }
             lines:
               type: array
               items:
@@ -8128,7 +8564,7 @@ components:
         status: { type: string, enum: [open, done] }
         role: { type: string, example: Warehouse manager, description: The Workflow role the task is for }
         subject: { type: string, example: "Call Cocoa Ridge Chocolatiers about the truck due Dec 18: 44 baskets, $2,505 at stake" }
-        message: { type: string, description: "What SCO counted for each delay, and what to ask" }
+        message: { type: string, description: "What SCO counted for each delay, or what the desk asked the supplier and what came of it, and what to ask. It names the truck by its supplier, its committed day and what it carries (\"the truck due Dec 18 with 290 Dark Chocolate Santas\"), never by its id, and carries no clock time: `askedAt` and `createdAt` are the moments" }
         shipmentId: { type: string }
         supplierId: { type: string }
         supplierName: { type: string }
@@ -8142,6 +8578,7 @@ components:
         currency: { type: string, example: USD }
         display: { type: string }
         createdAt: { type: string, format: date-time }
+        askedAt: { type: string, format: date-time, nullable: true, description: "`kind: supplier-request`: when the desk asked the supplier. `message` says what was asked and carries no clock time; this is the moment, for the screen to format. Null for a task of a scenario analysis. In every answer of the server", example: "2026-12-14T13:02:10Z" }
         outcomes:
           type: array
           description: The answers the task takes
@@ -8212,11 +8649,12 @@ components:
           description: |
             `waiting`: sent, the desk waits until `waitUntil`.
             `answered`: the supplier answered in time and the answer settles it.
-            `escalated`: nothing settled; the warehouse manager has a task to call (`taskId`).
-            `closed`: the call is made, the task is answered.
+            `escalated`: nothing settled and baskets wait for the truck; the warehouse manager has a task to call (`taskId`).
+            `closed`: the call is made, the task is answered. Or no call was needed (`noCall`): nothing settled, and no basket waits for the truck.
             `failed`: the production did not take the question.
         needsCall: { type: boolean, description: "true while `status` is escalated: somebody has to pick up the phone" }
-        summary: { type: string, description: "The state in a sentence, for the row", example: "North Pole Confections did not answer about the truck due Dec 12: the warehouse manager has to call." }
+        noCall: { type: boolean, description: "true when the answer settled nothing (`reason`) and still nobody was asked to call: by the count of the desk no basket waits for the truck (`price.baskets` is 0, `price.summary` says why). The question is `closed` then, without a task (`taskId` is null) and without an alert. The server always sends it" }
+        summary: { type: string, description: "The state in a sentence, for the row. It names the truck by its committed day and what it carries, never by its id, and carries no clock time: `askedAt`, `waitUntil` and `answeredAt` are the moments", example: "North Pole Confections did not answer about the truck due Dec 12 with 340 Roasted Cinnamon Almonds, 240 Dark Chocolate Santas and 1 more part: the warehouse manager has to call." }
         askedOn: { type: string, format: date, description: The application date of the question }
         askedAt: { type: string, format: date-time, description: "Server time of the question, UTC" }
         askedBy: { type: string, nullable: true, description: "The account that asked, `desk` when the desk asked by itself" }
@@ -8242,7 +8680,7 @@ components:
           type: string
           nullable: true
           enum: [silent, dont-know, not-coming, past-horizon, not-sent, null]
-          description: "Why the call went to the warehouse manager; null when it did not. past-horizon: the named day is after the horizon of the plan. not-sent: the question left by no channel"
+          description: "Why the answer settled nothing; null when it did. The call goes to the warehouse manager then (`needsCall`), unless no basket waits for the truck (`noCall`). past-horizon: the named day is after the horizon of the plan. not-sent: the question left by no channel"
         price:
           type: object
           nullable: true
@@ -8313,6 +8751,7 @@ components:
             closed: { type: integer }
             failed: { type: integer }
             needCall: { type: integer, description: Questions that wait for a call of the warehouse manager }
+            noCall: { type: integer, description: "Questions that settled nothing and needed no call, because no basket waits for the truck (`noCall` of a question). The server always sends it" }
         requests:
           type: array
           items: { $ref: "#/components/schemas/SupplierRequest" }
@@ -8508,7 +8947,7 @@ components:
           required: [currency, display, baskets, revenue]
           properties:
             currency: { type: string }
-            display: { type: string, description: "Ready to show: \"67 baskets, $3,814\", \"Safety first\", \"No basket waits for it\"" }
+            display: { type: string, description: "Ready to show: \"67 baskets, $3,814\", \"Safety first, $34,521 of stock\" (a write-off: what the expired units cost to buy), \"No basket waits for it\"" }
             baskets: { type: integer, nullable: true }
             revenue: { type: number, nullable: true }
         result: { type: string, nullable: true, description: What came of it, in a sentence; null while it waits }
@@ -8539,6 +8978,7 @@ components:
             status: { type: string, enum: [waiting, answered, escalated, closed, failed] }
             summary: { type: string }
             id: { type: integer }
+            waitUntil: { type: string, format: date-time, nullable: true, description: "Until when the desk waits for the answer, as `waitUntil` of `GET /supplier-requests`. `result` and `summary` carry no clock time: this is the moment, for the screen to format. In every answer of the server", example: "2026-12-14T16:04:11Z" }
         lots: { type: array, nullable: true, items: { type: string }, description: "The lot ids of a `lot.writeoff`, as in `GET /writeoff`" }
         letter:
           type: object
@@ -8637,7 +9077,7 @@ components:
         arrivalDate: { type: string, format: date, nullable: true, description: The day the truck arrived; null while it is on the road }
         daysLate: { type: integer, nullable: true, description: "For a broken promise: days after the promised day that the truck arrived, or has been missing so far. Null otherwise" }
         checkedOn: { type: string, format: date, nullable: true, description: The application date of the check that decided the promise; null while it is open }
-        issueId: { type: string, nullable: true, description: "The issue of SCO Issue Management the promise is written into, `id` of `GET /issues`" }
+        issueId: { type: string, nullable: true, description: "The issue of SCO Issue Management the promise is written into, `id` of `GET /issues`. Null for a promise for the committed day of its truck or an earlier one, when no issue about the truck or the supplier was open: such a promise opens none" }
         source: { type: string, enum: [desk, supplier], description: "desk: the warehouse manager wrote down what he heard on the phone. supplier: the supplier answered a question of the desk himself (`GET /supplier-requests`). In every answer; not in `required` because the first example is older than it is" }
         lines:
           type: array
@@ -8708,7 +9148,7 @@ components:
               committedDeliveryDate: { type: string, format: date, nullable: true, description: The day the truck was promised for by the order }
               pastDue: { type: boolean, description: The committed date has already passed }
               lateChancePct: { type: integer, nullable: true, description: "Chance of arriving after the committed date from the late-delivery model, 0 to 100. Null when pastDue or when the model is not trained" }
-              likelyLate: { type: boolean, nullable: true, description: "True when pastDue or when the chance is 50 or more, null when the model is not trained" }
+              likelyLate: { type: boolean, nullable: true, description: "True when pastDue or when the chance is `thresholds.lateChancePct` of `GET /alerts/settings` or more (50 unless changed), null when the model is not trained" }
               lines:
                 type: array
                 items:
@@ -9019,7 +9459,7 @@ components:
         id: { type: string, description: "uid of the SCO issue: a GUID for an issue SCO raised from a KPI, `ISS-<number>` for one logged with `POST /issues`" }
         title: { type: string, description: "What the issue is about. For an issue from a KPI the desk writes it from the record: the lot, the supplier, the day." }
         source: { $ref: "#/components/schemas/IssueSource" }
-        sourceLabel: { type: string, description: "Supplier KPI, Expiry rule, Humidity, Basket at risk or Logged by Sam" }
+        sourceLabel: { type: string, description: "Supplier KPI, Expiry rule, Humidity, Basket at risk or Logged by Sam. \"Supplier promise\" for an issue with the source `supplier` that no KPI raised and that the desk opened for a promise of a supplier (`POST /suppliers/{id}/promises`)", example: Supplier promise }
         severity: { $ref: "#/components/schemas/Severity" }
         status: { type: string, enum: [open, closed] }
         createdAt: { type: string, format: date-time, description: When SCO stored the issue (UTC of the server clock) }
@@ -9086,9 +9526,16 @@ components:
             `request.answered`: the supplier answered in time and no call is needed,
             the title says what: "Harvest Hollow Nut Co. answered: the truck due Dec
             16 arrives on Dec 17. No call needed."
-            `request.escalated`: the question settled nothing and the warehouse
-            manager has a task to call; followed by a `task.opened` and, the first
-            time for a truck, an `alert.raised`.
+            `request.escalated`: the question settled nothing, baskets wait for
+            the truck and the warehouse manager has a task to call; followed by a
+            `task.opened` and, the first time for a truck, an `alert.raised`.
+            `request.noCall`: the question settled nothing and no basket waits for
+            the truck, so nobody has to call: no task and no alert follow, as `{
+            id: 26, at: "2026-12-14T13:40:10Z", type: request.noCall, title:
+            "Golden Oven Bakery: no answer to the question of the desk about the
+            truck due Dec 7, no basket waits for it. No call needed.", target:
+            suppliers, params: { supplier: SUP-0002, shipment:
+            a9666c60-74c4-42e7-b14b-50ac26084815, request: 3 } }`.
             `promise.kept`: the truck a supplier promised on the phone arrived by the
             promised day (`POST /suppliers/{id}/promises`), one event per promise,
             as `{ id: 47, at: "2026-12-13T15:30:15Z", type: promise.kept, title:
@@ -9107,11 +9554,18 @@ components:
             SUP-0001, shipment: feed-20261212-ss-026, alert: 97 } }`. A broken promise
             is an alert too, so its `promise.broken` is followed by an `alert.raised`
             with the same title.
+            `alert.noLongerTrue`: the desk found an alert no longer true (damp days
+            that a later forecast or a moved threshold takes back, `noLongerTrue` in
+            `GET /alerts`), one event per alert, with the target of the alert and
+            its id in `params.alert`, as `{ id: 68, at: "2026-12-16T15:34:19Z", type:
+            alert.noLongerTrue, title: "No longer true: Damp air ahead: humidity 82%
+            Monday and 91% Tuesday, above the 80% threshold", target: humidity,
+            params: { alert: 1 } }`. Read the alerts again: `unread` went down.
             `night.report`: a run of the night shift added to its journal (`GET
             /night`), one event per such run, as `{ type: night.report, title:
             "Night shift: the desk did 1 thing itself, 7 things wait for a signature.",
             target: today, params: { night: "2026-12-14" } }`.
-          enum: [issue.opened, issue.closed, lots.writtenOff, delivery.late, task.opened, task.done, request.sent, request.answered, request.escalated, promise.kept, promise.broken, alert.raised, night.report]
+          enum: [issue.opened, issue.closed, lots.writtenOff, delivery.late, task.opened, task.done, request.sent, request.answered, request.escalated, request.noCall, promise.kept, promise.broken, alert.raised, alert.noLongerTrue, night.report]
         title: { type: string, description: One line for the person at the desk }
         target: { $ref: "#/components/schemas/Screen" }
         params:
@@ -9123,7 +9577,7 @@ components:
             basket: { type: string }
             issue: { type: string }
             shipment: { type: string, description: "With `alert.raised` about a truck: the shipment, as in `GET /shipments/{id}/delay`" }
-            alert: { type: integer, description: "With `alert.raised`: the id of the alert in `GET /alerts`" }
+            alert: { type: integer, description: "With `alert.raised` and `alert.noLongerTrue`: the id of the alert in `GET /alerts`" }
             task: { type: integer, description: "With `task.opened` and `task.done`: the id of the task in `GET /tasks`" }
             request: { type: integer, description: "With the `request.` events: the id of the question in `GET /supplier-requests`" }
             night: { type: string, format: date, description: "With `night.report`: the night, as in `GET /night?night=`" }
@@ -9133,7 +9587,7 @@ components:
       required: [today, unread, total, alerts]
       properties:
         today: { type: string, format: date, description: The application date }
-        unread: { type: integer, description: "Unread alerts of the desk, whatever the filters: the number for the bell" }
+        unread: { type: integer, description: "Unread alerts of the desk, whatever the filters: the number for the bell. An alert that is no longer true is not counted" }
         total: { type: integer, description: "Alerts of the desk, whatever the filters" }
         alerts:
           type: array
@@ -9141,7 +9595,7 @@ components:
 
     Alert:
       type: object
-      required: [id, at, raisedOn, kind, severity, title, text, target, params, impact, read, readAt, delivery]
+      required: [id, at, raisedOn, kind, severity, title, text, target, params, impact, read, readAt, noLongerTrue, delivery]
       properties:
         id: { type: integer, description: Grows with every alert }
         at: { type: string, format: date-time, description: "When it was raised: server time, UTC" }
@@ -9183,8 +9637,21 @@ components:
             air: a safety line, without a figure. Null when there is no honest
             figure: a promise broken by a truck that has arrived, a lot of a part no
             basket of the plan uses.
-        read: { type: boolean }
-        readAt: { type: string, format: date-time, nullable: true, description: "When it was marked as read, UTC. Null while unread" }
+        read: { type: boolean, description: "True when somebody marked it as read, and for an alert that is no longer true: it asks for no look" }
+        readAt: { type: string, format: date-time, nullable: true, description: "When it was marked as read, UTC. Null while nobody marked it, also for an alert that is no longer true" }
+        noLongerTrue:
+          type: object
+          nullable: true
+          description: >-
+            Null while the alert holds. Otherwise the desk found it no longer true,
+            when and why: an alert about damp air whose days a later forecast or a
+            moved threshold leaves not above the threshold, or whose days have
+            passed. Show such an alert as taken back, with the reason; its title and
+            text stay as they were raised. The server always sends the field.
+          required: [at, reason]
+          properties:
+            at: { type: string, format: date-time, description: "When the desk found it: server time, UTC" }
+            reason: { type: string, description: "One sentence with the figures, as \"The forecast of Dec 16 has 78% for Monday and 80% for Tuesday, not above the 80% threshold.\" or \"Dec 14 and Dec 15 have passed.\"" }
         delivery:
           type: object
           description: >-
@@ -9206,7 +9673,7 @@ components:
           type: object
           required: [lateChancePct, humidityPct, shipWindowDays]
           properties:
-            lateChancePct: { type: integer, minimum: 1, maximum: 100, description: "A truck on the road alerts when the late-delivery model gives it this chance or more. 50 unless changed: the line of `likelyLate` in `GET /shipments/inbound`" }
+            lateChancePct: { type: integer, minimum: 1, maximum: 100, description: "The one line of \"likely late\": a truck on the road alerts when the late-delivery model gives it this chance or more, and the same line decides what the screens call likely late (`likelyLate` in `GET /shipments/inbound`, the call sheet, `GET /suppliers`, `GET /advent`, the baskets and the price of a delay). 50 unless changed, which is the line of the model itself" }
             humidityPct: { type: integer, minimum: 40, maximum: 100, description: "Forecast days above it alert. The humidity threshold of the desk, as in `GET /humidity`" }
             shipWindowDays: { type: integer, description: "A lot alerts when it is fewer than this many days from its date. The rule of the Lots screen; not changed here" }
         channels:
@@ -9355,7 +9822,7 @@ components:
 
     ModelAccuracy:
       type: object
-      required: [today, weeks, period, delivered, likelyLatePct, enough, reason, basis, overall, called, notCalled, bands, summary, model]
+      required: [today, weeks, period, delivered, likelyLatePct, deskLikelyLatePct, enough, reason, basis, overall, called, notCalled, bands, summary, model]
       properties:
         today: { type: string, format: date }
         weeks: { type: integer, description: "The period asked for, weeks" }
@@ -9366,7 +9833,8 @@ components:
             from: { type: string, format: date }
             to: { type: string, format: date, description: "Today" }
         delivered: { type: integer, description: "Supply deliveries that arrived in the period, compared or not" }
-        likelyLatePct: { type: integer, description: "A delivery is called likely late at this chance or more, percent" }
+        likelyLatePct: { type: integer, description: "A delivery is called likely late at this chance or more, percent: the line of the model itself, which this measurement always uses" }
+        deskLikelyLatePct: { type: integer, description: "The line the screens and the alerts use now, `thresholds.lateChancePct` of `GET /alerts/settings`. Equal to `likelyLatePct` unless the setting was changed", example: 50 }
         enough: { type: boolean, description: "false when too few deliveries can be compared honestly: then there are no figures" }
         reason: { type: string, nullable: true, description: "Why there are no figures, in words. null when enough is true" }
         basis: { $ref: "#/components/schemas/ModelAccuracyBasis" }
@@ -9705,7 +10173,7 @@ components:
             late: { type: integer, nullable: true, description: "Past days and today only: arrived after this day" }
             missing: { type: integer, nullable: true, description: "Past days and today only: committed for this day and still not delivered" }
             topSupplier: { type: string, nullable: true, description: Supplier with the most shipments due this day }
-            likelyLate: { type: integer, nullable: true, description: "Today and future days: shipments still on the road with an even or worse chance of being late, from the model. null on past days and when there is no model" }
+            likelyLate: { type: integer, nullable: true, description: "Today and future days: shipments still on the road that the model gives the chance of `thresholds.lateChancePct` of `GET /alerts/settings` or more of being late (50 unless changed). null on past days and when there is no model" }
         storeOrders:
           type: object
           required: [shipping, value, currency]

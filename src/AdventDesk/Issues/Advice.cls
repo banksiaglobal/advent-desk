@@ -104,7 +104,7 @@ ClassMethod Basket(productId As %String, Output advice) As %Boolean
         set committedH = $listget(trucks(n), 3)
         if (committedH '= "") && (committedH < board("today")) set pastDue = pastDue + 1 continue
         set chance = ##class(AdventDesk.ML.LateDelivery).ChancePct($listget(trucks(n), 1))
-        if (chance '= "") && (chance >= ##class(AdventDesk.ML.LateDelivery).#LIKELYLATEPCT) set likelyLate = likelyLate + 1
+        if (chance '= "") && (chance >= ##class(AdventDesk.ML.LateDelivery).LikelyLatePct()) set likelyLate = likelyLate + 1
     }
     set truckText = $select(count = 1: "1 truck", 1: count_" trucks")
     // Who else needs the part
@@ -205,7 +205,44 @@ ClassMethod ExpiredLots(Output advice) As %Boolean
     quit 1
 }
 
-/// A supplier, by its deliveries in the reported week
+/// "Order Dark Chocolate Santas urgently from Golden Oven Bakery.", when a part is
+/// short: the part of the board of AdventDesk.Core.Baskets that misses the most
+/// units even with every truck on the road, and a supplier that delivers that
+/// part (it has shipped it before) other than the one the advice is about. Of
+/// those, the one that did best in the reported days when it is judged by them
+/// (AdventDesk.API.Suppliers.Judged()), else the one with the best record over
+/// all its deliveries. "" when no part is short, or nobody else delivers it:
+/// nothing is to be ordered urgently then, and the advice does not say so.
+/// stats is AdventDesk.API.Suppliers.Collect().
+ClassMethod UrgentOrder(supplierId As %String, ByRef stats) As %String
+{
+    do ##class(AdventDesk.Core.Baskets).Board(.board)
+    set part = "", worst = "", most = 0
+    for {
+        set part = $order(board("part", part))
+        quit:part=""
+        continue:$get(board("part", part, "status"))'="short"
+        set missing = board("part", part, "needed") - board("part", part, "onShelf") - board("part", part, "onRoad")
+        if missing > most set most = missing, worst = part
+    }
+    if worst = "" quit ""
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT DISTINCT s.supplierId FROM SC_Data.SupplyShipmentLine l JOIN SC_Data.SupplyShipment s ON s.uid = l.supplyShipmentId WHERE l.productId = ? ORDER BY s.supplierId", worst)
+    if rs.%SQLCODE < 0 quit ""
+    set best = "", bestKey = ""
+    while rs.%Next() {
+        set other = rs.%Get("supplierId")
+        continue:(other="")||($zconvert(other, "U")=$zconvert(supplierId, "U"))
+        set deliveries = +$get(stats(other, "deliveries")), weekDeliveries = +$get(stats(other, "weekDeliveries"))
+        // Judged by the reported days first, then by the whole record, then one that has delivered nothing yet
+        set key = $select(##class(AdventDesk.API.Suppliers).Judged(weekDeliveries): 2 + (+$get(stats(other, "weekOnTime")) / weekDeliveries), deliveries > 0: +$get(stats(other, "onTime")) / deliveries, 1: -1)
+        if (best = "") || (key > bestKey) set best = other, bestKey = key
+    }
+    if best = "" quit ""
+    quit "Order "_##class(AdventDesk.API.Today).PlainName(board("part", worst, "name"))_" urgently from "_..Name("SC_Data.Supplier", best)_"."
+}
+
+/// A supplier, by its deliveries in the reported days (the last 7), when they
+/// are enough to judge it by (AdventDesk.API.Suppliers.Judged())
 ClassMethod Supplier(supplierId As %String, Output advice) As %Boolean
 {
     kill advice
@@ -222,19 +259,20 @@ ClassMethod Supplier(supplierId As %String, Output advice) As %Boolean
     set inbound = +$get(stats(supplierId, "inbound")), overdue = +$get(stats(supplierId, "overdue"))
     set late = +$get(stats(supplierId, "late"))
 
-    if weekDeliveries > 0 {
+    set judged = ##class(AdventDesk.API.Suppliers).Judged(weekDeliveries)
+    if judged {
         set advice("title") = name_": "_weekOnTime_" of "_weekDeliveries_" deliveries on time, "_weekLabel
     } else {
         set advice("title") = name_": "_..Count(onTime)_" of "_..Count(deliveries)_" deliveries on time so far"
     }
 
-    // Who did best in the same week: every supplier of the dataset ships every part
-    set best = "", bestPct = $select(weekDeliveries > 0: weekOnTime / weekDeliveries, 1: -1)
+    // Who did best in the same days: every supplier of the dataset ships every part
+    set best = "", bestPct = $select(judged: weekOnTime / weekDeliveries, 1: -1)
     set other = ""
     for {
         set other = $order(stats(other))
         quit:other=""
-        continue:(other="total")||(other=supplierId)||(+$get(stats(other, "weekDeliveries"))=0)
+        continue:(other="total")||(other=supplierId)||'##class(AdventDesk.API.Suppliers).Judged(+$get(stats(other, "weekDeliveries")))
         set pct = +$get(stats(other, "weekOnTime")) / stats(other, "weekDeliveries")
         if pct > bestPct set best = other, bestPct = pct
     }
@@ -251,10 +289,11 @@ ClassMethod Supplier(supplierId As %String, Output advice) As %Boolean
     } elseif standing("open") > 0 {
         set first = name_" promised "_$select(standing("open") = 1: "a truck for ", 1: standing("open")_" trucks, the first for ")_##class(AdventDesk.Core.Dates).ShortLabel(standing("nextDay"))_". Check on "_##class(AdventDesk.Core.Dates).ShortLabel(standing("nextDay") + 1)_"."
     }
-    set advice("recommendation") = ..Fit(first, $select(best = "": "", 1: "Order urgent parts from "_..Name("SC_Data.Supplier", best)_"."))
+    // An urgent order is advice only when a part is short (UrgentOrder())
+    set advice("recommendation") = ..Fit(first, ..UrgentOrder(supplierId, .stats))
 
-    set cause = name_" delivered "_weekOnTime_" of "_weekDeliveries_" shipments on time in the week of "_weekLabel
-    if weekDeliveries > 0 set cause = cause_" ("_##class(AdventDesk.Core.Dates).Pct(weekOnTime, weekDeliveries)_"%)"
+    set cause = name_" delivered "_weekOnTime_" of "_weekDeliveries_" shipments on time "_$get(stats("weekName"), "in the last 7 days")_", "_weekLabel
+    if weekDeliveries > 0 set cause = cause_" ("_##class(AdventDesk.Core.Dates).Pct(weekOnTime, weekDeliveries)_"%"_$select(judged: "", 1: ", too few deliveries to judge by")_")"
     set cause = cause_", against "_##class(AdventDesk.Core.Dates).Pct(onTime, deliveries)_"% of "_..Count(deliveries)_" deliveries over the whole history."
     if late > 0 set cause = cause_" A late delivery is "_$fnumber(+$get(stats(supplierId, "lateDays")) / late, "", 1)_" days late on average."
     set advice("cause") = ..Cut(cause)
@@ -262,7 +301,7 @@ ClassMethod Supplier(supplierId As %String, Output advice) As %Boolean
     set impact = inbound_" shipment"_$select(inbound = 1: " is", 1: "s are")_" on the road, "_overdue_" past due"
     if $get(stats("scored")) set impact = impact_", "_(+$get(stats(supplierId, "likelyLate")))_" likely to be late by the late-delivery model"
     set impact = impact_". "_(+$get(stats(supplierId, "openOrders")))_" purchase orders are open."
-    if best '= "" set impact = impact_" "_..Name("SC_Data.Supplier", best)_" did best that week: "_##class(AdventDesk.Core.Dates).Pct(+$get(stats(best, "weekOnTime")), stats(best, "weekDeliveries"))_"% on time."
+    if best '= "" set impact = impact_" "_..Name("SC_Data.Supplier", best)_" did best in those days: "_##class(AdventDesk.Core.Dates).Pct(+$get(stats(best, "weekOnTime")), stats(best, "weekDeliveries"))_"% on time."
     if (standing("open") + standing("kept") + standing("broken")) > 0 set impact = impact_" Promises on the phone: "_##class(AdventDesk.Core.Promises).Record(.standing)
     set advice("impact") = ..Cut(impact)
     quit 1

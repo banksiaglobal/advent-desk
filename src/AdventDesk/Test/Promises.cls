@@ -49,17 +49,20 @@ Method TestPromiseAndIssue()
     set (first, second, issue) = ""
     set todayH = ##class(AdventDesk.Config).TodayH(), today = ##class(AdventDesk.Config).Today()
     try {
-        // A supplier with two trucks on the road and no open issue about it
+        // A supplier with two trucks on the road, one of them due by today, and no open issue about it:
+        // a promise for tomorrow is for a later day than the committed one then, and opens an issue
         set supplier = ""
         set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT supplierId FROM SC_Data.SupplyShipment WHERE status = 'Shipped' GROUP BY supplierId HAVING COUNT(*) >= 2 ORDER BY supplierId")
         while rs.%Next() {
             continue:##class(AdventDesk.Issues.Sco).OpenAbout("Supplier", rs.%Get("supplierId"), "supplier")'=""
+            set due = ##class(AdventDesk.Core.Dates).ToH(..Text("SELECT TOP 1 committedTimeOfArrival FROM SC_Data.SupplyShipment WHERE status = 'Shipped' AND supplierId = ? AND committedTimeOfArrival IS NOT NULL ORDER BY committedTimeOfArrival, uid", rs.%Get("supplierId")))
+            continue:(due="")||(due>todayH)
             set supplier = rs.%Get("supplierId")
             quit
         }
         if '$$$AssertNotEquals(supplier, "", "a supplier with two trucks on the road and no open issue: "_supplier) quit
         set name = ##class(AdventDesk.Core.Promises).SupplierName(supplier)
-        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 2 uid, committedTimeOfArrival FROM SC_Data.SupplyShipment WHERE status = 'Shipped' AND supplierId = ? ORDER BY uid", supplier)
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 2 uid, committedTimeOfArrival FROM SC_Data.SupplyShipment WHERE status = 'Shipped' AND supplierId = ? AND committedTimeOfArrival IS NOT NULL ORDER BY committedTimeOfArrival, uid", supplier)
         do rs.%Next() set truck = rs.%Get("uid"), committedH = ##class(AdventDesk.Core.Dates).ToH(rs.%Get("committedTimeOfArrival"))
         do rs.%Next() set other = rs.%Get("uid")
         set issuesBefore = ..Number("SELECT COUNT(*) FROM SC_Data.Issue")
@@ -77,6 +80,7 @@ Method TestPromiseAndIssue()
         do $$$AssertTrue((first > 0) && (issue ? 1"ISS-"1.N), "is written down as "_first_" and into the new issue "_issue)
         do $$$AssertEquals(..Number("SELECT COUNT(*) FROM SC_Data.Issue"), issuesBefore + 1, "one issue more")
         set body = ##class(AdventDesk.API.Issues).IssueBody(issue)
+        do $$$AssertEquals(body.sourceLabel, "Supplier promise", "the issue says that a promise opened it, not a KPI")
         do $$$AssertEquals(body.title_"|"_body.source_"|"_body.severity_"|"_body.status_"|"_body.impactedObjectType_"|"_body.impactedObjectId, ##class(AdventDesk.Core.Promises).IssueTitle(name, committedH, todayH + 1)_"|supplier|medium|open|Supplier|"_supplier, "the issue says who promised what, and is about the supplier")
         do $$$AssertEquals(##class(AdventDesk.Issues.Sco).OpenAbout("Supplier", supplier, "supplier"), issue, "it is the open issue about the supplier now")
         do ##class(AdventDesk.Data.Promise).Row(first, .row)
@@ -182,6 +186,69 @@ Method TestPromiseAndIssue()
     }
 }
 
+/// A promise for the committed day of its truck is written down and checked like
+/// any other and opens no issue: a truck that is promised on time is nothing to
+/// act on. The same truck promised for a later day opens one.
+Method TestOnTimePromise()
+{
+    set (promise, later, issue, truck) = ""
+    set todayH = ##class(AdventDesk.Config).TodayH()
+    set promises = "AdventDesk.Core.Promises"
+    do $$$AssertEquals($classmethod(promises, "OnTime", "2026-12-16", "2026-12-16")_$classmethod(promises, "OnTime", "2026-12-15", "2026-12-16")_$classmethod(promises, "OnTime", "2026-12-17", "2026-12-16")_$classmethod(promises, "OnTime", "2026-12-17", ""), "1100", "on time: the committed day or an earlier one; a truck without a committed day has none")
+    try {
+        // A truck that is not due yet, with no open issue about it or its supplier and no open promise
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, supplierId, committedTimeOfArrival FROM SC_Data.SupplyShipment WHERE status = 'Shipped' AND committedTimeOfArrival IS NOT NULL ORDER BY committedTimeOfArrival DESC, uid")
+        while rs.%Next() {
+            set committedH = ##class(AdventDesk.Core.Dates).ToH(rs.%Get("committedTimeOfArrival"))
+            quit:committedH<=todayH
+            continue:##class(AdventDesk.Issues.Sco).OpenAbout("Supplier", rs.%Get("supplierId"), "supplier")'=""
+            continue:##class(AdventDesk.Issues.Sco).OpenAbout("SupplyShipment", rs.%Get("uid"))'=""
+            continue:##class(AdventDesk.Data.Promise).OpenFor(rs.%Get("uid"))
+            set truck = rs.%Get("uid"), supplier = rs.%Get("supplierId")
+            quit
+        }
+        if truck = "" {
+            do $$$AssertTrue(1, "no truck that is not due yet and has nothing open about it")
+            quit
+        }
+        set issuesBefore = ..Number("SELECT COUNT(*) FROM SC_Data.Issue")
+        do $$$AssertStatusOK($classmethod(promises, "Make", supplier, truck, committedH, "Unit test: on time", "unit test", .promise, .issue, 0), "a promise for the committed day")
+        do $$$AssertTrue((promise > 0) && (issue = ""), "is written down as "_promise_" and into no issue")
+        do $$$AssertEquals(..Number("SELECT COUNT(*) FROM SC_Data.Issue"), issuesBefore, "SCO has no issue more")
+        do ##class(AdventDesk.Data.Promise).Row(promise, .row)
+        do $$$AssertEquals($list(row, 10)_"|"_$list(row, 12)_"|"_$list(row, 13), "open||0", "it is open, with no issue")
+        do $$$AssertEquals(##class(AdventDesk.Data.Promise).OpenFor(truck), promise, "it is the open promise of the truck")
+        set listed = ##class(AdventDesk.API.Promises).ListBody(supplier).promises.%Get(0)
+        do $$$AssertEquals(listed.id_"|"_listed.status_"|"_listed.%GetTypeOf("issueId"), promise_"|open|null", "GET /suppliers/{id}/promises has it, without an issue")
+
+        // The daily check looks at it and still opens nothing; the day after the promised one it is broken
+        do $$$AssertStatusOK($classmethod(promises, "Check", .report, 0), "the daily check")
+        do $$$AssertTrue((report.checked >= 1) && (report.issuesOpened = 0), "looks at it and opens no issue: "_report.%ToJSON())
+        do $$$AssertEquals(..Number("SELECT COUNT(*) FROM SC_Data.Issue"), issuesBefore, "still none")
+        do $classmethod(promises, "State", row, committedH + 1, .state)
+        do $$$AssertEquals(state("status"), "broken", "the day after, with the truck not here, it is broken like any other")
+
+        // The same truck promised for a later day is something to act on
+        do $$$AssertStatusOK(##class(AdventDesk.Data.Promise).Forget(promise), "the promise is taken out")
+        set promise = ""
+        do $$$AssertStatusOK($classmethod(promises, "Make", supplier, truck, committedH + 1, "Unit test: a day late", "unit test", .later, .issue, 0), "a promise for the day after the committed one")
+        do $$$AssertTrue((later > 0) && (issue ? 1"ISS-"1.N), "opens the issue "_issue)
+        set body = ##class(AdventDesk.API.Issues).IssueBody(issue)
+        do $$$AssertEquals(body.source_"|"_body.sourceLabel_"|"_body.%GetTypeOf("kpi"), "supplier|Supplier promise|null", "which says that a promise opened it")
+        do $$$AssertEquals(##class(AdventDesk.API.Issues).SourceLabel("supplier")_"|"_##class(AdventDesk.API.Issues).SourceLabel("supplier", "SuppliersOnNaughtyList", issue), "Supplier KPI|Supplier KPI", "an issue a KPI raised keeps its label")
+    } catch ex {
+        do $$$AssertStatusOK(ex.AsStatus(), "no error on the way")
+    }
+    for each = promise, later {
+        if each do ##class(AdventDesk.Alerts.Rules).Forget("promise|"_each)
+        if each do $$$AssertStatusOK(##class(AdventDesk.Data.Promise).Forget(each), "the test promise "_each_" is taken out")
+    }
+    if issue '= "" {
+        do ##class(AdventDesk.Data.Event).Forget("issue|"_issue)
+        do $$$AssertStatusOK(##class(AdventDesk.Issues.Sco).Delete(issue), "the test issue "_issue_" is deleted")
+    }
+}
+
 /// The daily check on trucks that have arrived: a promise for the day of arrival
 /// is kept, one for the day before is broken; each is told once, and the issue
 /// that was opened for them is closed when every promised truck is here
@@ -211,7 +278,10 @@ Method TestKeptAndBroken()
         set issue = ""
         do $$$AssertStatusOK(##class(AdventDesk.Core.Promises).Make(supplier, truck(1), arrived(1), "Unit test: kept", "unit test", .kept, .issue, 0), "a promise for the day its truck arrived")
         do $$$AssertStatusOK(##class(AdventDesk.Core.Promises).Make(supplier, truck(2), arrived(2) - 1, "Unit test: broken", "unit test", .broken, .same, 0), "a promise for the day before its truck arrived")
-        do $$$AssertTrue((issue '= "") && (same = issue), "both are written into the issue "_issue_" that the first opened")
+        // A promise for the committed day or earlier opens no issue by itself, so on data
+        // where the first truck came on time the issue is the one the broken promise opens
+        do $$$AssertTrue((same '= "") && ((issue = same) || (issue = "")), "both stand under one issue, "_same_": the first opens it unless it promised the truck on time, then the broken one does")
+        set alone = (issue = ""), issue = same
         set abouts = $listbuild("promise|"_kept, "promise|"_broken)
 
         // Before the check they are open in the store; the answer says how they stand
@@ -238,9 +308,11 @@ Method TestKeptAndBroken()
         do $$$AssertTrue($listfind(told, "promise.broken|"_##class(AdventDesk.Core.Promises).EventTitle("broken", name, arrived(2) - 1, arrived(2))_"|suppliers|"_supplier) > 0, "promise.broken, leading to the supplier")
 
         // The issue: every promised truck is here, nothing is left to do
+        // Under the issue stand both promises, or the broken one alone when the first opened none
+        set verdict = ##class(AdventDesk.Core.Promises).Verdict("broken", arrived(2) - 1, arrived(2), todayH)
         do $$$AssertEquals(report.issuesClosed, 1, "the issue the promises opened is closed")
         do $$$AssertEquals(##class(AdventDesk.Issues.Sco).Status(issue), "closed", "in SCO too")
-        do $$$AssertEquals(..Text("SELECT resolutionNote || '|' || resolutionUser FROM SC_Data.Issue WHERE uid = ?", issue), "Every promised truck is here: 1 of 2 promises kept.|"_##class(AdventDesk.Issues.Sco).#DESK, "with how it ended, closed by the desk itself")
+        do $$$AssertEquals(..Text("SELECT resolutionNote || '|' || resolutionUser FROM SC_Data.Issue WHERE uid = ?", issue), $select(alone: "Promise "_$zconvert($extract(verdict), "L")_$extract(verdict, 2, *), 1: "Every promised truck is here: 1 of 2 promises kept.")_"|"_##class(AdventDesk.Issues.Sco).#DESK, "with how it ended, closed by the desk itself")
 
         // The answers after the check
         set list = ##class(AdventDesk.API.Promises).ListBody(supplier)

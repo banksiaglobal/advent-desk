@@ -64,6 +64,9 @@ ClassMethod State(row As %List, todayH As %Integer, Output state)
 /// the truck or its supplier when there is one, into a new issue otherwise. The issue gets a
 /// fresh analysis, which names the promise in its recommendation
 /// (AdventDesk.Issues.Advice). id is the promise, issueId the issue.
+/// A promise for the committed day of its truck, or an earlier one, opens no new
+/// issue: a truck that is promised on time is nothing to act on. It is written
+/// down and checked like any other, and issueId is "" unless an issue was open.
 /// The promise is kept also when SCO does not take the issue: issueId is "" then
 /// and the status says why. analyse = 0 leaves the analysis out, for the tests:
 /// the production would answer after a test has taken its issue away.
@@ -81,6 +84,10 @@ ClassMethod Make(supplierId As %String, shipmentId As %String, promisedH As %Int
 
 /// Gives a promise its issue of SCO Issue Management: the open issue about its
 /// truck or about its supplier when there is one, a new issue otherwise.
+/// No new issue is opened for a promise whose day is on or before the committed
+/// day of its truck (OnTime()), unless it is broken by now: the supplier says the
+/// plan holds, and an issue is something to act on. Once such a promise is broken
+/// and its truck is not here, the daily check comes back and it gets its issue.
 ClassMethod Home(id As %Integer, Output issueId As %String) As %Status
 {
     set issueId = ""
@@ -91,6 +98,10 @@ ClassMethod Home(id As %Integer, Output issueId As %String) As %Status
     // The issue of a scenario analysis that still runs is not a home: SCO closes it with the analysis
     if (issueId '= "") && ##class(AdventDesk.Scenario.Desk).Holds(issueId) set issueId = ""
     if issueId = "" set issueId = ##class(AdventDesk.Issues.Sco).OpenAbout("Supplier", supplier, "supplier")
+    if (issueId = "") && ..OnTime($list(row, 4), $list(row, 5)) {
+        do ..State(row, ##class(AdventDesk.Config).TodayH(), .state)
+        if state("status") '= "broken" quit $$$OK
+    }
     if issueId = "" {
         set title = ..IssueTitle(..SupplierName(supplier), ##class(AdventDesk.Core.Dates).ToH($list(row, 5)), ##class(AdventDesk.Core.Dates).ToH($list(row, 4)))
         set sc = ##class(AdventDesk.Issues.Sco).Create(title, "supplier", 3, "Supplier", supplier, .issueId)
@@ -99,6 +110,14 @@ ClassMethod Home(id As %Integer, Output issueId As %String) As %Status
     }
     if issueId '= "" set sc = $system.Status.AppendStatus(sc, ##class(AdventDesk.Data.Promise).SetIssue(id, issueId, opened))
     quit sc
+}
+
+/// Is a promise for the committed day of its truck or an earlier one? Days as
+/// YYYY-MM-DD. A truck without a committed day has nothing to be on time for.
+ClassMethod OnTime(promised As %String, committed As %String) As %Boolean
+{
+    set promisedH = ##class(AdventDesk.Core.Dates).ToH(promised), committedH = ##class(AdventDesk.Core.Dates).ToH(committed)
+    quit (promisedH '= "") && (committedH '= "") && (promisedH <= committedH)
 }
 
 /// The daily look at the promises, called with the daily feed. An open promise
