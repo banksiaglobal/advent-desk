@@ -122,10 +122,13 @@ ClassMethod DayOutlook(date As %String, humidity As %Numeric, scenario As %Strin
     quit ##class(AdventDesk.Weather.Forecast).Outlook(##class(AdventDesk.Core.Dates).ToH(date), humidity, scenario, ##class(AdventDesk.Config).TodayH(), ##class(AdventDesk.Config).HumidityThreshold(), ##class(AdventDesk.Weather.Forecast).Scenario())
 }
 
-/// How a supplier stands in the reported week, by the share of its deliveries of
-/// that week that arrived on time: "Naughty list", "Warning", "Watching",
-/// "On time", or "No deliveries". The same counting as GET /suppliers. It depends
-/// on the date and on the deliveries, so the supplier cube is built again every night.
+/// How a supplier stands in the reported days (the last 7, AdventDesk.Core.Dates.
+/// ReportWeek()), by the share of its deliveries of those days that arrived on
+/// time: "Naughty list", "Warning", "Watching", "On time", "Too few deliveries"
+/// for a supplier with fewer deliveries in them than it takes to judge it
+/// (AdventDesk.API.Suppliers.Judged()), or "No deliveries". The same counting and
+/// the same rule as GET /suppliers. It depends on the date and on the deliveries,
+/// so the supplier cube is built again every night.
 ClassMethod SupplierWeek(supplierId As %String) As %String
 {
     do ##class(AdventDesk.Core.Dates).ReportWeek(##class(AdventDesk.Config).TodayH(), .weekStart, .weekEnd)
@@ -139,6 +142,7 @@ ClassMethod SupplierWeek(supplierId As %String) As %String
         if arrived <= committed set onTime = onTime + 1
     }
     if deliveries = 0 quit "No deliveries"
+    if '##class(AdventDesk.API.Suppliers).Judged(deliveries) quit "Too few deliveries"
     set pct = ##class(AdventDesk.Core.Dates).Pct(onTime, deliveries)
     if ##class(AdventDesk.API.Suppliers).Naughty(deliveries, pct) quit "Naughty list"
     quit $case(##class(AdventDesk.Config).RateHigh(pct, ##class(AdventDesk.Config).SupplierWatchingPct(), ##class(AdventDesk.Config).SupplierWarningPct()), "warning": "Warning", "watching": "Watching", : "On time")

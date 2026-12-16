@@ -39,8 +39,11 @@ info:
       not switched and SCO raises no issue. The coupon `HUM` then comes from SQL,
       the brief is the template (`reason: preview`), and `POST` and `PUT` with
       `scenario` answer 400.
-    - "The week" of the supplier numbers runs from Monday to the application date.
-      On a Monday it is the whole previous week (`week.name` is then `last week`).
+    - "The week" of the supplier numbers is the last 7 days up to and including the
+      application date, on every day of the week (`week.name` is `in the last 7
+      days`). A supplier is judged by those days only when it delivered at least 3
+      times in them (`weekJudged`): with fewer its status comes from all its
+      deliveries, and it is not on the naughty list.
     - `source` on a number says where it comes from: `sco-kpi` (SCO Business KPI API),
       `sql` (query over `SC_Data`), `model` (late-delivery model), `weather` (Open-Meteo).
     - Errors use the `Error` schema with a 4xx or 5xx status.
@@ -72,8 +75,8 @@ info:
       change may take several seconds, so ask for it apart from `/today`.
     - `/issues` are the issues of SCO Issue Management. SCO raises one for every record
       behind an issue KPI: an expired lot with stock (`InventoryExpired`), a damp day of
-      the forecast (`HumidityDampDays`), a supplier with under 10% of the week's
-      deliveries on time (`SuppliersOnNaughtyList`), a basket that is short even if
+      the forecast (`HumidityDampDays`), a supplier with under 10% of its deliveries
+      of the last 7 days on time, of at least 3 (`SuppliersOnNaughtyList`), a basket that is short even if
       every truck arrives (`BasketsShort`). When the record stops matching (the
       lot is written off, the threshold moves) SCO closes the issue by itself; when it
       matches again the issue is open again. The `recommendation` is written by a process
@@ -248,7 +251,7 @@ paths:
                     daysToChristmasEve: 13
                     coupons:
                       - { code: BSK, label: Baskets at risk by Dec 24, value: 6, total: 8, unit: count, display: "6 / 8", note: 2 short even if every truck arrives, status: warning, target: baskets, source: sql }
-                      - { code: SUP, label: Suppliers on time, value: 59.6, unit: percent, display: "59.6%", note: "only 20.3% in Dec 7–11", status: watching, target: suppliers, source: sco-kpi, kpi: SupplierOnTimeDelivery }
+                      - { code: SUP, label: Suppliers on time, value: 59.6, unit: percent, display: "59.6%", note: "only 34.6% in Dec 5–11", status: watching, target: suppliers, source: sco-kpi, kpi: SupplierOnTimeDelivery }
                       - { code: LOT, label: Lots expiring in 3 weeks, value: 51, total: 120, unit: count, display: "51 / 120", note: "61,189 units can't ship, $317,034 of stock", status: watching, target: lots, source: sco-kpi, kpi: InventoryExpiringSoon, stock: { value: 317033.5, currency: USD, units: 61189, unpricedUnits: 0, display: "$317,034 of stock", summary: "$317,034 of stock at purchase price: the 61,189 units in lots that can no longer ship.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART003, itemName: "Butter Sugar Cookies (12 ct)", units: 18894, unitCost: 4.25, value: 80299.5 }, { item: PART014, itemName: "Cranberry Granola Bars (6 ct)", units: 10742, unitCost: 3.5, value: 37597 }, { item: PART012, itemName: "Mixed Holiday Nuts (16 oz)", units: 3850, unitCost: 9, value: 34650 }, { item: PART007, itemName: "Milk Chocolate Truffles (12 ct)", units: 2880, unitCost: 8.5, value: 24480 }, { item: PART002, itemName: "Peppermint Bark (8 oz)", units: 3889, unitCost: 6, value: 23334 }, { item: PART006, itemName: Shortbread Tin, units: 2849, unitCost: 7.75, value: 22079.75 }, { item: PART015, itemName: "Chocolate Covered Pretzels (8 oz)", units: 3810, unitCost: 4.75, value: 18097.5 }, { item: PART013, itemName: Caramel Popcorn Tin, units: 2420, unitCost: 6.5, value: 15730 }, { item: PART010, itemName: "Roasted Cinnamon Almonds (8 oz)", units: 2700, unitCost: 5.5, value: 14850 }, { item: PART009, itemName: "Hot Cocoa Mix (6 pk)", units: 3760, unitCost: 3.75, value: 14100 }, { item: PART005, itemName: Gingerbread House Kit, units: 1116, unitCost: 12, value: 13392 }, { item: PART011, itemName: "Honey Roasted Cashews (8 oz)", units: 1659, unitCost: 6.25, value: 10368.75 }, { item: PART016, itemName: "Gift Basket & Wrap Set", units: 2290, unitCost: 3, value: 6870 }, { item: PART008, itemName: Dark Chocolate Santas, units: 240, unitCost: 3.25, value: 780 }, { item: PART004, itemName: "Gingerbread Cookies (10 ct)", units: 90, unitCost: 4.5, value: 405 } ] } }
                       - { code: EXP, label: "Expired, still on shelves", value: 8, unit: count, display: 8 lots, note: "5,091 units to write off", status: warning, target: writeoff, source: sco-kpi, kpi: InventoryExpired }
                       - { code: HUM, label: Dock humidity peak, value: 91, unit: percent, display: "91%", note: "Wed, forecast", status: warning, target: humidity, source: sco-kpi, kpi: WarehouseHumidityHigh }
@@ -258,7 +261,7 @@ paths:
                       - { rank: 1, title: Pack Butter Sugar Cookies from LOT-003-006, why: "Good until Jan 11, 2027. 5 older lots (18,894 units) expire before they could reach a store.", status: watching, target: lots, params: { item: PART003 } }
                       - { rank: 2, title: "Order 1,969 more Dark Chocolate Santas today", why: "Office Party Sharing Tray and Chocolate Deluxe need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278.", status: warning, target: baskets, params: { basket: PROD008 } }
                       - { rank: 3, title: Pull 8 expired lots off the shelves, why: "5,091 units, oldest is Chocolate Covered Pretzels from Nov 21.", status: warning, target: writeoff, params: {} }
-                      - { rank: 4, title: Call North Pole Confections, why: "1 of 20 deliveries on time last week. 13 shipments on the road, about 10 likely late.", status: watching, target: suppliers, params: { supplier: SUP-0001 } }
+                      - { rank: 4, title: Call North Pole Confections, why: "15 of 56 deliveries on time in the last 7 days. 13 shipments on the road, about 10 likely late.", status: watching, target: suppliers, params: { supplier: SUP-0001 } }
                       - { rank: 5, title: Clear the loading dock by Monday evening, why: "Humidity forecast 86% Tuesday and 91% Wednesday. Cookies and candy canes go stale first.", status: warning, target: humidity, params: {} }
                     revenueByBasket:
                       - { productId: PROD007, name: Winter Wonderland Grand Basket, revenue: 79641, currency: USD }
@@ -276,7 +279,7 @@ paths:
                     daysToChristmasEve: 13
                     coupons:
                       - { code: BSK, label: Baskets at risk by Dec 24, value: 6, total: 8, unit: count, display: "6 / 8", note: 2 short even if every truck arrives, status: warning, target: baskets, source: sql }
-                      - { code: SUP, label: Suppliers on time, value: 59.6, unit: percent, display: "59.6%", note: "only 20.3% in Dec 7–11", status: watching, target: suppliers, source: sco-kpi, kpi: SupplierOnTimeDelivery }
+                      - { code: SUP, label: Suppliers on time, value: 59.6, unit: percent, display: "59.6%", note: "only 34.6% in Dec 5–11", status: watching, target: suppliers, source: sco-kpi, kpi: SupplierOnTimeDelivery }
                       - { code: LOT, label: Lots expiring in 3 weeks, value: 51, total: 120, unit: count, display: "51 / 120", note: "61,189 units can't ship, $317,034 of stock", status: watching, target: lots, source: sco-kpi, kpi: InventoryExpiringSoon, stock: { value: 317033.5, currency: USD, units: 61189, unpricedUnits: 0, display: "$317,034 of stock", summary: "$317,034 of stock at purchase price: the 61,189 units in lots that can no longer ship.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART003, itemName: "Butter Sugar Cookies (12 ct)", units: 18894, unitCost: 4.25, value: 80299.5 }, { item: PART014, itemName: "Cranberry Granola Bars (6 ct)", units: 10742, unitCost: 3.5, value: 37597 }, { item: PART012, itemName: "Mixed Holiday Nuts (16 oz)", units: 3850, unitCost: 9, value: 34650 }, { item: PART007, itemName: "Milk Chocolate Truffles (12 ct)", units: 2880, unitCost: 8.5, value: 24480 }, { item: PART002, itemName: "Peppermint Bark (8 oz)", units: 3889, unitCost: 6, value: 23334 }, { item: PART006, itemName: Shortbread Tin, units: 2849, unitCost: 7.75, value: 22079.75 }, { item: PART015, itemName: "Chocolate Covered Pretzels (8 oz)", units: 3810, unitCost: 4.75, value: 18097.5 }, { item: PART013, itemName: Caramel Popcorn Tin, units: 2420, unitCost: 6.5, value: 15730 }, { item: PART010, itemName: "Roasted Cinnamon Almonds (8 oz)", units: 2700, unitCost: 5.5, value: 14850 }, { item: PART009, itemName: "Hot Cocoa Mix (6 pk)", units: 3760, unitCost: 3.75, value: 14100 }, { item: PART005, itemName: Gingerbread House Kit, units: 1116, unitCost: 12, value: 13392 }, { item: PART011, itemName: "Honey Roasted Cashews (8 oz)", units: 1659, unitCost: 6.25, value: 10368.75 }, { item: PART016, itemName: "Gift Basket & Wrap Set", units: 2290, unitCost: 3, value: 6870 }, { item: PART008, itemName: Dark Chocolate Santas, units: 240, unitCost: 3.25, value: 780 }, { item: PART004, itemName: "Gingerbread Cookies (10 ct)", units: 90, unitCost: 4.5, value: 405 } ] } }
                       - { code: EXP, label: "Expired, still on shelves", value: 8, unit: count, display: 8 lots, note: "5,091 units to write off", status: warning, target: writeoff, source: sco-kpi, kpi: InventoryExpired }
                       - { code: HUM, label: Dock humidity peak, value: 93, unit: percent, display: "93%", note: "Thu, storm scenario", status: warning, target: humidity, source: sql }
@@ -286,7 +289,7 @@ paths:
                       - { rank: 1, title: Pack Butter Sugar Cookies from LOT-003-006, why: "Good until Jan 11, 2027. 5 older lots (18,894 units) expire before they could reach a store.", status: watching, target: lots, params: { item: PART003 } }
                       - { rank: 2, title: "Order 1,969 more Dark Chocolate Santas today", why: "Office Party Sharing Tray and Chocolate Deluxe need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278.", status: warning, target: baskets, params: { basket: PROD008 } }
                       - { rank: 3, title: Pull 8 expired lots off the shelves, why: "5,091 units, oldest is Chocolate Covered Pretzels from Nov 21.", status: warning, target: writeoff, params: {} }
-                      - { rank: 4, title: Call North Pole Confections, why: "1 of 20 deliveries on time last week. 13 shipments on the road, about 10 likely late.", status: watching, target: suppliers, params: { supplier: SUP-0001 } }
+                      - { rank: 4, title: Call North Pole Confections, why: "15 of 56 deliveries on time in the last 7 days. 13 shipments on the road, about 10 likely late.", status: watching, target: suppliers, params: { supplier: SUP-0001 } }
                       - { rank: 5, title: Clear the loading dock by Sunday evening, why: "Storm scenario: humidity 82% Monday, 83% Tuesday, 84% Wednesday and 93% Thursday. 12,443 units of soft goods go stale first, Butter Sugar Cookies most of all.", status: warning, target: humidity, params: {} }
                     revenueByBasket:
                       - { productId: PROD007, name: Winter Wonderland Grand Basket, revenue: 79641, currency: USD }
@@ -304,7 +307,7 @@ paths:
                     daysToChristmasEve: 13
                     coupons:
                       - { code: BSK, label: Baskets at risk by Dec 24, value: 6, unit: count, display: "6 / 8", note: "2 short even if every truck arrives", status: warning, target: baskets, source: sql, total: 8 }
-                      - { code: SUP, label: Suppliers on time, value: 59.6, unit: percent, display: "59.6%", note: "only 20.3% in Dec 7–11", status: watching, target: suppliers, source: sco-kpi, kpi: SupplierOnTimeDelivery }
+                      - { code: SUP, label: Suppliers on time, value: 59.6, unit: percent, display: "59.6%", note: "only 34.6% in Dec 5–11", status: watching, target: suppliers, source: sco-kpi, kpi: SupplierOnTimeDelivery }
                       - { code: LOT, label: Lots expiring in 3 weeks, value: 51, unit: count, display: "51 / 120", note: "61,189 units can't ship, $317,034 of stock", status: watching, target: lots, source: sco-kpi, kpi: InventoryExpiringSoon, total: 120, stock: { value: 317033.5, currency: USD, units: 61189, unpricedUnits: 0, display: "$317,034 of stock", summary: "$317,034 of stock at purchase price: the 61,189 units in lots that can no longer ship.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART003, itemName: "Butter Sugar Cookies (12 ct)", units: 18894, unitCost: 4.25, value: 80299.5 }, { item: PART014, itemName: "Cranberry Granola Bars (6 ct)", units: 10742, unitCost: 3.5, value: 37597 }, { item: PART012, itemName: "Mixed Holiday Nuts (16 oz)", units: 3850, unitCost: 9, value: 34650 }, { item: PART007, itemName: "Milk Chocolate Truffles (12 ct)", units: 2880, unitCost: 8.5, value: 24480 }, { item: PART002, itemName: "Peppermint Bark (8 oz)", units: 3889, unitCost: 6, value: 23334 }, { item: PART006, itemName: Shortbread Tin, units: 2849, unitCost: 7.75, value: 22079.75 }, { item: PART015, itemName: "Chocolate Covered Pretzels (8 oz)", units: 3810, unitCost: 4.75, value: 18097.5 }, { item: PART013, itemName: Caramel Popcorn Tin, units: 2420, unitCost: 6.5, value: 15730 }, { item: PART010, itemName: "Roasted Cinnamon Almonds (8 oz)", units: 2700, unitCost: 5.5, value: 14850 }, { item: PART009, itemName: "Hot Cocoa Mix (6 pk)", units: 3760, unitCost: 3.75, value: 14100 }, { item: PART005, itemName: Gingerbread House Kit, units: 1116, unitCost: 12, value: 13392 }, { item: PART011, itemName: "Honey Roasted Cashews (8 oz)", units: 1659, unitCost: 6.25, value: 10368.75 }, { item: PART016, itemName: "Gift Basket & Wrap Set", units: 2290, unitCost: 3, value: 6870 }, { item: PART008, itemName: Dark Chocolate Santas, units: 240, unitCost: 3.25, value: 780 }, { item: PART004, itemName: "Gingerbread Cookies (10 ct)", units: 90, unitCost: 4.5, value: 405 } ] } }
                       - { code: EXP, label: "Expired, still on shelves", value: 8, unit: count, display: "8 lots", note: "5,091 units to write off", status: warning, target: writeoff, source: sco-kpi, kpi: InventoryExpired }
                       - { code: HUM, label: Dock humidity peak, value: 92, unit: percent, display: "92%", note: "Tue, forecast", status: warning, target: humidity, source: sco-kpi, kpi: WarehouseHumidityHigh }
@@ -368,7 +371,7 @@ paths:
                             trucks: []
                       - rank: 4
                         title: Call North Pole Confections
-                        why: "1 of 20 deliveries on time this week. 13 shipments on the road, 3 already past the committed date."
+                        why: "15 of 56 deliveries on time in the last 7 days. 13 shipments on the road, 3 already past the committed date."
                         status: warning
                         target: suppliers
                         params: { supplier: SUP-0001 }
@@ -449,7 +452,7 @@ paths:
                         value: 59.6
                         unit: percent
                         display: "59.6%"
-                        note: "only 20.3% in Dec 7–11"
+                        note: "only 34.6% in Dec 5–11"
                         status: watching
                         target: suppliers
                         source: sco-kpi
@@ -638,7 +641,7 @@ paths:
                             trucks: []
                       - rank: 4
                         title: Call North Pole Confections
-                        why: "1 of 20 deliveries on time this week. 13 shipments on the road, 3 already past the committed date."
+                        why: "15 of 56 deliveries on time in the last 7 days. 13 shipments on the road, 3 already past the committed date."
                         status: warning
                         target: suppliers
                         params: { supplier: SUP-0001 }
@@ -744,9 +747,9 @@ paths:
                 model: claude-opus-5-5
                 sentences:
                   - "With 13 days to Christmas Eve, the shelves need you more than the trucks do today."
-                  - "8 expired lots with 5,091 units are still on the shelves, and suppliers were on time only 20.3% in Dec 7–11."
+                  - "8 expired lots with 5,091 units are still on the shelves, and suppliers were on time only 34.6% in Dec 5–11."
                   - "Pull the 8 expired lots first, then call North Pole Confections."
-                text: "With 13 days to Christmas Eve, the shelves need you more than the trucks do today. 8 expired lots with 5,091 units are still on the shelves, and suppliers were on time only 20.3% in Dec 7–11. Pull the 8 expired lots first, then call North Pole Confections."
+                text: "With 13 days to Christmas Eve, the shelves need you more than the trucks do today. 8 expired lots with 5,091 units are still on the shelves, and suppliers were on time only 34.6% in Dec 5–11. Pull the 8 expired lots first, then call North Pole Confections."
                 checkedNumbers: 6
                 generatedAt: "2026-12-11T07:00:00Z"
                 cached: true
@@ -949,27 +952,27 @@ paths:
                   summary: "The figures of the supply shipments, as the tests of the web interface read them (two of the six suppliers, without the purchase orders)"
                   value:
                     today: "2026-12-11"
-                    week: { from: "2026-12-07", to: "2026-12-11", label: "Dec 7–11", name: this week }
-                    totals: { deliveries: 1667, onTime: 994, onTimePct: 59.6, weekDeliveries: 138, weekOnTime: 28, weekOnTimePct: 20.3 }
+                    week: { from: "2026-12-05", to: "2026-12-11", label: "Dec 5–11", name: in the last 7 days, days: 7, minDeliveries: 3 }
+                    totals: { deliveries: 1667, onTime: 994, onTimePct: 59.6, weekDeliveries: 324, weekOnTime: 112, weekOnTimePct: 34.6 }
                     kpi: { name: SupplierOnTimeDelivery, watchingThreshold: 75, warningThreshold: 50 }
                     suppliers:
-                      - { id: SUP-0001, name: North Pole Confections, deliveries: 304, onTime: 169, onTimePct: 55.6, weekDeliveries: 20, weekOnTime: 1, weekOnTimePct: 5.0, avgDaysLate: 2.5, openOrders: 22, inbound: 13, overdue: 3, likelyLate: 3, status: warning, verdict: Naughty list this week. }
-                      - { id: SUP-0002, name: Golden Oven Bakery, deliveries: 292, onTime: 165, onTimePct: 56.5, weekDeliveries: 28, weekOnTime: 7, weekOnTimePct: 25.0, avgDaysLate: 2.4, openOrders: 20, inbound: 21, overdue: 3, likelyLate: 4, status: warning, verdict: Coal in the stocking this week. }
+                      - { id: SUP-0001, name: North Pole Confections, deliveries: 304, onTime: 169, onTimePct: 55.6, weekDeliveries: 56, weekOnTime: 15, weekOnTimePct: 26.8, weekJudged: true, avgDaysLate: 2.5, openOrders: 22, inbound: 13, overdue: 3, likelyLate: 3, status: warning, verdict: Coal in the stocking in the last 7 days. }
+                      - { id: SUP-0002, name: Golden Oven Bakery, deliveries: 292, onTime: 165, onTimePct: 56.5, weekDeliveries: 58, weekOnTime: 21, weekOnTimePct: 36.2, weekJudged: true, avgDaysLate: 2.4, openOrders: 20, inbound: 21, overdue: 3, likelyLate: 4, status: warning, verdict: Coal in the stocking in the last 7 days. }
                 withOrders:
                   summary: "The answer as the server gives it now, on December 11: every supplier also has its closed purchase orders and how many of them were delivered on time, read from the KPI PurchaseOrdersOnTime"
                   value:
                     today: "2026-12-11"
-                    week: { from: "2026-12-07", to: "2026-12-11", label: "Dec 7–11", name: this week }
-                    totals: { deliveries: 1667, onTime: 994, onTimePct: 59.6, weekDeliveries: 138, weekOnTime: 28, weekOnTimePct: 20.3, orders: 1250, ordersOnTime: 672, ordersOnTimePct: 53.8 }
+                    week: { from: "2026-12-05", to: "2026-12-11", label: "Dec 5–11", name: in the last 7 days, days: 7, minDeliveries: 3 }
+                    totals: { deliveries: 1667, onTime: 994, onTimePct: 59.6, weekDeliveries: 324, weekOnTime: 112, weekOnTimePct: 34.6, orders: 1250, ordersOnTime: 672, ordersOnTimePct: 53.8 }
                     kpi: { name: SupplierOnTimeDelivery, watchingThreshold: 75, warningThreshold: 50 }
                     orderKpi: { name: PurchaseOrdersOnTime, watchingThreshold: 75, warningThreshold: 50, source: sco-kpi }
                     suppliers:
-                      - { id: SUP-0001, name: North Pole Confections, deliveries: 304, onTime: 169, onTimePct: 55.6, weekDeliveries: 20, weekOnTime: 1, weekOnTimePct: 5, avgDaysLate: 2.5, openOrders: 22, orders: 236, ordersOnTime: 120, ordersOnTimePct: 50.8, inbound: 13, overdue: 3, likelyLate: 3, status: warning, verdict: Naughty list this week. }
-                      - { id: SUP-0002, name: Golden Oven Bakery, deliveries: 292, onTime: 165, onTimePct: 56.5, weekDeliveries: 28, weekOnTime: 7, weekOnTimePct: 25, avgDaysLate: 2.4, openOrders: 20, orders: 218, ordersOnTime: 110, ordersOnTimePct: 50.5, inbound: 21, overdue: 3, likelyLate: 4, status: warning, verdict: Coal in the stocking this week. }
-                      - { id: SUP-0003, name: Cocoa Ridge Chocolatiers, deliveries: 276, onTime: 185, onTimePct: 67, weekDeliveries: 26, weekOnTime: 6, weekOnTimePct: 23.1, avgDaysLate: 2.1, openOrders: 36, orders: 204, ordersOnTime: 122, ordersOnTimePct: 59.8, inbound: 20, overdue: 8, likelyLate: 8, status: warning, verdict: Coal in the stocking this week. }
-                      - { id: SUP-0004, name: Harvest Hollow Nut Co., deliveries: 259, onTime: 160, onTimePct: 61.8, weekDeliveries: 20, weekOnTime: 5, weekOnTimePct: 25, avgDaysLate: 2.6, openOrders: 33, orders: 189, ordersOnTime: 106, ordersOnTimePct: 56.1, inbound: 23, overdue: 4, likelyLate: 4, status: warning, verdict: Coal in the stocking this week. }
-                      - { id: SUP-0005, name: Prairie Crunch Snacks, deliveries: 267, onTime: 153, onTimePct: 57.3, weekDeliveries: 28, weekOnTime: 5, weekOnTimePct: 17.9, avgDaysLate: 2.4, openOrders: 12, orders: 199, ordersOnTime: 103, ordersOnTimePct: 51.8, inbound: 18, overdue: 3, likelyLate: 8, status: warning, verdict: Coal in the stocking this week. }
-                      - { id: SUP-0006, name: "Ribbon & Box Packaging", deliveries: 269, onTime: 162, onTimePct: 60.2, weekDeliveries: 16, weekOnTime: 4, weekOnTimePct: 25, avgDaysLate: 2.4, openOrders: 27, orders: 204, ordersOnTime: 111, ordersOnTimePct: 54.4, inbound: 15, overdue: 1, likelyLate: 2, status: warning, verdict: Coal in the stocking this week. }
+                      - { id: SUP-0001, name: North Pole Confections, deliveries: 304, onTime: 169, onTimePct: 55.6, weekDeliveries: 56, weekOnTime: 15, weekOnTimePct: 26.8, weekJudged: true, avgDaysLate: 2.5, openOrders: 22, orders: 236, ordersOnTime: 120, ordersOnTimePct: 50.8, inbound: 13, overdue: 3, likelyLate: 3, status: warning, verdict: Coal in the stocking in the last 7 days. }
+                      - { id: SUP-0002, name: Golden Oven Bakery, deliveries: 292, onTime: 165, onTimePct: 56.5, weekDeliveries: 58, weekOnTime: 21, weekOnTimePct: 36.2, weekJudged: true, avgDaysLate: 2.4, openOrders: 20, orders: 218, ordersOnTime: 110, ordersOnTimePct: 50.5, inbound: 21, overdue: 3, likelyLate: 4, status: warning, verdict: Coal in the stocking in the last 7 days. }
+                      - { id: SUP-0003, name: Cocoa Ridge Chocolatiers, deliveries: 276, onTime: 185, onTimePct: 67, weekDeliveries: 63, weekOnTime: 22, weekOnTimePct: 34.9, weekJudged: true, avgDaysLate: 2.1, openOrders: 36, orders: 204, ordersOnTime: 122, ordersOnTimePct: 59.8, inbound: 20, overdue: 8, likelyLate: 8, status: warning, verdict: Coal in the stocking in the last 7 days. }
+                      - { id: SUP-0004, name: Harvest Hollow Nut Co., deliveries: 259, onTime: 160, onTimePct: 61.8, weekDeliveries: 45, weekOnTime: 18, weekOnTimePct: 40, weekJudged: true, avgDaysLate: 2.6, openOrders: 33, orders: 189, ordersOnTime: 106, ordersOnTimePct: 56.1, inbound: 23, overdue: 4, likelyLate: 4, status: warning, verdict: Coal in the stocking in the last 7 days. }
+                      - { id: SUP-0005, name: Prairie Crunch Snacks, deliveries: 267, onTime: 153, onTimePct: 57.3, weekDeliveries: 49, weekOnTime: 14, weekOnTimePct: 28.6, weekJudged: true, avgDaysLate: 2.4, openOrders: 12, orders: 199, ordersOnTime: 103, ordersOnTimePct: 51.8, inbound: 18, overdue: 3, likelyLate: 8, status: warning, verdict: Coal in the stocking in the last 7 days. }
+                      - { id: SUP-0006, name: "Ribbon & Box Packaging", deliveries: 269, onTime: 162, onTimePct: 60.2, weekDeliveries: 53, weekOnTime: 22, weekOnTimePct: 41.5, weekJudged: true, avgDaysLate: 2.4, openOrders: 27, orders: 204, ordersOnTime: 111, ordersOnTimePct: 54.4, inbound: 15, overdue: 1, likelyLate: 2, status: warning, verdict: Coal in the stocking in the last 7 days. }
 
   /suppliers/{id}:
     get:
@@ -994,16 +997,17 @@ paths:
                     deliveries: 304
                     onTime: 169
                     onTimePct: 55.6
-                    weekDeliveries: 20
-                    weekOnTime: 1
-                    weekOnTimePct: 5.0
+                    weekDeliveries: 56
+                    weekOnTime: 15
+                    weekOnTimePct: 26.8
+                    weekJudged: true
                     avgDaysLate: 2.5
                     openOrders: 22
                     inbound: 13
                     overdue: 3
                     likelyLate: 3
                     status: warning
-                    verdict: Naughty list this week.
+                    verdict: Coal in the stocking in the last 7 days.
                     weeks:
                       - { weekStart: "2026-11-16", label: Nov 16, deliveries: 4, onTime: 4, onTimePct: 100.0 }
                       - { weekStart: "2026-11-23", label: Nov 23, deliveries: 123, onTime: 75, onTimePct: 61.0 }
@@ -1017,9 +1021,10 @@ paths:
                     deliveries: 304
                     onTime: 169
                     onTimePct: 55.6
-                    weekDeliveries: 20
-                    weekOnTime: 1
-                    weekOnTimePct: 5
+                    weekDeliveries: 56
+                    weekOnTime: 15
+                    weekOnTimePct: 26.8
+                    weekJudged: true
                     avgDaysLate: 2.5
                     openOrders: 22
                     orders: 236
@@ -1029,7 +1034,7 @@ paths:
                     overdue: 3
                     likelyLate: 3
                     status: warning
-                    verdict: Naughty list this week.
+                    verdict: Coal in the stocking in the last 7 days.
                     weeks:
                       - { weekStart: "2026-11-16", label: Nov 16, deliveries: 4, onTime: 4, onTimePct: 100 }
                       - { weekStart: "2026-11-23", label: Nov 23, deliveries: 123, onTime: 75, onTimePct: 61 }
@@ -1076,7 +1081,7 @@ paths:
                   value:
                     today: "2026-12-11"
                     horizon: "2026-12-24"
-                    supplier: { id: SUP-0001, name: North Pole Confections, deliveries: 304, onTime: 169, onTimePct: 55.6, weekDeliveries: 20, weekOnTime: 1, weekOnTimePct: 5, avgDaysLate: 2.5, openOrders: 22, inbound: 13, overdue: 3, likelyLate: 3, status: warning, verdict: Naughty list this week. }
+                    supplier: { id: SUP-0001, name: North Pole Confections, deliveries: 304, onTime: 169, onTimePct: 55.6, weekDeliveries: 56, weekOnTime: 15, weekOnTimePct: 26.8, weekJudged: true, avgDaysLate: 2.5, openOrders: 22, inbound: 13, overdue: 3, likelyLate: 3, status: warning, verdict: Coal in the stocking in the last 7 days. }
                     headline: "13 trucks on the road, 3 past the committed date. 96 baskets of the plan to Dec 24 can be built only if the trucks of North Pole Confections that are on the road arrive."
                     impact:
                       kind: revenue
@@ -5262,7 +5267,7 @@ paths:
                 openCount: 3
                 issues:
                   - { id: ISS-1001, title: "Dock door 3 sticks – call maintenance", source: manual, sourceLabel: Logged by Sam, severity: low, status: open, createdAt: "2026-12-11T08:12:00Z", closedAt: null, impactedObjectType: null, impactedObjectId: null, kpi: null, recommendation: null }
-                  - { id: DECEBAF7-F27B-11F1-9342-42236D89D395, title: "North Pole Confections: 1 of 20 deliveries on time, Dec 7–11", source: supplier, sourceLabel: Supplier KPI, severity: high, status: open, createdAt: "2026-12-11T07:00:05Z", closedAt: null, impactedObjectType: Supplier, impactedObjectId: SUP-0001, kpi: SuppliersOnNaughtyList, recommendation: "Call North Pole Confections about its 13 shipments on the road, 3 past due. Order urgent parts from Golden Oven Bakery." }
+                  - { id: DECEBAF7-F27B-11F1-9342-42236D89D395, title: "North Pole Confections: 1 of 20 deliveries on time, Dec 7–13", source: supplier, sourceLabel: Supplier KPI, severity: high, status: open, createdAt: "2026-12-13T07:00:05Z", closedAt: null, impactedObjectType: Supplier, impactedObjectId: SUP-0001, kpi: SuppliersOnNaughtyList, recommendation: "Call North Pole Confections about its 13 shipments on the road, 3 past due. Order urgent parts from Golden Oven Bakery." }
                   - { id: DEC1A69D-F27B-11F1-9342-42236D89D395, title: "Chocolate Covered Pretzels (8 oz): lot expired Nov 21, 230 units still on the shelf", source: expiry, sourceLabel: Expiry rule, severity: high, status: open, createdAt: "2026-12-11T07:00:04Z", closedAt: null, impactedObjectType: ProductInventory, impactedObjectId: 3a6f0d52-91c4-4a0b-8f55-7c2e1d0b9a44, kpi: InventoryExpired, recommendation: null }
         "400": { $ref: "#/components/responses/BadRequest" }
     post:
@@ -5282,14 +5287,14 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/NewIssue" }
-            example: { title: "Prairie Crunch Co.: 2 of 14 deliveries on time, Dec 7–11", source: supplier, severity: medium, impactedObjectType: Supplier, impactedObjectId: SUP-0004 }
+            example: { title: "Prairie Crunch Co.: 2 of 14 deliveries on time, Dec 5–11", source: supplier, severity: medium, impactedObjectType: Supplier, impactedObjectId: SUP-0004 }
       responses:
         "201":
           description: The issue as stored in SCO
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Issue" }
-              example: { id: ISS-1002, title: "Prairie Crunch Co.: 2 of 14 deliveries on time, Dec 7–11", source: supplier, sourceLabel: Supplier KPI, severity: medium, status: open, createdAt: "2026-12-11T08:12:00Z", closedAt: null, impactedObjectType: Supplier, impactedObjectId: SUP-0004, kpi: null, recommendation: null }
+              example: { id: ISS-1002, title: "Prairie Crunch Co.: 2 of 14 deliveries on time, Dec 5–11", source: supplier, sourceLabel: Supplier KPI, severity: medium, status: open, createdAt: "2026-12-11T08:12:00Z", closedAt: null, impactedObjectType: Supplier, impactedObjectId: SUP-0004, kpi: null, recommendation: null }
         "400": { $ref: "#/components/responses/BadRequest" }
 
   /issues/{id}/resolve:
@@ -6185,7 +6190,7 @@ paths:
                   summary: Answered by the model, which read the to-do list and the suppliers (on a desk with a daily limit of 40)
                   value:
                     question: "Who should I call first?"
-                    answer: "Call North Pole Confections first. They're the only supplier on your to-do list today. This week they made 1 of 20 deliveries on time, which is 5%, the worst of any supplier. They have 13 trucks on the road and 3 are already past the committed date. The desk ties 96 baskets, worth $5,489, to those trucks arriving by Dec 24, but it puts the cost of them running late at 0 baskets. On the call, find out when the 3 overdue trucks will arrive. If they promise a date, record it on the North Pole Confections call sheet. The Dark Chocolate Santas order is worth more, with 553 baskets and $31,609 at stake, so place it today too."
+                    answer: "Call North Pole Confections first. They're the only supplier on your to-do list today. In the last 7 days they made 15 of 56 deliveries on time, which is 26.8%, the worst of any supplier. They have 13 trucks on the road and 3 are already past the committed date. The desk ties 96 baskets, worth $5,489, to those trucks arriving by Dec 24, but it puts the cost of them running late at 0 baskets. On the call, find out when the 3 overdue trucks will arrive. If they promise a date, record it on the North Pole Confections call sheet. The Dark Chocolate Santas order is worth more, with 553 baskets and $31,609 at stake, so place it today too."
                     mode: model
                     reason: null
                     topic: null
@@ -6211,7 +6216,7 @@ paths:
                   summary: The same question answered by the rules, on a desk without a key
                   value:
                     question: "Who should I call first?"
-                    answer: "Call North Pole Confections first. 1 of 20 deliveries on time this week. 13 shipments on the road, 3 already past the committed date. 96 baskets of the plan to Dec 24 can be built only if the trucks of North Pole Confections that are on the road arrive. At stake: 96 baskets, $5,489."
+                    answer: "Call North Pole Confections first. 15 of 56 deliveries on time in the last 7 days. 13 shipments on the road, 3 already past the committed date. 96 baskets of the plan to Dec 24 can be built only if the trucks of North Pole Confections that are on the road arrive. At stake: 96 baskets, $5,489."
                     mode: template
                     reason: "no_key"
                     topic: call
@@ -7782,9 +7787,10 @@ components:
         deliveries: { type: integer, description: Delivered supply shipments in the snapshot }
         onTime: { type: integer, description: Delivered on or before the committed delivery date }
         onTimePct: { type: number }
-        weekDeliveries: { type: integer }
-        weekOnTime: { type: integer }
-        weekOnTimePct: { type: number }
+        weekDeliveries: { type: integer, description: "Deliveries in the reported days: the last 7 up to and including the application date (`week` of the list)" }
+        weekOnTime: { type: integer, description: Those of them that arrived on or before the committed delivery date }
+        weekOnTimePct: { type: number, description: "`weekOnTime` as a share of `weekDeliveries`, in percent with one decimal; 0 without deliveries in those days" }
+        weekJudged: { type: boolean, description: "True when the supplier delivered at least `week.minDeliveries` times (3) in the reported days, so it is judged by them. False with fewer: one late truck out of one says nothing, so `status` and `verdict` then come from all its deliveries, it is not on the naughty list and the \"Call\" line of `GET /today` does not pick it. Show `weekOnTimePct` of such a supplier as too few to judge. The server always sends it; it is not in `required` because the first example of `GET /suppliers` is older" }
         avgDaysLate: { type: number, description: Average days late among late deliveries }
         openOrders: { type: integer, description: Open purchase orders }
         orders: { type: integer, description: "Closed purchase orders: everything on them has shipped and arrived. The server always sends the three `orders` fields" }
@@ -7794,7 +7800,7 @@ components:
         overdue: { type: integer, description: Inbound shipments whose committed date has passed }
         likelyLate: { type: integer, nullable: true, description: "Inbound shipments that are past their committed date or that the model expects late, null until the model is trained" }
         status: { $ref: "#/components/schemas/Status" }
-        verdict: { type: string, description: "One line for the row. `status` is the worse of the all-time and the this-week on-time share against the KPI thresholds." }
+        verdict: { type: string, description: "One line for the row: \"Nice list.\", \"On thin ice.\", \"Coal in the stocking in the last 7 days.\", \"Naughty list in the last 7 days.\" (under 10% on time in those days), \"Coal in the stocking.\" (a warning from all its deliveries, with too few in the last 7 days to judge by), \"No deliveries yet.\". `status` is the worse of the all-time on-time share and, when `weekJudged`, the share of the last 7 days, against the KPI thresholds." }
         word:
           allOf:
             - { $ref: "#/components/schemas/SupplierWord" }
@@ -7807,12 +7813,17 @@ components:
         today: { type: string, format: date }
         week:
           type: object
+          description: >-
+            The reported days of the `week...` figures: the last 7 days up to and
+            including the application date, whatever the day of the week.
           required: [from, to, label, name]
           properties:
-            from: { type: string, format: date }
-            to: { type: string, format: date }
-            label: { type: string }
-            name: { type: string, enum: [this week, last week], description: "`last week` on a Monday, when the numbers are of the week that has just ended" }
+            from: { type: string, format: date, description: "The first of the 7 days: `to` less 6 days" }
+            to: { type: string, format: date, description: The application date }
+            label: { type: string, description: "The range of dates in words", example: "Dec 5–11" }
+            name: { type: string, description: "What sentences call the days, to stand where \"this week\" would: \"3 of 20 on time in the last 7 days\"", example: in the last 7 days }
+            days: { type: integer, description: "How many days are reported on. The server always sends it", example: 7 }
+            minDeliveries: { type: integer, description: "A supplier is judged by the reported days only with at least this many deliveries in them (`weekJudged` of a supplier). The server always sends it", example: 3 }
         totals:
           type: object
           required: [deliveries, onTime, onTimePct, weekDeliveries, weekOnTime, weekOnTimePct]

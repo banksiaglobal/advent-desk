@@ -5,6 +5,9 @@ Class AdventDesk.Core.Dates
 
 Parameter MONTHS = "Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec";
 
+/// How many days the desk reports on: ReportWeek()
+Parameter REPORTDAYS = 7;
+
 /// Day number of a date or a timestamp. Accepts YYYY-MM-DD, "YYYY-MM-DD hh:mm:ss",
 /// ISO 8601 with T, or a day number. Returns "" for an empty or invalid value.
 ClassMethod ToH(value As %String) As %Integer
@@ -33,15 +36,15 @@ ClassMethod WeekStart(h As %Integer) As %Integer
     quit h - (($zdate(h, 10) + 6) # 7)
 }
 
-/// The week the desk reports on: from Monday to the application date. On a Monday
-/// only one day of the new week exists, too little to judge a supplier by, so the
-/// desk reports on the week that has just ended. Returns "this week" or "last week".
+/// The days the desk reports on, "the reported week": the last 7 days up to and
+/// including the application date, on every day of the week. A week counted from
+/// Monday is a day or two long on a Tuesday, too little to judge a supplier by;
+/// seven days are seven days whenever the desk is opened. Returns what sentences
+/// call them, to stand where "this week" would: "in the last 7 days".
 ClassMethod ReportWeek(todayH As %Integer, Output from As %Integer, Output to As %Integer) As %String
 {
-    set from = ..WeekStart(todayH), to = todayH
-    if from < todayH quit "this week"
-    set from = from - 7, to = todayH - 1
-    quit "last week"
+    set to = todayH, from = todayH - ..#REPORTDAYS + 1
+    quit "in the last "_..#REPORTDAYS_" days"
 }
 
 /// "Dec 7"

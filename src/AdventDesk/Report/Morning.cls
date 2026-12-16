@@ -257,7 +257,7 @@ ClassMethod Render(model As %String) As %String [ Language = python ]
     suppliers = data.get("suppliers") or {}
     rows = suppliers.get("rows") or []
     if rows and top + 40 + len(rows) * 17 < HEIGHT - 50:
-        top = heading(top, "Suppliers on time, " + suppliers.get("weekLabel", "this week"),
+        top = heading(top, "Suppliers on time, " + suppliers.get("weekLabel", "the last 7 days"),
                       "SCO Business KPI " + suppliers.get("kpi", ""))
         name_w, value_w = 150.0, 96.0
         bar_x, bar_w = MARGIN + name_w, room - name_w - value_w
@@ -269,6 +269,9 @@ ClassMethod Render(model As %String) As %String [ Language = python ]
             if pct is not None and row.get("weekDeliveries"):
                 rect(bar_x, top + 2, max(1.0, bar_w * min(float(pct), 100.0) / 100.0), 9, color)
                 label = "%s%%  (%s of %s)" % (("%g" % pct), number(row.get("weekOnTime", 0)), number(row.get("weekDeliveries", 0)))
+                # Fewer deliveries than it takes to judge a supplier by these days
+                if row.get("weekJudged") is False:
+                    label += ", too few to judge"
             else:
                 label = "no deliveries"
             text(WIDTH - MARGIN, top + 2, label, 8.5, INK, False, "right")

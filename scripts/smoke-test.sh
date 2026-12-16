@@ -864,7 +864,10 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   else
     echo "skip /writeoff numbers: $WRITTEN_OFF lot(s) were written off on this stack"
   fi
-  check "/suppliers" 200 '"deliveries":1667' '"onTime":994' '"onTimePct":59.6' '"weekOnTime":28' '"name":"this week"'
+  # The reported days are the last 7 with the day itself, Dec 5 to 11, and every supplier has enough deliveries in them to be judged by
+  check "/suppliers" 200 '"deliveries":1667' '"onTime":994' '"onTimePct":59.6' '"week":{"from":"2026-12-05","to":"2026-12-11","label":"Dec 5–11","name":"in the last 7 days","days":7,"minDeliveries":3}' '"weekDeliveries":324,"weekOnTime":112,"weekOnTimePct":34.6' '"weekDeliveries":56,"weekOnTime":15,"weekOnTimePct":26.8,"weekJudged":true' '"verdict":"Coal in the stocking in the last 7 days."'
+  [ "$(count_of "/suppliers" '"weekJudged":false')" = "0" ] || { echo "FAIL /suppliers: a supplier of the contest dataset is not judged by the last 7 days"; FAILED=1; }
+  check "/today" 200 '"title":"Call North Pole Confections","why":"15 of 56 deliveries on time in the last 7 days. 13 shipments on the road, 3 already past the committed date."' '"note":"only 34.6% in Dec 5–11"'
   check "/suppliers/SUP-0001" 200 '"weeks"' '"weekStart":"2026-12-07"' '"likelyLate":3'
   check "/shipments/inbound" 200 '"pastDue":true'
   check "/shipments/inbound?supplier=SUP-0005" 200 '"lateChancePct":63'
@@ -886,16 +889,18 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   check "/suppliers/SUP-0001/call-sheet" 200 '"headline":"13 trucks on the road, 3 past the committed date. 96 baskets of the plan to Dec 24 can be built only if the trucks of North Pole Confections that are on the road arrive."' '"impact":{"kind":"revenue","baskets":96,"revenue":5489.04,"currency":"USD","display":"96 baskets, $5,489"' '"trucks":[{"id":"1a2c5e98-262c-4ae9-b0a0-178b0b37234e","supplierId":"SUP-0001","supplierName":"North Pole Confections","committedDeliveryDate":"2026-12-15","pastDue":false' '"daysOverdue":0,"carrier":"UPS","shipDate":"2026-12-11","purchaseOrders":["DD0445C2-1F20-4B14-976D-A12B0E377E30"],"slackDays":9,"slack":"Promised for Dec 15: it can be 9 days late and still be here by Dec 24.","notHere":{"days":null,"arrival":null,"arrivesInTime":false,"label":"Not here by Dec 24","impact":{"kind":"revenue","baskets":81,"revenue":4629.19' '"committedDeliveryDate":"2026-12-04","pastDue":true,"lateChancePct":null,"likelyLate":true' '"daysOverdue":7,'
   check "/api/SC/scbi/v1/kpi/values/BasketsShort" 200 '"value":2'
   check "/issues" 200 '"title":"Chocolate Deluxe Basket: 240 of 517 short by Dec 24","source":"basket","sourceLabel":"Basket at risk","severity":"high"' '"impactedObjectType":"Product","impactedObjectId":"PROD003","kpi":"BasketsShort"'
-  # One issue per expired lot still on the shelves, and one for the supplier of the week
+  # One issue per expired lot still on the shelves. No supplier is on the naughty
+  # list: the worst of the last 7 days has 15 of 56 deliveries on time, not under 10%
   [ "$WRITTEN_OFF" = "0" ] && settle "/issues?status=open" '"source":"expiry"' 8 30
-  check "/issues" 200 '"title":"North Pole Confections: 1 of 20 deliveries on time, Dec 7–11","source":"supplier","sourceLabel":"Supplier KPI","severity":"high"' '"impactedObjectType":"Supplier","impactedObjectId":"SUP-0001","kpi":"SuppliersOnNaughtyList"'
+  check "/api/SC/scbi/v1/kpi/values/SuppliersOnNaughtyList" 200 '"value":0'
+  [ "$(count_of "/issues" '"kpi":"SuppliersOnNaughtyList"')" = "0" ] || { echo "FAIL /issues: an issue about a supplier on the naughty list, and the list has none"; FAILED=1; }
   check "/advent" 200 '"date":"2026-12-11","day":11,"weekday":"Fri","state":"today"' '"supply":{"due":153,"onTime":84,"late":68,"missing":1,"topSupplier":"North Pole Confections","likelyLate":null}' '"storeOrders":{"shipping":250,"value":25409.93,"currency":"USD"}'
 else
   # Days written by the daily feed: the numbers move, the diary of the dataset stays
   check "/meta" 200 "\"lastDay\":\"$TODAY\""
   check "/lots/next?item=PART003" 200 '"lotCode":"LOT-003-' '"expirationDate":"' '"skipped"'
   check "/writeoff" 200 '"lotCount":' '"totalQuantity":' '"writtenOff":{"lotCount":'
-  check "/suppliers" 200 '"deliveries":' '"weekDeliveries":' '"name":"'
+  check "/suppliers" 200 '"deliveries":' '"weekDeliveries":' '"weekJudged":' '"name":"in the last 7 days","days":7,"minDeliveries":3}'
   check "/suppliers/SUP-0001" 200 '"weeks"' '"weekStart":"2026-12-07"' '"likelyLate":'
   check "/stores" 200 '"delivered":' '"late":'
 fi

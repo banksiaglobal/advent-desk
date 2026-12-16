@@ -67,6 +67,89 @@ Method TestKpisAreInSco()
     do $$$AssertEquals(##class(AdventDesk.Analytics.Kpi).Value("NoSuchKpi", .value), 0, "no value for it either")
 }
 
+/// The rule of the reported days: the last 7, and a supplier is judged by them
+/// only with at least three deliveries in them
+Method TestReportedDays()
+{
+    set naughtyPct = ##class(AdventDesk.Config).SupplierNaughtyPct(), warningPct = ##class(AdventDesk.Config).SupplierWarningPct()
+    do $$$AssertEquals(##class(AdventDesk.API.Suppliers).Judged(0)_##class(AdventDesk.API.Suppliers).Judged(1)_##class(AdventDesk.API.Suppliers).Judged(2)_##class(AdventDesk.API.Suppliers).Judged(3)_##class(AdventDesk.API.Suppliers).Judged(40), "00011", "judged from three deliveries")
+    do $$$AssertEquals(##class(AdventDesk.API.Suppliers).Naughty(1, 0)_##class(AdventDesk.API.Suppliers).Naughty(2, 0)_##class(AdventDesk.API.Suppliers).Naughty(3, 0), "001", "one late truck out of one is no naughty list, three out of three are")
+    do $$$AssertEquals(##class(AdventDesk.API.Suppliers).Naughty(20, naughtyPct), 0, "at the threshold it is not")
+    do $$$AssertEquals(##class(AdventDesk.API.Suppliers).Status(100, 100, 1, 0), "ok", "with too few deliveries in the days the status is the one of all deliveries")
+    do $$$AssertEquals(##class(AdventDesk.API.Suppliers).Status(100, 100, 3, 0), "warning", "with enough of them the worse of the two")
+    do $$$AssertEquals(##class(AdventDesk.API.Suppliers).Status(100, warningPct - 1, 0, 0), "warning", "a bad record of all deliveries is a warning without any delivery in the days")
+    do $$$AssertEquals(##class(AdventDesk.API.Suppliers).Verdict("warning", 100, 3, 0, "in the last 7 days"), "Naughty list in the last 7 days.", "the verdict names the days")
+    do $$$AssertEquals(##class(AdventDesk.API.Suppliers).Verdict("warning", 100, 5, naughtyPct + 20, "in the last 7 days"), "Coal in the stocking in the last 7 days.", "also for a warning that is not the naughty list")
+    do $$$AssertEquals(##class(AdventDesk.API.Suppliers).Verdict("warning", 100, 2, 0, "in the last 7 days"), "Coal in the stocking.", "a warning from all deliveries names no days")
+    do $$$AssertEquals(##class(AdventDesk.API.Suppliers).Verdict("ok", 100, 1, 0)_" "_##class(AdventDesk.API.Suppliers).Verdict("watching", 100, 1, 0)_" "_##class(AdventDesk.API.Suppliers).Verdict("ok", 0, 0, 0), "Nice list. On thin ice. No deliveries yet.", "the other verdicts are what they were")
+
+    if '##class(AdventDesk.Setup.Dataset).IsLoaded() {
+        do $$$AssertSkipped("no data")
+        quit
+    }
+    // On the data: a new supplier with one late truck today, then with three
+    set todayH = ##class(AdventDesk.Config).TodayH(), id = "SUP-TEST-7D", name = "Seven Days Test Co."
+    tstart
+    try {
+        do ..Run("INSERT INTO SC_Data.Supplier (uid, name) VALUES (?, ?)", id, name)
+        do ..Run("INSERT INTO SC_Data.SupplyShipment (uid, supplierId, status, committedTimeOfArrival, actualTimeOfArrival) VALUES (?, ?, 'Delivered', ?, ?)", "TEST-7D-1", id, $zdate(todayH - 2, 3)_" 12:00:00", $zdate(todayH, 3)_" 09:00:00")
+        set list = ##class(AdventDesk.API.Suppliers).ListBody()
+        do $$$AssertEquals(list.week.from_" "_list.week.to_" "_list.week.name_" "_list.week.days_" "_list.week.minDeliveries, $zdate(todayH - 6, 3)_" "_$zdate(todayH, 3)_" in the last 7 days 7 3", "the list reports on the last 7 days and says its rule")
+        do $$$AssertEquals(list.week.label, ##class(AdventDesk.Core.Dates).RangeLabel(todayH - 6, todayH), "its label is the range of dates: "_list.week.label)
+        set supplier = ..SupplierOf(list, id)
+        do $$$AssertEquals(supplier.weekDeliveries_" "_supplier.weekOnTime_" "_supplier.weekOnTimePct_" "_supplier.weekJudged, "1 0 0 0", "one late delivery in the days: counted, and not judged by")
+        do $$$AssertEquals(supplier.status_" | "_supplier.verdict, "warning | Coal in the stocking.", "its status comes from all its deliveries (the one), and it is not on the naughty list")
+        do $$$AssertEquals(##class(AdventDesk.Analytics.Facts).SupplierWeek(id), "Too few deliveries", "the fact of the cube says the same, so the KPI raises no issue")
+        do ##class(AdventDesk.Issues.Advice).For("supplier", id, .advice)
+        do $$$AssertTrue((advice("title") [ "1 deliveries on time so far") && (advice("cause") [ "too few deliveries to judge by"), "and so does the advice: "_advice("title")_" / "_advice("cause"))
+
+        // An old good record does not change that: 10 on time a month ago
+        for n = 1:1:10 {
+            do ..Run("INSERT INTO SC_Data.SupplyShipment (uid, supplierId, status, committedTimeOfArrival, actualTimeOfArrival) VALUES (?, ?, 'Delivered', ?, ?)", "TEST-7D-OLD-"_n, id, $zdate(todayH - 30, 3)_" 12:00:00", $zdate(todayH - 30, 3)_" 09:00:00")
+        }
+        set supplier = ..SupplierOf(##class(AdventDesk.API.Suppliers).ListBody(), id)
+        do $$$AssertEquals(supplier.onTimePct_" "_supplier.weekJudged_" "_supplier.status_" "_supplier.verdict, "90.9 0 ok Nice list.", "one late truck out of one in the days leaves a good supplier on the nice list")
+        set today = ##class(AdventDesk.API.Today).Body()
+        set line = ##class(AdventDesk.Test.Impact).Line(today, "suppliers")
+        if today.calls.open = 0 do $$$AssertTrue('$isobject(line) || (line.title '= ("Call "_name)), "and Today does not send Sam to call it")
+
+        // Three late trucks in the days are enough to judge by
+        for n = 2, 3 {
+            do ..Run("INSERT INTO SC_Data.SupplyShipment (uid, supplierId, status, committedTimeOfArrival, actualTimeOfArrival) VALUES (?, ?, 'Delivered', ?, ?)", "TEST-7D-"_n, id, $zdate(todayH - 6, 3)_" 12:00:00", $zdate(todayH - 5, 3)_" 09:00:00")
+        }
+        set supplier = ..SupplierOf(##class(AdventDesk.API.Suppliers).ListBody(), id)
+        do $$$AssertEquals(supplier.weekDeliveries_" "_supplier.weekJudged_" "_supplier.status_" "_supplier.verdict, "3 1 warning Naughty list in the last 7 days.", "three late of three, the oldest on the first of the 7 days: the naughty list")
+        do $$$AssertEquals(##class(AdventDesk.Analytics.Facts).SupplierWeek(id), "Naughty list", "on the cube too")
+        set today = ##class(AdventDesk.API.Today).Body()
+        if today.calls.open = 0 {
+            set line = ##class(AdventDesk.Test.Impact).Line(today, "suppliers")
+            if $$$AssertTrue($isobject(line), "Today has a call") do $$$AssertEquals(line.title_" | "_$piece(line.why, ". ", 1), "Call "_name_" | 0 of 3 deliveries on time in the last 7 days", "and now it is the call of Today, in words that read")
+        }
+        // A delivery of the eighth day back is outside
+        do ..Run("INSERT INTO SC_Data.SupplyShipment (uid, supplierId, status, committedTimeOfArrival, actualTimeOfArrival) VALUES (?, ?, 'Delivered', ?, ?)", "TEST-7D-OUT", id, $zdate(todayH - 8, 3)_" 12:00:00", $zdate(todayH - 7, 3)_" 09:00:00")
+        do $$$AssertEquals(..SupplierOf(##class(AdventDesk.API.Suppliers).ListBody(), id).weekDeliveries, 3, "a delivery seven days before today is not in the 7 days")
+    } catch ex {
+        do $$$AssertStatusOK(ex.AsStatus(), "no error on the way")
+    }
+    trollback
+}
+
+ClassMethod Run(sql As %String, args...)
+{
+    set rs = ##class(%SQL.Statement).%ExecDirect(, sql, args...)
+    if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message)
+}
+
+ClassMethod SupplierOf(list As %DynamicObject, id As %String) As %DynamicObject
+{
+    set found = {}
+    set iterator = list.suppliers.%GetIterator()
+    while iterator.%GetNext(.index, .supplier) {
+        if supplier.id = id set found = supplier
+    }
+    quit found
+}
+
 /// A KPI of SCO and the SQL of the API count the same thing
 Method TestKpisAgreeWithTheApi()
 {

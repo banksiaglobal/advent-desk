@@ -17,7 +17,7 @@ Open the [online demo](https://advent-desk.sandbox.banksia.global) as `sam` (pas
 http://localhost:52773/advent-desk/index.html. The five decisions of Sam's morning,
 each with its screen and the section that explains it:
 
-1. [**Whom to call.**](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/suppliers) The supplier that was late last week (SCO
+1. [**Whom to call.**](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/suppliers) The supplier that was late in the last 7 days (SCO
    Business KPI) and its truck with the highest chance of arriving late
    (IntegratedML): [The late-delivery model](#the-late-delivery-model).
 2. [**Which lot to pack first.**](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/lots) The lot the next-lot rule picks,
@@ -489,18 +489,20 @@ curl -u sam "http://localhost:52773/api/SC/scdata/v1/issues?status=open"
 - **SCO raises them.** Four Business KPIs are issue KPIs (`issueKpi: true`), and
   SCO raises one issue for every record behind such a KPI: an expired lot that
   still has stock (`InventoryExpired`), a damp day of the forecast
-  (`HumidityDampDays`), a supplier with fewer than 10% of this week's deliveries
-  on time (`SuppliersOnNaughtyList`) and a basket that is short even if every
-  truck arrives (`BasketsShort`). When the record stops matching, SCO closes
+  (`HumidityDampDays`), a supplier with fewer than 10% of its deliveries of the
+  last 7 days on time, of at least 3 (`SuppliersOnNaughtyList`), and a basket that
+  is short even if every truck arrives (`BasketsShort`). When the record stops matching, SCO closes
   the issue by itself: write a lot off and its issue is gone, move the humidity
-  threshold up and the damp days close. On December 11 that is 8 lots, one
-  supplier, 2 baskets and whatever the weather brings.
+  threshold up and the damp days close. On December 11 that is 8 lots, 2 baskets
+  and whatever the weather brings; no supplier is on the naughty list that day
+  (the worst, North Pole Confections, has 15 of 56 deliveries of Dec 5–11 on
+  time).
 - **A BPL process of the SCO production writes the advice.** The KPIs name
   `Advent Desk issue analysis` as their analysis service. SCO queues an analysis
   for every new issue and sends it to that process, which looks at the record and
   writes the recommendation, the cause and the impact into SCO's analysis record:
   which lot to pack instead of the expired one, how many trucks of the supplier are
-  on the road and who delivers on time this week, by which evening to clear the
+  on the road and who delivers on time in the last 7 days, by which evening to clear the
   dock, how many units of which part to order. It also gives the issue its title, since SCO starts every issue of a KPI
   with the description of the KPI. SCO starts one analysis every half a minute, so
   the advice of a dozen issues arrives over a few minutes.
@@ -630,7 +632,7 @@ orders (`SC_Data.SalesOrderLine`). One method counts every line
   of that supplier. `late` is the part of the figure that waits for its trucks past
   the committed date or likely late by the model. While the warehouse manager has
   open tasks to call (`GET /tasks`), the line is the first of them and not the
-  supplier with the worst week: the truck with the most revenue waiting for it,
+  supplier with the worst last 7 days: the truck with the most revenue waiting for it,
   counted against the same supply without that one truck. `calls.open` says how
   many calls are open.
 - **Pack a lot first**: the shelf and the road against the same without the lot.
@@ -1726,7 +1728,8 @@ The first screen after signing in. From the top:
   can still ship and which baskets the item goes into.
 - **Write-off list** has the expired lots that still have stock. Sam ticks the ones
   to pull, confirms, and SCO sets them to zero.
-- **Suppliers** has the on-time share of every supplier, overall and for the week, its
+- **Suppliers** has the on-time share of every supplier, overall and for the last 7
+  days (a supplier with fewer than 3 deliveries in them is not judged by them), its
   open orders and the trucks on the road with their chance of being late (see
   [The late-delivery model](#the-late-delivery-model)). The card of a supplier has the
   weeks as a chart, a verdict and a button that logs a late-delivery issue in SCO.
@@ -2037,7 +2040,7 @@ values without Advent Desk.
 | `SalesOrdersLate` | share of store deliveries that arrived late | `SalesShipmentCube` (SCO) | 26.8% (1,054 of 3,934) |
 | `WarehouseHumidityHigh` | highest daily average humidity of the next seven days of the forecast | `AdventDeskHumidity` | depends on the weather |
 | `HumidityDampDays` | days of the next seven with a daily average above the threshold; raises an issue per day | `AdventDeskHumidity` | depends on the weather |
-| `SuppliersOnNaughtyList` | suppliers with fewer than 10% of this week's deliveries on time; raises an issue per supplier | `AdventDeskSuppliers` | 1 |
+| `SuppliersOnNaughtyList` | suppliers with fewer than 10% of their deliveries of the last 7 days on time, of at least 3 deliveries; raises an issue per supplier | `AdventDeskSuppliers` | 0 |
 | `BasketsShort` | baskets the warehouse cannot build for the demand plan even if every truck arrives; raises an issue per basket | `AdventDeskBaskets` | 2 |
 | `RevenueByBasket` | value of the lines of the store orders; expanded by basket it is the revenue block of the Today screen | `SalesOrderLineCube` (SCO) | $361,968 over 8 baskets |
 
@@ -2068,9 +2071,9 @@ cube over purchase orders:
   `Damp` or `Normal` for the seven days ahead. It is built again with every forecast,
   every night and when the threshold changes, see
   [The humidity forecast](#the-humidity-forecast).
-- `AdventDeskSuppliers` holds the suppliers with their standing in the week of the
-  application date (`Naughty list`, `Warning`, `Watching`, `On time`,
-  `No deliveries`), by the same rule as the Suppliers screen. It is what lets SCO
+- `AdventDeskSuppliers` holds the suppliers with their standing in the last 7 days
+  up to the application date (`Naughty list`, `Warning`, `Watching`, `On time`,
+  `Too few deliveries`, `No deliveries`), by the same rule as the Suppliers screen. It is what lets SCO
   raise an issue about a supplier, see [The issues](#the-issues).
 - `AdventDeskBaskets` holds the products with their standing on the board of
   baskets at risk (`Short`, `Waiting for trucks`, `Covered`, `Not a basket`), see

@@ -13,10 +13,10 @@ Parameter DOMAIN = "AdventDesk";
 
 XData Cube [ XMLNamespace = "http://www.intersystems.com/deepsee" ]
 {
-<cube xmlns="http://www.intersystems.com/deepsee" name="AdventDeskSuppliers" displayName="Advent Desk suppliers" description="Suppliers by how they delivered in the reported week" sourceClass="SC.Data.Supplier" countMeasureName="%COUNT" defaultListing="Suppliers">
-  <dimension name="Week" displayName="Reported week" hasAll="false" type="data">
+<cube xmlns="http://www.intersystems.com/deepsee" name="AdventDeskSuppliers" displayName="Advent Desk suppliers" description="Suppliers by how they delivered in the reported days, the last 7" sourceClass="SC.Data.Supplier" countMeasureName="%COUNT" defaultListing="Suppliers">
+  <dimension name="Week" displayName="Reported days" hasAll="false" type="data">
     <hierarchy name="H1">
-      <level name="Standing" displayName="Standing in the week" description="Naughty list, Warning, Watching, On time, No deliveries" sourceExpression="##class(AdventDesk.Analytics.Facts).SupplierWeek(%source.uid)"/>
+      <level name="Standing" displayName="Standing in the last 7 days" description="Naughty list, Warning, Watching, On time, Too few deliveries, No deliveries" sourceExpression="##class(AdventDesk.Analytics.Facts).SupplierWeek(%source.uid)"/>
     </hierarchy>
   </dimension>
   <dimension name="Supplier" displayName="Supplier" hasAll="false" type="data">

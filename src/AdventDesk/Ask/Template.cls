@@ -138,7 +138,7 @@ ClassMethod Supplier(id As %String, intent As %DynamicObject, links As %DynamicA
     do links.%Push({"label": (name), "target": "suppliers", "params": {"supplier": (id)}})
 
     if 'intent.late {
-        set text = name_": "_sheet.supplier.weekOnTime_" of "_sheet.supplier.weekDeliveries_" deliveries on time this week. "_sheet.headline
+        set text = name_": "_sheet.supplier.weekOnTime_" of "_sheet.supplier.weekDeliveries_" deliveries on time in the last "_##class(AdventDesk.Core.Dates).#REPORTDAYS_" days. "_sheet.headline
         if sheet.impact.baskets > 0 set text = text_" At stake: "_sheet.impact.display_"."
         if sheet.openPromises.%Size() > 0 set text = text_" "_..Count(sheet.openPromises.%Size(), "promise")_" on the phone "_$select(sheet.openPromises.%Size() = 1: "is", 1: "are")_" still open."
         quit text

@@ -331,14 +331,16 @@ ClassMethod WriteoffTodo(writeoff As %DynamicObject, ByRef cost, currency As %St
     quit {"rank": 0, "title": ("Pull "_count_" expired lot"_$select(count = 1: "", 1: "s")_" off the shelves"), "why": (why), "status": "warning", "target": "writeoff", "params": {}, "impact": (##class(AdventDesk.API.Impact).Expired(writeoff, .cost, currency))}
 }
 
-/// "Call X" for the supplier with the worst week. The line of a day without an
-/// open task to call: with one, the line is OpenCalls().
+/// "Call X" for the supplier with the worst reported days (the last 7), of those
+/// that delivered often enough in them to be judged by them (AdventDesk.API.
+/// Suppliers.Judged()). The line of a day without an open task to call: with one,
+/// the line is OpenCalls().
 ClassMethod SupplierTodo(suppliers As %DynamicObject, ByRef baskets, ByRef context) As %DynamicObject
 {
     set worst = ""
     set iterator = suppliers.suppliers.%GetIterator()
     while iterator.%GetNext(.index, .supplier) {
-        continue:supplier.weekDeliveries=0
+        continue:'##class(AdventDesk.API.Suppliers).Judged(supplier.weekDeliveries)
         continue:supplier.status="ok"
         if '$isobject(worst) || (supplier.weekOnTimePct < worst.weekOnTimePct) set worst = supplier
     }

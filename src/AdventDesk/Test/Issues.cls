@@ -84,17 +84,17 @@ Method TestAdviceForALot()
     do $$$AssertEquals($data(advice), 0, "and nothing left over")
 }
 
-/// Every supplier: the title is the week GET /suppliers reports
+/// Every supplier: the title is the days GET /suppliers reports on
 Method TestAdviceForASupplier()
 {
     set body = ##class(AdventDesk.API.Suppliers).ListBody()
     set iterator = body.suppliers.%GetIterator()
     while iterator.%GetNext(.index, .supplier) {
         if '$$$AssertEquals(##class(AdventDesk.Issues.Advice).For("supplier", supplier.id, .advice), 1, supplier.id) continue
-        if supplier.weekDeliveries > 0 {
+        if supplier.weekJudged {
             do $$$AssertEquals(advice("title"), supplier.name_": "_supplier.weekOnTime_" of "_supplier.weekDeliveries_" deliveries on time, "_body.week.label, "the title of "_supplier.id)
         } else {
-            do $$$AssertTrue(advice("title") [ " deliveries on time so far", "no delivery in the week: the title of "_supplier.id)
+            do $$$AssertTrue(advice("title") [ " deliveries on time so far", "too few deliveries in the last 7 days to judge by: the title of "_supplier.id)
         }
         // A supplier that promised a truck on the phone is asked about the promise first
         do ##class(AdventDesk.Core.Promises).Standing(supplier.id, ##class(AdventDesk.Config).TodayH(), .standing)
