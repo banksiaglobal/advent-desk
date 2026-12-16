@@ -538,7 +538,9 @@ ClassMethod Decide(requestId As %Integer, Output subject As %String, Output mess
         } else {
             set subject = $extract("Call "_name_": "_what_", "_stake, 1, 255)
             set waited = $select(request.waitSeconds < 120: request.waitSeconds_" seconds", 1: (request.waitSeconds \ 60)_" minutes")
-            set message = "The desk asked "_name_" about shipment "_request.shipmentId_" at "_$extract(request.askedAt, 12, 16)_" UTC"
+            // The truck by its day and what it carries, and no clock time in the words:
+            // when the desk asked is `askedAt` of the task, which the screen formats
+            set message = "The desk asked "_name_" about "_##class(AdventDesk.Scenario.Desk).TruckWords(request.shipmentId, committedH)
             set message = message_$case(reason, "silent": " and waited "_waited_": no answer.", "not-sent": ", but the question left by no channel.", "dont-know": ". The answer: don't know.", "not-coming": ". The answer: the truck is not coming.", : ". The answer: it arrives on "_##class(AdventDesk.Core.Dates).ShortLabel(promisedH)_", after the horizon of the plan.")
             set message = message_$select(request.note = "": "", 1: " The supplier added: "_request.note)_$select(request.price = "": "", 1: " "_request.price)
             set message = $extract(message_" Ask "_name_" when the truck arrives and answer here: On time, New date (with the day they name, YYYY-MM-DD), Not coming or No answer.", 1, 2000)
@@ -556,7 +558,8 @@ ClassMethod Decide(requestId As %Integer, Output subject As %String, Output mess
         $$$ThrowOnError(request.%Save())
         do ##class(AdventDesk.Events.Log).Publish("request.escalated", title, "suppliers", ..Params(request), "request|"_requestId_"|escalated")
         // Sam hears of it wherever he is: an alert, over the channels that are on
-        set body = "The desk asked "_name_" about shipment "_request.shipmentId_" itself; "_what_"."_$select(request.price = "": "", 1: " "_request.price)_" A task to call is with the warehouse manager."
+        set carries = ##class(AdventDesk.Scenario.Desk).Carries(request.shipmentId)
+        set body = "The desk asked "_name_" itself; "_what_"."_$select(carries = "": "", 1: " The truck carries "_carries_".")_$select(request.price = "": "", 1: " "_request.price)_" A task to call is with the warehouse manager."
         set severity = $select(request.baskets > 0: "high", 1: "low")
         set request.alertId = ##class(AdventDesk.Alerts.Rules).Raise("request.unanswered", severity, title, body, "suppliers", ..Params(request), impact, "request|"_requestId)
         do request.%Save()

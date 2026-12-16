@@ -337,9 +337,10 @@ ClassMethod Dried(humidity As %DynamicObject) As %Integer
         }
         continue:holds
 
-        // "The forecast of Dec 16, 18:48 UTC has 80% for Tuesday, not above the 80% threshold."
+        // "The forecast of Dec 16 has 80% for Tuesday, not above the 80% threshold."
+        // The moment is `noLongerTrue.at`, a field of its own: no clock time in the words
         set fetched = humidity.fetchedAt
-        set who = $select(humidity.scenario = "storm": "the storm scenario", fetched = "": "the forecast", 1: "the forecast of "_##class(AdventDesk.Core.Dates).ShortLabel(##class(AdventDesk.Core.Dates).ToH(fetched))_", "_$extract(fetched, 12, 16)_" UTC")
+        set who = $select(humidity.scenario = "storm": "the storm scenario", fetched = "": "the forecast", 1: "the forecast of "_##class(AdventDesk.Core.Dates).ShortLabel(##class(AdventDesk.Core.Dates).ToH(fetched)))
         set why = ""
         if passed '= "" set why = ..List(passed)_$select($listlength(passed) = 1: " has", 1: " have")_" passed"
         if dry '= "" set why = why_$select(why = "": "", 1: ", and ")_who_" has "_..List(dry)_", not above the "_humidity.threshold_"% threshold"

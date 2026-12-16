@@ -93,7 +93,7 @@ ClassMethod Trucks(ByRef board, ByRef ctx, date As %String, by As %String, repor
                 quit:(shipment="")||(count>=..#MAXTRUCKS)
                 continue:'##class(AdventDesk.Core.Promises).Shipment(shipment, .info)||'info("onTheRoad")
                 set count = count + 1
-                set name = ##class(AdventDesk.Core.Promises).SupplierName(info("supplier")), truck = ##class(AdventDesk.Scenario.Desk).TruckLabel(info("committedH"))
+                set name = ##class(AdventDesk.Core.Promises).SupplierName(info("supplier")), truck = ##class(AdventDesk.Scenario.Desk).TruckWords(info("id"), info("committedH"))
                 set risk = ..Risk(.ctx, .board, info("id"), info("committedH"))
                 set params = {"supplier": (info("supplier")), "shipment": (info("id"))}
 
@@ -306,8 +306,7 @@ ClassMethod Execute(action As AdventDesk.Data.NightAction, by As %String) As %Bo
                 quit
             }
             set action.requestId = request.%Id(), ok = 1
-            set until = $extract($system.SQL.DATEADD("s", +request.waitSeconds, request.askedAt), 12, 16)
-            set action.result = $select('started: "The truck had an open question already (question "_request.%Id()_").", held: "Question "_request.%Id()_" is made. Nothing reaches a supplier from this server, so its link is yours to pass on: GET /supplier-requests.", 1: "Asked: question "_request.%Id()_" waits for the answer until "_until_" UTC.")
+            set action.result = $select('started: "The truck had an open question already (question "_request.%Id()_").", held: "Question "_request.%Id()_" is made. Nothing reaches a supplier from this server, so its link is yours to pass on: GET /supplier-requests.", 1: "Asked: question "_request.%Id()_" waits for the answer.")
         } elseif action.kind = "lot.writeoff" {
             // Only what is still expired and on the shelves: some may have gone since the proposal
             set expired = ##class(AdventDesk.Core.Lots).Expired(), iterator = expired.%GetIterator()
@@ -380,7 +379,7 @@ ClassMethod Asked(request As AdventDesk.Data.Request)
         if ##class(AdventDesk.Data.NightAction).ByCause(cause) quit
         set card = {}.%FromJSON(request.card)
         set action = ..New("truck.ask", cause, "auto", request.askedOn, "desk")
-        set action.what = "Asked "_card.supplierName_" when "_card.truck_" arrives"
+        set action.what = "Asked "_card.supplierName_" when "_##class(AdventDesk.Scenario.Desk).TruckWords(request.shipmentId, ##class(AdventDesk.Core.Dates).ToH(card.committedDeliveryDate))_" arrives"
         do ##class(AdventDesk.Core.Baskets).Board(.board)
         do ##class(AdventDesk.API.Impact).Context(.board, .ctx)
         set option = ##class(AdventDesk.API.Impact).Delay(.board, .ctx, request.shipmentId, "")
@@ -389,7 +388,7 @@ ClassMethod Asked(request As AdventDesk.Data.Request)
         if $isobject(option) do ..Price(action, option.impact)
         set action.shipmentId = request.shipmentId, action.supplierId = request.supplierId, action.requestId = request.%Id()
         set action.target = "suppliers", action.params = {"supplier": (request.supplierId), "shipment": (request.shipmentId)}.%ToJSON()
-        set action.result = "Question "_request.%Id()_" waits for the answer until "_$extract($system.SQL.DATEADD("s", +request.waitSeconds, request.askedAt), 12, 16)_" UTC."
+        set action.result = "Question "_request.%Id()_" waits for the answer."
         do action.%Save()
     } catch ex {
         do ##class(AdventDesk.Alerts.Channels).Log("[night] "_$system.Status.GetOneErrorText(ex.AsStatus()))
@@ -522,6 +521,8 @@ ClassMethod ActionObject(action As AdventDesk.Data.NightAction) As %DynamicObjec
     if $isobject(request) {
         set body.request = {"status": (request.status), "summary": (##class(AdventDesk.API.Requests).Summary(request, {}.%FromJSON(request.card)))}
         do body.request.%Set("id", +request.%Id(), "number")
+        // Until when the desk waits for the answer: a moment for the screen to format, not words of `result`
+        do $classmethod(null, "SetOrNull", body.request, "waitUntil", ##class(AdventDesk.API.Scenario).Stamp($select(request.askedAt = "": "", 1: $system.SQL.DATEADD("s", +request.waitSeconds, request.askedAt))))
     } else {
         do body.%Set("request", "", "null")
     }

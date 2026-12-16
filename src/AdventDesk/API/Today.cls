@@ -1,5 +1,8 @@
 /// GET /today: the coupons, the to-do list, the calls that are open and revenue
 /// by basket.
+/// A line of the to-do list can be marked done for the day (PUT and DELETE
+/// /today/todos/{key}/done): the mark is kept for the application day only, in
+/// ^AdventDesk.Todo("done", day, key), and the line stays in the list.
 /// Every line of the to-do list carries its `impact`, the gift baskets and the
 /// revenue that depend on it (AdventDesk.API.Impact), and the list is in the
 /// order of that value: see AdventDesk.API.Impact.Sort().
@@ -13,6 +16,76 @@ Class AdventDesk.API.Today Extends AdventDesk.API.Base
 ClassMethod Get() As %Status
 {
     quit ..Send(..Body())
+}
+
+/// PUT /today/todos/{key}/done: the line is done for today. Marking twice keeps
+/// the first mark: when it was done and by whom.
+ClassMethod SetDone(key As %String) As %Status
+{
+    quit ..Mark(key, 1)
+}
+
+/// DELETE /today/todos/{key}/done: the mark is taken back
+ClassMethod ClearDone(key As %String) As %Status
+{
+    quit ..Mark(key, 0)
+}
+
+/// Marks a line of today's list, or takes its mark back, and answers with the line
+/// as GET /today has it. A line is known by its key, its kind and what it is about,
+/// never by its place: the order of the list follows the data.
+ClassMethod Mark(key As %String, done As %Boolean) As %Status
+{
+    set today = ##class(AdventDesk.Config).Today()
+    if '..MarkLine(key, done, $username, .line) quit ..NotFound("The to-do list of "_today_" has no line '"_key_"'.")
+    quit ..Send({"today": (today), "todo": (line)})
+}
+
+/// The work of Mark(): 0 when today's list has no line with the key, else the line
+/// with its mark set or taken back
+ClassMethod MarkLine(key As %String, done As %Boolean, by As %String, Output found As %DynamicObject) As %Boolean
+{
+    set today = ##class(AdventDesk.Config).Today(), found = ""
+    set iterator = ..Body().todos.%GetIterator()
+    while iterator.%GetNext(.index, .todo) {
+        if todo.key = key set found = todo quit
+    }
+    if '$isobject(found) quit 0
+    if done {
+        // Only the application day keeps marks: those of other days go
+        set day = ""
+        for {
+            set day = $order(^AdventDesk.Todo("done", day))
+            quit:day=""
+            if day '= today kill ^AdventDesk.Todo("done", day)
+        }
+        if '$data(^AdventDesk.Todo("done", today, key)) set ^AdventDesk.Todo("done", today, key) = $listbuild($zdatetime($ztimestamp, 3, 1), by)
+    } else {
+        kill ^AdventDesk.Todo("done", today, key)
+    }
+    do ..SetMark(found, today)
+    quit 1
+}
+
+/// The key of a line: its kind and what it is about, safe in a path.
+/// "pack-PART003", "order-PROD008", "writeoff", "call-<truck>" for the call of an
+/// open task and "call-SUP-0001" for the call about a supplier, "dock".
+ClassMethod TodoKey(kind As %String, todo As %DynamicObject) As %String
+{
+    set about = $case(kind, "pack": todo.params.item, "order": todo.params.basket, "call": $select(todo.params.shipment '= "": todo.params.shipment, 1: todo.params.supplier), : "")
+    quit kind_$select(about = "": "", 1: "-"_about)
+}
+
+/// Gives a line its mark of the day: `done` is {"at", "by"}, or null while it is
+/// not marked. A look at a later day has the marks of that day, which are none.
+ClassMethod SetMark(todo As %DynamicObject, today As %String)
+{
+    set mark = $get(^AdventDesk.Todo("done", today, todo.key))
+    if mark = "" {
+        do todo.%Set("done", "", "null")
+    } else {
+        set todo.done = {"at": (##class(AdventDesk.API.Scenario).Stamp($list(mark, 1))), "by": ($list(mark, 2))}
+    }
 }
 
 ClassMethod Body() As %DynamicObject
@@ -51,10 +124,20 @@ ClassMethod Body() As %DynamicObject
     // with the worst week: the list and the tasks name the same call
     set open = ..OpenCalls(.baskets, .context, .call)
     set todos = []
+    set kinds = $listbuild("pack", "order", "writeoff", "call", "dock"), n = 0
     for todo = ..PackTodo(.inventory, .baskets, .context), ..BasketTodo(.baskets, .context), ..WriteoffTodo(writeoff, .cost, currency), $select($isobject(call): call, 1: ..SupplierTodo(suppliers, .baskets, .context)), ..HumidityTodo(humidity, .cost, currency) {
-        if $isobject(todo) do todos.%Push(todo)
+        set n = n + 1
+        continue:'$isobject(todo)
+        // What the line is, and the key it is marked done by
+        set todo.kind = $list(kinds, n), todo.key = ..TodoKey(todo.kind, todo)
+        do todos.%Push(todo)
     }
     set body.todos = ##class(AdventDesk.API.Impact).Sort(todos)
+    // A line that was marked done today stays in its place and says when and by whom
+    set iterator = body.todos.%GetIterator()
+    while iterator.%GetNext(.index, .todo) {
+        do ..SetMark(todo, today)
+    }
     set body.todoOrder = ##class(AdventDesk.API.Impact).#ORDER
     set body.calls = {}
     do body.calls.%Set("open", open, "number")
@@ -321,20 +404,26 @@ ClassMethod BasketName(name As %String) As %String
     quit $select($extract(name, * - 6, *) = " Basket": $extract(name, 1, * - 7), 1: name)
 }
 
-/// Open issues in SCO Issue Management
+/// Open issues in SCO Issue Management: a warning when one of them has high
+/// severity, worth watching when there are open issues without one, ok with none
 ClassMethod IssueCoupon() As %DynamicObject
 {
     set count = 0
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS issues FROM SC_Data.Issue WHERE status IS NULL OR status <> 'closed'")
     if (rs.%SQLCODE = 0) && rs.%Next() set count = +rs.%Get("issues")
-    set coupon = ..Coupon("ISS", "Open issues", count, "count", ..Count(count), "in Supply Chain Orchestrator", $select(count = 0: "ok", 1: "watching"), "issues")
-    set how = ..How("sum", "Issues in SCO Issue Management that are not closed, by what raised them.", "SQL over SC_Data.Issue (API/Issues)")
-    // The open issues of the Issues screen by their source, in the order of the screen
+    // The open issues of the Issues screen by their source, in the order of the screen,
+    // and how many of them have high severity: those make the coupon a warning
+    set high = 0
     set iterator = ##class(AdventDesk.API.Issues).ListBody("open").issues.%GetIterator()
     while iterator.%GetNext(.index, .issue) {
         if '$data(bySource(issue.sourceLabel)) set order($increment(order)) = issue.sourceLabel
         set bySource(issue.sourceLabel) = $get(bySource(issue.sourceLabel)) + 1
+        if issue.severity = "high" set high = high + 1
     }
+    set status = $select(count = 0: "ok", high > 0: "warning", 1: "watching")
+    set note = $select(high > 0: high_" of high severity", 1: "in Supply Chain Orchestrator")
+    set coupon = ..Coupon("ISS", "Open issues", count, "count", ..Count(count), note, status, "issues")
+    set how = ..How("sum", "Issues in SCO Issue Management that are not closed, by what raised them."_$select(high > 0: " "_high_" of them "_$select(high = 1: "has", 1: "have")_" high severity, which makes the coupon a warning.", 1: ""), "SQL over SC_Data.Issue (API/Issues)")
     for n = 1:1:+$get(order) {
         do ..Term(how, order(n), bySource(order(n)))
     }

@@ -83,6 +83,8 @@ ClassMethod Facts(today As %DynamicObject = "") As %DynamicObject
         set line = {"title": (todo.title), "why": (todo.why), "status": (todo.status)}
         // What the line is worth, when baskets depend on it: "96 baskets, $5,489"
         if $isobject(todo.impact) && (todo.impact.baskets > 0) set line.worth = todo.impact.display
+        // A line that was marked done today (PUT /today/todos/{key}/done) says so
+        if $isobject(todo.done) do line.%Set("done", 1, "boolean")
         do facts.todo.%Push(line)
     }
     quit facts
@@ -115,14 +117,19 @@ ClassMethod Template(facts As %DynamicObject) As %DynamicArray
         set second = second_"."
     }
 
+    // What to start with: the first three lines that are not done yet, in the order
+    // of the list. The lines marked done today are named after them.
     set third = "The to-do list is empty."
     if facts.todo.%Size() > 0 {
-        set third = "Start with: "
-        for i = 0:1:$select(facts.todo.%Size() > 3: 2, 1: facts.todo.%Size() - 1) {
-            set title = facts.todo.%Get(i).title, worth = facts.todo.%Get(i).worth
-            set third = third_$select(i = 0: "", 1: "; then ")_$zconvert($extract(title), "L")_$extract(title, 2, *)_$select(worth = "": "", 1: " ("_worth_")")
+        set start = "", open = 0, finished = ""
+        set iterator = facts.todo.%GetIterator()
+        while iterator.%GetNext(, .line) {
+            set title = $zconvert($extract(line.title), "L")_$extract(line.title, 2, *)
+            if line.done set finished = finished_$select(finished = "": "", 1: "; ")_title continue
+            set open = open + 1
+            if open <= 3 set start = start_$select(open = 1: "", 1: "; then ")_title_$select(line.worth = "": "", 1: " ("_line.worth_")")
         }
-        set third = third_"."
+        set third = $select(open = 0: "Every line of the to-do list is done today: "_finished_".", 1: "Start with: "_start_"."_$select(finished = "": "", 1: " Done today: "_finished_"."))
     }
 
     set sentences = []

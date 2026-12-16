@@ -114,7 +114,7 @@ ClassMethod Truck(ByRef board, ByRef ctx, shipment As %String, name As %String) 
     do ##class(AdventDesk.Core.Impact).Delay(.board, .lines, shipment, "", .price, .worth)
     set impact = ..Figure(.board, .ctx, .worth)
     if 'worth("found") {
-        set impact.summary = "No basket waits for shipment "_shipment_" of "_name_": it is no longer on the road."
+        set impact.summary = "No basket waits for this truck of "_name_": it is no longer on the road."
     } elseif worth("baskets") = 0 {
         set impact.summary = "No basket waits for this truck of "_name_": the shelf and the other trucks cover every part it brings."
     } else {

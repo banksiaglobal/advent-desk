@@ -235,6 +235,10 @@ check "/today" 200 '"code":"SUP"' '"code":"EXP"' '"todos"' '"revenueByBasket"'
 check "/today" 200 '"impact":{"kind":"' '"display":"' '"explain":{"steps":[' '"todoOrder":"Safety lines first ' 'carry the value of that stock at purchase price, not revenue'
 # And how many calls the warehouse manager is asked to make: the open tasks of GET /tasks
 check "/today" 200 '"calls":{"open":'
+# A line of the list is known by its kind and what it is about, and says whether it
+# is done today. A key that is no line of today marks nothing.
+check "/today" 200 '"kind":"' '"key":"' '"done":'
+METHOD=PUT send "/today/todos/no-such-line/done" '' 404 "The to-do list of $TODAY has no line 'no-such-line'."
 # What if a truck is late: the same count for one shipment on the road. It only reads.
 SHIPMENT="$(curl -s -u "$AUTH" "$BASE/shipments/inbound" | sed -n 's/.*"shipments":\[{"id":"\([^"]*\)".*/\1/p')"
 if [ -n "$SHIPMENT" ]; then
@@ -434,8 +438,8 @@ send "/alerts/test" '{"channel":"sms"}' 400 'The body is {'
 # A channel without its variables says so, cannot be switched on and sends no test
 for CHANNEL in email telegram; do
   if grep -qF "\"$CHANNEL\":{\"configured\":false,\"enabled\":false,\"state\":\"not configured\",\"to\":null" <<<"$SETTINGS"; then
-    send "/alerts/test" "{\"channel\":\"$CHANNEL\"}" 400 ' is not configured: set ADVENT_DESK_'
-    METHOD=PUT send "/alerts/settings" "{\"channels\":{\"$CHANNEL\":{\"enabled\":true}}}" 400 ' is not configured: set ADVENT_DESK_'
+    send "/alerts/test" "{\"channel\":\"$CHANNEL\"}" 400 ' is not configured: the operator of the server gives it '
+    METHOD=PUT send "/alerts/settings" "{\"channels\":{\"$CHANNEL\":{\"enabled\":true}}}" 400 ' is not configured: the operator of the server gives it '
   else
     echo "ok   /alerts/settings: $CHANNEL is configured"
   fi
@@ -609,7 +613,7 @@ how_on_every_coupon() {
 how_on_every_coupon ""
 check "/today" 200 '"how":{"kind":"share","formula":"Supply shipments delivered in the last 7 days (' ') that arrived on the committed day or earlier, as a share of all supply shipments delivered in those days. Over all deliveries since ' '"numerator":{"label":"arrived on the committed day or earlier","value":' '"source":"SCO Business KPI SupplierOnTimeLast7Days (cube AdventDeskDeliveries, level Window)","asOf":"'"$TODAY"'","period":{"from":"20'
 check "/today" 200 '"numerator":{"label":"baskets short even if every truck arrives","value":' '"source":"Core/Baskets (bills of materials, sales orders, lots and supply shipments of SC_Data)","asOf":"'"$TODAY"'","period":{"from":"'"$TODAY"'","to":"'
-check "/today" 200 '"how":{"kind":"sum","formula":"Issues in SCO Issue Management that are not closed, by what raised them.","numerator":null,"denominator":null,"pct":null,"terms":[' '"source":"SQL over SC_Data.Issue (API/Issues)","asOf":"'"$TODAY"'","period":null}'
+check "/today" 200 '"how":{"kind":"sum","formula":"Issues in SCO Issue Management that are not closed, by what raised them.' '","numerator":null,"denominator":null,"pct":null,"terms":[' '"source":"SQL over SC_Data.Issue (API/Issues)","asOf":"'"$TODAY"'","period":null}'
 check "/today" 200 '"how":{"kind":"highest","formula":"The highest daily average humidity among the days of the forecast for the warehouse, percent."' '(cube AdventDeskHumidity); the days are the forecast of Open-Meteo, read 20'
 # The numbers of the Today screen are SCO Business KPIs, and SCO answers for them itself
 check "/today" 200 '"source":"sco-kpi"' '"code":"SUP","label":"Suppliers on time","value":' '"kpi":"SupplierOnTimeLast7Days"' '"kpi":"InventoryExpiringSoon"' '"kpi":"InventoryExpired"' '"kpi":"SalesOrdersLate"'
@@ -759,6 +763,8 @@ check "/today?today=tomorrow" 400 '"code":"bad_request"'
 # Not with a request that changes something
 send "/writeoff?today=$AHEAD" '{"lotIds":["no-such-lot"]}' 400 'it goes with GET only'
 send "/issues?today=$AHEAD" '{"title":"Smoke test: an issue of a day that has not come","source":"manual","severity":"low"}' 400 'it goes with GET only'
+METHOD=PUT send "/today/todos/writeoff/done?today=$AHEAD" '' 400 'it goes with GET only'
+METHOD=DELETE send "/today/todos/writeoff/done?today=$AHEAD" '' 400 'it goes with GET only'
 send "/suppliers/SUP-0001/promises?today=$AHEAD" "{\"shipmentId\":\"no-such-shipment\",\"promisedDate\":\"$AHEAD\"}" 400 'it goes with GET only'
 # A GET can play the storm week of the own dataset: ?scenario=storm answers as in
 # the storm, switches nothing and raises no issue
@@ -834,6 +840,9 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   check "/today" 200 '"display":"34.6%","note":"in Dec 5–11; 59.6% of all deliveries since Nov 20","status":"warning","target":"suppliers","source":"sco-kpi","kpi":"SupplierOnTimeLast7Days"' '"numerator":{"label":"arrived on the committed day or earlier","value":112},"denominator":{"label":"supply shipments delivered in the last 7 days","value":324},"pct":34.6' '"period":{"from":"2026-12-05","to":"2026-12-11"}' '"code":"HUM","label":"Dampest day ahead"' '"display":"51 / 119"' '"kpi":"InventoryExpiringSoon","total":119,"params":{"item":"PART003"}' '"display":"1,054"' '"note":"26.8% of 3,934 delivered since Nov 20"'
   # How those were computed: the counts behind each figure
   check "/today" 200 '"numerator":{"label":"arrived on the committed day or earlier","value":112},"denominator":{"label":"supply shipments delivered in the last 7 days","value":324},"pct":34.6,"terms":[]' '"period":{"from":"2026-12-05","to":"2026-12-11"}'
+  # The open issues of the snapshot: the expired lots and the baskets at risk are of
+  # high severity, which makes the coupon a warning
+  check "/today" 200 '"code":"ISS","label":"Open issues"' '"note":"10 of high severity","status":"warning","target":"issues"' ' 10 of them have high severity, which makes the coupon a warning.' '{"label":"Basket at risk","value":2}' '{"label":"Expiry rule","value":8}'
   check "/today" 200 '"numerator":{"label":"lots that expire within 21 days","value":51},"denominator":{"label":"lots of the warehouse with stock","value":119},"pct":42.9' '"period":{"from":"2026-12-11","to":"2027-01-01"}'
   check "/today" 200 '"numerator":{"label":"arrived after the committed time","value":1054},"denominator":{"label":"delivered store shipments","value":3934},"pct":26.8' '"period":{"from":"2026-11-20","to":"2026-12-09"}'
   check "/today" 200 '"formula":"Baskets whose store orders due by Dec 24 cannot be filled even if every truck on the road arrives, out of all baskets. 4 more baskets are covered only when the trucks on the road arrive, and are not counted here.","numerator":{"label":"baskets short even if every truck arrives","value":2},"denominator":{"label":"baskets","value":8},"pct":25,"terms":[]' '"period":{"from":"2026-12-11","to":"2026-12-24"}'
@@ -917,6 +926,29 @@ else
   check "/suppliers" 200 '"deliveries":' '"weekDeliveries":' '"weekJudged":' '"name":"in the last 7 days","days":7,"minDeliveries":3}'
   check "/suppliers/SUP-0001" 200 '"weeks"' '"weekStart":"2026-12-07"' '"likelyLate":'
   check "/stores" 200 '"delivered":' '"late":'
+fi
+
+if [ "${SMOKE_WRITE:-}" = "1" ]; then
+  echo "SMOKE_WRITE=1: marking a line of the to-do list done and taking the mark back at $BASE"
+  # The first line of the list, by its key. The mark says when and by whom, the line
+  # stays in the list, a look ahead has no mark, and the brief of the template names
+  # the line as done.
+  DONE_KEY="$(curl -s -u "$AUTH" "$BASE/today" | grep -o '"key":"[^"]*","done":' | head -n 1 | sed 's/"key":"\([^"]*\)".*/\1/' || true)"
+  if [ -n "$DONE_KEY" ]; then
+    METHOD=PUT send "/today/todos/$DONE_KEY/done" '' 200 "\"today\":\"$TODAY\"" "\"key\":\"$DONE_KEY\",\"done\":{\"at\":\"" "\"by\":\"${AUTH%%:*}\"}"
+    check "/today" 200 "\"key\":\"$DONE_KEY\",\"done\":{\"at\":\""
+    check "/today?today=$AHEAD" 200 '"done":null'
+    if curl -s -u "$AUTH" "$BASE/today?today=$AHEAD" | grep -q '"done":{'; then
+      echo "FAIL /today?today=$AHEAD: a line is done on a day that has not come"; FAILED=1
+    fi
+    if [ "$BRIEF_BY" = "template" ]; then
+      check "/summary" 200 'one today: '
+    fi
+    METHOD=DELETE send "/today/todos/$DONE_KEY/done" '' 200 "\"key\":\"$DONE_KEY\",\"done\":null"
+    check "/today" 200 "\"key\":\"$DONE_KEY\",\"done\":null"
+  else
+    echo "skip the done mark of a to-do line: the list of today is empty"
+  fi
 fi
 
 if [ "${SMOKE_WRITE:-}" = "1" ]; then
@@ -1168,7 +1200,7 @@ if [ -n "$SCENARIO_DONE" ]; then
       echo "FAIL /tasks: no open task about $RISK"; FAILED=1
     else
       SUPPLIER_OF_RISK="$(curl -s -u "$AUTH" "$BASE/tasks" | grep -o "\"shipmentId\":\"$RISK\",\"supplierId\":\"[^\"]*\"" | sed 's/.*"supplierId":"\([^"]*\)"/\1/')"
-      check "/tasks" 200 "{\"id\":$TASK,\"status\":\"open\",\"role\":\"Warehouse manager\",\"subject\":\"Call " " at stake\",\"message\":\"SCO counted what a late arrival of shipment $RISK costs the plan to " "\"issueId\":\"$SCENARIO_ISSUE\"" "\"baskets\":$RISK_BASKETS," '"outcomes":["on-time","new-date","not-coming","no-answer"],"outcome":null'
+      check "/tasks" 200 "{\"id\":$TASK,\"status\":\"open\",\"role\":\"Warehouse manager\",\"subject\":\"Call " " at stake\",\"message\":\"SCO counted what a late arrival of the truck due " " costs the plan to " "\"issueId\":\"$SCENARIO_ISSUE\"" "\"baskets\":$RISK_BASKETS," '"outcomes":["on-time","new-date","not-coming","no-answer"],"outcome":null'
       check "/shipments/$RISK/delay" 200 "\"followUp\":\"task\",\"task\":{\"id\":$TASK,"
       # With a task open the "Call" line of the to-do list is the call of a task: it
       # names the truck and the task, not the supplier with the worst week

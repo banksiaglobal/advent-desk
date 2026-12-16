@@ -290,6 +290,15 @@ Method TestIssuesFollowTheKpis()
     do $$$AssertEquals(body.openCount, ..Number("SELECT COUNT(*) FROM SC_Data.Issue WHERE status IS NULL OR status <> 'closed'"), "the open issues of SCO")
     do $$$AssertEquals(body.issues.%Size(), ..Number("SELECT COUNT(*) FROM SC_Data.Issue"), "and all of them")
     do $$$AssertEquals(##class(AdventDesk.API.Today).IssueCoupon().value, body.openCount, "the coupon of Today counts the open ones")
+    // The coupon is a warning when an open issue has high severity, worth watching with open issues without one, ok with none
+    set high = 0, iterator = body.issues.%GetIterator()
+    while iterator.%GetNext(.index, .issue) {
+        if (issue.status '= "closed") && (issue.severity = "high") set high = high + 1
+    }
+    set coupon = ##class(AdventDesk.API.Today).IssueCoupon()
+    do $$$AssertEquals(coupon.status, $select(body.openCount = 0: "ok", high > 0: "warning", 1: "watching"), "its status is by the severity of the open issues: "_high_" of "_body.openCount_" are high")
+    do $$$AssertEquals(coupon.note, $select(high > 0: high_" of high severity", 1: "in Supply Chain Orchestrator"), "and its note says how many are")
+    do $$$AssertTrue($isobject(coupon.how) && ##class(AdventDesk.API.Today).Agrees(coupon, coupon.how), "how it was counted agrees with the figure")
     set good = 1, ordered = 1, previous = "", open = 0, titled = 1
     set iterator = body.issues.%GetIterator()
     while iterator.%GetNext(.index, .issue) {

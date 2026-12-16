@@ -27,6 +27,8 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 
   <!-- Stage 1: data API -->
   <Route Url="/today" Method="GET" Call="AdventDesk.API.Today:Get"/>
+  <Route Url="/today/todos/:key/done" Method="PUT" Call="AdventDesk.API.Today:SetDone"/>
+  <Route Url="/today/todos/:key/done" Method="DELETE" Call="AdventDesk.API.Today:ClearDone"/>
   <Route Url="/summary" Method="GET" Call="AdventDesk.API.Summary:Get"/>
 
   <!-- The night shift: what the desk did and prepared while nobody was there -->

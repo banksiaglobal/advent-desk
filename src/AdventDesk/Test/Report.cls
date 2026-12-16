@@ -27,6 +27,12 @@ Method TestRender()
     do $$$AssertTrue(pdf [ "\226", "as its code")
     do $$$AssertTrue(pdf [ "(????????? 2 \(battery\))", "letters the fonts do not have become question marks")
 
+    // A line that was marked done today says so, and the heading counts it
+    set model.todos.%Get(0).done = {"at": "2026-12-11T09:15:00Z", "by": "sam"}
+    set pdf = ##class(AdventDesk.Report.Morning).Render(model.%ToJSON())
+    do $$$AssertTrue((pdf [ "(Pull 8 expired lots off the shelves \(done today\))") && (pdf [ "(2 things, safety first, then by the revenue at stake, 1 done today)"), "the report says which line of the to-do list is done")
+    do model.todos.%Get(0).%Remove("done")
+
     set pdf = ##class(AdventDesk.Report.Morning).Render("{}")
     do ..Sound(pdf, 2, "a report of nothing")
 

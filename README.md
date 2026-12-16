@@ -622,6 +622,22 @@ curl -u sam http://localhost:52773/api/advent-desk/v1/today
 curl -u sam http://localhost:52773/api/advent-desk/v1/shipments/1a2c5e98-262c-4ae9-b0a0-178b0b37234e/delay
 ```
 
+A line can be marked done for the day, and the mark taken back:
+
+```bash
+curl -u sam -X PUT http://localhost:52773/api/advent-desk/v1/today/todos/writeoff/done
+curl -u sam -X DELETE http://localhost:52773/api/advent-desk/v1/today/todos/writeoff/done
+```
+
+`key` names a line by its `kind` and what it is about (`writeoff`, `dock`,
+`pack-PART003`, `order-PROD008`, `call-SUP-0001`), not by its rank, which follows
+the data. A line that is done stays in the list, in its place, with `done` saying
+when and by whom; the brief starts with the other lines and names the ones that are
+done, and the PDF report marks them. The mark is of the application day only: the
+next day, and a look ahead with `?today=`, start unmarked. It closes nothing else: a
+task to call is answered in `POST /tasks/{id}/complete`, a lot is written off in
+`POST /writeoff`.
+
 Nothing is estimated. The figure is the board of [Baskets at risk](#baskets-at-risk)
 counted twice: the baskets a supply builds, less the baskets it builds without (or
 with) the units the line is about, each basket at its average price in the store
@@ -1226,8 +1242,8 @@ truck or a lot that costs no basket.
 
 An alert about damp air is the one alert the desk takes back. When a later forecast,
 a moved threshold or the calendar leaves none of its days above the threshold, the
-alert says so in `noLongerTrue`, when and why ("The forecast of Dec 16, 18:48 UTC
-has 78% for Monday and 80% for Tuesday, not above the 80% threshold."). It stays in
+alert says so in `noLongerTrue`, when and why ("The forecast of Dec 16 has 78%
+for Monday and 80% for Tuesday, not above the 80% threshold."). It stays in
 the list, is no longer counted as unread, and the open screens hear of it as an
 event `alert.noLongerTrue`. Days that turn damp again after that are a new alert.
 
@@ -1437,11 +1453,19 @@ curl -X POST -H 'Content-Type: application/json' \
 question and the answers it takes (a truck past its date cannot be "on time").
 Nothing of the plan of the warehouse is in it. `POST` is the answer. A moment later
 `GET /supplier-requests` says "Harvest Hollow Nut Co. answered about the truck due
-Dec 16: it arrives on Dec 17. No call needed.", with the price ("1 day late it
+Dec 16 with 490 Dark Chocolate Santas and 410 Candy Canes: it arrives on Dec 17. No
+call needed.", with the price ("1 day late it
 arrives on Dec 17, still by Dec 24: no basket of the plan changes"), and
 `GET /suppliers/SUP-0004/promises` has the promise with `source: supplier`. Half a
 minute to some minutes later `scenario` of the question has what SCO counted for the
 same day: "No baskets lost".
+
+The sentences the desk writes for the warehouse manager (a task of `GET /tasks`, the
+row of a question, the journal of the night, an alert) name a truck by its supplier,
+its committed day and what it carries, never by its id, and carry no clock time: a
+moment is a field of its own (`askedAt` of a task, `waitUntil` of a question), which
+the screen shows in the time of its reader. The letter to the supplier keeps the
+number of the shipment, which is the supplier's own.
 
 The web interface has no reply page yet, so the link in a message is the address
 of the API. `ADVENT_DESK_SUPPLIER_REPLY_URL` puts a page there instead
@@ -1593,9 +1617,12 @@ December 14 the first run makes eight actions:
 ```text
 While the desk was closed it did 1 thing itself and prepared 7 for a signature.
 
-done      truck.issue   Log an issue in SCO: the truck due Dec 12 of North Pole Confections
-                        is past its committed date by 2 days            67 baskets, $3,814
-awaiting  truck.ask     Ask North Pole Confections when the truck due Dec 12 arrives
+done      truck.issue   Log an issue in SCO: the truck due Dec 12 with 340 Roasted Cinnamon
+                        Almonds, 240 Dark Chocolate Santas and 1 more part of North Pole
+                        Confections is past its committed date by 2 days
+                                                                         67 baskets, $3,814
+awaiting  truck.ask     Ask North Pole Confections when the truck due Dec 12 with 340 Roasted
+                        Cinnamon Almonds, 240 Dark Chocolate Santas and 1 more part arrives
                                                                          67 baskets, $3,814
 awaiting  lot.writeoff  Write off 10 expired lots: 7,691 units
                                                     Safety first, $34,521 of stock
@@ -1829,7 +1856,7 @@ The API also describes itself, from its own routes: `GET /docs`, see
 
 - Base URL: `http://localhost:52773/api/advent-desk/v1`
 - Authentication: HTTP Basic with the application account
-- Implemented: `/meta`, `/today`, `/summary`, `/items`, `/lots/next`, `/lots`, `/writeoff`
+- Implemented: `/meta`, `/today`, `/today/todos/{key}/done` (PUT and DELETE), `/summary`, `/items`, `/lots/next`, `/lots`, `/writeoff`
   (GET and POST), `/suppliers`, `/suppliers/{id}`, `/suppliers/{id}/call-sheet`,
   `/suppliers/{id}/promises` (GET and POST), `/suppliers/word`, `/shipments/inbound`,
   `/shipments/map`, `/shipments/{id}/delay`, `/shipments/{id}/scenario` (POST),
@@ -2193,7 +2220,7 @@ its cube, or the calculation of the desk and the tables it reads), the day it is
 | `EXP` expired lots | `sum` | expired lots with stock, part by part | 8: 2 of Caramel Popcorn Tin, 1 of six other parts |
 | `HUM` dampest day ahead | `highest` | the average humidity of every day of the forecast | the highest of 7 days |
 | `STR` late store deliveries | `share` | store shipments that arrived late, out of all delivered | 1,054 of 3,934, 26.8% |
-| `ISS` open issues | `sum` | open issues of SCO by what raised them | 13: 8 expiry, 2 baskets, 2 humidity, 1 supplier KPI |
+| `ISS` open issues | `sum` | open issues of SCO by what raised them; a warning when one of them has high severity, watching without one | 12: 8 expiry, 2 baskets, 2 humidity; 10 of high severity, a warning |
 
 ```bash
 curl -u sam http://localhost:52773/api/advent-desk/v1/today

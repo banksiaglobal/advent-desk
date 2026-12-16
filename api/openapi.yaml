@@ -237,6 +237,18 @@ paths:
         hour of a day. The note of `STR` names the days its figure covers ("26.8%
         of 3,934 delivered since Nov 20").
 
+        `ISS` counts the open issues of SCO Issue Management. It is a `warning`
+        when one of them has high severity (the note then says how many: "10 of
+        high severity"), `watching` with open issues and none of them high, `ok`
+        with no open issue.
+
+        A line of `todos` can be marked done for the day
+        (`PUT /today/todos/{key}/done`). `key` names the line by its `kind` and
+        what it is about, never by its `rank`, which follows the data. `done` is
+        `null` or says when and by whom; a line that is done stays in the list, in
+        its place. The marks are of the application day only: the next day, and a
+        look ahead with `?today=`, have none.
+
         Every coupon also says how its figure was computed, in `how`: the formula in
         words, the numbers behind the figure and where they come from. The numbers
         give the figure exactly: a coupon whose two sources disagree for a moment
@@ -272,7 +284,7 @@ paths:
                       - { code: EXP, label: "Expired, still on shelves", value: 8, unit: count, display: 8 lots, note: "5,091 units to write off", status: warning, target: writeoff, source: sco-kpi, kpi: InventoryExpired }
                       - { code: HUM, label: Dampest day ahead, value: 91, unit: percent, display: "91%", note: "Wed, forecast", status: warning, target: humidity, source: sco-kpi, kpi: WarehouseHumidityHigh }
                       - { code: STR, label: Late store deliveries, value: 1054, total: 3934, unit: count, display: "1,054", note: "26.8% of 3,934 delivered since Nov 20", status: ok, target: stores, source: sco-kpi, kpi: SalesOrdersLate }
-                      - { code: ISS, label: Open issues, value: 14, unit: count, display: "14", note: in Supply Chain Orchestrator, status: watching, target: issues, source: sql }
+                      - { code: ISS, label: Open issues, value: 14, unit: count, display: "14", note: 10 of high severity, status: warning, target: issues, source: sql }
                     todos:
                       - { rank: 1, title: Pack Butter Sugar Cookies from LOT-003-006, why: "Good until Jan 11, 2027. 5 older lots (18,894 units) expire before they could reach a store.", status: watching, target: lots, params: { item: PART003 } }
                       - { rank: 2, title: "Order 1,969 more Dark Chocolate Santas today", why: "Office Party Sharing Tray and Chocolate Deluxe need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278.", status: warning, target: baskets, params: { basket: PROD008 } }
@@ -300,7 +312,7 @@ paths:
                       - { code: EXP, label: "Expired, still on shelves", value: 8, unit: count, display: 8 lots, note: "5,091 units to write off", status: warning, target: writeoff, source: sco-kpi, kpi: InventoryExpired }
                       - { code: HUM, label: Dampest day ahead, value: 93, unit: percent, display: "93%", note: "Thu, storm scenario", status: warning, target: humidity, source: sql }
                       - { code: STR, label: Late store deliveries, value: 1054, total: 3934, unit: count, display: "1,054", note: "26.8% of 3,934 delivered since Nov 20", status: ok, target: stores, source: sco-kpi, kpi: SalesOrdersLate }
-                      - { code: ISS, label: Open issues, value: 14, unit: count, display: "14", note: in Supply Chain Orchestrator, status: watching, target: issues, source: sql }
+                      - { code: ISS, label: Open issues, value: 14, unit: count, display: "14", note: 10 of high severity, status: warning, target: issues, source: sql }
                     todos:
                       - { rank: 1, title: Pack Butter Sugar Cookies from LOT-003-006, why: "Good until Jan 11, 2027. 5 older lots (18,894 units) expire before they could reach a store.", status: watching, target: lots, params: { item: PART003 } }
                       - { rank: 2, title: "Order 1,969 more Dark Chocolate Santas today", why: "Office Party Sharing Tray and Chocolate Deluxe need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278.", status: warning, target: baskets, params: { basket: PROD008 } }
@@ -328,7 +340,7 @@ paths:
                       - { code: EXP, label: "Expired, still on shelves", value: 8, unit: count, display: "8 lots", note: "5,091 units to write off", status: warning, target: writeoff, source: sco-kpi, kpi: InventoryExpired }
                       - { code: HUM, label: Dampest day ahead, value: 92, unit: percent, display: "92%", note: "Tue, forecast", status: warning, target: humidity, source: sco-kpi, kpi: WarehouseHumidityHigh }
                       - { code: STR, label: Late store deliveries, value: 1054, unit: count, display: "1,054", note: "26.8% of 3,934 delivered since Nov 20", status: ok, target: stores, source: sco-kpi, kpi: SalesOrdersLate, total: 3934 }
-                      - { code: ISS, label: Open issues, value: 13, unit: count, display: "13", note: in Supply Chain Orchestrator, status: watching, target: issues, source: sql }
+                      - { code: ISS, label: Open issues, value: 12, unit: count, display: "12", note: 10 of high severity, status: warning, target: issues, source: sql }
                     todos:
                       - rank: 1
                         title: Pull 8 expired lots off the shelves
@@ -336,6 +348,9 @@ paths:
                         status: warning
                         target: writeoff
                         params: {}
+                        kind: writeoff
+                        key: writeoff
+                        done: null
                         impact:
                           kind: safety
                           currency: USD
@@ -353,6 +368,9 @@ paths:
                         status: warning
                         target: humidity
                         params: {}
+                        kind: dock
+                        key: dock
+                        done: null
                         impact:
                           kind: safety
                           currency: USD
@@ -370,6 +388,9 @@ paths:
                         status: warning
                         target: baskets
                         params: { basket: PROD008 }
+                        kind: order
+                        key: order-PROD008
+                        done: null
                         impact:
                           kind: revenue
                           baskets: 553
@@ -391,6 +412,9 @@ paths:
                         status: warning
                         target: suppliers
                         params: { supplier: SUP-0001 }
+                        kind: call
+                        key: call-SUP-0001
+                        done: null
                         impact:
                           kind: revenue
                           baskets: 96
@@ -415,6 +439,9 @@ paths:
                         status: watching
                         target: lots
                         params: { item: PART003 }
+                        kind: pack
+                        key: pack-PART003
+                        done: null
                         impact:
                           kind: revenue
                           baskets: 0
@@ -583,20 +610,20 @@ paths:
                           period: { from: "2026-11-20", to: "2026-12-09" }
                       - code: ISS
                         label: Open issues
-                        value: 13
+                        value: 12
                         unit: count
-                        display: "13"
-                        note: in Supply Chain Orchestrator
-                        status: watching
+                        display: "12"
+                        note: 10 of high severity
+                        status: warning
                         target: issues
                         source: sql
                         how:
                           kind: sum
-                          formula: "Issues in SCO Issue Management that are not closed, by what raised them."
+                          formula: "Issues in SCO Issue Management that are not closed, by what raised them. 10 of them have high severity, which makes the coupon a warning."
                           numerator: null
                           denominator: null
                           pct: null
-                          terms: [ { label: Basket at risk, value: 2 }, { label: Supplier KPI, value: 1 }, { label: Humidity, value: 2 }, { label: Expiry rule, value: 8 } ]
+                          terms: [ { label: Basket at risk, value: 2 }, { label: Humidity, value: 2 }, { label: Expiry rule, value: 8 } ]
                           source: "SQL over SC_Data.Issue (API/Issues)"
                           asOf: "2026-12-11"
                           period: null
@@ -607,6 +634,9 @@ paths:
                         status: warning
                         target: writeoff
                         params: {}
+                        kind: writeoff
+                        key: writeoff
+                        done: null
                         impact:
                           kind: safety
                           currency: USD
@@ -624,6 +654,9 @@ paths:
                         status: warning
                         target: humidity
                         params: {}
+                        kind: dock
+                        key: dock
+                        done: null
                         impact:
                           kind: safety
                           currency: USD
@@ -641,6 +674,9 @@ paths:
                         status: warning
                         target: baskets
                         params: { basket: PROD008 }
+                        kind: order
+                        key: order-PROD008
+                        done: null
                         impact:
                           kind: revenue
                           baskets: 553
@@ -662,6 +698,9 @@ paths:
                         status: warning
                         target: suppliers
                         params: { supplier: SUP-0001 }
+                        kind: call
+                        key: call-SUP-0001
+                        done: null
                         impact:
                           kind: revenue
                           baskets: 96
@@ -686,6 +725,9 @@ paths:
                         status: watching
                         target: lots
                         params: { item: PART003 }
+                        kind: pack
+                        key: pack-PART003
+                        done: null
                         impact:
                           kind: revenue
                           baskets: 0
@@ -722,6 +764,9 @@ paths:
                         status: warning
                         target: suppliers
                         params: { supplier: SUP-0003, shipment: 7754ad7c-dda7-4931-b9c2-82673d2e8f26, task: 412 }
+                        kind: call
+                        key: call-7754ad7c-dda7-4931-b9c2-82673d2e8f26
+                        done: null
                         impact:
                           kind: revenue
                           baskets: 126
@@ -741,6 +786,78 @@ paths:
                     todoOrder: "Safety lines first (expired stock on the shelves, a damp dock): they are about the goods themselves and carry the value of that stock at purchase price, not revenue, and no sum outranks them. Then the lines by the revenue of baskets that depends on them, largest first."
                     calls: { open: 2 }
                     revenueByBasket: []
+
+  /today/todos/{key}/done:
+    parameters:
+      - name: key
+        in: path
+        required: true
+        description: "`key` of a line of `todos` in `GET /today`"
+        schema: { type: string }
+        example: writeoff
+    put:
+      tags: [Today]
+      summary: Mark a line of the to-do list done for today
+      description: |
+        The line is done for the application day: `GET /today` keeps it in the list,
+        in its place, with `done` saying when and by whom. Marking a line twice
+        keeps the first mark. The brief (`GET /summary`) and the PDF report name
+        the lines that are done and start with the others.
+
+        The mark is kept for the application day only: the next day the list starts
+        unmarked. It changes nothing else: the task of a call is still answered in
+        `POST /tasks/{id}/complete`, expired lots are still written off in
+        `POST /writeoff`. Like every write it is refused with `?today=`.
+      operationId: markTodoDone
+      responses:
+        "200":
+          description: The line as `GET /today` has it now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TodoMark" }
+              example:
+                today: "2026-12-11"
+                todo: { rank: 1, title: Pull 8 expired lots off the shelves, why: "5,091 units, oldest is Chocolate Covered Pretzels from Nov 21.", status: warning, target: writeoff, params: {}, kind: writeoff, key: writeoff, done: { at: "2026-12-11T09:15:00Z", by: sam } }
+        "400":
+          description: With `?today=`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: bad_request, message: "'today' looks at a later day and changes nothing: it goes with GET only." } }
+        "404":
+          description: The list of today has no line with this key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: not_found, message: "The to-do list of 2026-12-11 has no line 'pack-PART999'." } }
+    delete:
+      tags: [Today]
+      summary: Take the done mark of a line back
+      description: |
+        The line is no longer done: `done` is `null` again. A line that was not
+        marked stays as it is. Refused with `?today=`.
+      operationId: unmarkTodoDone
+      responses:
+        "200":
+          description: The line as `GET /today` has it now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TodoMark" }
+              example:
+                today: "2026-12-11"
+                todo: { rank: 1, title: Pull 8 expired lots off the shelves, why: "5,091 units, oldest is Chocolate Covered Pretzels from Nov 21.", status: warning, target: writeoff, params: {}, kind: writeoff, key: writeoff, done: null }
+        "400":
+          description: With `?today=`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: bad_request, message: "'today' looks at a later day and changes nothing: it goes with GET only." } }
+        "404":
+          description: The list of today has no line with this key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: not_found, message: "The to-do list of 2026-12-11 has no line 'pack-PART999'." } }
 
   /summary:
     get:
@@ -3095,7 +3212,7 @@ paths:
                         status: "open"
                         role: "Warehouse manager"
                         subject: "Call Cocoa Ridge Chocolatiers about the truck due Dec 18: 44 baskets, $2,505 at stake"
-                        message: "SCO counted what a late arrival of shipment feed-20261212-ss-027 costs the plan to Dec 24 (issue ISS-1011). 1 day late: no baskets lost. 2 days late: no baskets lost. 3 days late: no baskets lost. 7 days late: 44 baskets, $2,505 lost. Not here by Dec 24: 44 baskets, $2,505 lost. Ask Cocoa Ridge Chocolatiers when the truck arrives and answer here: On time, New date (with the day they name, YYYY-MM-DD), Not coming or No answer."
+                        message: "SCO counted what a late arrival of the truck due Dec 18 with 160 Dark Chocolate Santas of Cocoa Ridge Chocolatiers costs the plan to Dec 24 (issue ISS-1011). 1 day late: no baskets lost. 2 days late: no baskets lost. 3 days late: no baskets lost. 7 days late: 44 baskets, $2,505 lost. Not here by Dec 24: 44 baskets, $2,505 lost. Ask Cocoa Ridge Chocolatiers when the truck arrives and answer here: On time, New date (with the day they name, YYYY-MM-DD), Not coming or No answer."
                         shipmentId: "feed-20261212-ss-027"
                         supplierId: "SUP-0003"
                         supplierName: "Cocoa Ridge Chocolatiers"
@@ -3257,7 +3374,7 @@ paths:
                   status: "open"
                   role: "Warehouse manager"
                   subject: "Call Cocoa Ridge Chocolatiers about the truck due Dec 18: 44 baskets, $2,505 at stake"
-                  message: "SCO counted what a late arrival of shipment feed-20261212-ss-027 costs the plan to Dec 24 (issue ISS-1011). 1 day late: no baskets lost. 2 days late: no baskets lost. 3 days late: no baskets lost. 7 days late: 44 baskets, $2,505 lost. Not here by Dec 24: 44 baskets, $2,505 lost. Ask Cocoa Ridge Chocolatiers when the truck arrives and answer here: On time, New date (with the day they name, YYYY-MM-DD), Not coming or No answer."
+                  message: "SCO counted what a late arrival of the truck due Dec 18 with 160 Dark Chocolate Santas of Cocoa Ridge Chocolatiers costs the plan to Dec 24 (issue ISS-1011). 1 day late: no baskets lost. 2 days late: no baskets lost. 3 days late: no baskets lost. 7 days late: 44 baskets, $2,505 lost. Not here by Dec 24: 44 baskets, $2,505 lost. Ask Cocoa Ridge Chocolatiers when the truck arrives and answer here: On time, New date (with the day they name, YYYY-MM-DD), Not coming or No answer."
                   shipmentId: "feed-20261212-ss-027"
                   supplierId: "SUP-0003"
                   supplierName: "Cocoa Ridge Chocolatiers"
@@ -3334,7 +3451,7 @@ paths:
                     status: "open"
                     role: "Warehouse manager"
                     subject: "Call Cocoa Ridge Chocolatiers about the truck due Dec 18: 44 baskets, $2,505 at stake"
-                    message: "SCO counted what a late arrival of shipment feed-20261212-ss-027 costs the plan to Dec 24 (issue ISS-1011). 1 day late: no baskets lost. 2 days late: no baskets lost. 3 days late: no baskets lost. 7 days late: 44 baskets, $2,505 lost. Not here by Dec 24: 44 baskets, $2,505 lost. Ask Cocoa Ridge Chocolatiers when the truck arrives and answer here: On time, New date (with the day they name, YYYY-MM-DD), Not coming or No answer."
+                    message: "SCO counted what a late arrival of the truck due Dec 18 with 160 Dark Chocolate Santas of Cocoa Ridge Chocolatiers costs the plan to Dec 24 (issue ISS-1011). 1 day late: no baskets lost. 2 days late: no baskets lost. 3 days late: no baskets lost. 7 days late: 44 baskets, $2,505 lost. Not here by Dec 24: 44 baskets, $2,505 lost. Ask Cocoa Ridge Chocolatiers when the truck arrives and answer here: On time, New date (with the day they name, YYYY-MM-DD), Not coming or No answer."
                     shipmentId: "feed-20261212-ss-027"
                     supplierId: "SUP-0003"
                     supplierName: "Cocoa Ridge Chocolatiers"
@@ -3393,7 +3510,7 @@ paths:
                 status: "done"
                 role: "Warehouse manager"
                 subject: "Call Harvest Hollow Nut Co. about the truck due Dec 16: 136 baskets, $7,744 at stake"
-                message: "SCO counted what a late arrival of shipment feed-20261212-ss-034 costs the plan to Dec 24 (issue ISS-1015). 1 day late: no baskets lost. 2 days late: no baskets lost. 3 days late: no baskets lost. 9 days late: 136 baskets, $7,744 lost. Not here by Dec 24: 136 baskets, $7,744 lost. Ask Harvest Hollow Nut Co. when the truck arrives and answer here: On time, New date (with the day they name, YYYY-MM-DD), Not coming or No answer."
+                message: "SCO counted what a late arrival of the truck due Dec 16 with 490 Dark Chocolate Santas and 410 Candy Canes of Harvest Hollow Nut Co. costs the plan to Dec 24 (issue ISS-1015). 1 day late: no baskets lost. 2 days late: no baskets lost. 3 days late: no baskets lost. 9 days late: 136 baskets, $7,744 lost. Not here by Dec 24: 136 baskets, $7,744 lost. Ask Harvest Hollow Nut Co. when the truck arrives and answer here: On time, New date (with the day they name, YYYY-MM-DD), Not coming or No answer."
                 shipmentId: "feed-20261212-ss-034"
                 supplierId: "SUP-0004"
                 supplierName: "Harvest Hollow Nut Co."
@@ -3488,7 +3605,7 @@ paths:
                 supplierName: "North Pole Confections"
                 status: "waiting"
                 needsCall: false
-                summary: "Asked North Pole Confections about the truck due Dec 12; waiting for the answer until 13:32 UTC."
+                summary: "Asked North Pole Confections about the truck due Dec 12 with 340 Roasted Cinnamon Almonds, 240 Dark Chocolate Santas and 1 more part; waiting for the answer."
                 askedOn: "2026-12-14"
                 askedAt: "2026-12-14T13:32:26Z"
                 askedBy: "sam"
@@ -3580,7 +3697,7 @@ paths:
                     status: "closed"
                     needsCall: false
                     noCall: true
-                    summary: "Golden Oven Bakery did not answer about the truck due Dec 7. No call needed: no basket waits for the truck."
+                    summary: "Golden Oven Bakery did not answer about the truck due Dec 7 with 300 Gingerbread House Kit. No call needed: no basket waits for the truck."
                     askedOn: "2026-12-14"
                     askedAt: "2026-12-14T13:40:05Z"
                     askedBy: "sam"
@@ -3617,7 +3734,7 @@ paths:
                     status: "escalated"
                     needsCall: true
                     noCall: false
-                    summary: "North Pole Confections did not answer about the truck due Dec 12: the warehouse manager has to call."
+                    summary: "North Pole Confections did not answer about the truck due Dec 12 with 340 Roasted Cinnamon Almonds, 240 Dark Chocolate Santas and 1 more part: the warehouse manager has to call."
                     askedOn: "2026-12-14"
                     askedAt: "2026-12-14T13:32:26Z"
                     askedBy: "sam"
@@ -3654,7 +3771,7 @@ paths:
                     status: "answered"
                     needsCall: false
                     noCall: false
-                    summary: "Harvest Hollow Nut Co. answered about the truck due Dec 16: it arrives on Dec 17. No call needed."
+                    summary: "Harvest Hollow Nut Co. answered about the truck due Dec 16 with 490 Dark Chocolate Santas and 410 Candy Canes: it arrives on Dec 17. No call needed."
                     askedOn: "2026-12-14"
                     askedAt: "2026-12-14T13:32:26Z"
                     askedBy: "sam (demo)"
@@ -3719,7 +3836,7 @@ paths:
                 supplierName: "Harvest Hollow Nut Co."
                 status: "waiting"
                 needsCall: false
-                summary: "Asked Harvest Hollow Nut Co. about the truck due Dec 16; waiting for the answer until 15:32 UTC."
+                summary: "Asked Harvest Hollow Nut Co. about the truck due Dec 16 with 490 Dark Chocolate Santas and 410 Candy Canes; waiting for the answer."
                 askedOn: "2026-12-14"
                 askedAt: "2026-12-14T13:32:26Z"
                 askedBy: "sam (demo)"
@@ -3869,7 +3986,7 @@ paths:
                         nightOf: "2026-12-14"
                         at: "2026-12-14T14:04:42Z"
                         by: "sam"
-                        what: "Log an issue in SCO: the truck due Dec 12 of North Pole Confections is past its committed date by 2 days"
+                        what: "Log an issue in SCO: the truck due Dec 12 with 340 Roasted Cinnamon Almonds, 240 Dark Chocolate Santas and 1 more part of North Pole Confections is past its committed date by 2 days"
                         why: "67 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then. The truck is past its committed date by 2 days, and SCO Issue Management has no open issue about it."
                         impact: { currency: "USD", display: "67 baskets, $3,814", baskets: 67, revenue: 3814.33 }
                         result: "Issue ISS-1001 is in SCO Issue Management."
@@ -3896,7 +4013,7 @@ paths:
                         nightOf: "2026-12-14"
                         at: "2026-12-14T14:04:42Z"
                         by: "sam"
-                        what: "Ask North Pole Confections when the truck due Dec 12 arrives"
+                        what: "Ask North Pole Confections when the truck due Dec 12 with 340 Roasted Cinnamon Almonds, 240 Dark Chocolate Santas and 1 more part arrives"
                         why: "67 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then. The truck is past its committed date by 2 days. Nobody has asked the supplier today and nothing is promised."
                         impact: { currency: "USD", display: "67 baskets, $3,814", baskets: 67, revenue: 3814.33 }
                         result: "Question 1 is made. Nothing reaches a supplier from this server, so its link is yours to pass on: GET /supplier-requests."
@@ -3913,7 +4030,7 @@ paths:
                         requestId: 1
                         request:
                           status: "waiting"
-                          summary: "Asked North Pole Confections about the truck due Dec 12; waiting for the answer until 16:04 UTC."
+                          summary: "Asked North Pole Confections about the truck due Dec 12 with 340 Roasted Cinnamon Almonds, 240 Dark Chocolate Santas and 1 more part; waiting for the answer."
                           id: 1
                         lots: null
                         letter: null
@@ -4159,7 +4276,7 @@ paths:
                         nightOf: "2026-12-14"
                         at: "2026-12-14T14:04:42Z"
                         by: "sam"
-                        what: "Log an issue in SCO: the truck due Dec 12 of North Pole Confections is past its committed date by 2 days"
+                        what: "Log an issue in SCO: the truck due Dec 12 with 340 Roasted Cinnamon Almonds, 240 Dark Chocolate Santas and 1 more part of North Pole Confections is past its committed date by 2 days"
                         why: "67 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then. The truck is past its committed date by 2 days, and SCO Issue Management has no open issue about it."
                         impact: { currency: "USD", display: "67 baskets, $3,814", baskets: 67, revenue: 3814.33 }
                         result: "Issue ISS-1001 is in SCO Issue Management."
@@ -4186,7 +4303,7 @@ paths:
                         nightOf: "2026-12-14"
                         at: "2026-12-14T14:04:42Z"
                         by: "sam"
-                        what: "Ask North Pole Confections when the truck due Dec 12 arrives"
+                        what: "Ask North Pole Confections when the truck due Dec 12 with 340 Roasted Cinnamon Almonds, 240 Dark Chocolate Santas and 1 more part arrives"
                         why: "67 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then. The truck is past its committed date by 2 days. Nobody has asked the supplier today and nothing is promised."
                         impact: { currency: "USD", display: "67 baskets, $3,814", baskets: 67, revenue: 3814.33 }
                         result: null
@@ -4364,7 +4481,7 @@ paths:
                     never: "A letter to a store never leaves without a person: the level of store.letter is sign or off."
                 letters:
                   leave: false
-                  note: "No letter leaves this server: an approved letter stays a draft. A server sends them only when ADVENT_DESK_NIGHT_LETTERS is set and the e-mail channel of the alerts is on."
+                  note: "No letter leaves this server: an approved letter stays a draft. A server sends them only when its operator has switched the letters on and the e-mail channel of the alerts is on."
     put:
       tags: [Night shift]
       summary: Change what the desk may do by itself
@@ -4397,7 +4514,7 @@ paths:
                 kinds: []
                 letters:
                   leave: false
-                  note: "No letter leaves this server: an approved letter stays a draft. A server sends them only when ADVENT_DESK_NIGHT_LETTERS is set and the e-mail channel of the alerts is on."
+                  note: "No letter leaves this server: an approved letter stays a draft. A server sends them only when its operator has switched the letters on and the e-mail channel of the alerts is on."
         "400":
           description: A kind or a level the desk does not know, or a level the kind never takes
           content:
@@ -4475,7 +4592,7 @@ paths:
                     nightOf: "2026-12-14"
                     at: "2026-12-14T14:04:42Z"
                     by: "sam"
-                    what: "Ask North Pole Confections when the truck due Dec 12 arrives"
+                    what: "Ask North Pole Confections when the truck due Dec 12 with 340 Roasted Cinnamon Almonds, 240 Dark Chocolate Santas and 1 more part arrives"
                     why: "67 baskets of the plan to Dec 24 cannot be built if this truck does not arrive by then. The truck is past its committed date by 2 days. Nobody has asked the supplier today and nothing is promised."
                     impact: { currency: "USD", display: "67 baskets, $3,814", baskets: 67, revenue: 3814.33 }
                     result: "Question 1 is made. Nothing reaches a supplier from this server, so its link is yours to pass on: GET /supplier-requests."
@@ -4492,7 +4609,7 @@ paths:
                     requestId: 1
                     request:
                       status: "waiting"
-                      summary: "Asked North Pole Confections about the truck due Dec 12; waiting for the answer until 16:04 UTC."
+                      summary: "Asked North Pole Confections about the truck due Dec 12 with 340 Roasted Cinnamon Almonds, 240 Dark Chocolate Santas and 1 more part; waiting for the answer."
                       id: 1
                     lots: null
                     letter: null
@@ -5891,7 +6008,7 @@ paths:
                         readAt: null
                         noLongerTrue:
                           at: "2026-12-16T18:48:02Z"
-                          reason: "The forecast of Dec 16, 18:48 UTC has 78% for Monday and 80% for Tuesday, not above the 80% threshold."
+                          reason: "The forecast of Dec 16 has 78% for Monday and 80% for Tuesday, not above the 80% threshold."
                         delivery: { email: sent, telegram: "off" }
                 none:
                   summary: A desk without alerts
@@ -5994,14 +6111,14 @@ paths:
                     thresholds: { lateChancePct: 50, humidityPct: 80, shipWindowDays: 21 }
                     channels:
                       email: { configured: true, enabled: true, state: "on", to: "s***@crunchco.example", lastSentAt: "2026-12-13T18:10:59Z", lastError: null, lastErrorAt: null, hint: null }
-                      telegram: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again." }
+                      telegram: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "Telegram is not configured: the operator of the server gives it the token of a bot and the chat the alerts go to, and starts the stack again." }
                 nothingConfigured:
                   summary: "No channel is configured: the public demo, and a stack without the variables"
                   value:
                     thresholds: { lateChancePct: 50, humidityPct: 80, shipWindowDays: 21 }
                     channels:
-                      email: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "E-mail is not configured: set ADVENT_DESK_SMTP_HOST and ADVENT_DESK_ALERT_TO in .env and start the stack again." }
-                      telegram: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again." }
+                      email: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "E-mail is not configured: the operator of the server gives it a mail server and the address the alerts go to, and starts the stack again." }
+                      telegram: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "Telegram is not configured: the operator of the server gives it the token of a bot and the chat the alerts go to, and starts the stack again." }
     put:
       tags: [Alerts]
       summary: Change a threshold of the alerts, switch a channel off or on
@@ -6093,7 +6210,7 @@ paths:
                     thresholds: { lateChancePct: 40, humidityPct: 80, shipWindowDays: 21 }
                     channels:
                       email: { configured: true, enabled: true, state: "on", to: "s***@crunchco.example", lastSentAt: "2026-12-13T18:15:12Z", lastError: null, lastErrorAt: null, hint: null }
-                      telegram: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again." }
+                      telegram: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "Telegram is not configured: the operator of the server gives it the token of a bot and the chat the alerts go to, and starts the stack again." }
                     raised: 6
                     noLongerTrue: 0
                 off:
@@ -6102,7 +6219,7 @@ paths:
                     thresholds: { lateChancePct: 50, humidityPct: 80, shipWindowDays: 21 }
                     channels:
                       email: { configured: true, enabled: false, state: "off", to: "s***@crunchco.example", lastSentAt: "2026-12-13T18:15:12Z", lastError: null, lastErrorAt: null, hint: null }
-                      telegram: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again." }
+                      telegram: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "Telegram is not configured: the operator of the server gives it the token of a bot and the chat the alerts go to, and starts the stack again." }
                     raised: 0
                     noLongerTrue: 0
                 drier:
@@ -6111,7 +6228,7 @@ paths:
                     thresholds: { lateChancePct: 50, humidityPct: 95, shipWindowDays: 21 }
                     channels:
                       email: { configured: true, enabled: true, state: "on", to: "s***@crunchco.example", lastSentAt: "2026-12-13T18:15:12Z", lastError: null, lastErrorAt: null, hint: null }
-                      telegram: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again." }
+                      telegram: { configured: false, enabled: false, state: not configured, to: null, lastSentAt: null, lastError: null, lastErrorAt: null, hint: "Telegram is not configured: the operator of the server gives it the token of a bot and the chat the alerts go to, and starts the stack again." }
                     raised: 0
                     noLongerTrue: 1
         "400":
@@ -6125,13 +6242,13 @@ paths:
                   value: { error: { code: bad_request, message: lateChancePct is a whole number from 1 to 100. } }
                 notConfigured:
                   summary: A channel without its variables cannot be switched on
-                  value: { error: { code: bad_request, message: "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again." } }
+                  value: { error: { code: bad_request, message: "Telegram is not configured: the operator of the server gives it the token of a bot and the chat the alerts go to, and starts the stack again." } }
         "409":
           description: The server keeps its channels; nothing was changed
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
-              example: { error: { code: conflict, message: "The channels of this server are set by its operator and are not switched here (ADVENT_DESK_ALERTS_LOCKED). The thresholds can be changed." } }
+              example: { error: { code: conflict, message: "The channels of this server are set by its operator and are not switched here. The thresholds can be changed." } }
 
   /alerts/test:
     post:
@@ -6195,7 +6312,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
-              example: { error: { code: bad_request, message: "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again." } }
+              example: { error: { code: bad_request, message: "Telegram is not configured: the operator of the server gives it the token of a bot and the chat the alerts go to, and starts the stack again." } }
         "429":
           description: The channel has sent its test messages of this hour
           headers:
@@ -7544,6 +7661,13 @@ components:
         label: { type: string, description: What the number counts, example: delivered supply shipments }
         value: { type: number }
 
+    TodoMark:
+      type: object
+      required: [today, todo]
+      properties:
+        today: { type: string, format: date, description: The application day the mark is of }
+        todo: { $ref: "#/components/schemas/Todo" }
+
     Todo:
       type: object
       required: [rank, title, why, status, target, params]
@@ -7562,6 +7686,22 @@ components:
             basket: { type: string }
             shipment: { type: string, description: "With `supplier`, when the line is the call of an open task: the truck to call about, the `id` of `GET /shipments/inbound`" }
             task: { type: integer, description: "With `shipment`: the task the call answers, the `id` of `GET /tasks`" }
+        kind:
+          type: string
+          enum: [pack, order, writeoff, call, dock]
+          description: "What the line is: pack a part from its next lot, order a part that is short, pull the expired lots, call a supplier, clear the loading dock. The server sends it with every line; it is not in `required` only because the examples `live` and `storm` of `/today` are older"
+        key:
+          type: string
+          example: pack-PART003
+          description: "The line by its kind and what it is about, safe in a path: `pack-<part>`, `order-<basket>`, `writeoff`, `dock`, `call-<shipment>` for the call of an open task and `call-<supplier>` for the call about a supplier. It is what `PUT` and `DELETE /today/todos/{key}/done` take. In every answer of the server"
+        done:
+          type: object
+          nullable: true
+          description: "The mark of `PUT /today/todos/{key}/done`: when the line was marked done today and by whom. `null` while it is not marked, on a later day and on a look ahead. In every answer of the server"
+          required: [at, by]
+          properties:
+            at: { type: string, format: date-time, example: "2026-12-11T09:15:00Z" }
+            by: { type: string, example: sam, description: The account that marked it }
         impact:
           allOf: [ { $ref: "#/components/schemas/Impact" } ]
           description: >-
@@ -8424,7 +8564,7 @@ components:
         status: { type: string, enum: [open, done] }
         role: { type: string, example: Warehouse manager, description: The Workflow role the task is for }
         subject: { type: string, example: "Call Cocoa Ridge Chocolatiers about the truck due Dec 18: 44 baskets, $2,505 at stake" }
-        message: { type: string, description: "What SCO counted for each delay, and what to ask" }
+        message: { type: string, description: "What SCO counted for each delay, or what the desk asked the supplier and what came of it, and what to ask. It names the truck by its supplier, its committed day and what it carries (\"the truck due Dec 18 with 290 Dark Chocolate Santas\"), never by its id, and carries no clock time: `askedAt` and `createdAt` are the moments" }
         shipmentId: { type: string }
         supplierId: { type: string }
         supplierName: { type: string }
@@ -8438,6 +8578,7 @@ components:
         currency: { type: string, example: USD }
         display: { type: string }
         createdAt: { type: string, format: date-time }
+        askedAt: { type: string, format: date-time, nullable: true, description: "`kind: supplier-request`: when the desk asked the supplier. `message` says what was asked and carries no clock time; this is the moment, for the screen to format. Null for a task of a scenario analysis. In every answer of the server", example: "2026-12-14T13:02:10Z" }
         outcomes:
           type: array
           description: The answers the task takes
@@ -8513,7 +8654,7 @@ components:
             `failed`: the production did not take the question.
         needsCall: { type: boolean, description: "true while `status` is escalated: somebody has to pick up the phone" }
         noCall: { type: boolean, description: "true when the answer settled nothing (`reason`) and still nobody was asked to call: by the count of the desk no basket waits for the truck (`price.baskets` is 0, `price.summary` says why). The question is `closed` then, without a task (`taskId` is null) and without an alert. The server always sends it" }
-        summary: { type: string, description: "The state in a sentence, for the row", example: "North Pole Confections did not answer about the truck due Dec 12: the warehouse manager has to call." }
+        summary: { type: string, description: "The state in a sentence, for the row. It names the truck by its committed day and what it carries, never by its id, and carries no clock time: `askedAt`, `waitUntil` and `answeredAt` are the moments", example: "North Pole Confections did not answer about the truck due Dec 12 with 340 Roasted Cinnamon Almonds, 240 Dark Chocolate Santas and 1 more part: the warehouse manager has to call." }
         askedOn: { type: string, format: date, description: The application date of the question }
         askedAt: { type: string, format: date-time, description: "Server time of the question, UTC" }
         askedBy: { type: string, nullable: true, description: "The account that asked, `desk` when the desk asked by itself" }
@@ -8837,6 +8978,7 @@ components:
             status: { type: string, enum: [waiting, answered, escalated, closed, failed] }
             summary: { type: string }
             id: { type: integer }
+            waitUntil: { type: string, format: date-time, nullable: true, description: "Until when the desk waits for the answer, as `waitUntil` of `GET /supplier-requests`. `result` and `summary` carry no clock time: this is the moment, for the screen to format. In every answer of the server", example: "2026-12-14T16:04:11Z" }
         lots: { type: array, nullable: true, items: { type: string }, description: "The lot ids of a `lot.writeoff`, as in `GET /writeoff`" }
         letter:
           type: object
@@ -9509,7 +9651,7 @@ components:
           required: [at, reason]
           properties:
             at: { type: string, format: date-time, description: "When the desk found it: server time, UTC" }
-            reason: { type: string, description: "One sentence with the figures, as \"The forecast of Dec 16, 18:48 UTC has 78% for Monday and 80% for Tuesday, not above the 80% threshold.\" or \"Dec 14 and Dec 15 have passed.\"" }
+            reason: { type: string, description: "One sentence with the figures, as \"The forecast of Dec 16 has 78% for Monday and 80% for Tuesday, not above the 80% threshold.\" or \"Dec 14 and Dec 15 have passed.\"" }
         delivery:
           type: object
           description: >-

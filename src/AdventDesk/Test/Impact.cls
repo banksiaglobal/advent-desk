@@ -371,7 +371,7 @@ Method TestStock()
     do $$$AssertEquals(impact.display_": "_impact.summary, "No baskets at stake: No basket waits for this truck of Second Supplier: the shelf and the other trucks cover every part it brings.", "a truck nothing waits for: an honest zero")
     set board("part", "P", "onShelf") = 20
     set impact = ##class(AdventDesk.API.Impact).Truck(.board, .ctx, "T9", "Second Supplier")
-    do $$$AssertEquals(impact.baskets_" "_impact.summary, "0 No basket waits for shipment T9 of Second Supplier: it is no longer on the road.", "and a truck that has arrived")
+    do $$$AssertEquals(impact.baskets_" "_impact.summary, "0 No basket waits for this truck of Second Supplier: it is no longer on the road.", "and a truck that has arrived")
 
     kill empty
     set empty("today") = ..T(), empty("horizon") = ..T() + 4
@@ -744,6 +744,75 @@ Method TestDelayOnTheRoad()
     do $$$AssertTrue(count > 0, count_" trucks on the road, "_costly_" of them cost baskets when they do not arrive")
     do $$$AssertEquals(wrong, 0, "every truck has its answers, and they hold together")
     do $$$AssertTrue((costly = 0) || (asked > 0), asked_" of them asked for a day past their slack: it costs what not arriving costs")
+}
+
+/// A line of the to-do list can be marked done for the day: the mark says when
+/// and by whom, the line keeps its place, the mark is of the application day
+/// only and is taken back by another call. The brief says which lines are done.
+Method TestDoneForTheDay()
+{
+    set today = ##class(AdventDesk.Config).Today(), api = "AdventDesk.API.Today"
+    merge kept = ^AdventDesk.Todo("done")
+    kill ^AdventDesk.Todo("done")
+    try {
+        set before = $classmethod(api, "Body")
+        set keys = "", wrong = "", order = ""
+        set iterator = before.todos.%GetIterator()
+        while iterator.%GetNext(.index, .todo) {
+            if $listfind(keys, todo.key) || (todo.key = "") || (todo.key '= $classmethod(api, "TodoKey", todo.kind, todo)) || (todo.%GetTypeOf("done") '= "null") set wrong = wrong_" "_index
+            if '$listfind($listbuild("pack", "order", "writeoff", "call", "dock"), todo.kind) || (todo.key '? 1.A.(1"-"1.E)) || (todo.key [ "/") set wrong = wrong_" kind"_index
+            set keys = keys_$listbuild(todo.key), order = order_todo.rank_":"_todo.key_" "
+        }
+        if '$$$AssertTrue($listlength(keys) > 0, "the list has lines: "_order) quit
+        do $$$AssertEquals(wrong, "", "every line has its kind, a key of its own that says what it is about, and no mark")
+
+        set key = $list(keys, *)
+        do $$$AssertEquals($classmethod(api, "MarkLine", "no-such-line", 1, "unit test", .line), 0, "a key that is no line of today marks nothing")
+        // A mark of a day that has passed is dropped with the next mark
+        set ^AdventDesk.Todo("done", "2000-01-01", key) = $listbuild("2000-01-01 08:00:00", "somebody")
+        do $$$AssertEquals($classmethod(api, "MarkLine", key, 1, "unit test", .line), 1, "the line "_key_" is marked done")
+        do $$$AssertTrue((line.key = key) && (line.done.by = "unit test") && (line.done.at ? 4N1"-"2N1"-"2N1"T"2N1":"2N1":"2N1"Z"), "the answer is the line with when and by whom: "_line.done.%ToJSON())
+        do $$$AssertEquals($data(^AdventDesk.Todo("done", "2000-01-01")), 0, "only the application day keeps marks")
+        set at = line.done.at
+        hang 1.1
+        do $classmethod(api, "MarkLine", key, 1, "somebody else", .again)
+        do $$$AssertEquals(again.done.at_"|"_again.done.by, at_"|unit test", "marked twice, the first mark stands")
+
+        set after = $classmethod(api, "Body"), now = "", marked = 0
+        set iterator = after.todos.%GetIterator()
+        while iterator.%GetNext(.index, .todo) {
+            set now = now_todo.rank_":"_todo.key_" "
+            if $isobject(todo.done) set marked = marked + 1 do $$$AssertEquals(todo.key_"|"_todo.done.at_"|"_todo.done.by, key_"|"_at_"|unit test", "GET /today has the mark on the line")
+        }
+        do $$$AssertEquals(now_"|"_marked, order_"|1", "the line stays in the list, in its place")
+
+        // The brief says which lines are done, and does not start with them
+        set facts = ##class(AdventDesk.Summary.Brief).Facts(after)
+        set third = ##class(AdventDesk.Summary.Brief).Template(facts).%Get(2)
+        set title = after.todos.%Get($listlength(keys) - 1).title, title = $zconvert($extract(title), "L")_$extract(title, 2, *)
+        do $$$AssertEquals(facts.todo.%Get($listlength(keys) - 1).done_"|"_facts.todo.%Get(0).%GetTypeOf("done"), $select($listlength(keys) > 1: "1|unassigned", 1: "1|boolean"), "the facts of the brief carry the mark")
+        if $listlength(keys) > 1 {
+            do $$$AssertTrue(($piece(third, " Done today: ", 1) '[ title) && ($piece(third, " Done today: ", 2) = (title_".")), "the brief starts with the other lines and names the one that is done: "_third)
+        } else {
+            do $$$AssertEquals(third, "Every line of the to-do list is done today: "_title_".", "the brief says that the list is done")
+        }
+
+        // A look at a later day has the marks of that day: none
+        do $$$AssertStatusOK(##class(AdventDesk.Config).StartPreview($zdate(##class(AdventDesk.Config).TodayH() + 1, 3)), "a look at tomorrow")
+        set ahead = $classmethod(api, "Body"), marked = 0
+        do ##class(AdventDesk.Config).EndPreview()
+        set iterator = ahead.todos.%GetIterator()
+        while iterator.%GetNext(.index, .todo) { if todo.%GetTypeOf("done") '= "null" set marked = marked + 1 }
+        do $$$AssertEquals(marked, 0, "has no line done: the mark is of the application day only")
+
+        do $$$AssertEquals($classmethod(api, "MarkLine", key, 0, "unit test", .line), 1, "the mark is taken back")
+        do $$$AssertEquals(line.%GetTypeOf("done")_"|"_$data(^AdventDesk.Todo("done", today, key)), "null|0", "and the line is as it was")
+    } catch ex {
+        do ##class(AdventDesk.Config).EndPreview()
+        do $$$AssertStatusOK(ex.AsStatus(), "no error on the way")
+    }
+    kill ^AdventDesk.Todo("done")
+    merge ^AdventDesk.Todo("done") = kept
 }
 
 }
