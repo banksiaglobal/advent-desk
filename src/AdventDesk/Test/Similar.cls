@@ -1,6 +1,6 @@
 /// Tests of the similar past cases: the words and the vector of a text, the search
 /// by IRIS Vector Search, the casebook of the own dataset, and the issues a person
-/// closed that become cases.
+/// closed that become cases, unlike those the desk closed itself.
 /// A case or an issue a test adds is taken out again.
 Class AdventDesk.Test.Similar Extends %UnitTest.TestCase
 {
@@ -181,6 +181,61 @@ Method TestIssues()
     }
     do ##class(AdventDesk.Issues.Similar).Sync()
     do $$$AssertEquals(##class(AdventDesk.Data.PastCase).Count("issue"), before, "and with it the case made from it")
+}
+
+/// What the desk closed itself is no past case, with its signature or with the
+/// wording of the time before it signed. What a person closed stays one, also when
+/// the desk logged it.
+Method TestDeskClosings()
+{
+    set sco = "AdventDesk.Issues.Sco", desk = ##class(AdventDesk.Issues.Sco).#DESK
+    for note = "The truck arrived on Dec 15: closed by the night shift of the desk, which logged it.", "The truck arrived: closed by the night shift of the desk, which logged it.", "Withdrawn by sam: logged by the night shift of the desk.", "SCO did not take the scenario analysis.", "The scenario analysis did not work out. SCO did not answer within 10 minutes.", "SCO scenario analysis: 12 baskets, $1,840 at stake by option 2. The warehouse manager has a task to call about this truck already.", "SCO scenario analysis: no basket of the plan to Dec 24 is lost in any of the delays asked about, also when this truck does not arrive.", "Promise kept: arrived on Dec 15, the promised day.", "Promise kept: here by the promised Dec 15.", "Promise broken: arrived on Dec 16, 2 days after the promised Dec 14.", "Promise broken: promised for Dec 14 and not here on Dec 16.", "Every promised truck is here: 1 of 2 promises kept." {
+        do $$$AssertTrue($classmethod(sco, "ClosedByDesk", "sam", note), "a note of the desk: "_note)
+    }
+    for note = "Called the dispatcher: the truck arrived a day later.", "The truck arrived, and maintenance fixed the dock door.", "Withdrawn by the supplier.", "The promise was kept: we moved the order.", "Promise kept: I called them twice.", "Sent the xylophone back.", "" {
+        do $$$AssertTrue('$classmethod(sco, "ClosedByDesk", "sam", note), "a note of a person: "_note)
+    }
+    do $$$AssertTrue($classmethod(sco, "ClosedByDesk", desk, "Sent the xylophone back."), "whatever the note says, the signature of the desk decides")
+    do $$$AssertTrue('$classmethod(sco, "ClosedByDesk", "", "Sent the xylophone back."), "and no user at all is not the desk")
+
+    do ##class(AdventDesk.Issues.Similar).Sync()
+    set before = ##class(AdventDesk.Data.PastCase).Count("issue")
+    set (own, earlier, person, next) = ""
+    try {
+        do $$$AssertStatusOK(##class(AdventDesk.Issues.Sco).Create("Unit test: wombat yodels at the marimba, first", "manual", 5, "", "", .own), "an issue")
+        do $$$AssertStatusOK(##class(AdventDesk.Issues.Sco).Close(own, "The wombat went home.", 1), "the desk closes itself")
+        do $$$AssertEquals(..Text("SELECT resolutionType || '|' || resolutionNote || '|' || resolutionUser FROM SC_Data.Issue WHERE uid = ?", own), "manual|The wombat went home.|"_desk, "SCO has the desk as the one who closed it")
+
+        do $$$AssertStatusOK(##class(AdventDesk.Issues.Sco).Create("Unit test: wombat yodels at the marimba, second", "manual", 5, "", "", .earlier), "a second issue")
+        do $$$AssertStatusOK(##class(AdventDesk.Issues.Sco).Close(earlier, "The truck arrived on Dec 12: closed by the night shift of the desk, which logged it."), "closed as the desk closed before it signed")
+        do $$$AssertEquals(..Text("SELECT resolutionUser FROM SC_Data.Issue WHERE uid = ?", earlier), $username, "without the signature of the desk")
+        // As it was before the rule: both were past cases then
+        for each = own, earlier {
+            do $$$AssertStatusOK(##class(AdventDesk.Data.PastCase).Store(each, "issue", "manual", "2026-12", "Unit test: wombat yodels at the marimba", "A note of the desk.", "unit test", ##class(AdventDesk.Issues.Similar).Vector("manual", "Unit test: wombat yodels at the marimba")), "a case made of "_each_" earlier")
+        }
+        do $$$AssertEquals(##class(AdventDesk.Data.PastCase).Count("issue"), before + 2, "two cases of the time before")
+
+        do $$$AssertStatusOK(##class(AdventDesk.Issues.Sco).Create("Unit test: wombat yodels at the marimba, third", "manual", 5, "", "", .person), "a third issue")
+        do $$$AssertStatusOK(##class(AdventDesk.Issues.Sco).Close(person, "Gave the wombat a ukulele."), "closed by a person with what was done")
+
+        do $$$AssertStatusOK(##class(AdventDesk.Issues.Sco).Create("Unit test: wombat yodels at the marimba again", "manual", 5, "", "", .next), "an issue like the three")
+        do $$$AssertEquals(##class(AdventDesk.Issues.Similar).For(next, .cases), 1, "asks for its cases")
+        do $$$AssertEquals(##class(AdventDesk.Data.PastCase).Count("issue"), before + 1, "one case is left: the question took the two of the desk out")
+        do $$$AssertEquals(##class(AdventDesk.Data.PastCase).Stamp(own)_"|"_##class(AdventDesk.Data.PastCase).Stamp(earlier), "|", "neither closing of the desk is a case")
+        set found = ""
+        set iterator = cases.%GetIterator()
+        while iterator.%GetNext(.index, .case) {
+            if case.source = "issue" set found = found_$listbuild(case.issueId_"|"_case.fix)
+        }
+        do $$$AssertEquals($listtostring(found), person_"|Gave the wombat a ukulele.", "the answer has what the person did, and no note of the desk")
+    } catch ex {
+        do $$$AssertStatusOK(ex.AsStatus(), "no error on the way")
+    }
+    for each = own, earlier, person, next {
+        if each '= "" do $$$AssertStatusOK(##class(AdventDesk.Issues.Sco).Delete(each), "the test issue "_each_" is deleted")
+    }
+    do ##class(AdventDesk.Issues.Similar).Sync()
+    do $$$AssertEquals(##class(AdventDesk.Data.PastCase).Count("issue"), before, "and no case of the test is left")
 }
 
 /// The stems of a text in alphabetical order, with a space between

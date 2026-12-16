@@ -7,7 +7,10 @@
 ///              the installation
 ///   issue      the SCO issues a person closed with a note of what was done. The
 ///              table is brought up to date with SC_Data.Issue on every question,
-///              so an issue closed in SCO Workbench is found too.
+///              so an issue closed in SCO Workbench is found too. An issue the
+///              desk closed itself is no case, whoever logged it: its note says
+///              that the truck arrived or that an analysis is over, and there is
+///              nothing in it to do again.
 /// The vector of the issue is made the same way, and IRIS Vector Search ranks the
 /// cases by VECTOR_COSINE.
 ///
@@ -126,14 +129,19 @@ ClassMethod For(uid As %String, Output cases As %DynamicArray) As %Boolean
 /// Brings the cases made from SCO issues up to date: every issue a person closed
 /// with a note of what was done is a case, and nothing else is. An issue SCO closed
 /// by itself, because its record stopped matching, has no note and teaches nothing.
+/// Neither does an issue the desk closed itself (AdventDesk.Issues.Sco.ClosedByDesk):
+/// the night shift closes the issue of a truck that arrived, and there would be
+/// three such notes in front of every case of the casebook for the next truck.
 ClassMethod Sync(Output stored As %Integer)
 {
     set stored = 0
-    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, resolutionNote, closeTime, lastUpdatedTime FROM SC_Data.Issue WHERE status = 'closed' AND resolutionType = 'manual' AND resolutionNote IS NOT NULL")
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, resolutionNote, resolutionUser, closeTime, lastUpdatedTime FROM SC_Data.Issue WHERE status = 'closed' AND resolutionType = 'manual' AND resolutionNote IS NOT NULL")
     if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message)
     while rs.%Next() {
         set uid = rs.%Get("uid"), note = $zstrip(rs.%Get("resolutionNote"), "<>W")
         continue:(uid="")||(note="")
+        // Not seen: a case made of such an issue earlier is taken out below
+        continue:##class(AdventDesk.Issues.Sco).ClosedByDesk(rs.%Get("resolutionUser"), note)
         set seen(uid) = ""
         set stamp = ..#VERSION_"|"_rs.%Get("lastUpdatedTime")
         continue:(##class(AdventDesk.Data.PastCase).Stamp(uid)=stamp)
@@ -145,7 +153,8 @@ ClassMethod Sync(Output stored As %Integer)
         $$$ThrowOnError(##class(AdventDesk.Data.PastCase).Store(uid, "issue", issue.source, $extract(closed, 1, 7), issue.title, note, stamp, vector))
         set stored = stored + 1
     }
-    // An issue that was deleted or opened again is not a past case any more
+    // An issue that was deleted or opened again is not a past case any more, and
+    // neither is one the desk closed itself
     do ##class(AdventDesk.Data.PastCase).Ids("issue", .ids)
     set uid = ""
     for {

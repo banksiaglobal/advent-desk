@@ -361,7 +361,7 @@ ClassMethod Tidy(report As %DynamicObject)
         continue:##class(AdventDesk.Issues.Sco).Status(action.issueId)'="open"
         continue:'##class(AdventDesk.Core.Promises).Shipment(action.shipmentId, .info)||info("onTheRoad")
         set arrived = $select($get(info("arrivedH")) = "": "", 1: " on "_##class(AdventDesk.Core.Dates).ShortLabel(info("arrivedH")))
-        if $$$ISOK(##class(AdventDesk.Issues.Sco).Close(action.issueId, "The truck arrived"_arrived_": closed by the night shift of the desk, which logged it.")) {
+        if $$$ISOK(##class(AdventDesk.Issues.Sco).Close(action.issueId, "The truck arrived"_arrived_": closed by the night shift of the desk, which logged it.", 1)) {
             set action.result = action.result_" The truck arrived"_arrived_": the desk closed the issue."
             do action.%Save()
             do report.%Set("closed", report.closed + 1, "number")
@@ -446,7 +446,7 @@ ClassMethod Cancel(id As %Integer, by As %String, Output action As AdventDesk.Da
         set note = ..CanUndo(action)
         if note '= "" set why = note quit
         if action.kind = "truck.issue" {
-            set sc = ##class(AdventDesk.Issues.Sco).Close(action.issueId, "Withdrawn by "_by_": logged by the night shift of the desk.")
+            set sc = ##class(AdventDesk.Issues.Sco).Close(action.issueId, "Withdrawn by "_by_": logged by the night shift of the desk.", 1)
             if $$$ISERR(sc) {
                 set text = $system.Status.GetOneErrorText(sc)
                 // SCO closes no issue while it analyses it: a matter of a minute or two
