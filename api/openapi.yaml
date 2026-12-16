@@ -3416,10 +3416,16 @@ paths:
           count of the desk, and SCO is asked to count the same delay by its
           scenario analysis (`scenario`, as in `POST /shipments/{id}/scenario`).
         - no answer in time, "I do not know", "not coming", or a day past the
-          horizon: the question is `escalated`. The warehouse manager has a Workflow
-          task to call (`GET /tasks`, `kind: supplier-request`) and the desk raises
-          the alert `request.unanswered`. Answering the task closes the question.
-          A truck that has an open task already gets no second one.
+          horizon, for a truck baskets wait for by the count of the desk (`price`,
+          the truck not being here by the horizon): the question is `escalated`.
+          The warehouse manager has a Workflow task to call (`GET /tasks`, `kind:
+          supplier-request`) and the desk raises the alert `request.unanswered`.
+          Answering the task closes the question. A truck that has an open task
+          already gets no second one.
+        - the same for a truck no basket waits for: nobody has to call. The
+          question is `closed` at once with `noCall: true`, `reason` says what did
+          not settle it and `price.summary` why no basket is at stake. No task is
+          made and no alert is raised; the event `request.noCall` says so.
 
         The whole way is one session of the production (`productionSessionId`, for
         Visual Trace in the IRIS portal). The desk asks 200 questions a day at most.
@@ -3504,7 +3510,8 @@ paths:
       description: |
         Newest first, 500 at most. `counts` are of every question whatever the
         filters; `counts.needCall` is how many wait for a call of the warehouse
-        manager. `settings` says how the desk asks on this server: by itself about
+        manager, `counts.noCall` how many settled nothing and still needed no
+        call, because no basket waits for the truck. `settings` says how the desk asks on this server: by itself about
         every truck at risk (`autoAsk`) or only when told, over which ways, and how
         long it waits. With `settings.simulator` the answers come from a simulator
         and not from suppliers: say so on the screen.
@@ -3528,14 +3535,52 @@ paths:
                   linkHours: 48
                   remainingToday: 198
                   note: "No way to reach a supplier is configured: a question can only be answered by whoever holds its link (POST /supplier-requests/demo)."
-                counts: { waiting: 0, answered: 1, escalated: 1, closed: 0, failed: 0, needCall: 1 }
+                counts: { waiting: 0, answered: 1, escalated: 1, closed: 1, failed: 0, needCall: 1, noCall: 1 }
                 requests:
+                  - id: 3
+                    shipmentId: "a9666c60-74c4-42e7-b14b-50ac26084815"
+                    supplierId: "SUP-0002"
+                    supplierName: "Golden Oven Bakery"
+                    status: "closed"
+                    needsCall: false
+                    noCall: true
+                    summary: "Golden Oven Bakery did not answer about the truck due Dec 7. No call needed: no basket waits for the truck."
+                    askedOn: "2026-12-14"
+                    askedAt: "2026-12-14T13:40:05Z"
+                    askedBy: "sam"
+                    waitUntil: "2026-12-14T13:40:10Z"
+                    linkExpiresAt: "2026-12-16T13:40:05Z"
+                    channels: { email: "off", telegram: "off", simulator: "off", link: "held" }
+                    held: true
+                    replyUrl: null
+                    replyCode: null
+                    answer: null
+                    promisedDate: null
+                    note: null
+                    via: null
+                    answeredAt: null
+                    answeredLate: false
+                    reason: "silent"
+                    price:
+                      currency: "USD"
+                      source: "desk"
+                      baskets: 0
+                      revenue: 0
+                      display: "No baskets lost"
+                      summary: "No basket waits for this truck: the shelf and the other trucks cover every part it brings."
+                    promiseId: null
+                    taskId: null
+                    scenario: null
+                    productionSessionId: "371"
+                    target: "suppliers"
+                    params: { supplier: "SUP-0002", shipment: "a9666c60-74c4-42e7-b14b-50ac26084815" }
                   - id: 2
                     shipmentId: "feed-20261212-ss-026"
                     supplierId: "SUP-0001"
                     supplierName: "North Pole Confections"
                     status: "escalated"
                     needsCall: true
+                    noCall: false
                     summary: "North Pole Confections did not answer about the truck due Dec 12: the warehouse manager has to call."
                     askedOn: "2026-12-14"
                     askedAt: "2026-12-14T13:32:26Z"
@@ -3572,6 +3617,7 @@ paths:
                     supplierName: "Harvest Hollow Nut Co."
                     status: "answered"
                     needsCall: false
+                    noCall: false
                     summary: "Harvest Hollow Nut Co. answered about the truck due Dec 16: it arrives on Dec 17. No call needed."
                     askedOn: "2026-12-14"
                     askedAt: "2026-12-14T13:32:26Z"
@@ -5577,8 +5623,10 @@ paths:
         - `request.unanswered`: the desk asked a supplier about a truck itself
           (`GET /supplier-requests`) and that settled nothing: no answer in time, "I
           do not know", "not coming" or a day past the horizon. The warehouse
-          manager has a task to call. `high` when baskets wait for the truck,
-          `medium` otherwise; `params.request` is the id of the question.
+          manager has a task to call. Raised only when baskets wait for the truck
+          by the count of the desk, so it is `high`; a truck no basket waits for
+          gets no task and no alert (`noCall` of the question). `params.request`
+          is the id of the question.
 
         One cause is one alert: a truck, a lot, a damp spell and a promise alert
         once, however often the rules look. Nothing is raised for a day that is only
@@ -8401,10 +8449,11 @@ components:
           description: |
             `waiting`: sent, the desk waits until `waitUntil`.
             `answered`: the supplier answered in time and the answer settles it.
-            `escalated`: nothing settled; the warehouse manager has a task to call (`taskId`).
-            `closed`: the call is made, the task is answered.
+            `escalated`: nothing settled and baskets wait for the truck; the warehouse manager has a task to call (`taskId`).
+            `closed`: the call is made, the task is answered. Or no call was needed (`noCall`): nothing settled, and no basket waits for the truck.
             `failed`: the production did not take the question.
         needsCall: { type: boolean, description: "true while `status` is escalated: somebody has to pick up the phone" }
+        noCall: { type: boolean, description: "true when the answer settled nothing (`reason`) and still nobody was asked to call: by the count of the desk no basket waits for the truck (`price.baskets` is 0, `price.summary` says why). The question is `closed` then, without a task (`taskId` is null) and without an alert. The server always sends it" }
         summary: { type: string, description: "The state in a sentence, for the row", example: "North Pole Confections did not answer about the truck due Dec 12: the warehouse manager has to call." }
         askedOn: { type: string, format: date, description: The application date of the question }
         askedAt: { type: string, format: date-time, description: "Server time of the question, UTC" }
@@ -8431,7 +8480,7 @@ components:
           type: string
           nullable: true
           enum: [silent, dont-know, not-coming, past-horizon, not-sent, null]
-          description: "Why the call went to the warehouse manager; null when it did not. past-horizon: the named day is after the horizon of the plan. not-sent: the question left by no channel"
+          description: "Why the answer settled nothing; null when it did. The call goes to the warehouse manager then (`needsCall`), unless no basket waits for the truck (`noCall`). past-horizon: the named day is after the horizon of the plan. not-sent: the question left by no channel"
         price:
           type: object
           nullable: true
@@ -8502,6 +8551,7 @@ components:
             closed: { type: integer }
             failed: { type: integer }
             needCall: { type: integer, description: Questions that wait for a call of the warehouse manager }
+            noCall: { type: integer, description: "Questions that settled nothing and needed no call, because no basket waits for the truck (`noCall` of a question). The server always sends it" }
         requests:
           type: array
           items: { $ref: "#/components/schemas/SupplierRequest" }
@@ -9275,9 +9325,16 @@ components:
             `request.answered`: the supplier answered in time and no call is needed,
             the title says what: "Harvest Hollow Nut Co. answered: the truck due Dec
             16 arrives on Dec 17. No call needed."
-            `request.escalated`: the question settled nothing and the warehouse
-            manager has a task to call; followed by a `task.opened` and, the first
-            time for a truck, an `alert.raised`.
+            `request.escalated`: the question settled nothing, baskets wait for
+            the truck and the warehouse manager has a task to call; followed by a
+            `task.opened` and, the first time for a truck, an `alert.raised`.
+            `request.noCall`: the question settled nothing and no basket waits for
+            the truck, so nobody has to call: no task and no alert follow, as `{
+            id: 26, at: "2026-12-14T13:40:10Z", type: request.noCall, title:
+            "Golden Oven Bakery: no answer to the question of the desk about the
+            truck due Dec 7, no basket waits for it. No call needed.", target:
+            suppliers, params: { supplier: SUP-0002, shipment:
+            a9666c60-74c4-42e7-b14b-50ac26084815, request: 3 } }`.
             `promise.kept`: the truck a supplier promised on the phone arrived by the
             promised day (`POST /suppliers/{id}/promises`), one event per promise,
             as `{ id: 47, at: "2026-12-13T15:30:15Z", type: promise.kept, title:
@@ -9307,7 +9364,7 @@ components:
             /night`), one event per such run, as `{ type: night.report, title:
             "Night shift: the desk did 1 thing itself, 7 things wait for a signature.",
             target: today, params: { night: "2026-12-14" } }`.
-          enum: [issue.opened, issue.closed, lots.writtenOff, delivery.late, task.opened, task.done, request.sent, request.answered, request.escalated, promise.kept, promise.broken, alert.raised, alert.noLongerTrue, night.report]
+          enum: [issue.opened, issue.closed, lots.writtenOff, delivery.late, task.opened, task.done, request.sent, request.answered, request.escalated, request.noCall, promise.kept, promise.broken, alert.raised, alert.noLongerTrue, night.report]
         title: { type: string, description: One line for the person at the desk }
         target: { $ref: "#/components/schemas/Screen" }
         params:

@@ -25,12 +25,14 @@ ClassMethod ListBody(status As %String = "all", supplier As %String = "") As %Dy
         do body.counts.%Set($piece(..#STATUSES, ",", i), 0, "number")
     }
     do body.counts.%Set("needCall", 0, "number")
+    do body.counts.%Set("noCall", 0, "number")
     do ##class(AdventDesk.Data.Request).Rows(supplier, 500, .ids)
     for n = 1:1:+$get(ids) {
         set request = ##class(AdventDesk.Data.Request).%OpenId(ids(n))
         continue:'$isobject(request)
         do body.counts.%Set(request.status, body.counts.%Get(request.status) + 1, "number")
         if request.status = "escalated" do body.counts.%Set("needCall", body.counts.needCall + 1, "number")
+        if request.noCall do body.counts.%Set("noCall", body.counts.noCall + 1, "number")
         if (status = "all") || (status = request.status) do body.requests.%Push(..RequestObject(request))
     }
     quit body
@@ -139,6 +141,8 @@ ClassMethod RequestObject(request As AdventDesk.Data.Request) As %DynamicObject
     set body.shipmentId = request.shipmentId, body.supplierId = request.supplierId, body.supplierName = card.supplierName
     set body.status = request.status
     do body.%Set("needsCall", request.status = "escalated", "boolean")
+    // Nothing settled and still no call: no basket waits for the truck
+    do body.%Set("noCall", ''request.noCall, "boolean")
     set body.summary = ..Summary(request, card)
     set body.askedOn = request.askedOn, body.askedAt = ..Stamp(request.askedAt)
     do ..SetOrNull(body, "askedBy", request.askedBy)
@@ -213,6 +217,7 @@ ClassMethod Summary(request As AdventDesk.Data.Request, card As %DynamicObject) 
     set why = $case(request.reason, "silent": "did not answer about "_truck, "not-sent": "could not be asked about "_truck_", the question left by no channel", "dont-know": "does not know when "_truck_" arrives", "not-coming": "says "_truck_" is not coming", "past-horizon": "named "_$select(request.promisedDate = "": "a day", 1: ##class(AdventDesk.Supplier.Desk).Day(request.promisedDate))_" for "_truck_", past the horizon", : "")
     if request.status = "escalated" quit name_" "_why_": the warehouse manager has to call."_$select(request.late && (said '= ""): " Later the supplier answered: "_said_".", 1: "")
     if why = "" quit "The question to "_name_" about "_truck_" is closed."_$select(request.price = "": "", 1: " "_request.price)
+    if request.noCall quit name_" "_why_". No call needed: no basket waits for the truck."
     quit name_" "_why_"; the call is made."_$select(request.late && (said '= ""): " The supplier answered after all: "_said_".", 1: "")
 }
 

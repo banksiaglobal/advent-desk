@@ -13,8 +13,11 @@
 ///   3. Decide()   the process weighs it. A day the supplier named is a promise
 ///                 with the source "supplier", priced by the count of the desk and
 ///                 handed to the scenario analysis of SCO. No answer in time,
-///                 "don't know", "not coming" or a day past the horizon: the
+///                 "don't know", "not coming" or a day past the horizon: when
+///                 baskets wait for the truck by the count of the desk, the
 ///                 warehouse manager gets a Workflow task to call, and an alert.
+///                 When none waits, nobody has to call: the question is closed
+///                 and says so (noCall).
 ///   4. TaskDone() the call is made: what the supplier said on the phone is
 ///                 written down as with any task of the desk (GET /tasks).
 ///
@@ -444,6 +447,10 @@ ClassMethod By(request As AdventDesk.Data.Request) As %String [ CodeMode = expre
 /// "settled" when nothing is left to do, and "escalate" when the warehouse
 /// manager has to call: subject and message are those of his Workflow task then.
 /// "" when the question was decided already.
+/// He has to call only when the answer settles nothing and baskets are at stake
+/// for the truck by the count of the desk (AdventDesk.Core.Impact, the truck not
+/// here by the horizon). A truck no basket waits for is worth no call and no
+/// alert: its question is closed with noCall, and the reason stays written down.
 ClassMethod Decide(requestId As %Integer, Output subject As %String, Output message As %String) As %String
 {
     set verdict = "", subject = "", message = ""
@@ -505,7 +512,7 @@ ClassMethod Decide(requestId As %Integer, Output subject As %String, Output mess
             quit
         }
 
-        set request.reason = reason, request.status = "escalated"
+        set request.reason = reason
         set what = $case(reason,
             "silent": "no answer to the question of the desk about "_truck,
             "not-sent": "the question of the desk about "_truck_" could not be sent",
@@ -513,6 +520,16 @@ ClassMethod Decide(requestId As %Integer, Output subject As %String, Output mess
             "not-coming": "it says "_truck_" is not coming",
             : "it named "_##class(AdventDesk.Core.Dates).ShortLabel(promisedH)_" for "_truck_", after "_##class(AdventDesk.Core.Dates).ShortLabel(board("horizon")))
         set title = name_": "_what_", "_stake
+        // No basket waits for the truck: nobody is asked to call, and nobody is alerted.
+        // A count that could not be made is no such answer: then the call is asked for.
+        if $isobject(impact) && (impact.kind = "revenue") && (request.baskets <= 0) {
+            set request.status = "closed", request.noCall = 1, request.active = 0, request.closedAt = ..Now()
+            $$$ThrowOnError(request.%Save())
+            do ##class(AdventDesk.Events.Log).Publish("request.noCall", title_". No call needed.", "suppliers", ..Params(request), "request|"_requestId_"|noCall")
+            set verdict = "settled"
+            quit
+        }
+        set request.status = "escalated"
         // The warehouse manager is asked to call once about a truck: a task that is open stands
         set open = ##class(AdventDesk.Data.Scenario).%OpenId(##class(AdventDesk.Data.Scenario).OpenTaskFor(request.shipmentId))
         if $isobject(open) {

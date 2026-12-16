@@ -1341,12 +1341,16 @@ the stack without the profile `mail`, so `GET /alerts/settings` answers
 
 The call sheet tells Sam whom to call. Most of those calls ask one thing, "is your
 truck on time?", and the supplier could answer that without Sam. So the desk asks
-for him, and gives Sam the call only when the answer settles nothing.
+for him, and gives Sam the call only when the answer settles nothing and baskets
+wait for the truck.
 
 ```text
 question ──> supplier ──> answer in time ──> "on time" or a day by the horizon ──> a promise, no call
                 │                        └─> "don't know", "not coming", a day past the horizon ─┐
-                └─> no answer within the wait ──────────────────────────────────────────────────┴─> a task to call, an alert
+                └─> no answer within the wait ──────────────────────────────────────────────────┤
+                                                                                                 │
+                              baskets wait for the truck ──> a task to call, an alert <──────────┤
+                              no basket waits for it ──────> closed, no call needed <────────────┘
 ```
 
 One question is one run of a BPL process in the SCO production,
@@ -1371,6 +1375,11 @@ supplier answers`):
    the process gives the role "Warehouse manager" a Workflow task ("Call North Pole
    Confections: no answer to the question of the desk about the truck due Dec 12, 67
    baskets, $3,814 at stake") and the desk raises the alert `request.unanswered`.
+   That is so only when baskets wait for the truck by the count of the desk
+   ([The price of a decision](#the-price-of-a-decision)). A truck no basket waits
+   for is worth no call: its question is closed at once with `noCall: true` ("Golden
+   Oven Bakery did not answer about the truck due Dec 7. No call needed: no basket
+   waits for the truck."), no task is made and no alert is raised.
    The task is in `GET /tasks` next to the tasks of the scenario analyses, and is
    answered the same way; the answer closes the question.
 

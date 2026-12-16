@@ -7,8 +7,9 @@
 # EXPECT_TODAY=YYYY-MM-DD also checks that the application date is the given one.
 # SMOKE_WRITE=1 also logs and closes two issues, has SCO analyse what a late truck
 # costs and answers the Workflow task that comes of it, writes a promise of a supplier down,
-# asks two suppliers about their trucks (one answers through the door of the
-# suppliers, one stays silent until the desk gives the call to the warehouse manager),
+# asks three suppliers about their trucks (one answers through the door of the
+# suppliers, one stays silent about a truck no basket waits for and nobody has to
+# call, one stays silent until the desk gives the call to the warehouse manager),
 # moves the humidity threshold and back, writes one expired lot off for real, lowers
 # the threshold of the late-chance alerts and back and marks every alert as read,
 # looks for the events of all that, and at the end logs and closes one more issue the
@@ -1264,24 +1265,52 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
     door "/reply/$TOKEN" 200 "" '"status":"answered","canAnswer":false'
     # The process of the production weighs the answer: a promise of the supplier himself, and no call
     settle "/supplier-requests?status=answered" "{\"id\":$REQUEST,\"shipmentId\":\"$ASKED_TRUCK\"" 1 60
-    check "/supplier-requests?status=answered" 200 '"status":"answered","needsCall":false,"summary":"' "\"answer\":\"new-date\",\"promisedDate\":\"$TODAY\",\"note\":\"Smoke test: the driver is an hour away\",\"via\":\"link\"" '"price":{"currency":"USD","source":"desk","baskets":' '"replyUrl":null,"replyCode":null'
+    check "/supplier-requests?status=answered" 200 '"status":"answered","needsCall":false,"noCall":false,"summary":"' "\"answer\":\"new-date\",\"promisedDate\":\"$TODAY\",\"note\":\"Smoke test: the driver is an hour away\",\"via\":\"link\"" '"price":{"currency":"USD","source":"desk","baskets":' '"replyUrl":null,"replyCode":null'
     check "/suppliers/$ASKED_SUPPLIER/promises" 200 "\"shipmentId\":\"$ASKED_TRUCK\"" '"source":"supplier"' 'Smoke test: the driver is an hour away'
     check "/suppliers/$ASKED_SUPPLIER/call-sheet" 200 "\"request\":{\"id\":$REQUEST,\"shipmentId\":\"$ASKED_TRUCK\",\"supplierId\":\"$ASKED_SUPPLIER\",\"supplierName\":\"" '"status":"answered","needsCall":false'
     check "/events?after=$LAST_EVENT&limit=200" 200 '"type":"request.sent","title":"Asked ' '"type":"request.answered","title":"'
     check "/suppliers/word" 200 '"bySupplier":1'
   fi
 
-  # A question nobody answers: after its wait the call is a Workflow task of the
-  # warehouse manager and an alert, and his answer closes the question
-  SILENT=""
+  # A question nobody answers. The call goes to the warehouse manager only when
+  # baskets wait for the truck by the count of the desk: one truck of each kind.
+  SILENT="" QUIET=""
   for id in $(curl -s -u "$AUTH" "$BASE/shipments/inbound" | grep -o '{"id":"[^"]*"' | sed 's/{"id":"\(.*\)"/\1/'); do
+    [ -n "$SILENT" ] && [ -n "$QUIET" ] && break
     [ "$id" = "${ASKED_TRUCK:-}" ] && continue
     [ "$(count_of "/tasks?status=all" "\"shipmentId\":\"$id\"")" = "0" ] || continue
     [ "$(count_of "/supplier-requests" "\"shipmentId\":\"$id\"")" = "0" ] || continue
-    SILENT="$id"; break
+    WAITING="$(curl -s -u "$AUTH" "$BASE/shipments/$id/delay" | grep -o '"label":"Not here by [^"]*","impact":{"kind":"revenue","baskets":[0-9]*' | sed 's/.*://')"
+    [ -n "$WAITING" ] || continue
+    if [ "$WAITING" = "0" ]; then [ -n "$QUIET" ] || QUIET="$id"; else [ -n "$SILENT" ] || SILENT="$id"; fi
   done
-  if [ -z "$SILENT" ]; then
+  if [ -z "$SILENT$QUIET" ]; then
     echo "FAIL /shipments/inbound: no truck without a task and a question to ask about"; FAILED=1
+  fi
+  # No basket waits for the truck: the question is closed and says that no call is
+  # needed. No task, no alert.
+  if [ -z "$QUIET" ]; then
+    echo "skip the question without a call: baskets wait for every truck that can be asked about"
+  else
+    ANSWER="$(curl -s -u "$AUTH" -X POST -H 'Content-Type: application/json' --data-raw '{"waitSeconds":5,"hold":true}' "$BASE/shipments/$QUIET/request")"
+    read -r REQUEST QUIET_TRUCK QUIET_SUPPLIER <<<"$(sed -n 's/^{"id":\([0-9]*\),"shipmentId":"\([^"]*\)","supplierId":"\([^"]*\)".*/\1 \2 \3/p' <<<"$ANSWER")"
+    if [ -z "${REQUEST:-}" ]; then
+      echo "FAIL POST /shipments/$QUIET/request: $(cut -c1-300 <<<"$ANSWER")"; FAILED=1
+    else
+      echo "ok   POST /shipments/$QUIET/request {\"waitSeconds\":5,\"hold\":true}: question $REQUEST to $QUIET_SUPPLIER, no basket waits for the truck"
+      settle "/supplier-requests?status=closed" "{\"id\":$REQUEST,\"shipmentId\":\"$QUIET\"" 1 60
+      check "/supplier-requests?status=closed" 200 "{\"id\":$REQUEST,\"shipmentId\":\"$QUIET\",\"supplierId\":\"$QUIET_SUPPLIER\"" '"status":"closed","needsCall":false,"noCall":true,"summary":"' '. No call needed: no basket waits for the truck."' '"reason":"silent","price":{"currency":"USD","source":"desk","baskets":0,"revenue":0,' '"taskId":null'
+      check "/supplier-requests" 200 '"needCall":0,"noCall":1'
+      [ "$(count_of "/tasks?status=all" "\"shipmentId\":\"$QUIET\"")" = "0" ] || { echo "FAIL /tasks: a task to call about a truck no basket waits for"; FAILED=1; }
+      if curl -s -u "$AUTH" "$BASE/alerts" | grep -qE "\"request\":$REQUEST[,}]"; then echo "FAIL /alerts: an alert about a question that needs no call"; FAILED=1; else echo "ok   /alerts: no alert about question $REQUEST"; fi
+      check "/suppliers/$QUIET_SUPPLIER/call-sheet" 200 "\"request\":{\"id\":$REQUEST,\"shipmentId\":\"$QUIET\"" '"status":"closed","needsCall":false,"noCall":true'
+      check "/events?after=$LAST_EVENT&limit=200" 200 '"type":"request.noCall","title":"' ', no basket waits for it. No call needed."'
+    fi
+  fi
+  # Baskets wait for the truck: after its wait the call is a Workflow task of the
+  # warehouse manager and an alert, and his answer closes the question
+  if [ -z "$SILENT" ]; then
+    echo "skip the question that ends in a call: no basket waits for a truck that can be asked about"
   else
     ANSWER="$(curl -s -u "$AUTH" -X POST -H 'Content-Type: application/json' --data-raw '{"waitSeconds":5,"hold":true}' "$BASE/shipments/$SILENT/request")"
     read -r REQUEST ASKED_TRUCK SILENT_SUPPLIER <<<"$(sed -n 's/^{"id":\([0-9]*\),"shipmentId":"\([^"]*\)","supplierId":"\([^"]*\)".*/\1 \2 \3/p' <<<"$ANSWER")"
@@ -1291,12 +1320,12 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
     else
       echo "ok   POST /shipments/$SILENT/request {\"waitSeconds\":5,\"hold\":true}: question $REQUEST to $SILENT_SUPPLIER"
       settle "/supplier-requests?status=escalated" "{\"id\":$REQUEST,\"shipmentId\":\"$SILENT\"" 1 60
-      check "/supplier-requests?status=escalated" 200 '"status":"escalated","needsCall":true,"summary":"' ' did not answer about ' '"reason":"silent","price":{"currency":"USD","source":"desk","baskets":' '"taskId":'
+      check "/supplier-requests?status=escalated" 200 '"status":"escalated","needsCall":true,"noCall":false,"summary":"' ' did not answer about ' '"reason":"silent","price":{"currency":"USD","source":"desk","baskets":' '"taskId":'
       check "/supplier-requests" 200 '"needCall":1'
       settle "/tasks" "\"shipmentId\":\"$SILENT\"" 1 30
       TASK="$(curl -s -u "$AUTH" "$BASE/tasks" | grep -o "{\"id\":[0-9]*,\"status\":\"open\",\"role\":\"Warehouse manager\",\"subject\":\"[^\"]*\",\"message\":\"[^\"]*\",\"shipmentId\":\"$SILENT\"" | sed 's/{"id":\([0-9]*\),.*/\1/')"
-      check "/tasks" 200 "{\"id\":$TASK,\"status\":\"open\",\"role\":\"Warehouse manager\",\"subject\":\"Call " ': no answer to the question of the desk about ' "\"kind\":\"supplier-request\",\"issueId\":null,\"scenarioAnalysisId\":null,\"source\":\"desk\",\"requestId\":$REQUEST"
-      check "/alerts?unread=true" 200 '"kind":"request.unanswered","severity":"' "\"request\":$REQUEST"
+      check "/tasks" 200 "{\"id\":$TASK,\"status\":\"open\",\"role\":\"Warehouse manager\",\"subject\":\"Call " ': no answer to the question of the desk about ' ' at stake' "\"kind\":\"supplier-request\",\"issueId\":null,\"scenarioAnalysisId\":null,\"source\":\"desk\",\"requestId\":$REQUEST"
+      check "/alerts?unread=true" 200 '"kind":"request.unanswered","severity":"high"' "\"request\":$REQUEST"
       check "/suppliers/$SILENT_SUPPLIER/call-sheet" 200 '"status":"escalated","needsCall":true' "\"task\":{\"id\":$TASK,"
       check "/events?after=$LAST_EVENT&limit=200" 200 '"type":"request.escalated","title":"' '"type":"task.opened","title":"New task: Call '
       # The supplier may still say that he does not know: the call stays to be made
@@ -1305,7 +1334,10 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
       send "/tasks/$TASK/complete" '{"outcome":"no-answer","note":"Smoke test: nobody picked up"}' 200 "{\"id\":$TASK,\"status\":\"done\"" '"kind":"supplier-request"' '"outcome":"no-answer"'
       settle "/supplier-requests?status=closed" "{\"id\":$REQUEST,\"shipmentId\":\"$SILENT\"" 1 30
       check "/supplier-requests" 200 '"needCall":0'
-      check "/suppliers/word" 200 '"silent":1'
+      # Silent once, or twice when the question that needed no call went to the same supplier
+      SILENT_TIMES=1
+      if [ -n "${QUIET_SUPPLIER:-}" ] && [ "$QUIET_SUPPLIER" = "$SILENT_SUPPLIER" ]; then SILENT_TIMES=2; fi
+      check "/suppliers/word" 200 "\"silent\":$SILENT_TIMES"
       send "/alerts/read" '{"all":true}' 200 '"unread":0'
     fi
   fi
