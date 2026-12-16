@@ -1,17 +1,26 @@
 // The humidity grid of GET /humidity/grid as one picture for the map, in levels, as on
 // a climate map: the points lie on a regular grid (rows × columns, stepDegrees apart),
 // the values between them are drawn as a smooth surface (Catmull-Rom), and the surface
-// is cut into bands of humidity, each a denser and brighter turquoise, with a fine
-// line where one band meets the next. The edges are smoothed over about a pixel: how
-// far a pixel is from an edge is its distance in humidity over how fast the humidity
-// changes there, so the lines stay thin and even when the map stretches the picture. Air drier than the first band is clear, so the
+// is cut into bands of humidity, each a denser and brighter turquoise. The fill is a
+// picture, its edges smoothed over about a pixel. The lines where one band meets the
+// next are not in the picture: they are traced on the same surface (marching squares)
+// and drawn as lines of the map, so they stay thin at every zoom. Air drier than the first band is clear, so the
 // picture shows zones of damp air and not the rectangle of the grid. One band ends at
 // the threshold of the humidity alert. Toward the outer points the picture fades out.
 
 import type { HumidityGrid } from '../api/types'
 
+/** A piece of a line between two levels: latitude, longitude; fainter toward the end of the grid */
+export interface Isoline {
+  level: number
+  points: [number, number][]
+  opacity: number
+}
+
 export interface Raster {
   url: string
+  /** The lines between the levels, for the map to draw as lines */
+  lines: Isoline[]
   north: number
   south: number
   west: number
@@ -31,7 +40,7 @@ const BAND_COLOR: [number, number, number, number][] = [
   [110, 226, 214, 0.6],
 ]
 /** The fine line where a level meets a drier one */
-const LINE: [number, number, number, number] = [175, 245, 236, 0.8]
+export const HUMIDITY_LINE = { color: '#aff5ec', opacity: 0.8 }
 
 /** The level a humidity falls in, -1 below the first */
 export function humidityBand(pct: number) {
@@ -92,6 +101,10 @@ export function humidityRaster(g: HumidityGrid, pixelsPerStep = 48): Raster | nu
     return Number.isNaN(v) ? NaN : Math.min(Math.max(v, 0), 100)
   }
 
+  // Out to nothing toward the end of the grid, the corners rounded off
+  const fade = (d: number, over: number) => ease(Math.min(Math.max(d / over, 0), 1))
+  const outAt = (gx: number, gy: number) => fade(Math.min(gx + 0.5, cols - 0.5 - gx), 2.2) * fade(Math.min(gy + 0.5, rows - 0.5 - gy), 1.6)
+
   const w = cols * pixelsPerStep
   const h = rows * pixelsPerStep
   // The humidity of every pixel first: how fast it changes gives the width of an edge
@@ -108,7 +121,6 @@ export function humidityRaster(g: HumidityGrid, pixelsPerStep = 48): Raster | nu
   const ctx = canvas.getContext('2d')
   if (!ctx) return null
   const img = ctx.createImageData(w, h)
-  const fade = (d: number, over: number) => ease(Math.min(Math.max(d / over, 0), 1))
   const clear: [number, number, number, number] = [...BAND_COLOR[0].slice(0, 3), 0] as [number, number, number, number]
   const below = (i: number) => (i === 0 ? clear : BAND_COLOR[i - 1])
   for (let y = 0; y < h; y++) {
@@ -128,19 +140,8 @@ export function humidityRaster(g: HumidityGrid, pixelsPerStep = 48): Raster | nu
       const k = Math.min(Math.max(0.5 + away, 0), 1)
       const lo = below(edge)
       const hi = BAND_COLOR[edge]
-      let [red, green, blue, alpha] = lo.map((c, j) => c + (hi[j] - c) * k)
-      // The line on the edge, a pixel and a half wide, soft at both sides
-      const line = LINE[3] * (1 - Math.min(Math.max((Math.abs(away) - 0.35) / 0.9, 0), 1))
-      if (line > 0) {
-        const a = line + alpha * (1 - line)
-        red = (LINE[0] * line + red * alpha * (1 - line)) / a
-        green = (LINE[1] * line + green * alpha * (1 - line)) / a
-        blue = (LINE[2] * line + blue * alpha * (1 - line)) / a
-        alpha = a
-      }
-      // Out to nothing toward the end of the grid, the corners rounded off
-      const gx = (x + 0.5) / pixelsPerStep - 0.5
-      const out = fade(Math.min(gx + 0.5, cols - 0.5 - gx), 2.2) * fade(Math.min(gy + 0.5, rows - 0.5 - gy), 1.6)
+      const [red, green, blue, alpha] = lo.map((c, j) => c + (hi[j] - c) * k)
+      const out = outAt((x + 0.5) / pixelsPerStep - 0.5, gy)
       const i = (y * w + x) * 4
       img.data[i] = red
       img.data[i + 1] = green
@@ -149,5 +150,104 @@ export function humidityRaster(g: HumidityGrid, pixelsPerStep = 48): Raster | nu
     }
   }
   ctx.putImageData(img, 0, 0)
-  return { url: canvas.toDataURL('image/png'), north: north + step / 2, south: south - step / 2, west: west - step / 2, east: east + step / 2 }
+  const lines = isolines(surface, outAt, cols, rows).map((l) => ({
+    ...l,
+    points: l.points.map(([gx, gy]) => [south + gy * step, west + gx * step] as [number, number]),
+  }))
+  return { url: canvas.toDataURL('image/png'), lines, north: north + step / 2, south: south - step / 2, west: west - step / 2, east: east + step / 2 }
+}
+
+/**
+ * The lines between the levels, traced on the surface sampled a few times per step
+ * (marching squares; a saddle is split by the value at its middle). The pieces of a
+ * cell are joined into lines, and a line is cut where its fading toward the end of
+ * the grid changes, so each piece has one opacity. Points are in grid units.
+ */
+function isolines(surface: (gx: number, gy: number) => number, outAt: (gx: number, gy: number) => number,
+  cols: number, rows: number, perStep = 8) {
+  const nx = cols * perStep + 1
+  const ny = rows * perStep + 1
+  const gxOf = (i: number) => i / perStep - 0.5
+  const gyOf = (j: number) => j / perStep - 0.5
+  const s = new Float32Array(nx * ny)
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) s[j * nx + i] = surface(gxOf(i), gyOf(j))
+  const val = (i: number, j: number) => s[j * nx + i]
+
+  const out: { level: number; points: [number, number][]; opacity: number }[] = []
+  for (const level of HUMIDITY_BANDS) {
+    // Where the line crosses an edge of a cell: h edges run east, v edges run north
+    const cross = (key: string): [number, number] => {
+      const [kind, a, b] = key.split(',')
+      const i = +a, j = +b
+      const [i2, j2] = kind === 'h' ? [i + 1, j] : [i, j + 1]
+      const v1 = val(i, j), v2 = val(i2, j2)
+      const t = (level - v1) / (v2 - v1)
+      return [gxOf(i + (i2 - i) * t), gyOf(j + (j2 - j) * t)]
+    }
+    const segments: [string, string][] = []
+    for (let j = 0; j < ny - 1; j++) {
+      for (let i = 0; i < nx - 1; i++) {
+        const a = val(i, j), b = val(i + 1, j), c = val(i + 1, j + 1), d = val(i, j + 1)
+        if ([a, b, c, d].some(Number.isNaN)) continue
+        const bottom = `h,${i},${j}`, top = `h,${i},${j + 1}`, left = `v,${i},${j}`, right = `v,${i + 1},${j}`
+        const on = (p: number, q: number) => (p >= level) !== (q >= level)
+        const edges = [on(a, b) && bottom, on(b, c) && right, on(d, c) && top, on(a, d) && left].filter(Boolean) as string[]
+        if (edges.length === 2) segments.push([edges[0], edges[1]])
+        else if (edges.length === 4) {
+          const middle = (a + b + c + d) / 4 >= level
+          // The corners on the side the middle is not on are cut off
+          if ((a >= level) === middle) segments.push([bottom, right], [top, left])
+          else segments.push([bottom, left], [top, right])
+        }
+      }
+    }
+    // Pieces that share an edge are one line
+    const byEdge = new Map<string, number[]>()
+    segments.forEach(([p, q], n) => {
+      for (const e of [p, q]) byEdge.set(e, [...(byEdge.get(e) ?? []), n])
+    })
+    const used = new Uint8Array(segments.length)
+    const walk = (from: string, n: number) => {
+      const chain: string[] = []
+      let edge = from
+      let at = n
+      for (;;) {
+        used[at] = 1
+        const [p, q] = segments[at]
+        edge = p === edge ? q : p
+        chain.push(edge)
+        const next = (byEdge.get(edge) ?? []).find((m) => !used[m])
+        if (next == null) return chain
+        at = next
+      }
+    }
+    for (let n = 0; n < segments.length; n++) {
+      if (used[n]) continue
+      const [p, q] = segments[n]
+      used[n] = 1
+      const ahead = (byEdge.get(q) ?? []).find((m) => !used[m])
+      const forward = ahead == null ? [] : walk(q, ahead)
+      const behind = (byEdge.get(p) ?? []).find((m) => !used[m])
+      const backward = behind == null ? [] : walk(p, behind)
+      const keys = [...backward.reverse(), p, q, ...forward]
+      const points = keys.map(cross)
+      // Cut where the fading changes by a tenth: one opacity per piece. A line fades
+      // sooner than the fill, so it never ends on its own at the end of the grid
+      let piece: [number, number][] = []
+      let shade = -1
+      for (const pt of points) {
+        const raw = outAt(pt[0], pt[1]) ** 2
+        const o = raw < 0.12 ? 0 : Math.round(raw * 10) / 10
+        if (o !== shade && piece.length) {
+          piece.push(pt)
+          if (shade > 0 && piece.length > 1) out.push({ level, points: piece, opacity: shade })
+          piece = []
+        }
+        shade = o
+        piece.push(pt)
+      }
+      if (shade > 0 && piece.length > 1) out.push({ level, points: piece, opacity: shade })
+    }
+  }
+  return out
 }

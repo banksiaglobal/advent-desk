@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { Link } from 'react-router-dom'
 import { useShipmentMap } from '../api/hooks'
 import type { HumidityGrid, MapPlace, MapTruck, TruckMap } from '../api/types'
-import { humidityRaster, type Raster } from '../lib/humidityRaster'
+import { HUMIDITY_LINE, humidityRaster, type Raster } from '../lib/humidityRaster'
 import { plural } from '../lib/format'
 import { ErrorState, Loading } from './ui'
 import { loadGoogleMaps, NIGHT_STYLE, onMapsAuthFailure } from '../lib/googleMaps'
@@ -312,7 +312,12 @@ function GoogleTruckMap({ data, layers, raster, mapsKey, selected, focus, onSele
     const layer = new google.maps.GroundOverlay(raster.url,
       { north: raster.north, south: raster.south, west: raster.west, east: raster.east }, { clickable: false })
     layer.setMap(map)
-    return () => layer.setMap(null)
+    // The lines between the levels as lines of the map: thin at every zoom
+    const lines = raster.lines.map((l) => new google.maps.Polyline({
+      map, path: l.points.map(([lat, lng]) => ({ lat, lng })), clickable: false, zIndex: 0,
+      strokeColor: HUMIDITY_LINE.color, strokeOpacity: HUMIDITY_LINE.opacity * l.opacity, strokeWeight: 1.25,
+    }))
+    return () => { layer.setMap(null); lines.forEach((l) => l.setMap(null)) }
   }, [map, raster])
 
   // The truck chosen in the list comes into view
@@ -454,7 +459,15 @@ function SchemeMap({ data, layers, raster, selected, focus, onSelect, onSupplier
       {raster && (() => {
         const [x1, y1] = xy([raster.north, raster.west])
         const [x2, y2] = xy([raster.south, raster.east])
-        return <image className="truck-map__humidity" href={raster.url} x={x1} y={y1} width={x2 - x1} height={y2 - y1} preserveAspectRatio="none" />
+        return (
+          <>
+            <image className="truck-map__humidity" href={raster.url} x={x1} y={y1} width={x2 - x1} height={y2 - y1} preserveAspectRatio="none" />
+            {raster.lines.map((l, n) => (
+              <polyline key={n} className="truck-map__isoline" points={line(l.points)} fill="none"
+                stroke={HUMIDITY_LINE.color} strokeOpacity={HUMIDITY_LINE.opacity * l.opacity} strokeWidth={1.25} vectorEffect="non-scaling-stroke" />
+            ))}
+          </>
+        )
       })()}
       {trucks.map((t) => {
         const way = arcOf(t)
