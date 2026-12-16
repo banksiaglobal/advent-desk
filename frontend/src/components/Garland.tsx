@@ -1,14 +1,15 @@
 // Strings of Christmas lights: the ones on the advent house, and a garland to hang
 // along the top edge of a panel (the game on Today).
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import './Garland.css'
 
 export const BULBS = ['#ff7a5c', '#ffc861', '#8fd3ff', '#7fe0b5']
 
 /**
  * A string of lights along a line of points: the wire sags a little between each
- * pair of bulbs, the bulbs hang from it and twinkle (Garland.css).
+ * pair of bulbs, the bulbs hang from it and twinkle (Garland.css). Each bulb glows as
+ * the points on the map do: glass with a bright spot up left, a halo of its colour.
  */
 export function Lights({ points, step = 40, sag = 8, start = 0, middle = 600 }: {
   points: [number, number][]
@@ -40,13 +41,34 @@ export function Lights({ points, step = 40, sag = 8, start = 0, middle = 600 }: 
       bulbs.push({ x: mx + nx * 8, y: my + ny * 8 })
     }
   }
+  // An id fit for url(#…): React's has colons in it
+  const id = `bulb${useId().replace(/[^\w-]/g, '')}`
   return (
     <g>
+      <defs>
+        {BULBS.map((c, k) => (
+          <radialGradient key={c} id={`${id}-${k}`} cx="35%" cy="30%" r="70%">
+            <stop offset="12%" stopColor="#fff" />
+            <stop offset="55%" stopColor={c} />
+          </radialGradient>
+        ))}
+      </defs>
       <path d={wire} fill="none" stroke="#151c42" strokeWidth="3" />
       <g className="bulbs">
-        {bulbs.map((b, i) => (
-          <ellipse key={i} cx={b.x} cy={b.y} rx="7" ry="9.5" fill={BULBS[(i + start) % BULBS.length]} />
-        ))}
+        {bulbs.map((b, i) => {
+          const k = (i + start) % BULBS.length
+          return (
+            <ellipse
+              key={i}
+              cx={b.x}
+              cy={b.y}
+              rx="7"
+              ry="9.5"
+              fill={`url(#${id}-${k})`}
+              style={{ '--bulb': BULBS[k] } as CSSProperties}
+            />
+          )
+        })}
       </g>
     </g>
   )

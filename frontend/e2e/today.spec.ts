@@ -85,9 +85,11 @@ test.describe('Today', () => {
     await expect(page.getByRole('heading', { name: 'North Pole Confections', exact: true })).toBeVisible()
   })
 
-  test('Today has no Ask block and no Monday-morning test: asking is the button at the bottom', async ({ page }) => {
+  test('Today has no Ask block, no Monday-morning test and no alerts list: the bell and the button at the bottom have them', async ({ page }) => {
     await expect(page.getByRole('region', { name: 'Ask the desk' })).toHaveCount(0)
     await expect(page.getByText('Monday-morning test')).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'Unread alerts' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Alerts, \d+ unread/ })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Ask the desk' })).toBeVisible()
   })
 

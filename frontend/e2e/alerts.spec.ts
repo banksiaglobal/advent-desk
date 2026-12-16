@@ -40,24 +40,6 @@ test.describe('Alerts', () => {
     await expect(page.locator('.bell__count')).toHaveCount(0)
   })
 
-  test('Today shows the unread ones first thing, and hides them on ×', async ({ page }) => {
-    await page.goto('/#/')
-    const away = page.getByRole('region', { name: 'Unread alerts' })
-    await expect(away.locator('.alert')).toHaveCount(6)
-    await expect(away.locator('.alert__text').first()).toContainText('Call North Pole Confections again.')
-    await expect(away.locator('.alert__delivery').first()).toHaveText('E-mail: sent')
-    await away.getByRole('button', { name: 'Hide' }).click()
-    await expect(away).toHaveCount(0)
-  })
-
-  test('back after a while: the alerts raised since then, under "While you were away"', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('advent-desk:last-visit', '2026-12-12T18:00:00Z'))
-    await page.goto('/#/')
-    const away = page.getByRole('region', { name: 'While you were away' })
-    await expect(away.locator('.hint')).toContainText('5 unread in all')
-    await expect(away.locator('.alert').first()).toHaveClass(/alert--high/)
-  })
-
   test('the screen: the list, the thresholds and the channels', async ({ page }) => {
     await page.goto('/#/')
     await page.getByRole('button', { name: /^Alerts/ }).click()

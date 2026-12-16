@@ -193,8 +193,7 @@
   color: var(--ink-soft);
 }
 
-.bell__more,
-.away__more {
+.bell__more {
   width: fit-content;
   font-size: 13.5px;
   font-weight: 600;
@@ -202,45 +201,8 @@
   color: var(--coral);
 }
 
-.bell__more:hover,
-.away__more:hover {
+.bell__more:hover {
   color: var(--peach);
-}
-
-/* While you were away, on Today: spaced from the game below as the game is from the brief */
-.away {
-  display: grid;
-  /* As narrow as the screen: the content never widens the page */
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--s3);
-  margin-bottom: var(--s6);
-}
-
-.away .section-title {
-  margin-bottom: 0;
-}
-
-.away__close {
-  margin-left: auto;
-  width: var(--control-h-small);
-  height: var(--control-h-small);
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--ink-mute);
-  font-size: 20px;
-  cursor: pointer;
-}
-
-.away__close:hover {
-  color: var(--ink);
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.away__list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
-  gap: var(--s3);
 }
 
 /* On a phone the bell is far from the left edge: the panel spans the screen instead */

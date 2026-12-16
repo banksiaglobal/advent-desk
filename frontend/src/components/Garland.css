@@ -1,5 +1,8 @@
-/* The bulbs of every string of lights twinkle (ui.css), a third of them at a time */
+/* The bulbs of every string of lights glow like the points on the map (TruckMap.css)
+   and twinkle (ui.css), a third of them at a time. Dimmed, the glow stays a little */
 .bulbs ellipse {
+  --twinkle-dim: 0.5;
+  filter: drop-shadow(0 0 3px var(--bulb)) drop-shadow(0 0 8px var(--bulb));
   animation: twinkle 1.8s ease-in-out infinite;
 }
 

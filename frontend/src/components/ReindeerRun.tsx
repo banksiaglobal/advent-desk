@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent } from 'react'
-import { HangingGarland } from './Garland'
+import { BULBS, HangingGarland } from './Garland'
 import { DEER_BOX, drawDeer, flyReindeer, setReindeerSpot } from './Reindeer'
 import type { DeerRect } from './Reindeer'
 import './ReindeerRun.css'
 
 /* Reindeer Run: a small endless runner above the coupons. Dasher, one of the
-   reindeer of Santa, jumps over fir trees and snow houses and catches gifts and
-   candy canes in the sky. Everything is drawn on one canvas; React only keeps the
-   status and the scores. */
+   reindeer of Santa, jumps over fir trees and snow houses and catches sweets and
+   gifts in the sky, now and then a whole trail of them along a jump. Behind the
+   run a village goes by: firs with lights and gingerbread houses. Everything is
+   drawn on one canvas; React only keeps the status and the scores. */
 
 type Status = 'idle' | 'arriving' | 'running' | 'over'
 type ObstacleKind = 'tree' | 'tall' | 'pair' | 'house' | 'igloo'
-type TreatKind = 'gift' | 'cane'
+type TreatKind = 'cane' | 'bonbon' | 'lollipop' | 'cookie' | 'gift' | 'star'
 
 interface Obstacle { kind: ObstacleKind; x: number; w: number; h: number }
 interface Treat { kind: TreatKind; x: number; y: number; phase: number }
@@ -55,7 +56,29 @@ const SIZES: Record<ObstacleKind, { w: number; h: number }> = {
   house: { w: 54, h: 40 },
   igloo: { w: 50, h: 30 },
 }
-const POINTS: Record<TreatKind, number> = { gift: 25, cane: 10 }
+const POINTS: Record<TreatKind, number> = { cane: 10, bonbon: 10, lollipop: 15, cookie: 20, gift: 25, star: 50 }
+// What the legend says, in the order of the points
+const TREAT_NAME: [TreatKind, string][] = [
+  ['cane', 'candy cane'],
+  ['bonbon', 'bonbon'],
+  ['lollipop', 'lollipop'],
+  ['cookie', 'gingerbread'],
+  ['gift', 'gift'],
+  ['star', 'gold star'],
+]
+// How often each one comes alone; the star is rare and hangs high
+function pickTreat(): TreatKind {
+  const r = Math.random()
+  if (r < 0.28) return 'cane'
+  if (r < 0.48) return 'bonbon'
+  if (r < 0.66) return 'lollipop'
+  if (r < 0.82) return 'cookie'
+  if (r < 0.96) return 'gift'
+  return 'star'
+}
+// A treat flies as high as a full jump takes Dasher's head, and no lower than his head on the ground
+const TREAT_TOP = 40
+const TREAT_LOW = 96
 const CAUSE: Record<ObstacleKind, string> = {
   tree: 'a fir tree',
   tall: 'a tall fir tree',
@@ -178,13 +201,28 @@ function step(w: World, dt: number): ObstacleKind | null {
 
   w.nextTreat -= dx
   if (w.nextTreat <= 0) {
-    w.treats.push({
-      kind: Math.random() < 0.4 ? 'gift' : 'cane',
-      x: w.width + 20,
-      y: 42 + Math.random() * 46,
-      phase: Math.random() * Math.PI * 2,
-    })
-    w.nextTreat = w.speed * (1.1 + Math.random() * 1.9)
+    if (w.time > 3 && Math.random() < 0.3) {
+      // A trail of bonbons along the arc of a jump: one jump at the right moment takes them all
+      const n = 4 + Math.floor(Math.random() * 3)
+      for (let i = 0; i < n; i++) {
+        w.treats.push({
+          kind: 'bonbon',
+          x: w.width + 20 + i * 30,
+          y: TREAT_LOW - Math.sin((Math.PI * i) / (n - 1)) * (TREAT_LOW - TREAT_TOP - 10),
+          phase: i * 0.7,
+        })
+      }
+      w.nextTreat = n * 30 + w.speed * (1.2 + Math.random() * 1.5)
+    } else {
+      const kind = pickTreat()
+      w.treats.push({
+        kind,
+        x: w.width + 20,
+        y: kind === 'star' ? TREAT_TOP + 2 : 42 + Math.random() * 46,
+        phase: Math.random() * Math.PI * 2,
+      })
+      w.nextTreat = w.speed * (1.1 + Math.random() * 1.9)
+    }
   }
 
   const deer = deerBoxes(w.feet)
@@ -345,6 +383,194 @@ function drawForestRow(
   }
 }
 
+/* The village behind the run: firs dressed in lights and gingerbread houses, slower
+   than the ground and a little smaller than what Dasher jumps over, so they read as
+   far away. Never in the way: only the obstacles are. */
+
+const VILLAGE = { speed: 0.42, spacing: 130, base: GROUND - 4 }
+// Dimmed into the night, so the eye stays on the run: the village is drawn on a layer of
+// its own, the night laid over it there, and the layer put on the scene as a whole
+const VILLAGE_NIGHT = 'rgba(10, 14, 40, 0.5)'
+let villageLayer: HTMLCanvasElement | null = null
+
+function drawLitFir(ctx: CanvasRenderingContext2D, cx: number, base: number, h: number, seed: number, clock: number) {
+  const w = h * 0.6
+  ctx.fillStyle = '#4a3326'
+  ctx.fillRect(cx - 2.5, base - 5, 5, 5)
+  const tiers: { half: number; b: number; top: number }[] = []
+  for (let i = 0; i < 3; i++) {
+    const half = (w / 2) * (1 - i * 0.24)
+    const b = base - 4 - i * h * 0.25
+    const top = b - h * 0.45
+    tiers.push({ half, b, top })
+    ctx.fillStyle = i % 2 ? '#1a5546' : '#226a56'
+    ctx.beginPath()
+    ctx.moveTo(cx - half, b)
+    ctx.lineTo(cx + half, b)
+    ctx.lineTo(cx, top)
+    ctx.closePath()
+    ctx.fill()
+  }
+  // A string of lights across each tier, twinkling one bulb after another
+  let k = 0
+  ctx.save()
+  for (const t of tiers) {
+    const y0 = t.b - 2
+    const y1 = t.b - (t.b - t.top) * 0.55
+    const x0 = cx - t.half * 0.85
+    const x1 = cx + t.half * 0.4
+    ctx.strokeStyle = 'rgba(12, 17, 50, 0.7)'
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(x0, y0)
+    ctx.quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 + 3, x1, y1)
+    ctx.stroke()
+    for (let j = 0; j < 4; j++) {
+      const u = (j + 0.5) / 4
+      const x = x0 + (x1 - x0) * u
+      const y = y0 + (y1 - y0) * u + Math.sin(u * Math.PI) * 2.5
+      const color = BULBS[(k + seed) % BULBS.length]
+      ctx.globalAlpha = 0.55 + 0.45 * Math.sin(clock * 3 + k * 1.9 + seed)
+      ctx.fillStyle = color
+      ctx.shadowColor = color
+      ctx.shadowBlur = 7
+      ctx.beginPath()
+      ctx.arc(x, y, 2.3, 0, Math.PI * 2)
+      ctx.fill()
+      k++
+    }
+  }
+  ctx.restore()
+  // A star on top
+  const tip = tiers[2].top
+  ctx.save()
+  ctx.fillStyle = COLORS.amber
+  ctx.shadowColor = COLORS.amber
+  ctx.shadowBlur = 10
+  starPath(ctx, cx, tip - 1, 4.5, 1.9)
+  ctx.fill()
+  ctx.restore()
+}
+
+function starPath(ctx: CanvasRenderingContext2D, cx: number, cy: number, outer: number, inner: number, turn = 0) {
+  ctx.beginPath()
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 ? inner : outer
+    const a = -Math.PI / 2 + turn + (i * Math.PI) / 5
+    ctx.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a))
+  }
+  ctx.closePath()
+}
+
+function drawGingerbread(ctx: CanvasRenderingContext2D, cx: number, base: number, size: number, seed: number) {
+  const half = size / 2
+  const wallTop = base - size * 0.55
+  const peak = wallTop - size * 0.5
+  const roof = seed % 2 ? '#c94f5f' : '#6e3d24'
+  // Chimney with a puff of icing
+  ctx.fillStyle = '#9a5a33'
+  ctx.fillRect(cx + half * 0.35, peak + size * 0.12, 6, size * 0.3)
+  ctx.fillStyle = COLORS.snow
+  ctx.fillRect(cx + half * 0.35 - 1, peak + size * 0.1, 8, 3)
+  // Walls of gingerbread
+  ctx.fillStyle = '#b8743f'
+  ctx.fillRect(cx - half + 3, wallTop, size - 6, base - wallTop)
+  // Icing zigzag under the eaves
+  ctx.strokeStyle = COLORS.snow
+  ctx.lineWidth = 1.6
+  ctx.beginPath()
+  for (let i = 0; i <= 8; i++) {
+    const x = cx - half + 3 + ((size - 6) * i) / 8
+    ctx.lineTo(x, wallTop + (i % 2 ? 4 : 1.5))
+  }
+  ctx.stroke()
+  // A warm window with an icing cross, and a candy door
+  ctx.save()
+  ctx.fillStyle = COLORS.amber
+  ctx.shadowColor = COLORS.amber
+  ctx.shadowBlur = 12
+  ctx.fillRect(cx - half + 7, wallTop + 7, 9, 8)
+  ctx.restore()
+  ctx.fillStyle = COLORS.snow
+  ctx.fillRect(cx - half + 11, wallTop + 7, 1.2, 8)
+  ctx.fillRect(cx - half + 7, wallTop + 10.5, 9, 1.2)
+  ctx.fillStyle = '#d9465a'
+  ctx.beginPath()
+  ctx.moveTo(cx + half - 15, base)
+  ctx.lineTo(cx + half - 15, wallTop + 12)
+  ctx.arc(cx + half - 10.5, wallTop + 12, 4.5, Math.PI, 0)
+  ctx.lineTo(cx + half - 6, base)
+  ctx.closePath()
+  ctx.fill()
+  ctx.fillStyle = COLORS.snow
+  ctx.fillRect(cx + half - 13.5, wallTop + 11, 6, 1.2)
+  // The roof, its icing edge and gumdrops along it
+  ctx.fillStyle = roof
+  ctx.beginPath()
+  ctx.moveTo(cx - half - 2, wallTop + 2)
+  ctx.lineTo(cx, peak)
+  ctx.lineTo(cx + half + 2, wallTop + 2)
+  ctx.closePath()
+  ctx.fill()
+  ctx.strokeStyle = COLORS.snow
+  ctx.lineWidth = 2.4
+  ctx.lineJoin = 'round'
+  ctx.beginPath()
+  ctx.moveTo(cx - half - 2, wallTop + 2)
+  ctx.lineTo(cx, peak)
+  ctx.lineTo(cx + half + 2, wallTop + 2)
+  ctx.stroke()
+  const drops = ['#ff4d5e', '#7fe0b5', '#ffc861', '#8fd3ff']
+  for (let i = 1; i < 6; i++) {
+    const u = i / 6
+    const x = cx - half - 2 + (size + 4) * u
+    const y = u < 0.5 ? wallTop + 2 - (wallTop + 2 - peak) * (u * 2) : peak + (wallTop + 2 - peak) * ((u - 0.5) * 2)
+    ctx.fillStyle = drops[(i + seed) % drops.length]
+    ctx.beginPath()
+    ctx.arc(x, y + 3.2, 1.7, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  // Snow on the ground at its foot
+  ctx.fillStyle = COLORS.snow
+  ctx.beginPath()
+  ctx.ellipse(cx - half + 6, base, 9, 3, 0, Math.PI, 0)
+  ctx.ellipse(cx + half - 3, base, 6, 2.4, 0, Math.PI, 0)
+  ctx.fill()
+}
+
+function drawVillage(scene: CanvasRenderingContext2D, w: World, clock: number) {
+  const target = scene.canvas
+  villageLayer ??= document.createElement('canvas')
+  if (villageLayer.width !== target.width || villageLayer.height !== target.height) {
+    villageLayer.width = target.width
+    villageLayer.height = target.height
+  }
+  const ctx = villageLayer.getContext('2d')
+  if (!ctx) return
+  ctx.setTransform(scene.getTransform())
+  ctx.clearRect(0, 0, w.width, HEIGHT)
+  const offset = w.dist * VILLAGE.speed
+  const first = Math.floor(offset / VILLAGE.spacing) - 1
+  const last = Math.ceil((offset + w.width) / VILLAGE.spacing) + 1
+  for (let n = first; n <= last; n++) {
+    const r = noise(n + 91)
+    if (r < 0.3) continue
+    const x = n * VILLAGE.spacing - offset + (noise(n * 2.3 + 91) - 0.5) * VILLAGE.spacing * 0.5
+    const seed = Math.floor(noise(n * 4.1) * 8)
+    if (r < 0.68) drawLitFir(ctx, x, VILLAGE.base, 44 + noise(n * 6.7) * 16, seed, clock)
+    else drawGingerbread(ctx, x, VILLAGE.base, 38 + noise(n * 8.9) * 8, seed)
+  }
+  // The night over the houses and trees only, not over the sky between them
+  ctx.globalCompositeOperation = 'source-atop'
+  ctx.fillStyle = VILLAGE_NIGHT
+  ctx.fillRect(0, 0, w.width, HEIGHT)
+  ctx.globalCompositeOperation = 'source-over'
+  scene.save()
+  scene.setTransform(1, 0, 0, 1, 0, 0)
+  scene.drawImage(villageLayer, 0, 0)
+  scene.restore()
+}
+
 function drawBackdrop(ctx: CanvasRenderingContext2D, w: World, clock: number) {
   drawAurora(ctx, w, clock)
   drawHills(ctx, w)
@@ -356,6 +582,7 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, w: World, clock: number) {
   ctx.fillStyle = mist
   ctx.fillRect(0, GROUND - 40, w.width, 40)
   drawForestRow(ctx, w, { speed: 0.3, spacing: 34, minH: 34, maxH: 62, base: GROUND, color: '#0c1132', snow: 'rgba(238, 242, 255, 0.45)', seed: 47 })
+  drawVillage(ctx, w, clock)
 }
 
 function drawGround(ctx: CanvasRenderingContext2D, w: World) {
@@ -410,13 +637,7 @@ function drawFir(ctx: CanvasRenderingContext2D, x: number, w: number, h: number,
     ctx.fillStyle = COLORS.amber
     ctx.shadowColor = COLORS.amber
     ctx.shadowBlur = 8
-    ctx.beginPath()
-    for (let i = 0; i < 10; i++) {
-      const r = i % 2 ? 2 : 5
-      const a = -Math.PI / 2 + (i * Math.PI) / 5
-      ctx.lineTo(cx + r * Math.cos(a), tip - 2 + r * Math.sin(a))
-    }
-    ctx.closePath()
+    starPath(ctx, cx, tip - 2, 5, 2)
     ctx.fill()
     ctx.restore()
   } else {
@@ -511,45 +732,152 @@ function drawObstacle(ctx: CanvasRenderingContext2D, o: Obstacle) {
   }
 }
 
+const BONBON = ['#ffc861', '#8fd3ff', '#7fe0b5', '#ff8fb1']
+
 function drawTreat(ctx: CanvasRenderingContext2D, t: Treat, clock: number) {
   const y = t.y + Math.sin(clock * 4 + t.phase) * 3
   ctx.save()
   ctx.translate(t.x, y)
-  if (t.kind === 'gift') {
-    ctx.shadowColor = 'rgba(255, 122, 92, 0.6)'
-    ctx.shadowBlur = 10
-    ctx.fillStyle = COLORS.coral
-    ctx.fillRect(-9, -7, 18, 15)
-    ctx.shadowBlur = 0
-    ctx.fillStyle = COLORS.peach
-    ctx.fillRect(-2, -7, 4, 15)
-    ctx.fillRect(-9, -1, 18, 3)
-    ctx.strokeStyle = COLORS.peach
-    ctx.lineWidth = 2
-    ctx.beginPath()
-    ctx.ellipse(-4, -10, 4, 2.6, -0.4, 0, Math.PI * 2)
-    ctx.ellipse(4, -10, 4, 2.6, 0.4, 0, Math.PI * 2)
-    ctx.stroke()
-  } else {
-    ctx.rotate(0.25)
-    ctx.lineCap = 'round'
-    ctx.lineWidth = 4.5
-    const cane = () => {
+  switch (t.kind) {
+    case 'gift': {
+      ctx.shadowColor = 'rgba(255, 122, 92, 0.6)'
+      ctx.shadowBlur = 10
+      ctx.fillStyle = COLORS.coral
+      ctx.fillRect(-9, -7, 18, 15)
+      ctx.shadowBlur = 0
+      ctx.fillStyle = COLORS.peach
+      ctx.fillRect(-2, -7, 4, 15)
+      ctx.fillRect(-9, -1, 18, 3)
+      ctx.strokeStyle = COLORS.peach
+      ctx.lineWidth = 2
       ctx.beginPath()
-      ctx.moveTo(2, 11)
-      ctx.lineTo(2, -4)
-      ctx.arc(-3, -4, 5, 0, Math.PI, true)
+      ctx.ellipse(-4, -10, 4, 2.6, -0.4, 0, Math.PI * 2)
+      ctx.ellipse(4, -10, 4, 2.6, 0.4, 0, Math.PI * 2)
       ctx.stroke()
+      break
     }
-    ctx.strokeStyle = COLORS.snow
-    cane()
-    ctx.lineCap = 'butt'
-    ctx.setLineDash([3.5, 3.5])
-    ctx.strokeStyle = COLORS.red
-    cane()
+    case 'cane': {
+      ctx.rotate(0.25)
+      ctx.lineCap = 'round'
+      ctx.lineWidth = 4.5
+      const cane = () => {
+        ctx.beginPath()
+        ctx.moveTo(2, 11)
+        ctx.lineTo(2, -4)
+        ctx.arc(-3, -4, 5, 0, Math.PI, true)
+        ctx.stroke()
+      }
+      ctx.strokeStyle = COLORS.snow
+      cane()
+      ctx.lineCap = 'butt'
+      ctx.setLineDash([3.5, 3.5])
+      ctx.strokeStyle = COLORS.red
+      cane()
+      break
+    }
+    case 'bonbon': {
+      // A sweet in a twisted wrapper, each of a trail in its own colour
+      const color = BONBON[Math.round(t.phase / 0.7) % BONBON.length] ?? BONBON[0]
+      ctx.rotate(Math.sin(clock * 3 + t.phase) * 0.2)
+      ctx.fillStyle = color
+      ctx.shadowColor = color
+      ctx.shadowBlur = 8
+      ctx.beginPath()
+      ctx.moveTo(-6, 0)
+      ctx.lineTo(-12, -5)
+      ctx.lineTo(-12, 5)
+      ctx.closePath()
+      ctx.moveTo(6, 0)
+      ctx.lineTo(12, -5)
+      ctx.lineTo(12, 5)
+      ctx.closePath()
+      ctx.fill()
+      ctx.beginPath()
+      ctx.ellipse(0, 0, 7.5, 6, 0, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.shadowBlur = 0
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.75)'
+      ctx.beginPath()
+      ctx.ellipse(-2.5, -2.5, 2.6, 1.4, -0.5, 0, Math.PI * 2)
+      ctx.fill()
+      break
+    }
+    case 'lollipop': {
+      ctx.strokeStyle = COLORS.snow
+      ctx.lineWidth = 2.2
+      ctx.beginPath()
+      ctx.moveTo(0, 4)
+      ctx.lineTo(0, 14)
+      ctx.stroke()
+      ctx.shadowColor = 'rgba(255, 143, 177, 0.7)'
+      ctx.shadowBlur = 10
+      ctx.fillStyle = '#ff8fb1'
+      ctx.beginPath()
+      ctx.arc(0, -2, 8.5, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.shadowBlur = 0
+      // A white swirl that turns
+      ctx.rotate(clock * 2 + t.phase)
+      ctx.strokeStyle = '#fff'
+      ctx.lineWidth = 1.8
+      ctx.beginPath()
+      for (let a = 0; a < Math.PI * 4; a += 0.3) {
+        const r = a * 0.6
+        ctx.lineTo(Math.cos(a) * r, -2 + Math.sin(a) * r)
+      }
+      ctx.stroke()
+      break
+    }
+    case 'cookie': {
+      // A gingerbread man with icing
+      ctx.rotate(Math.sin(clock * 5 + t.phase) * 0.15)
+      ctx.strokeStyle = '#c27a43'
+      ctx.fillStyle = '#c27a43'
+      ctx.lineCap = 'round'
+      ctx.lineWidth = 5
+      ctx.beginPath()
+      ctx.moveTo(-8, -2)
+      ctx.lineTo(8, -2)
+      ctx.moveTo(0, 0)
+      ctx.lineTo(-5, 10)
+      ctx.moveTo(0, 0)
+      ctx.lineTo(5, 10)
+      ctx.stroke()
+      ctx.lineWidth = 9
+      ctx.beginPath()
+      ctx.moveTo(0, -3)
+      ctx.lineTo(0, 3)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.arc(0, -9, 5, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = '#fff'
+      for (const [x, y] of [[-1.8, -10], [1.8, -10], [0, -2], [0, 2]]) {
+        ctx.beginPath()
+        ctx.arc(x, y, 0.9, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      ctx.fillStyle = COLORS.red
+      ctx.fillRect(-2.5, -5.5, 5, 1.6)
+      break
+    }
+    case 'star': {
+      ctx.fillStyle = '#ffd86b'
+      ctx.shadowColor = COLORS.amber
+      ctx.shadowBlur = 16
+      starPath(ctx, 0, 0, 11, 4.6, clock * 1.5)
+      ctx.fill()
+      ctx.shadowBlur = 0
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.8)'
+      ctx.beginPath()
+      ctx.arc(-2, -2.5, 1.8, 0, Math.PI * 2)
+      ctx.fill()
+      break
+    }
   }
   ctx.restore()
 }
+
 function drawScene(ctx: CanvasRenderingContext2D, w: World, stars: Star[], clock: number, deerHere: boolean) {
   ctx.clearRect(0, 0, w.width, HEIGHT)
   drawSky(ctx, w, stars, clock)
@@ -574,6 +902,23 @@ function drawScene(ctx: CanvasRenderingContext2D, w: World, stars: Star[], clock
   ctx.fillStyle = COLORS.inkSoft
   ctx.fillText(String(score(w)).padStart(5, '0'), w.width - 14, 24)
 }
+
+/** A treat of the legend, drawn as it flies in the game */
+function TreatIcon({ kind }: { kind: TreatKind }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const canvas = ref.current
+    const ctx = canvas?.getContext('2d')
+    if (!canvas || !ctx) return
+    const ratio = window.devicePixelRatio || 1
+    canvas.width = Math.round(ICON * ratio)
+    canvas.height = Math.round(ICON * ratio)
+    ctx.setTransform(ratio * 0.85, 0, 0, ratio * 0.85, 0, 0)
+    drawTreat(ctx, { kind, x: ICON / 1.7, y: ICON / 1.7, phase: 0 }, 0)
+  }, [kind])
+  return <canvas ref={ref} className="rr__icon" width={ICON} height={ICON} aria-hidden />
+}
+const ICON = 22
 
 export function ReindeerRun() {
   const stageRef = useRef<HTMLDivElement>(null)
@@ -758,7 +1103,7 @@ export function ReindeerRun() {
                 <strong>Help Dasher deliver the gifts</strong>
                 <span>
                   Click or press Space to call Dasher.
-                  <span className="rr__more"> Jump over the trees and snow houses, catch gifts and candy canes.</span>
+                  <span className="rr__more"> Jump over the trees and snow houses, catch sweets and gifts in the air.</span>
                 </span>
               </>
             ) : (
@@ -780,8 +1125,12 @@ export function ReindeerRun() {
           <span className="rr__value num mono" data-testid="rr-last">{scores.last ?? '—'}</span>
         </div>
         <p className="rr__legend">
-          <span><i className="rr__swatch rr__swatch--gift" aria-hidden />gift +{POINTS.gift}</span>
-          <span><i className="rr__swatch rr__swatch--cane" aria-hidden />candy cane +{POINTS.cane}</span>
+          {TREAT_NAME.map(([kind, name]) => (
+            <span key={kind} title={name}>
+              <TreatIcon kind={kind} />
+              <span className="rr__name">{name} </span>+{POINTS[kind]}
+            </span>
+          ))}
         </p>
       </aside>
     </section>
