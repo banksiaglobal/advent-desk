@@ -1172,9 +1172,12 @@ fi
 SCENARIO_DONE=""
 if [ -n "${SCENARIO_ISSUE:-}" ]; then
   SCENARIO_COMPLETE="\"status\":\"complete\",\"message\":null,\"source\":\"sco-scenario-analysis\",\"template\":\"ShipmentDelay\",\"issueId\":\"$SCENARIO_ISSUE\""
+  # One answer is read for both looks: a run that completes between two answers is
+  # complete, not "neither queued nor complete"
   for attempt in $(seq 1 $(( ${SCO_WAIT:-600} / 3 ))); do
-    if [ "$(count_of "/shipments/$RISK/delay" "$SCENARIO_COMPLETE")" = "1" ]; then SCENARIO_DONE=1; break; fi
-    [ "$(count_of "/shipments/$RISK/delay" "\"status\":\"queued\"")" = "0" ] && break
+    RUN_NOW="$(curl -s -u "$AUTH" "$BASE/shipments/$RISK/delay")"
+    if grep -qF -- "$SCENARIO_COMPLETE" <<<"$RUN_NOW"; then SCENARIO_DONE=1; break; fi
+    grep -qF -- '"status":"queued"' <<<"$RUN_NOW" || break
     sleep 3
   done
   if [ -n "$SCENARIO_DONE" ]; then
