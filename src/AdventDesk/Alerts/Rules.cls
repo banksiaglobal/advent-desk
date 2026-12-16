@@ -91,10 +91,11 @@ ClassMethod Check(Output report As %DynamicObject, only As %String = "") As %Sta
 }
 
 /// Chance of a late arrival, in percent, from which a truck is worth an alert:
-/// the setting alertLateChancePct, else the line of the model (LIKELYLATEPCT)
+/// the line every screen calls "likely late" from, so that a truck with an alert
+/// is marked on the screens and the other way round
 ClassMethod LateChancePct() As %Integer
 {
-    quit +##class(AdventDesk.Config).Get("alertLateChancePct", ##class(AdventDesk.ML.LateDelivery).#LIKELYLATEPCT)
+    quit ##class(AdventDesk.ML.LateDelivery).LikelyLatePct()
 }
 
 /// Adds an alert, and tells the screens that are open: the event alert.raised goes

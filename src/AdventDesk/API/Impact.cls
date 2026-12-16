@@ -52,7 +52,7 @@ ClassMethod Context(ByRef board, Output ctx)
         // A shipment past its committed date is late already, no chance to estimate
         set chance = $select(pastDue: "", 1: ##class(AdventDesk.ML.LateDelivery).ChancePct(shipment))
         set ctx("truck", shipment) = $listbuild(pastDue, chance)
-        if pastDue || ((chance '= "") && (chance >= ##class(AdventDesk.ML.LateDelivery).#LIKELYLATEPCT)) set ctx("late", shipment) = ""
+        if pastDue || ((chance '= "") && (chance >= ##class(AdventDesk.ML.LateDelivery).LikelyLatePct())) set ctx("late", shipment) = ""
     }
 }
 

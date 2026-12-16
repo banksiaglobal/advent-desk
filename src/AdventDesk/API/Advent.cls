@@ -98,7 +98,7 @@ ClassMethod ExpiringObject(ByRef expiring, h As %Integer) As %DynamicObject
 /// supply(h, "due" | "onTime" | "late" | "missing" | "likelyLate"),
 /// supply(h, "suppliers", supplierId) = shipments.
 /// missing is a shipment that has not arrived; likelyLate is one of those that
-/// the model gives an even or worse chance of arriving late.
+/// the model gives the chance of the likely-late line or more of arriving late.
 /// supply("scored") says whether the late-delivery model is there.
 ClassMethod Supply(firstH As %Integer, lastH As %Integer, todayH As %Integer, Output supply)
 {
@@ -118,7 +118,7 @@ ClassMethod Supply(firstH As %Integer, lastH As %Integer, todayH As %Integer, Ou
             if (arrived '= "") && (arrived > h) { do $increment(supply(h, "late")) } else { do $increment(supply(h, "onTime")) }
         } else {
             do $increment(supply(h, "missing"))
-            if supply("scored") && (h >= todayH) && (##class(AdventDesk.ML.LateDelivery).ChancePct(rs.%Get("uid")) >= ##class(AdventDesk.ML.LateDelivery).#LIKELYLATEPCT) do $increment(supply(h, "likelyLate"))
+            if supply("scored") && (h >= todayH) && (##class(AdventDesk.ML.LateDelivery).ChancePct(rs.%Get("uid")) >= ##class(AdventDesk.ML.LateDelivery).LikelyLatePct()) do $increment(supply(h, "likelyLate"))
         }
     }
 }

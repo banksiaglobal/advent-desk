@@ -5980,8 +5980,13 @@ paths:
       summary: Change a threshold of the alerts, switch a channel off or on
       description: |
         Changes what the body names and leaves the rest. `thresholds.lateChancePct`
-        (1 to 100) is the chance from which a truck is called likely late by the
-        alerts; `thresholds.humidityPct` (40 to 100) is the humidity threshold of the
+        (1 to 100) is the chance from which a truck is called likely late: by the
+        alerts, and by every screen that says so (`likelyLate` of
+        `GET /shipments/inbound` and of the call sheet, the trucks a basket waits
+        for, `likelyLate` of `GET /suppliers` and of `GET /advent`, the price of
+        what is late, the advice of an issue, the trucks the desk asks a supplier
+        about). It is one line: a truck that gets an alert is marked likely late
+        on the screens, and the other way round. `thresholds.humidityPct` (40 to 100) is the humidity threshold of the
         desk, the same one as `PUT /humidity/threshold`: the warning threshold of the
         SCO Business KPI `WarehouseHumidityHigh`. `shipWindowDays` is shown and not
         changed here. `channels.email.enabled` and `channels.telegram.enabled` switch
@@ -5990,7 +5995,8 @@ paths:
         After a changed threshold the rules look again at once, and `raised` says how
         many alerts that brought; they are sent over the channels that are on. A
         lower threshold does not raise an alert twice. A higher `lateChancePct`
-        takes no alert back: the truck was likely late when the desk said so. A
+        takes no alert back: the truck was likely late when the desk said so, while
+        the screens follow the new line at once. A
         higher `humidityPct` does: an alert about damp air whose days are not above
         the new threshold says it is no longer true (`noLongerTrue` in `GET
         /alerts`), and `noLongerTrue` here counts them.
@@ -6630,8 +6636,12 @@ paths:
         trucks.
 
         A delivery is "called" when its chance, rounded to a whole percent as the
-        desk shows it, is `likelyLatePct` or more: the same mark that makes a truck
-        "likely late" on the screens. Late means arrived after the committed date.
+        desk shows it, is `likelyLatePct` or more. That is the line of the model
+        itself (50), and the model is always measured against it. The screens and
+        the alerts call a truck likely late from `deskLikelyLatePct`, the setting
+        `thresholds.lateChancePct` of `PUT /alerts/settings`: the same number until
+        somebody changes it, and when it differs `summary` ends with a sentence
+        that says so. Late means arrived after the committed date.
 
         The period always ends on the day of the desk: `?today=` changes nothing
         here, a later day has no deliveries yet. `400` when `weeks` is not a whole
@@ -6654,6 +6664,7 @@ paths:
                     period: { from: "2026-12-08", to: "2026-12-14" }
                     delivered: 190
                     likelyLatePct: 50
+                    deskLikelyLatePct: 50
                     enough: true
                     reason: null
                     basis: { kind: replay, text: "The desk has kept no chances of its own for these deliveries, so the days are replayed the way the nightly task works: for each day the model is fitted only on the deliveries that arrived before it (1,581 to 1,759 of them) and asked about the trucks that arrived that day. The model in use today is not the one compared: it has learned from these deliveries.", rows: 190, leftOut: 0, minRows: 30, from: "2026-12-08", to: "2026-12-14" }
@@ -6675,6 +6686,7 @@ paths:
                     period: { from: "2026-12-08", to: "2026-12-14" }
                     delivered: 190
                     likelyLatePct: 50
+                    deskLikelyLatePct: 50
                     enough: true
                     reason: null
                     basis: { kind: live, text: "The chances the desk kept while these trucks were on the road, set against how they arrived. Every chance was given before the arrival, by a model fitted without that delivery. 86 deliveries of the period have no kept chance and are left out.", rows: 104, leftOut: 86, minRows: 30, from: "2026-12-12", to: "2026-12-14" }
@@ -6696,6 +6708,7 @@ paths:
                     period: { from: "2026-11-21", to: "2026-12-11" }
                     delivered: 1665
                     likelyLatePct: 50
+                    deskLikelyLatePct: 50
                     enough: true
                     reason: null
                     basis: { kind: replay, text: "The desk has kept no chances of its own for these deliveries, so the days are replayed the way the nightly task works: for each day the model is fitted only on the deliveries that arrived before it (63 to 1,657 of them) and asked about the trucks that arrived that day. The model in use today is not the one compared: it has learned from these deliveries. 61 deliveries are left out: on their days fewer than 50 earlier deliveries were there to learn from, or they had all ended the same way.", rows: 1604, leftOut: 61, minRows: 30, from: "2026-11-24", to: "2026-12-11" }
@@ -6717,6 +6730,7 @@ paths:
                     period: { from: "2026-12-08", to: "2026-12-14" }
                     delivered: 12
                     likelyLatePct: 50
+                    deskLikelyLatePct: 50
                     enough: false
                     reason: None of the 12 deliveries of Dec 8 to Dec 14 can be compared honestly. Below 30 the percentages would mean nothing.
                     basis: { kind: replay, text: "The desk has kept chances of its own for only 5 of these deliveries, so the days are replayed the way the nightly task works: for each day the model is fitted only on the deliveries that arrived before it and asked about the trucks that arrived that day. The model in use today is not the one compared: it has learned from these deliveries. 12 deliveries are left out: on their days fewer than 50 earlier deliveries were there to learn from, or they had all ended the same way.", rows: 0, leftOut: 12, minRows: 30, from: null, to: null }
@@ -7966,7 +7980,7 @@ components:
               committedDeliveryDate: { type: string, format: date, nullable: true }
               pastDue: { type: boolean, description: The committed date has already passed }
               lateChancePct: { type: integer, nullable: true, description: "Chance of arriving after the committed date, 0 to 100. Null when pastDue or when the model is not trained" }
-              likelyLate: { type: boolean, nullable: true, description: "True when pastDue or when the chance is 50 or more, null when the model is not trained" }
+              likelyLate: { type: boolean, nullable: true, description: "True when pastDue or when the chance is `thresholds.lateChancePct` of `GET /alerts/settings` or more (50 unless changed), null when the model is not trained" }
               scoredAt: { type: string, format: date-time, nullable: true, description: "When the model was asked about the shipment. A new shipment is scored by the production within seconds, and every shipment again after the nightly training" }
               lines:
                 type: array
@@ -7994,7 +8008,7 @@ components:
             committedDeliveryDate: { type: string, format: date, nullable: true }
             pastDue: { type: boolean, description: The committed date has already passed }
             lateChancePct: { type: integer, nullable: true, description: "Chance of arriving after the committed date from the late-delivery model, 0 to 100. Null when pastDue or when the model is not trained" }
-            likelyLate: { type: boolean, nullable: true, description: "True when pastDue or when the chance is 50 or more, null when the model is not trained" }
+            likelyLate: { type: boolean, nullable: true, description: "True when pastDue or when the chance is `thresholds.lateChancePct` of `GET /alerts/settings` or more (50 unless changed), null when the model is not trained" }
             lines:
               type: array
               items:
@@ -8965,7 +8979,7 @@ components:
               committedDeliveryDate: { type: string, format: date, nullable: true, description: The day the truck was promised for by the order }
               pastDue: { type: boolean, description: The committed date has already passed }
               lateChancePct: { type: integer, nullable: true, description: "Chance of arriving after the committed date from the late-delivery model, 0 to 100. Null when pastDue or when the model is not trained" }
-              likelyLate: { type: boolean, nullable: true, description: "True when pastDue or when the chance is 50 or more, null when the model is not trained" }
+              likelyLate: { type: boolean, nullable: true, description: "True when pastDue or when the chance is `thresholds.lateChancePct` of `GET /alerts/settings` or more (50 unless changed), null when the model is not trained" }
               lines:
                 type: array
                 items:
@@ -9490,7 +9504,7 @@ components:
           type: object
           required: [lateChancePct, humidityPct, shipWindowDays]
           properties:
-            lateChancePct: { type: integer, minimum: 1, maximum: 100, description: "A truck on the road alerts when the late-delivery model gives it this chance or more. 50 unless changed: the line of `likelyLate` in `GET /shipments/inbound`" }
+            lateChancePct: { type: integer, minimum: 1, maximum: 100, description: "The one line of \"likely late\": a truck on the road alerts when the late-delivery model gives it this chance or more, and the same line decides what the screens call likely late (`likelyLate` in `GET /shipments/inbound`, the call sheet, `GET /suppliers`, `GET /advent`, the baskets and the price of a delay). 50 unless changed, which is the line of the model itself" }
             humidityPct: { type: integer, minimum: 40, maximum: 100, description: "Forecast days above it alert. The humidity threshold of the desk, as in `GET /humidity`" }
             shipWindowDays: { type: integer, description: "A lot alerts when it is fewer than this many days from its date. The rule of the Lots screen; not changed here" }
         channels:
@@ -9639,7 +9653,7 @@ components:
 
     ModelAccuracy:
       type: object
-      required: [today, weeks, period, delivered, likelyLatePct, enough, reason, basis, overall, called, notCalled, bands, summary, model]
+      required: [today, weeks, period, delivered, likelyLatePct, deskLikelyLatePct, enough, reason, basis, overall, called, notCalled, bands, summary, model]
       properties:
         today: { type: string, format: date }
         weeks: { type: integer, description: "The period asked for, weeks" }
@@ -9650,7 +9664,8 @@ components:
             from: { type: string, format: date }
             to: { type: string, format: date, description: "Today" }
         delivered: { type: integer, description: "Supply deliveries that arrived in the period, compared or not" }
-        likelyLatePct: { type: integer, description: "A delivery is called likely late at this chance or more, percent" }
+        likelyLatePct: { type: integer, description: "A delivery is called likely late at this chance or more, percent: the line of the model itself, which this measurement always uses" }
+        deskLikelyLatePct: { type: integer, description: "The line the screens and the alerts use now, `thresholds.lateChancePct` of `GET /alerts/settings`. Equal to `likelyLatePct` unless the setting was changed", example: 50 }
         enough: { type: boolean, description: "false when too few deliveries can be compared honestly: then there are no figures" }
         reason: { type: string, nullable: true, description: "Why there are no figures, in words. null when enough is true" }
         basis: { $ref: "#/components/schemas/ModelAccuracyBasis" }
@@ -9989,7 +10004,7 @@ components:
             late: { type: integer, nullable: true, description: "Past days and today only: arrived after this day" }
             missing: { type: integer, nullable: true, description: "Past days and today only: committed for this day and still not delivered" }
             topSupplier: { type: string, nullable: true, description: Supplier with the most shipments due this day }
-            likelyLate: { type: integer, nullable: true, description: "Today and future days: shipments still on the road with an even or worse chance of being late, from the model. null on past days and when there is no model" }
+            likelyLate: { type: integer, nullable: true, description: "Today and future days: shipments still on the road that the model gives the chance of `thresholds.lateChancePct` of `GET /alerts/settings` or more of being late (50 unless changed). null on past days and when there is no model" }
         storeOrders:
           type: object
           required: [shipping, value, currency]

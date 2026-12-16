@@ -62,7 +62,7 @@ ClassMethod InboundBody(supplier As %String = "", item As %String = "") As %Dyna
             if pastDue { do shipment.%Set("likelyLate", 1, "boolean") } else { do shipment.%Set("likelyLate", "", "null") }
         } else {
             do shipment.%Set("lateChancePct", +chance, "number")
-            do shipment.%Set("likelyLate", chance >= ##class(AdventDesk.ML.LateDelivery).#LIKELYLATEPCT, "boolean")
+            do shipment.%Set("likelyLate", chance >= ##class(AdventDesk.ML.LateDelivery).LikelyLatePct(), "boolean")
         }
         // When the model was asked about the shipment, UTC
         if ##class(AdventDesk.RealTimeML.Engine).Kept(##class(AdventDesk.ML.LateDelivery).#NAME, id, .answer) && (answer("scoredAt") '= "") {
@@ -172,7 +172,7 @@ ClassMethod Truck(ByRef board, ByRef context, ByRef products, id As %String, sup
         if pastDue { do shipment.%Set("likelyLate", 1, "boolean") } else { do shipment.%Set("likelyLate", "", "null") }
     } else {
         do shipment.%Set("lateChancePct", +chance, "number")
-        do shipment.%Set("likelyLate", chance >= ##class(AdventDesk.ML.LateDelivery).#LIKELYLATEPCT, "boolean")
+        do shipment.%Set("likelyLate", chance >= ##class(AdventDesk.ML.LateDelivery).LikelyLatePct(), "boolean")
     }
     set shipment.lines = []
     set n = ""

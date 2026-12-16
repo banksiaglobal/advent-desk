@@ -1204,6 +1204,13 @@ those are switched on.
 | `promise.broken` | a supplier broke what it promised on the phone ([Following a call through](#following-a-call-through)) | |
 | `request.unanswered` | the desk asked a supplier about a truck itself and that settled nothing: no answer, "I don't know", "not coming" or a day past the horizon ([The supplier answers himself](#the-supplier-answers-himself)) | |
 
+`lateChancePct` is the one line of "likely late" on the desk
+(`AdventDesk.ML.LateDelivery:LikelyLatePct()`): the inbound list, the call sheet, the
+baskets, the suppliers, the calendar, the price of a delay and the advice of an issue
+read the same setting, so a truck that gets an alert is marked likely late on every
+screen and the other way round. The accuracy of the model is still measured against
+the line of the model itself (50), and its answer names both.
+
 The rules need no scheduler of their own. They run at the end of the nightly feed
 (`AdventDesk.Feed.Daily`), when the SCO production stores a new weather forecast,
 when a threshold is changed and at the end of an installation. One cause is one
@@ -2477,7 +2484,8 @@ With fewer than 30 deliveries to compare the answer is `enough: false` with the
 reason in words, and no percentage at all.
 
 What comes back: `called` (how many deliveries the model called likely late, at a
-chance of 50% or more, and how many of them were late), `notCalled` (the rest, and
+chance of 50% or more, the line of the model itself whatever `lateChancePct` the
+desk is set to, and how many of them were late), `notCalled` (the rest, and
 how many of them were late all the same), `overall` (the share of late deliveries,
 what a guess without a model gets), `bands` (the same by the chance the model gave:
 0 to 24%, 25 to 49%, 50 to 74%, 75 to 100%, with the average chance next to the share

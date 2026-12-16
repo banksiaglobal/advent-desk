@@ -104,7 +104,7 @@ ClassMethod Basket(productId As %String, Output advice) As %Boolean
         set committedH = $listget(trucks(n), 3)
         if (committedH '= "") && (committedH < board("today")) set pastDue = pastDue + 1 continue
         set chance = ##class(AdventDesk.ML.LateDelivery).ChancePct($listget(trucks(n), 1))
-        if (chance '= "") && (chance >= ##class(AdventDesk.ML.LateDelivery).#LIKELYLATEPCT) set likelyLate = likelyLate + 1
+        if (chance '= "") && (chance >= ##class(AdventDesk.ML.LateDelivery).LikelyLatePct()) set likelyLate = likelyLate + 1
     }
     set truckText = $select(count = 1: "1 truck", 1: count_" trucks")
     // Who else needs the part

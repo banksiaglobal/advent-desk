@@ -383,7 +383,8 @@ if [ "${ALERTS:-0}" != "0" ]; then
 fi
 if [ "$TODAY" = "$SNAPSHOT" ]; then
   check "/alerts" 200 '"kind":"shipment.likelyLate","severity":"' '"target":"suppliers","params":{"supplier":"SUP-' ' is likely late, ' '% chance' 'the desk warns from '
-  # Every truck the delay endpoint calls likely late has its alert, unless somebody moved the threshold
+  # Every truck the list calls likely late has its alert. The list and the alerts read one
+  # line; a line that was moved up takes no alert back, so this is counted at the line of the model
   if [ "$(count_of "/alerts/settings" '"lateChancePct":50,')" = "1" ]; then
     LIKELY="$(count_of "/shipments/inbound" '"pastDue":false,"lateChancePct":')"
     LATE="$(curl -s -u "$AUTH" "$BASE/shipments/inbound" | grep -oE '"pastDue":false,"lateChancePct":[0-9]+,"likelyLate":true' | wc -l | tr -d ' ')"
@@ -517,7 +518,7 @@ status="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: appli
 [ "$status" = "401" ] && echo "ok   POST /mcp wants the account (401 without)" || { echo "FAIL POST /mcp without an account: status $status, expected 401"; FAILED=1; }
 # The late-delivery model against what happened. Whatever the sample, the answer
 # says which one it is, and a bad number of weeks is refused.
-check "/model/late-delivery/accuracy" 200 "\"today\":\"$TODAY\",\"weeks\":1,\"period\":{\"from\":\"" "\"to\":\"$TODAY\"}" '"likelyLatePct":50' '"enough":true,"reason":null,"basis":{"kind":"' '"minRows":30' '"overall":{"shipments":' '"bands":[{"fromPct":0,"toPct":24,' '{"fromPct":75,"toPct":100,' '"summary":"' ' likely late, and ' '"model":{"name":"LateDelivery","trainedAt":"20'
+check "/model/late-delivery/accuracy" 200 "\"today\":\"$TODAY\",\"weeks\":1,\"period\":{\"from\":\"" "\"to\":\"$TODAY\"}" '"likelyLatePct":50,"deskLikelyLatePct":' '"enough":true,"reason":null,"basis":{"kind":"' '"minRows":30' '"overall":{"shipments":' '"bands":[{"fromPct":0,"toPct":24,' '{"fromPct":75,"toPct":100,' '"summary":"' ' likely late, and ' '"model":{"name":"LateDelivery","trainedAt":"20'
 check "/model/late-delivery/accuracy?weeks=3" 200 '"weeks":3' '"basis":{"kind":"'
 check "/model/late-delivery/accuracy?weeks=0" 400 'weeks is a whole number from 1 to 12.'
 check "/model/late-delivery/accuracy?weeks=13" 400 'weeks is a whole number from 1 to 12.'
@@ -1088,6 +1089,15 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
     else
       echo "FAIL PUT /alerts/settings lateChancePct $LOWER: ${RAISED:-no} alerts raised, $ABOUT about trucks, $ABOVE trucks at $LOWER% or more: $(cut -c1-200 <<<"$ANSWER")"; FAILED=1
     fi
+    # One line for "likely late": with the setting moved the screens mark the same
+    # trucks the alerts are about, and the model is still measured at its own line
+    MARKED="$(curl -s -u "$AUTH" "$BASE/shipments/inbound" | grep -oE '"pastDue":false,"lateChancePct":[0-9]+,"likelyLate":true' | wc -l | tr -d ' ')"
+    if [ "$MARKED" = "$ABOVE" ]; then
+      echo "ok   /shipments/inbound: with the line at $LOWER% the $MARKED trucks at $LOWER% or more are likely late"
+    else
+      echo "FAIL /shipments/inbound: with the line at $LOWER% $MARKED trucks are likely late, $ABOVE are at $LOWER% or more"; FAILED=1
+    fi
+    check "/model/late-delivery/accuracy" 200 "\"likelyLatePct\":50,\"deskLikelyLatePct\":$LOWER," 'Called means 50% or more, the line of the model; the screens and the alerts are set to '
     check "/alerts?limit=1" 200 "\"total\":$((TOTAL + ${RAISED:-0}))"
     if [ "${RAISED:-0}" != "0" ]; then
       check "/events?after=$LAST_EVENT&limit=200" 200 '"type":"alert.raised","title":"' ' is likely late, ' '"alert":'

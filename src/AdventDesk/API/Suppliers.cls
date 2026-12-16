@@ -132,7 +132,7 @@ ClassMethod Collect(Output stats)
             set stats("weeks", week) = 1
         } elseif status = "SHIPPED" {
             set overdue = (committed '= "") && (committed < todayH)
-            set likelyLate = overdue || (scored && (##class(AdventDesk.ML.LateDelivery).ChancePct(rs.%Get("uid")) >= ##class(AdventDesk.ML.LateDelivery).#LIKELYLATEPCT))
+            set likelyLate = overdue || (scored && (##class(AdventDesk.ML.LateDelivery).ChancePct(rs.%Get("uid")) >= ##class(AdventDesk.ML.LateDelivery).LikelyLatePct()))
             for key = supplier, "total" {
                 do $increment(stats(key, "inbound"))
                 do $increment(stats(key, "overdue"), overdue)

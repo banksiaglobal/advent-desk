@@ -612,7 +612,7 @@ ClassMethod AtRisk(shipmentId As %String, committedH As %String, todayH As %Inte
 {
     if (committedH '= "") && (committedH < todayH) quit 1
     set chance = ##class(AdventDesk.ML.LateDelivery).ChancePct(shipmentId)
-    quit (chance '= "") && (chance >= ##class(AdventDesk.ML.LateDelivery).#LIKELYLATEPCT)
+    quit (chance '= "") && (chance >= ##class(AdventDesk.ML.LateDelivery).LikelyLatePct())
 }
 
 /// How many questions can still be asked today
