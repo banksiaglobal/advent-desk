@@ -101,7 +101,7 @@ Method TestOnlyWhenItAgrees()
     do $$$AssertEquals(##class(AdventDesk.API.Today).Explain(coupon, how).%GetTypeOf("how"), "unassigned", "a share that does not is left out")
 
     // A count with a total
-    set coupon = ##class(AdventDesk.API.Today).Coupon("LOT", "Lots", 51, "count", "51 / 120", "", "ok", "lots")
+    set coupon = ##class(AdventDesk.API.Today).Coupon("LOT", "Lots", 51, "count", "51 / 119", "", "ok", "lots")
     do coupon.%Set("total", 120, "number")
     set how = ##class(AdventDesk.API.Today).How("share", "f", "s")
     do ##class(AdventDesk.API.Today).Share(how, 51, "too close", 120, "lots")

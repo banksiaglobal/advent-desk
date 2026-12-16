@@ -100,6 +100,14 @@ ClassMethod LotStatus(quantity As %Numeric, expiration As %String) As %String
     quit $case(status, "empty": "Empty", "expired": "Expired", "too-close": "Too close to ship", : "Shippable")
 }
 
+/// Whether a lot has stock: "In stock" or "Empty". The row of a lot that was
+/// packed out or written off stays in SC_Data.ProductInventory with quantity 0;
+/// it is no lot on the shelves, and a share of the lots is of those with stock.
+ClassMethod LotStock(quantity As %Numeric) As %String
+{
+    quit $select(+quantity > 0: "In stock", 1: "Empty")
+}
+
 /// A day of the humidity forecast on the application date: "Damp" or "Normal" for
 /// a day the desk looks ahead to, "Later", "Past", or "Not in use" for a day of the
 /// scenario that is not shown. It depends on the date, the threshold and the

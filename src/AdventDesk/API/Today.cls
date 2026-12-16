@@ -67,7 +67,11 @@ ClassMethod Body() As %DynamicObject
 }
 
 /// Lot counters over every part, and the part with the most units stuck in lots that are too close to ship.
-/// inventory("stuck", part) = the units of a part in such lots, with its name in ("stuck", part, "name").
+/// inventory("lots") counts the lots that have stock: the row of a lot that was packed out or written off
+/// stays in SCO with quantity 0 and is no lot on the shelves (the base of the KPI InventoryExpiringSoon).
+/// inventory("stuck", part) = the units of a part in lots too close to ship, with its name in ("stuck", part, "name").
+/// inventory("top", "item") is the part with the most such units, the one the coupon LOT opens the lots of;
+/// inventory("pack", ...) is the same part when it has a lot to pack next, and else the next one that has.
 ClassMethod Inventory(Output inventory)
 {
     kill inventory
@@ -78,13 +82,14 @@ ClassMethod Inventory(Output inventory)
         set tooClose = 0, units = 0, next = ""
         set iterator = classified.lots.%GetIterator()
         while iterator.%GetNext(.index, .lot) {
-            set inventory("lots") = inventory("lots") + 1
+            if lot.status '= "empty" set inventory("lots") = inventory("lots") + 1
             if lot.status = "too-close" set tooClose = tooClose + 1, units = units + lot.quantity
             if lot.status = "pack-next" set next = lot
         }
         set inventory("tooClose") = inventory("tooClose") + tooClose
         set inventory("tooCloseUnits") = inventory("tooCloseUnits") + units
         if units > 0 set inventory("stuck", rs.%Get("uid")) = units, inventory("stuck", rs.%Get("uid"), "name") = rs.%Get("name")
+        if units > +$get(inventory("top", "units")) set inventory("top", "units") = units, inventory("top", "item") = rs.%Get("uid"), inventory("top", "name") = rs.%Get("name")
         if $isobject(next) && (units > +$get(inventory("pack", "units"))) {
             set inventory("pack", "units") = units, inventory("pack", "lots") = tooClose
             set inventory("pack", "item") = rs.%Get("uid"), inventory("pack", "name") = rs.%Get("name")
@@ -120,9 +125,12 @@ ClassMethod SupplierCoupon(suppliers As %DynamicObject) As %DynamicObject
     quit ..Explain(coupon, how)
 }
 
-/// The lots that can no longer ship. Its note and its "how" name what their units
-/// cost to buy, and `stock` has the parts behind that value. cost is
-/// AdventDesk.Core.Impact.Costs().
+/// The lots that can no longer ship, out of the lots that have stock. Its note
+/// and its "how" name what their units cost to buy, and `stock` has the parts
+/// behind that value. cost is AdventDesk.Core.Impact.Costs(). The coupon leads
+/// to the lots of the part with the most units in such lots (params.item, as a
+/// line of the to-do list carries it): the screen it opens shows what the figure
+/// is about.
 ClassMethod ExpiringCoupon(ByRef inventory, ByRef cost, currency As %String = "") As %DynamicObject
 {
     set lots = inventory("lots"), tooClose = inventory("tooClose"), kpi = ""
@@ -136,10 +144,12 @@ ClassMethod ExpiringCoupon(ByRef inventory, ByRef cost, currency As %String = ""
     set worth = $select($isobject(stock) && (stock.value > 0): ", "_stock.display, 1: "")
     set coupon = ..Coupon("LOT", label, tooClose, "count", tooClose_" / "_lots, ..Count(inventory("tooCloseUnits"))_" units can't ship"_worth, status, "lots", kpi)
     do coupon.%Set("total", lots, "number")
+    set coupon.params = {}
+    if $get(inventory("top", "item")) '= "" set coupon.params.item = inventory("top", "item")
     if $isobject(stock) set coupon.stock = stock
     set window = ##class(AdventDesk.Config).ShipWindowDays(), todayH = ##class(AdventDesk.Config).TodayH()
-    set how = ..How("share", "Lots of the warehouse that are not expired yet but expire within the ship window of "_window_" days, too soon to reach a store, out of all lots of the warehouse."_$select($isobject(stock): " "_stock.summary, 1: ""), $select(kpi = "": "Core/Lots (SQL over SC_Data.ProductInventory)", 1: "SCO Business KPI "_kpi_" (cube AdventDeskLots)"), todayH, todayH + window)
-    do ..Share(how, tooClose, "lots that expire within "_window_" days", lots, "lots of the warehouse, whatever their state")
+    set how = ..How("share", "Lots of the warehouse that are not expired yet but expire within the ship window of "_window_" days, too soon to reach a store, out of the lots of the warehouse with stock. An expired lot still on the shelves is one of them; the row of a lot that was packed out or written off is not."_$select($isobject(stock): " "_stock.summary, 1: ""), $select(kpi = "": "Core/Lots (SQL over SC_Data.ProductInventory)", 1: "SCO Business KPI "_kpi_" (cube AdventDeskLots)"), todayH, todayH + window)
+    do ..Share(how, tooClose, "lots that expire within "_window_" days", lots, "lots of the warehouse with stock")
     quit ..Explain(coupon, how)
 }
 

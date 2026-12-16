@@ -282,6 +282,86 @@ Method TestStaleOrderCubeIsNotUsed()
     do $$$AssertEquals(##class(AdventDesk.Analytics.Kpi).OrdersAreCurrent(), 1, "back as it was")
 }
 
+/// The share of the lots too close to ship is of the lots that have stock, by SQL
+/// and by the KPI: the row of a lot that was packed out or written off is no lot
+/// on the shelves. The coupon leads to the part with the most units in such lots.
+Method TestLotsWithStock()
+{
+    set facts = "AdventDesk.Analytics.Facts"
+    do $$$AssertEquals($classmethod(facts, "LotStock", 5)_"|"_$classmethod(facts, "LotStock", 0)_"|"_$classmethod(facts, "LotStock", ""), "In stock|Empty|Empty", "a lot has stock or is empty")
+
+    do ##class(AdventDesk.API.Today).Inventory(.inventory)
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Data.ProductInventory WHERE siteLocationId = ? AND quantity > 0 AND productId IN (SELECT uid FROM SC_Data.Product WHERE type = 'Part')", ##class(AdventDesk.Config).WarehouseId())
+    do rs.%Next()
+    do $$$AssertEquals(inventory("lots"), rs.%Get("n"), "the lots the coupon counts are the lots of the warehouse with stock")
+
+    // The part of the coupon: the one with the most units in lots too close to ship
+    set top = "", most = 0, part = ""
+    for {
+        set part = $order(inventory("stuck", part), 1, units)
+        quit:part=""
+        if units > most set most = units, top = part
+    }
+    do ##class(AdventDesk.Core.Impact).Costs(.cost, .currency)
+    set coupon = ##class(AdventDesk.API.Today).ExpiringCoupon(.inventory, .cost, currency)
+    do $$$AssertEquals(coupon.target_"|"_coupon.params.item, "lots|"_top, "the coupon opens the lots of the part with the most units that cannot ship")
+    do $$$AssertEquals(coupon.display, coupon.value_" / "_coupon.total, "its figure is lots too close to ship out of lots with stock")
+    do $$$AssertEquals(coupon.how.denominator.label_"|"_coupon.how.denominator.value, "lots of the warehouse with stock|"_coupon.total, "and its ""how"" says so")
+    do $$$AssertTrue(coupon.how.formula [ "out of the lots of the warehouse with stock", "in the sentence as well: "_coupon.how.formula)
+    if coupon.source = "sco-kpi" do $$$AssertEquals(coupon.total, inventory("lots"), "the KPI InventoryExpiringSoon has the same base as the SQL count")
+
+    // A lot that is packed out stays as a row and leaves the count
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 uid FROM SC_Data.ProductInventory WHERE siteLocationId = ? AND quantity > 0 AND productId = ?", ##class(AdventDesk.Config).WarehouseId(), top)
+    if rs.%Next() {
+        set lot = rs.%Get("uid")
+        tstart
+        try {
+            set rs = ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.ProductInventory SET quantity = 0 WHERE uid = ?", lot)
+            do ##class(AdventDesk.API.Today).Inventory(.after)
+            do $$$AssertEquals(after("lots"), inventory("lots") - 1, "an emptied lot is not counted any more")
+        } catch ex {
+            do $$$AssertStatusOK(ex.AsStatus(), "emptying a lot")
+        }
+        trollback
+    }
+}
+
+/// An SCO that has a KPI of ours with other conditions gets the ones of this
+/// version; its thresholds stay
+Method TestKpiConditionsAreRewritten()
+{
+    set kpi = "AdventDesk.Analytics.Kpi", name = "InventoryExpiringSoon"
+    set theirs = $classmethod(kpi, "Definition", name)
+    if '$isobject(theirs) {
+        do $$$AssertTrue(1, "SCO has no KPI "_name)
+        quit
+    }
+    do $$$AssertStatusOK($classmethod(kpi, "EnsureConditions", .changed), "the conditions are checked")
+    set wanted = $classmethod(kpi, "Definition", name).deepseeKpiSpec.baseConditions.%ToJSON()
+    do $$$AssertTrue(wanted [ "[Stock].[H1].[Stock].&[In stock]", "the base of "_name_" is the lots with stock: "_wanted)
+
+    // As an older version left it: every row of a lot of the warehouse, and a threshold moved in Workbench
+    set theirs = $classmethod(kpi, "Definition", name)
+    set theirs.deepseeKpiSpec.baseConditions = ["[Location].[H1].[Location].&[LOC-WARE-001]"]
+    set warning = theirs.warningThreshold
+    do theirs.%Set("warningThreshold", 49, "number")
+    new %request, %response
+    set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
+    do $classmethod(kpi, "Quietly", ##class(SC.Core.API.KPI.KpiApiImpl).%New(), "UpdateKpiDefinition", name, theirs)
+    do $$$AssertEquals($classmethod(kpi, "Definition", name).deepseeKpiSpec.baseConditions.%Size(), 1, "an SCO with the old definition")
+
+    do $$$AssertStatusOK($classmethod(kpi, "EnsureConditions", .changed), "the conditions are written")
+    set theirs = $classmethod(kpi, "Definition", name)
+    do $$$AssertEquals(changed_"|"_theirs.deepseeKpiSpec.baseConditions.%ToJSON(), "1|"_wanted, "one definition is rewritten, with the base of this version")
+    do $$$AssertEquals(theirs.warningThreshold, 49, "the threshold SCO had is kept")
+    do $$$AssertStatusOK($classmethod(kpi, "EnsureConditions", .changed), "checked again")
+    do $$$AssertEquals(changed, 0, "nothing is written a second time")
+
+    do $$$AssertStatusOK($classmethod(kpi, "SetThresholds", name, theirs.watchingThreshold, warning, .found), "the threshold goes back")
+    do ##class(AdventDesk.API.Today).Inventory(.inventory)
+    if $classmethod(kpi, "Value", name, .value, .raw, .base) do $$$AssertEquals(raw_" of "_base, inventory("tooClose")_" of "_inventory("lots"), "and the KPI counts as the desk does")
+}
+
 /// The Today screen shows the KPI numbers and says where they come from
 Method TestTodayReadsTheKpis()
 {

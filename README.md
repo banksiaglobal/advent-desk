@@ -225,7 +225,7 @@ of the Docker installation:
   ```
   [installer]   SupplierOnTimeDelivery = 59.6% (994 of 1667)
   [installer]   PurchaseOrdersOnTime = 53.8% (672 of 1250)
-  [installer]   InventoryExpiringSoon = 42.5% (51 of 120)
+  [installer]   InventoryExpiringSoon = 42.9% (51 of 119)
   [installer]   InventoryExpired = 8
   [installer]   SalesOrdersLate = 26.8% (1054 of 3934)
   ```
@@ -2044,7 +2044,7 @@ values without Advent Desk.
 | --- | --- | --- | --- |
 | `SupplierOnTimeDelivery` | share of deliveries that arrived on the committed day or earlier | `AdventDeskDeliveries` | 59.6% (994 of 1,667) |
 | `PurchaseOrdersOnTime` | share of closed purchase orders whose every supply shipment arrived on the committed day or earlier | `AdventDeskPurchaseOrders` | 53.8% (672 of 1,250) |
-| `InventoryExpiringSoon` | share of warehouse lots too close to their expiration to ship | `AdventDeskLots` | 51 of 120 |
+| `InventoryExpiringSoon` | share of the warehouse lots with stock that are too close to their expiration to ship | `AdventDeskLots` | 51 of 119 |
 | `InventoryExpired` | expired lots that still have stock; raises an issue per lot | `AdventDeskLots` | 8 |
 | `SalesOrdersLate` | share of store deliveries that arrived late | `SalesShipmentCube` (SCO) | 26.8% (1,054 of 3,934) |
 | `WarehouseHumidityHigh` | highest daily average humidity of the next seven days of the forecast | `AdventDeskHumidity` | depends on the weather |
@@ -2073,7 +2073,11 @@ cube over purchase orders:
   the week the last shipment arrived, see
   [Purchase orders on time](#purchase-orders-on-time).
 - `AdventDeskLots` holds the lots with the status of the next-lot rule (`Expired`,
-  `Too close to ship`, `Shippable`, `Empty`). The status depends on the date, so the
+  `Too close to ship`, `Shippable`, `Empty`) and whether a lot has stock (`In stock`,
+  `Empty`): the share of lots too close to ship is of the lots with stock, so a lot
+  that was packed out or written off no longer makes the base larger. An SCO that
+  has `InventoryExpiringSoon` with the older base gets the new one when the stack
+  starts. The status depends on the date, so the
   nightly task rebuilds the cube after the feed has written the new day, and a
   write-off synchronises it at once.
 - `AdventDeskHumidity` holds the days of the humidity forecast with the outlook
@@ -2168,7 +2172,7 @@ its cube, or the calculation of the desk and the tables it reads), the day it is
 | --- | --- | --- | --- |
 | `BSK` baskets at risk | `share` | baskets the shelf alone does not cover, out of all baskets; the terms split them into short and waiting for trucks | 6 of 8: 2 short, 4 waiting |
 | `SUP` suppliers on time | `share` | supply shipments that arrived by the committed day, out of all delivered | 994 of 1,667, 59.6% |
-| `LOT` lots expiring | `share` | lots that expire within the ship window, out of all lots of the warehouse | 51 of 120, 42.5% |
+| `LOT` lots expiring | `share` | lots that expire within the ship window, out of the lots of the warehouse with stock (the row of a lot that was packed out or written off is not counted) | 51 of 119, 42.9% |
 | `EXP` expired lots | `sum` | expired lots with stock, part by part | 8: 2 of Caramel Popcorn Tin, 1 of six other parts |
 | `HUM` humidity peak | `highest` | the average humidity of every day of the forecast | the highest of 7 days |
 | `STR` late store deliveries | `share` | store shipments that arrived late, out of all delivered | 1,054 of 3,934, 26.8% |

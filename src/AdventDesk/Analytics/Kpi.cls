@@ -99,12 +99,12 @@ XData Definitions [ MimeType = application/json ]
   {
     "name": "InventoryExpiringSoon",
     "label": "Lots too close to ship",
-    "description": "Share of the warehouse lots that expire within the ship window (21 days) of the application date: they could not reach a store in time.",
+    "description": "Share of the warehouse lots with stock that expire within the ship window (21 days) of the application date: they could not reach a store in time.",
     "type": "DeepSee", "baseObject": "ProductInventory", "status": "Active",
     "watchingThreshold": 1, "warningThreshold": 50, "issueKpi": false,
     "deepseeKpiSpec": {
       "namespace": "SC", "cube": "AdventDeskLots", "kpiMeasure": "%COUNT", "valueType": "percentage",
-      "baseConditions": ["[Location].[H1].[Location].&[LOC-WARE-001]"],
+      "baseConditions": ["[Location].[H1].[Location].&[LOC-WARE-001]", "[Stock].[H1].[Stock].&[In stock]"],
       "kpiConditions": ["[LotStatus].[H1].[Status].&[Too close to ship]"],
       "kpiDimensions": [
         {"name": "part", "label": "Part", "cubeDimension": "[Product].[H1].[Product]"},
@@ -482,6 +482,57 @@ ClassMethod EnsureIssues(Output changed As %Integer) As %Status
         set sc = ex.AsStatus()
     }
     quit sc
+}
+
+/// Makes the conditions of our KPIs in SCO the ones of the Definitions block, in
+/// an SCO that got a KPI when the desk counted it another way: InventoryExpiringSoon
+/// was a share of every row of a lot, the empty ones with them, and is a share of
+/// the lots with stock. What a KPI counts is the desk's to say, because the
+/// coupons count the same by SQL and the two must agree. The base conditions, the
+/// KPI conditions and the description are written into the definition SCO has;
+/// thresholds, the issue settings and everything else stay as they are in SCO.
+/// changed counts the definitions written.
+ClassMethod EnsureConditions(Output changed As %Integer) As %Status
+{
+    set sc = $$$OK, changed = 0
+    // The SCO code sets the HTTP status of the response when it fails: not of ours
+    new %request, %response
+    try {
+        set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
+        set api = ##class(SC.Core.API.KPI.KpiApiImpl).%New()
+        set iterator = ..Definitions().%GetIterator()
+        while iterator.%GetNext(.index, .ours) {
+            set name = ours.name
+            set theirs = ..Definition(name)
+            continue:'$isobject(theirs)||'$isobject(theirs.deepseeKpiSpec)||'$isobject(ours.deepseeKpiSpec)
+            set wanted = ..Conditions(ours.deepseeKpiSpec)
+            continue:..Conditions(theirs.deepseeKpiSpec)=wanted
+            for key = "baseConditions", "kpiConditions" {
+                if $isobject(ours.deepseeKpiSpec.%Get(key)) { do theirs.deepseeKpiSpec.%Set(key, [].%FromJSON(ours.deepseeKpiSpec.%Get(key).%ToJSON())) } else { do theirs.deepseeKpiSpec.%Remove(key) }
+            }
+            set theirs.description = ours.description
+            set answer = ..Quietly(api, "UpdateKpiDefinition", name, theirs)
+            set theirs = ..Definition(name)
+            if '$isobject(theirs) || '$isobject(theirs.deepseeKpiSpec) || (..Conditions(theirs.deepseeKpiSpec) '= wanted) {
+                set sc = $system.Status.AppendStatus(sc, $$$ERROR($$$GeneralError, "SCO did not update the conditions of KPI "_name_": "_$select($isobject(answer): answer.%ToJSON(), 1: answer)))
+                continue
+            }
+            set changed = changed + 1
+        }
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    quit sc
+}
+
+/// The conditions of a KPI specification in one string, to compare two of them
+ClassMethod Conditions(spec As %DynamicObject) As %String [ Private ]
+{
+    set text = ""
+    for key = "baseConditions", "kpiConditions" {
+        set text = text_key_"="_$select($isobject(spec.%Get(key)): spec.%Get(key).%ToJSON(), 1: "[]")_";"
+    }
+    quit text
 }
 
 /// The definition of a KPI as SCO has it now, "" when it has none

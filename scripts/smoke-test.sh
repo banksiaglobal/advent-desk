@@ -818,10 +818,10 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   # The contest dataset as it came
   check "/meta" 200 '"today":"2026-12-11"' '"lastDay":"2026-12-11"' '"daysGenerated":0'
   check "/lots/next?item=PART003" 200 '"lotCode":"LOT-003-006"' '"expirationDate":"2027-01-11"' '"tooCloseToShip":5'
-  check "/today" 200 '"display":"59.6%"' '"display":"51 / 120"' '"display":"1,054"' '"note":"26.8% of 3,934 delivered"'
+  check "/today" 200 '"display":"59.6%"' '"display":"51 / 119"' '"kpi":"InventoryExpiringSoon","total":119,"params":{"item":"PART003"}' '"display":"1,054"' '"note":"26.8% of 3,934 delivered"'
   # How those were computed: the counts behind each figure
   check "/today" 200 '"numerator":{"label":"arrived on the committed day or earlier","value":994},"denominator":{"label":"delivered supply shipments","value":1667},"pct":59.6,"terms":[]' '"period":{"from":"2026-11-20","to":"2026-12-11"}'
-  check "/today" 200 '"numerator":{"label":"lots that expire within 21 days","value":51},"denominator":{"label":"lots of the warehouse, whatever their state","value":120},"pct":42.5' '"period":{"from":"2026-12-11","to":"2027-01-01"}'
+  check "/today" 200 '"numerator":{"label":"lots that expire within 21 days","value":51},"denominator":{"label":"lots of the warehouse with stock","value":119},"pct":42.9' '"period":{"from":"2026-12-11","to":"2027-01-01"}'
   check "/today" 200 '"numerator":{"label":"arrived after the committed time","value":1054},"denominator":{"label":"delivered store shipments","value":3934},"pct":26.8' '"period":{"from":"2026-11-20","to":"2026-12-09"}'
   check "/today" 200 '"numerator":{"label":"baskets the shelf alone does not cover","value":6},"denominator":{"label":"baskets","value":8},"pct":75,"terms":[{"label":"short even if every truck arrives","value":2},{"label":"waiting for trucks on the road","value":4}]' '"period":{"from":"2026-12-11","to":"2026-12-24"}'
   check "/api/SC/scbi/v1/kpi/values/SalesOrdersLate" 200 '"rawValue":1054,"baseValue":3934'
@@ -839,7 +839,7 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
     # The checklist of the contest on the figures of the snapshot
     check "/contest" 200 '"value":"59.6% of 1,667 deliveries on time, 53.8% of 1,250 purchase orders; late most often: North Pole Confections, 55.6% on time"' '994 of 1,667 delivered supply shipments arrived by the committed day.' '672 of 1,250 closed purchase orders had every supply shipment arrive by its committed day.' 'SCO expands both by supplier (6 of them) and by week.' \
       '"value":"Butter Sugar Cookies: pack LOT-003-006, good until Jan 11; 5 older lots skipped"' 'Today 16 of 16 parts have a lot to pack; 8 expired and 51 too-close lots are skipped.' '"params":{"item":"PART003"}' \
-      '"value":"51 of 120 lots expiring (42.5%), 1,054 late store deliveries, $361,967 revenue over 8 baskets"'
+      '"value":"51 of 119 lots expiring (42.9%), 1,054 late store deliveries, $361,967 revenue over 8 baskets"'
     # A week later, with nothing written off meanwhile
     check "/writeoff?today=2026-12-18" 200 '"today":"2026-12-18","lotCount":23,"totalQuantity":25622'
     check "/today?today=2026-12-18" 200 '"daysToChristmasEve":6' '"display":"23 lots","note":"25,622 units to write off","status":"warning","target":"writeoff","source":"sql"'
