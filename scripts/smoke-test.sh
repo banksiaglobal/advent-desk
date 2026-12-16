@@ -619,7 +619,14 @@ SUPPLIER_ISSUE="$(curl -s -u "$AUTH" "$BASE/issues?status=open" | grep -o '"id":
 if [ -z "$SUPPLIER_ISSUE" ]; then
   echo "skip the similar cases: no open issue about a supplier"
 else
-  check "/issues/$SUPPLIER_ISSUE/similar" 200 '{"cases":[{"when":"20' '"what":"' '"fix":"' '"similarityPct":' '"source":"casebook","issueId":null'
+  # On a stack that has lived for some days the issues people closed with a note are
+  # past cases too, and three of them may be nearer than any case of the casebook.
+  # The answer then has no case of the casebook, and only its shape is checked.
+  FROM='"source":"casebook","issueId":null'
+  if [ "$(count_of "/issues/$SUPPLIER_ISSUE/similar" '"source":"casebook"')" = "0" ] && [ "$(count_of "/issues/$SUPPLIER_ISSUE/similar" '"source":"issue"')" != "0" ]; then
+    FROM='"source":"issue","issueId":"'
+  fi
+  check "/issues/$SUPPLIER_ISSUE/similar" 200 '{"cases":[{"when":"20' '"what":"' '"fix":"' '"similarityPct":' "$FROM"
 fi
 # Logging an issue refuses what the contract does not know and what SCO does not have
 send "/issues" '{"title":" ","source":"manual","severity":"low"}' 400 '"code":"bad_request"'
@@ -1038,7 +1045,7 @@ if [ -n "$SCENARIO_DONE" ]; then
   if [ "$RISK_BASKETS" = "0" ]; then
     check "/shipments/$RISK/delay" 200 '"followUp":"none","task":null'
     settle "/api/SC/scdata/v1/issues/$SCENARIO_ISSUE" '"status":"closed"' 1 30
-    check "/api/SC/scdata/v1/issues/$SCENARIO_ISSUE" 200 '"resolutionNote":"SCO scenario analysis: no basket of the plan to '
+    check "/api/SC/scdata/v1/issues/$SCENARIO_ISSUE" 200 '"resolutionNote":"SCO scenario analysis: no basket of the plan to ' '"resolutionUser":"Advent Desk"'
   else
     settle "/tasks" "\"shipmentId\":\"$RISK\"" 1 60
     TASK="$(curl -s -u "$AUTH" "$BASE/tasks" | grep -o "{\"id\":[0-9]*,\"status\":\"open\",\"role\":\"Warehouse manager\",\"subject\":\"[^\"]*\",\"message\":\"[^\"]*\",\"shipmentId\":\"$RISK\"" | sed 's/{"id":\([0-9]*\),.*/\1/')"
@@ -1289,7 +1296,8 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
         done
         if [ -n "$TAKEN" ]; then
           echo "ok   POST /night/actions/$ISSUE/cancel: issue $LOGGED is withdrawn"
-          check "/api/SC/scdata/v1/issues/$LOGGED" 200 '"status":"closed"' '"resolutionNote":"Withdrawn by '
+          # The desk closed it itself and says so: such an issue is no past case
+          check "/api/SC/scdata/v1/issues/$LOGGED" 200 '"status":"closed"' '"resolutionNote":"Withdrawn by ' '"resolutionUser":"Advent Desk"'
           send "/night/actions/$ISSUE/cancel" '' 409 "Action $ISSUE is cancelled: there is nothing to take back."
         elif grep -qF "SCO is still analysing issue $LOGGED" <<<"$ANSWER"; then
           echo "ok   POST /night/actions/$ISSUE/cancel: the analysis of $LOGGED still waits behind the others in the production"

@@ -95,6 +95,8 @@ info:
     - `/issues/{id}/similar` finds past cases that look like the issue and says what
       was done about them. The cases are the casebook of the own dataset
       (`own-dataset/past-cases.csv`) and the SCO issues a person closed with a comment.
+      An issue the desk closed itself (the night shift, a scenario analysis, settled
+      promises) is no case: SCO has `Advent Desk` as the user of its resolution.
       Every case has a vector in a `VECTOR` column and IRIS Vector Search ranks them
       (`VECTOR_COSINE`). The vectors are hashed word stems plus the kind of the issue,
       not the output of a language model: similar means "shares words".

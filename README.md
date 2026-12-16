@@ -555,7 +555,10 @@ The cases come from two places:
 - every SCO issue a person closed with a comment: the title is what went wrong, the
   comment is what was done (`source: issue`). The table is brought up to date with
   `SC_Data.Issue` on every question, so an issue closed in SCO Workbench counts as
-  well. An issue SCO closed by itself has no comment and is no case.
+  well. An issue SCO closed by itself has no comment and is no case. Neither is an
+  issue the desk closed itself (the night shift when the truck arrived, a scenario
+  analysis that is over, promises that are settled): its note says how the matter
+  ended, not what a person did, and SCO has `Advent Desk` as its `resolutionUser`.
 
 The vectors are not made by a language model. The SCO image has none, and the answer
 should not depend on a service outside. A text is cut into word stems (lower case,
