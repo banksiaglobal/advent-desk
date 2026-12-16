@@ -38,7 +38,7 @@ ClassMethod Answer(question As %String, Output refusal As %DynamicObject) As %Dy
     do ##class(AdventDesk.Ask.Tools).Begin()
     set body = {"question": (question)}
     set reason = ..TemplateReason()
-    set (text, model) = "", first = []
+    set (text, model, figures) = "", first = []
     if reason = "" {
         if '..Admit(.refusal, .slot) quit ""
         try {
@@ -49,7 +49,7 @@ ClassMethod Answer(question As %String, Output refusal As %DynamicObject) As %Dy
         do ..Release(slot)
         do ..Spent(reply.inputTokens, reply.outputTokens)
         if reply.ok {
-            set text = reply.text, model = reply.model
+            set text = reply.text, model = reply.model, figures = ..Figures(text, reply.corrected)
         } else {
             // The rules answer instead, from a clean sheet of sources
             set reason = "model_failed"
@@ -70,8 +70,28 @@ ClassMethod Answer(question As %String, Output refusal As %DynamicObject) As %Dy
     do body.%Set("model", model, $select(model = "": "null", 1: "string"))
     set body.links = ..Links(text, first)
     set body.sources = ##class(AdventDesk.Ask.Tools).Sources()
+    // Only a model has figures to check: the rules copy theirs from the sources
+    if $isobject(figures) {
+        set body.figures = figures
+    } else {
+        do body.%Set("figures", "", "null")
+    }
     set body.limit = ..Limit()
     quit body
+}
+
+/// What the answer of POST /ask says about the figures of a model's answer. The
+/// answer is here because it passed the check of AdventDesk.Ask.Model.Unfounded():
+/// every number in it is in what the tools returned for the question, in the
+/// question or in the opening message. "checked" is how many different numbers
+/// that was, "corrected" whether the model had to write the answer again because
+/// its first one had a number that was not there.
+ClassMethod Figures(text As %String, corrected As %Boolean) As %DynamicObject [ Private ]
+{
+    set figures = {}
+    do figures.%Set("checked", ##class(AdventDesk.Summary.Numbers).Count(text), "number")
+    do figures.%Set("corrected", ''corrected, "boolean")
+    quit figures
 }
 
 /// The answer of GET /ask/examples: who would answer a question now, questions

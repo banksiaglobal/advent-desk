@@ -169,7 +169,7 @@ ClassMethod Check(Output report As %DynamicObject, analyse As %Boolean = 1) As %
             continue:##class(AdventDesk.Issues.Sco).Status(issue)'="open"
             if ..Settled(issue, todayH, .comment) {
                 // SCO refuses while an analysis of the issue is on its way: the next check closes it then
-                if $$$ISOK(##class(AdventDesk.Issues.Sco).Close(issue, comment)) set report.issuesClosed = report.issuesClosed + 1
+                if $$$ISOK(##class(AdventDesk.Issues.Sco).Close(issue, comment, 1)) set report.issuesClosed = report.issuesClosed + 1
             } elseif analyse && $data(touched(issue)) {
                 do ##class(AdventDesk.Issues.Sco).Analyse(issue)
             }

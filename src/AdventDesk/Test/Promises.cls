@@ -240,7 +240,7 @@ Method TestKeptAndBroken()
         // The issue: every promised truck is here, nothing is left to do
         do $$$AssertEquals(report.issuesClosed, 1, "the issue the promises opened is closed")
         do $$$AssertEquals(##class(AdventDesk.Issues.Sco).Status(issue), "closed", "in SCO too")
-        do $$$AssertEquals(..Text("SELECT resolutionNote FROM SC_Data.Issue WHERE uid = ?", issue), "Every promised truck is here: 1 of 2 promises kept.", "with how it ended")
+        do $$$AssertEquals(..Text("SELECT resolutionNote || '|' || resolutionUser FROM SC_Data.Issue WHERE uid = ?", issue), "Every promised truck is here: 1 of 2 promises kept.|"_##class(AdventDesk.Issues.Sco).#DESK, "with how it ended, closed by the desk itself")
 
         // The answers after the check
         set list = ##class(AdventDesk.API.Promises).ListBody(supplier)

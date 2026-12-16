@@ -22,32 +22,45 @@ ClassMethod Create() As %Status
 {
     set request = ..Body(.given)
     if '$isobject(request) quit ..BadRequest("The body must be a JSON object with title, source and severity.")
+    set issue = ..Log(request, .refusal)
+    if '$isobject(issue) quit ..Refused(refusal)
+    quit ..Send(issue, "201 Created")
+}
 
+/// Logs an issue in SCO Issue Management from {"title", "source", "severity",
+/// "impactedObjectType", "impactedObjectId"}: what POST /issues does, for whoever
+/// asks, over HTTP or not (the tool log_issue of AdventDesk.Mcp.Tools). Returns
+/// the Issue of the contract, or "" and refusal = $listbuild(code, message), as
+/// Refused() of AdventDesk.API.Base answers it.
+ClassMethod Log(request As %DynamicObject, Output refusal As %List) As %DynamicObject
+{
+    set refusal = ""
     set title = $select(request.%GetTypeOf("title") = "string": $zstrip(request.title, "<>W"), 1: "")
-    if title = "" quit ..BadRequest("'title' says what the issue is about: it cannot be empty.")
-    if $length(title) > ..#TITLELENGTH quit ..BadRequest("'title' is longer than "_..#TITLELENGTH_" characters.")
+    if title = "" set refusal = $listbuild("bad_request", "'title' says what the issue is about: it cannot be empty.")  quit ""
+    if $length(title) > ..#TITLELENGTH set refusal = $listbuild("bad_request", "'title' is longer than "_..#TITLELENGTH_" characters.")  quit ""
     set kind = $select(request.%GetTypeOf("source") = "string": request.source, 1: "")
-    if '$listfind($listfromstring(##class(AdventDesk.Issues.Advice).#KINDS), kind) quit ..BadRequest("'source' is one of: "_$replace(##class(AdventDesk.Issues.Advice).#KINDS, ",", ", ")_".")
+    if '$listfind($listfromstring(##class(AdventDesk.Issues.Advice).#KINDS), kind) set refusal = $listbuild("bad_request", "'source' is one of: "_$replace(##class(AdventDesk.Issues.Advice).#KINDS, ",", ", ")_".")  quit ""
     set severity = ..SeverityNumber($select(request.%GetTypeOf("severity") = "string": request.severity, 1: ""))
-    if severity = "" quit ..BadRequest("'severity' is high, medium or low.")
+    if severity = "" set refusal = $listbuild("bad_request", "'severity' is high, medium or low.")  quit ""
     for key = "impactedObjectType", "impactedObjectId" {
         set type = request.%GetTypeOf(key)
-        if (type '= "string") && (type '= "null") && (type '= "unassigned") return ..BadRequest("'"_key_"' is a string or null.")
+        if (refusal = "") && (type '= "string") && (type '= "null") && (type '= "unassigned") set refusal = $listbuild("bad_request", "'"_key_"' is a string or null.")
     }
+    if refusal '= "" quit ""
     set objectType = $select(request.%GetTypeOf("impactedObjectType") = "string": request.impactedObjectType, 1: "")
     set objectId = $select(request.%GetTypeOf("impactedObjectId") = "string": request.impactedObjectId, 1: "")
-    if (objectId '= "") && (objectType = "") quit ..BadRequest("'impactedObjectId' needs 'impactedObjectType': the SCO object the record belongs to.")
+    if (objectId '= "") && (objectType = "") set refusal = $listbuild("bad_request", "'impactedObjectId' needs 'impactedObjectType': the SCO object the record belongs to.")  quit ""
     // A type without a record is the screen saying what the issue is about in general
     if objectId = "" set objectType = ""
 
     set sc = ##class(AdventDesk.Issues.Sco).Create(title, kind, severity, objectType, objectId, .uid)
     // SCO refuses an issue about a record it does not have
-    if $$$ISERR(sc) quit ..BadRequest("SCO did not take the issue: "_..Reason(sc))
+    if $$$ISERR(sc) set refusal = $listbuild("bad_request", "SCO did not take the issue: "_..Reason(sc))  quit ""
     // The recommendation comes a moment later, from the analysis process of the SCO production
     if kind '= "manual" do ##class(AdventDesk.Issues.Sco).Analyse(uid)
     // The other screens hear of it now (GET /events)
     do ##class(AdventDesk.Events.Watch).Collect(1)
-    quit ..Send(..IssueBody(uid), "201 Created")
+    quit ..IssueBody(uid)
 }
 
 /// POST /issues/{id}/resolve with an optional {"comment": "..."}
@@ -61,15 +74,27 @@ ClassMethod Resolve(id As %String) As %Status
         if (type '= "string") && (type '= "null") && (type '= "unassigned") quit ..BadRequest("'comment' is a string.")
         if type = "string" set comment = $zstrip(request.comment, "<>W")
     }
+    set issue = ..Close(id, comment, .refusal)
+    if '$isobject(issue) quit ..Refused(refusal)
+    quit ..Send(issue)
+}
+
+/// Closes an issue in SCO Issue Management with a comment: what POST
+/// /issues/{id}/resolve does, for whoever asks (the tool resolve_issue of
+/// AdventDesk.Mcp.Tools). Returns the Issue of the contract as it stands, or ""
+/// and refusal = $listbuild(code, message).
+ClassMethod Close(id As %String, comment As %String = "", Output refusal As %List) As %DynamicObject
+{
+    set refusal = ""
     set status = ##class(AdventDesk.Issues.Sco).Status(id)
-    if status = "" quit ..NotFound("SCO has no issue "_id_".")
+    if status = "" set refusal = $listbuild("not_found", "SCO has no issue "_id_".")  quit ""
     // Closing a closed issue changes nothing
     if status '= "closed" {
         set sc = ##class(AdventDesk.Issues.Sco).Close(id, comment)
-        if $$$ISERR(sc) quit ..SendError("500 Internal Server Error", "internal", ..Reason(sc))
+        if $$$ISERR(sc) set refusal = $listbuild("internal", ..Reason(sc))  quit ""
         do ##class(AdventDesk.Events.Watch).Collect(1)
     }
-    quit ..Send(..IssueBody(id))
+    quit ..IssueBody(id)
 }
 
 /// GET /issues/{id}/similar: the past cases that look most like the issue, found

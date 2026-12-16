@@ -91,7 +91,7 @@ ClassMethod Ask(shipmentId As %String, extra As %String = "", by As %String = ""
         set answer = ..Sco("RunIssueAnalysis", issueId, body)
         if '$isobject(answer) || (answer.scenarioAnalysisId = "") {
             // An issue opened for a run that SCO did not take is of no use to anybody
-            if opened do ##class(AdventDesk.Issues.Sco).Close(issueId, "SCO did not take the scenario analysis.")
+            if opened do ##class(AdventDesk.Issues.Sco).Close(issueId, "SCO did not take the scenario analysis.", 1)
             set sc = $$$ERROR($$$GeneralError, "SCO did not queue the scenario analysis"_$select($isobject(answer) && (answer.Message '= ""): ": "_answer.Message, 1: ""))
             quit
         }
@@ -196,7 +196,7 @@ ClassMethod Look(run As AdventDesk.Data.Scenario, report As %DynamicObject) [ Pr
         } else {
             set run.followUp = "none", run.active = 0
             $$$ThrowOnError(run.%Save())
-            do ##class(AdventDesk.Issues.Sco).Close(run.issueId, $select(run.baskets > 0: ..FiguresComment(run, asked), 1: ..NoRiskComment(run)))
+            do ##class(AdventDesk.Issues.Sco).Close(run.issueId, $select(run.baskets > 0: ..FiguresComment(run, asked), 1: ..NoRiskComment(run)), 1)
             do ..CleanUp(run.analysisId)
             do report.%Set("closed", report.closed + 1, "number")
         }
@@ -399,7 +399,7 @@ ClassMethod Fail(run As AdventDesk.Data.Scenario, message As %String, close As %
 {
     set run.status = $select(run.status = "queued": "failed", 1: run.status), run.message = $extract(message, 1, 500), run.active = 0
     do run.%Save()
-    if close && run.issueOpened && (##class(AdventDesk.Issues.Sco).Status(run.issueId) = "open") do ##class(AdventDesk.Issues.Sco).Close(run.issueId, "The scenario analysis did not work out. "_message)
+    if close && run.issueOpened && (##class(AdventDesk.Issues.Sco).Status(run.issueId) = "open") do ##class(AdventDesk.Issues.Sco).Close(run.issueId, "The scenario analysis did not work out. "_message, 1)
 }
 
 ClassMethod TimedOut(run As AdventDesk.Data.Scenario) As %Boolean

@@ -30,8 +30,9 @@ Parameter EFFORT = "low";
 
 /// {"ok": true, "text": the answer, "model": the model that wrote it, "calls": requests
 /// to the API, "rounds": rounds of tool calls, "inputTokens" and "outputTokens": what
-/// the API counted for them} or {"ok": false, "reason": ..., "error": the detail, for
-/// the log}, with the same counts. The reasons:
+/// the API counted for them, "corrected": true when this is the second answer, written
+/// after the first had a number that was not in the data} or {"ok": false, "reason":
+/// ..., "error": the detail, for the log}, with the same counts. The reasons:
 ///   unavailable          no reply from the API (network, key, HTTP error)
 ///   timeout              no answer within BUDGET seconds
 ///   refused              the model declined (stop_reason refusal)
@@ -233,7 +234,7 @@ ClassMethod Loop(settingsJson As %String) As %String [ Language = python ]
             messages.append({"role": "user", "content": "A note from the application, not from Sam: it checked the figures of that answer against the tool results, and these are not there: " + missing
                              + ". Write the answer again with only figures the tools returned, copied as they are written. Leave a figure out sooner than restate it."})
             continue
-        return result(True, text=text)
+        return result(True, text=text, corrected=redone)
 }
 
 /// Sends one request and returns JSON: {"ok": true, "data": the reply} or

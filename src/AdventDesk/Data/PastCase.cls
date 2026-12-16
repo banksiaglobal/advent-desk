@@ -1,8 +1,9 @@
 /// What went wrong before and what was done about it: the cases GET
 /// /issues/{id}/similar searches. A case comes from the casebook of the own dataset
 /// (own-dataset/past-cases.csv) or is an SCO issue a person closed with a note of
-/// what was done. Every case carries a vector of its text, and IRIS Vector Search
-/// ranks the cases against the vector of an issue (VECTOR_COSINE).
+/// what was done, not one the desk closed itself. Every case carries a vector of
+/// its text, and IRIS Vector Search ranks the cases against the vector of an issue
+/// (VECTOR_COSINE).
 ///
 /// The table is a search index: everything in it can be made again from the file
 /// and from SC_Data.Issue. All SQL here is embedded, so the caller needs no SQL

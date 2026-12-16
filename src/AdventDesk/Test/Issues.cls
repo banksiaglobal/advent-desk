@@ -292,6 +292,9 @@ Method TestLogAndClose()
         set iterator = ##class(AdventDesk.API.Issues).ListBody("closed").issues.%GetIterator()
         while iterator.%GetNext(.index, .each) { if each.id = uid set found = 1 }
         do $$$AssertTrue(found, "it is among the closed issues")
+        // What the desk closes itself carries its name, not the user it runs as
+        do $$$AssertStatusOK(##class(AdventDesk.Issues.Sco).Close(long, "Unit test: nothing is left to do.", 1), "the desk closes the other issue itself")
+        do $$$AssertEquals(..Text("SELECT resolutionType || '|' || resolutionNote || '|' || resolutionUser FROM SC_Data.Issue WHERE uid = ?", long), "manual|Unit test: nothing is left to do.|"_##class(AdventDesk.Issues.Sco).#DESK, "SCO has the desk as the one who closed it")
         do $$$AssertEquals(##class(AdventDesk.Issues.Sco).Status("ISS-NO-SUCH"), "", "an issue SCO does not have has no status")
         do $$$AssertEquals(##class(AdventDesk.API.Issues).IssueBody("ISS-NO-SUCH"), "", "and no body")
     } catch ex {

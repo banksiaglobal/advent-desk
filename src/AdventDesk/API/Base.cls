@@ -29,6 +29,17 @@ ClassMethod NotFound(message As %String) As %Status
     quit ..SendError("404 Not Found", "not_found", message)
 }
 
+/// Answers with a refusal: $listbuild(code, message) of a method that does the
+/// work of an operation for whoever asks, over HTTP or not (see
+/// AdventDesk.API.Issues:Log). The code is bad_request, not_found or internal.
+ClassMethod Refused(refusal As %List) As %Status
+{
+    set code = $listget(refusal, 1), message = $listget(refusal, 2)
+    if code = "bad_request" quit ..BadRequest(message)
+    if code = "not_found" quit ..NotFound(message)
+    quit ..SendError("500 Internal Server Error", "internal", message)
+}
+
 /// The JSON object of the request body, "" when the body is not one.
 /// given is 1 when there is a body at all.
 ClassMethod JsonBody(Output given As %Boolean) As %DynamicObject

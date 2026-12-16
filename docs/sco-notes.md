@@ -275,7 +275,11 @@ What the issues added (`AdventDesk.Issues`, `GET /issues`):
   success it returns the issue as JSON text, on failure an object
   `{"Status":"Error","Message":"..."}`.
 - `CloseIssue` sets `status`, `resolutionType: manual` and `resolutionNote`, and
-  leaves `closeTime` and `resolutionUser` empty. We fill them in.
+  leaves `closeTime` and `resolutionUser` empty. We fill them in. `resolutionUser`
+  is the person who closed the issue, or `Advent Desk` when the desk closed it
+  itself (the night shift, a scenario analysis that is over, settled promises):
+  `resolutionType` is `manual` for both, so this is how the similar past cases
+  tell a note a person wrote from a note of the desk.
 - `CloseIssue` refuses an issue whose analysis is still waiting: "Issue Analysis for
   [ISS-1004] is in progress. Wait for the analysis to be completed. The current
   status is [created]". With one analysis every 30 seconds an issue that was just

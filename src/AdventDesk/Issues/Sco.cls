@@ -12,6 +12,10 @@ Parameter PROCESS = "Advent Desk issue analysis";
 /// The source of an issue logged from one of the screens
 Parameter SOURCE = "Advent Desk";
 
+/// The user of the resolution of an issue the desk closed itself: the night shift
+/// tidying up, a scenario analysis that is over, promises that are settled
+Parameter DESK = "Advent Desk";
+
 /// SCO keeps the description of an issue in 128 characters and its data in 512
 Parameter DESCRIPTIONLENGTH = 128;
 
@@ -164,8 +168,11 @@ ClassMethod Exists(uid As %String) As %Boolean
 }
 
 /// Closes an issue with the SCO issue API, with what was done about it, and notes
-/// when it was closed and by whom
-ClassMethod Close(uid As %String, comment As %String = "") As %Status
+/// when it was closed and by whom. With own = 1 the desk closes the issue itself
+/// (the night shift, a scenario analysis that is over, settled promises): SCO then
+/// has the desk as the user of the resolution, whoever the desk was running as,
+/// and the note says how the matter ended, not what a person did about it.
+ClassMethod Close(uid As %String, comment As %String = "", own As %Boolean = 0) As %Status
 {
     set sc = $$$OK
     new %request, %response
@@ -184,14 +191,36 @@ ClassMethod Close(uid As %String, comment As %String = "") As %Status
         // SCO 1.7.3 leaves the close time and the user of a closed issue empty.
         // Through the object: the user of the API may read SC_Data by SQL, not write it.
         set issue = ##class(SC.Core.Util.ScObjectUtil).getObjectByUid("Issue", uid)
-        if $isobject(issue) && (issue.closeTime = "") {
-            set issue.closeTime = $zdatetime($ztimestamp, 3, 1, 3), issue.resolutionUser = $username
+        if $isobject(issue) && ((issue.closeTime = "") || own) {
+            if issue.closeTime = "" set issue.closeTime = $zdatetime($ztimestamp, 3, 1, 3), issue.resolutionUser = $username
+            if own set issue.resolutionUser = ..#DESK
             do issue.%Save()
         }
     } catch ex {
         set sc = ex.AsStatus()
     }
     quit sc
+}
+
+/// Did the desk close an issue itself? user and note are the user and the note of
+/// its resolution. The desk signs what it closes (Close with own = 1). What it
+/// closed before it did so is known by the wording of the note: these are the
+/// sentences the desk wrote then, and nobody else writes them.
+ClassMethod ClosedByDesk(user As %String, note As %String) As %Boolean
+{
+    if user = ..#DESK quit 1
+    // The night shift: a truck that arrived, an issue taken back
+    if note ? 1"The truck arrived".E1": closed by the night shift of the desk, which logged it." quit 1
+    if note ? 1"Withdrawn by ".E1": logged by the night shift of the desk." quit 1
+    // A scenario analysis that SCO did not take, that failed, or that is over
+    if note = "SCO did not take the scenario analysis." quit 1
+    if $extract(note, 1, 39) = "The scenario analysis did not work out." quit 1
+    if $extract(note, 1, 23) = "SCO scenario analysis: " quit 1
+    // The promises of an issue that are all decided, in the words of Promises.Verdict
+    if note ? 1"Promise kept: "1(1"arrived on ",1"here by the promised ").E quit 1
+    if note ? 1"Promise broken: "1(1"arrived on ",1"promised for ").E quit 1
+    if note ? 1"Every promised truck is here: ".E1" promises kept." quit 1
+    quit 0
 }
 
 /// open or closed, "" when SCO has no such issue. Any status but closed is open:
