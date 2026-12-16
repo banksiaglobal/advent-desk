@@ -30,24 +30,28 @@ ClassMethod Body() As %DynamicObject
     set body = {"today": (today)}
     do body.%Set("daysToChristmasEve", $zdateh(##class(AdventDesk.Config).ChristmasEve(today), 3) - todayH, "number")
 
+    do ##class(AdventDesk.API.Impact).Context(.baskets, .context)
+    // What a unit of a part costs to buy, for the lines and the coupon about stock
+    merge cost = context("cost")
+    set currency = context("costCurrency")
+
     set body.coupons = []
     set coupon = ..BasketCoupon(.baskets)
     if $isobject(coupon) do body.coupons.%Push(coupon)
     do body.coupons.%Push(..SupplierCoupon(suppliers))
-    do body.coupons.%Push(..ExpiringCoupon(.inventory))
+    do body.coupons.%Push(..ExpiringCoupon(.inventory, .cost, currency))
     do body.coupons.%Push(..ExpiredCoupon(writeoff))
     set coupon = ..HumidityCoupon(humidity)
     if $isobject(coupon) do body.coupons.%Push(coupon)
     do body.coupons.%Push(..StoreCoupon(stores))
     do body.coupons.%Push(..IssueCoupon())
 
-    do ##class(AdventDesk.API.Impact).Context(.baskets, .context)
     // The calls the warehouse manager is asked to make (GET /tasks). While one is
     // open the "Call" line of the list is the first of them, and not the supplier
     // with the worst week: the list and the tasks name the same call
     set open = ..OpenCalls(.baskets, .context, .call)
     set todos = []
-    for todo = ..PackTodo(.inventory, .baskets, .context), ..BasketTodo(.baskets, .context), ..WriteoffTodo(writeoff), $select($isobject(call): call, 1: ..SupplierTodo(suppliers, .baskets, .context)), ..HumidityTodo(humidity) {
+    for todo = ..PackTodo(.inventory, .baskets, .context), ..BasketTodo(.baskets, .context), ..WriteoffTodo(writeoff, .cost, currency), $select($isobject(call): call, 1: ..SupplierTodo(suppliers, .baskets, .context)), ..HumidityTodo(humidity, .cost, currency) {
         if $isobject(todo) do todos.%Push(todo)
     }
     set body.todos = ##class(AdventDesk.API.Impact).Sort(todos)
@@ -62,7 +66,8 @@ ClassMethod Body() As %DynamicObject
     quit body
 }
 
-/// Lot counters over every part, and the part with the most units stuck in lots that are too close to ship
+/// Lot counters over every part, and the part with the most units stuck in lots that are too close to ship.
+/// inventory("stuck", part) = the units of a part in such lots, with its name in ("stuck", part, "name").
 ClassMethod Inventory(Output inventory)
 {
     kill inventory
@@ -79,6 +84,7 @@ ClassMethod Inventory(Output inventory)
         }
         set inventory("tooClose") = inventory("tooClose") + tooClose
         set inventory("tooCloseUnits") = inventory("tooCloseUnits") + units
+        if units > 0 set inventory("stuck", rs.%Get("uid")) = units, inventory("stuck", rs.%Get("uid"), "name") = rs.%Get("name")
         if $isobject(next) && (units > +$get(inventory("pack", "units"))) {
             set inventory("pack", "units") = units, inventory("pack", "lots") = tooClose
             set inventory("pack", "item") = rs.%Get("uid"), inventory("pack", "name") = rs.%Get("name")
@@ -114,7 +120,10 @@ ClassMethod SupplierCoupon(suppliers As %DynamicObject) As %DynamicObject
     quit ..Explain(coupon, how)
 }
 
-ClassMethod ExpiringCoupon(ByRef inventory) As %DynamicObject
+/// The lots that can no longer ship. Its note and its "how" name what their units
+/// cost to buy, and `stock` has the parts behind that value. cost is
+/// AdventDesk.Core.Impact.Costs().
+ClassMethod ExpiringCoupon(ByRef inventory, ByRef cost, currency As %String = "") As %DynamicObject
 {
     set lots = inventory("lots"), tooClose = inventory("tooClose"), kpi = ""
     if ##class(AdventDesk.Analytics.Kpi).Value("InventoryExpiringSoon", .value, .raw, .base) set tooClose = raw, lots = base, kpi = "InventoryExpiringSoon"
@@ -122,10 +131,14 @@ ClassMethod ExpiringCoupon(ByRef inventory) As %DynamicObject
     set status = $select(tooClose = 0: "ok", (tooClose * 2) >= lots: "warning", 1: "watching")
     set weeks = ##class(AdventDesk.Config).ShipWindowDays() / 7
     set label = "Lots expiring in "_$select(weeks = (weeks \ 1): weeks_" weeks", 1: ##class(AdventDesk.Config).ShipWindowDays()_" days")
-    set coupon = ..Coupon("LOT", label, tooClose, "count", tooClose_" / "_lots, ..Count(inventory("tooCloseUnits"))_" units can't ship", status, "lots", kpi)
+    merge goods = inventory("stuck")
+    set stock = ##class(AdventDesk.API.Impact).Stock(.goods, "the "_..Count(inventory("tooCloseUnits"))_" units in lots that can no longer ship", .cost, currency)
+    set worth = $select($isobject(stock) && (stock.value > 0): ", "_stock.display, 1: "")
+    set coupon = ..Coupon("LOT", label, tooClose, "count", tooClose_" / "_lots, ..Count(inventory("tooCloseUnits"))_" units can't ship"_worth, status, "lots", kpi)
     do coupon.%Set("total", lots, "number")
+    if $isobject(stock) set coupon.stock = stock
     set window = ##class(AdventDesk.Config).ShipWindowDays(), todayH = ##class(AdventDesk.Config).TodayH()
-    set how = ..How("share", "Lots of the warehouse that are not expired yet but expire within the ship window of "_window_" days, too soon to reach a store, out of all lots of the warehouse.", $select(kpi = "": "Core/Lots (SQL over SC_Data.ProductInventory)", 1: "SCO Business KPI "_kpi_" (cube AdventDeskLots)"), todayH, todayH + window)
+    set how = ..How("share", "Lots of the warehouse that are not expired yet but expire within the ship window of "_window_" days, too soon to reach a store, out of all lots of the warehouse."_$select($isobject(stock): " "_stock.summary, 1: ""), $select(kpi = "": "Core/Lots (SQL over SC_Data.ProductInventory)", 1: "SCO Business KPI "_kpi_" (cube AdventDeskLots)"), todayH, todayH + window)
     do ..Share(how, tooClose, "lots that expire within "_window_" days", lots, "lots of the warehouse, whatever their state")
     quit ..Explain(coupon, how)
 }
@@ -195,7 +208,7 @@ ClassMethod HumidityCoupon(humidity As %DynamicObject) As %DynamicObject
 }
 
 /// "Clear the loading dock by Monday evening" when the forecast has a damp day
-ClassMethod HumidityTodo(humidity As %DynamicObject) As %DynamicObject
+ClassMethod HumidityTodo(humidity As %DynamicObject, ByRef cost, currency As %String = "") As %DynamicObject
 {
     if humidity.daysAbove = 0 quit ""
     set todayH = ##class(AdventDesk.Core.Dates).ToH(humidity.today)
@@ -221,7 +234,7 @@ ClassMethod HumidityTodo(humidity As %DynamicObject) As %DynamicObject
         if '$isobject(most) || (item.quantity > most.quantity) set most = item
     }
     if $isobject(most) set why = why_" "_..Count(units)_" units of soft goods go stale first, "_..PlainName(most.itemName)_" most of all."
-    quit {"rank": 0, "title": (title), "why": (why), "status": "warning", "target": "humidity", "params": {}, "impact": (##class(AdventDesk.API.Impact).Dock(humidity))}
+    quit {"rank": 0, "title": (title), "why": (why), "status": "warning", "target": "humidity", "params": {}, "impact": (##class(AdventDesk.API.Impact).Dock(humidity, .cost, currency))}
 }
 
 /// Baskets the shelf alone does not cover by the horizon, out of all baskets
@@ -306,16 +319,16 @@ ClassMethod PackTodo(ByRef inventory, ByRef baskets, ByRef context) As %DynamicO
     set next = inventory("pack", "next"), lots = inventory("pack", "lots")
     set why = "Good until "_##class(AdventDesk.Core.Dates).LongLabel(##class(AdventDesk.Core.Dates).ToH(next.expirationDate))_". "
     set why = why_lots_" older lot"_$select(lots = 1: "", 1: "s")_" ("_..Count(inventory("pack", "units"))_" units) expire before they could reach a store."
-    quit {"rank": 0, "title": ("Pack "_..PlainName(inventory("pack", "name"))_" from "_next.lotCode), "why": (why), "status": "watching", "target": "lots", "params": {"item": (inventory("pack", "item"))}, "impact": (##class(AdventDesk.API.Impact).Lot(.baskets, .context, inventory("pack", "item"), inventory("pack", "name"), next))}
+    quit {"rank": 0, "title": ("Pack "_..PlainName(inventory("pack", "name"))_" from "_next.lotCode), "why": (why), "status": "watching", "target": "lots", "params": {"item": (inventory("pack", "item"))}, "impact": (##class(AdventDesk.API.Impact).Lot(.baskets, .context, inventory("pack", "item"), inventory("pack", "name"), next, inventory("pack", "units"), lots))}
 }
 
-ClassMethod WriteoffTodo(writeoff As %DynamicObject) As %DynamicObject
+ClassMethod WriteoffTodo(writeoff As %DynamicObject, ByRef cost, currency As %String = "") As %DynamicObject
 {
     set count = writeoff.lotCount
     if count = 0 quit ""
     set oldest = writeoff.lots.%Get(0)
     set why = ..Count(writeoff.totalQuantity)_" units, oldest is "_..PlainName(oldest.itemName)_" from "_##class(AdventDesk.Core.Dates).ShortLabel(##class(AdventDesk.Core.Dates).ToH(oldest.expirationDate))_"."
-    quit {"rank": 0, "title": ("Pull "_count_" expired lot"_$select(count = 1: "", 1: "s")_" off the shelves"), "why": (why), "status": "warning", "target": "writeoff", "params": {}, "impact": (##class(AdventDesk.API.Impact).Expired(writeoff))}
+    quit {"rank": 0, "title": ("Pull "_count_" expired lot"_$select(count = 1: "", 1: "s")_" off the shelves"), "why": (why), "status": "warning", "target": "writeoff", "params": {}, "impact": (##class(AdventDesk.API.Impact).Expired(writeoff, .cost, currency))}
 }
 
 /// "Call X" for the supplier with the worst week. The line of a day without an

@@ -222,7 +222,7 @@ check "/shipments/inbound?supplier=SUP-9999" 200 '"shipments":[]'
 check "/today" 200 '"code":"SUP"' '"code":"EXP"' '"todos"' '"revenueByBasket"'
 # The price of a decision: every to-do line says what depends on it, and the list is
 # ordered by that, safety lines first
-check "/today" 200 '"impact":{"kind":"' '"display":"' '"explain":{"steps":[' '"todoOrder":"Safety lines first '
+check "/today" 200 '"impact":{"kind":"' '"display":"' '"explain":{"steps":[' '"todoOrder":"Safety lines first ' 'carry the value of that stock at purchase price, not revenue'
 # And how many calls the warehouse manager is asked to make: the open tasks of GET /tasks
 check "/today" 200 '"calls":{"open":'
 # What if a truck is late: the same count for one shipment on the road. It only reads.
@@ -842,7 +842,9 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
     # A week later, with nothing written off meanwhile
     check "/writeoff?today=2026-12-18" 200 '"today":"2026-12-18","lotCount":23,"totalQuantity":25622'
     check "/today?today=2026-12-18" 200 '"daysToChristmasEve":6' '"display":"23 lots","note":"25,622 units to write off","status":"warning","target":"writeoff","source":"sql"'
-    check "/today" 200 '"display":"8 lots"' '"todos":[{"rank":1,"title":"Pull 8 expired lots off the shelves"' '"impact":{"kind":"safety","currency":"USD","display":"Safety first"' '"protects":"It keeps 5,091 expired units in 8 lots out of the boxes that go to the stores."'
+    check "/today" 200 '"display":"8 lots"' '"todos":[{"rank":1,"title":"Pull 8 expired lots off the shelves"' '"impact":{"kind":"safety","currency":"USD","display":"Safety first, $24,601 of stock","summary":"$24,601 of stock at purchase price: 5,091 expired units in 8 lots still on the shelves. No basket figure: ' '"protects":"It keeps 5,091 expired units in 8 lots out of the boxes that go to the stores.","stock":{"value":24600.5,"currency":"USD","units":5091,"unpricedUnits":0,"display":"$24,601 of stock"' '"parts":[{"item":"PART013","itemName":"Caramel Popcorn Tin","units":1815,"unitCost":6.5,"value":11797.5}'
+    # The lots that can no longer ship have their price too: on the coupon and on the line that packs around them
+    check "/today" 200 '"code":"LOT"' "\"note\":\"61,189 units can't ship, \$317,034 of stock\"" '"display":"No baskets at stake; $80,300 of stock"' '$80,300 of stock at purchase price: the 18,894 units of Butter Sugar Cookies in 5 older lots that expire before they could reach a store.'
     # How many numbers need a look depends on the weather: the humidity coupon is one of them
     # The brief starts with the top of the to-do list: the expired lots are a safety
     # line, then, when the forecast is damp, the dock, then the lines by their revenue
@@ -874,7 +876,7 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   # What the lines are worth on the contest dataset: the order of Santas, the call
   # to the supplier with two of the trucks that carry them, a lot no basket waits for
   check "/today" 200 '"params":{"basket":"PROD008"},"impact":{"kind":"revenue","baskets":553,"revenue":31609.47,"currency":"USD","display":"553 baskets, $31,609"' '{"id":"PROD008","name":"Office Party Sharing Tray","with":674,"without":361,"baskets":313,"price":54.99,"revenue":17211.87}' '{"item":"PART008","itemName":"Dark Chocolate Santas","needed":4247,"onShelf":380,"onRoad":1898,"units":1969,"baskets":553}'
-  check "/today" 200 '"params":{"supplier":"SUP-0001"},"impact":{"kind":"revenue","baskets":96,"revenue":5489.04,"currency":"USD","display":"96 baskets, $5,489"' '"late":{"baskets":0,"revenue":0}' '"params":{"item":"PART003"},"impact":{"kind":"revenue","baskets":0,"revenue":0,"currency":"USD","display":"No baskets at stake"'
+  check "/today" 200 '"params":{"supplier":"SUP-0001"},"impact":{"kind":"revenue","baskets":96,"revenue":5489.04,"currency":"USD","display":"96 baskets, $5,489"' '"late":{"baskets":0,"revenue":0}' '"params":{"item":"PART003"},"impact":{"kind":"revenue","baskets":0,"revenue":0,"currency":"USD","display":"No baskets at stake; $80,300 of stock"'
   # A truck with 290 Santas promised for Dec 15: nine days in hand, the tenth costs 81 baskets
   check "/shipments/1a2c5e98-262c-4ae9-b0a0-178b0b37234e/delay" 200 '"slackDays":9,"slack":"Promised for Dec 15: it can be 9 days late and still be here by Dec 24."' '"options":[{"days":1,"arrival":"2026-12-16","arrivesInTime":true,"label":"1 day late","impact":{"kind":"revenue","baskets":0,"revenue":0,"currency":"USD","display":"No baskets lost"' '"label":"Not here by Dec 24","impact":{"kind":"revenue","baskets":81,"revenue":4629.19,"currency":"USD","display":"81 baskets, $4,629"'
   check "/shipments/1a2c5e98-262c-4ae9-b0a0-178b0b37234e/delay?days=9" 200 '"options":[{"days":9,"arrival":"2026-12-24","arrivesInTime":true,"label":"9 days late","impact":{"kind":"revenue","baskets":0,"revenue":0'
@@ -1333,7 +1335,7 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
     action_of() { grep -o "{\"id\":[0-9]*,\"kind\":\"$1\",\"level\":\"sign\",\"status\":\"awaiting\"" <<<"$NIGHT" | sed -n '1s/{"id":\([0-9]*\),.*/\1/p'; }
     LETTER="$(action_of store.letter)"; ISSUE="$(action_of truck.issue)"; LOTS="$(action_of lot.writeoff)"
     if [ -n "$LOTS" ]; then
-      check "/night" 200 "{\"id\":$LOTS,\"kind\":\"lot.writeoff\",\"level\":\"sign\",\"status\":\"awaiting\"" '"what":"Write off ' 'Expired lots are never written off without a person.' '"impact":{"currency":"USD","display":"Safety first","baskets":null,"revenue":null}' '"lots":["'
+      check "/night" 200 "{\"id\":$LOTS,\"kind\":\"lot.writeoff\",\"level\":\"sign\",\"status\":\"awaiting\"" '"what":"Write off ' 'Expired lots are never written off without a person.' '"impact":{"currency":"USD","display":"Safety first' '"baskets":null,"revenue":null}' '"lots":["'
       send "/night/actions/$LOTS/cancel" '' 409 'Nothing was done yet, so there is nothing to take back: reject it instead.'
     else
       echo "ok   /night: no expired lot on the shelves, nothing to write off"

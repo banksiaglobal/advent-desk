@@ -164,6 +164,8 @@ ClassMethod Lots(date As %String, by As %String, report As %DynamicObject, dry A
     set totals = {}
     do totals.%Set("lotCount", expired.%Size(), "number")
     do totals.%Set("totalQuantity", units, "number")
+    // With the lots, so the proposal names what the expired units cost to buy
+    set totals.lots = expired
     set impact = ##class(AdventDesk.API.Impact).Expired(totals)
     set action = ..New("lot.writeoff", cause, "sign", date, by)
     set action.what = "Write off "_##class(AdventDesk.API.Impact).Plural(expired.%Size(), "expired lot")_": "_##class(AdventDesk.API.Impact).Count(units)_" units"

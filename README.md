@@ -635,10 +635,24 @@ orders (`SC_Data.SalesOrderLine`). One method counts every line
   many calls are open.
 - **Pack a lot first**: the shelf and the road against the same without the lot.
   When no basket waits for it, `protects` says what packing it first saves.
-- **Pull expired lots, clear the dock**: no figure. Expired lots are already left
-  out of every count, and the desk knows the soft goods in the warehouse, not which
-  of them stand on the dock. These are safety lines (`kind: safety`,
+- **Pull expired lots, clear the dock**: no basket figure. Expired lots are already
+  left out of every count, and the desk knows the soft goods in the warehouse, not
+  which of them stand on the dock. These are safety lines (`kind: safety`,
   `baskets: null`), and `protects` says what they keep out of the boxes.
+
+A line that is about goods themselves carries a second figure, `stock`: what those
+goods cost to buy. It is the units of every part times the purchase price of a
+unit, the value of the lines of the part in the purchase orders divided by their
+units (`SC_Data.PurchaseOrderLine`), read in the one place the
+[portfolio](#the-portfolio-of-decisions) prices an order from
+(`AdventDesk.Core.Impact.Costs`). "Pull expired lots" has the expired units still
+on the shelves, "Clear the dock" all the soft goods the line names (the most the
+damp air can touch), "Pack a lot first" the older lots of the part that expire
+before they could reach a store, and the coupon `LOT` every unit that can no
+longer ship ("61,189 units can't ship, $317,034 of stock"). An alert about a lot
+that can no longer ship names what the lot cost. The value is never added to the
+revenue of baskets and does not move the order of the list; a part that no
+purchase order prices adds none, and the figure says so.
 
 The list is ordered by it, and `todoOrder` gives the rule: safety lines first,
 because no sum outranks what goes into the boxes, then the lines by their revenue,
@@ -646,11 +660,11 @@ largest first. On the contest dataset (December 11):
 
 | | To-do | `impact.display` | Behind the figure |
 |---|---|---|---|
-| 1 | Pull 8 expired lots off the shelves | Safety first | 5,091 expired units in 8 lots |
-| 2 | Clear the loading dock by Sunday evening | Safety first | there when the forecast has a damp day |
+| 1 | Pull 8 expired lots off the shelves | Safety first, $24,601 of stock | 5,091 expired units in 8 lots, at what they cost to buy |
+| 2 | Clear the loading dock by Sunday evening | Safety first, $164,965 of stock | there when the forecast has a damp day: the 34,276 units of soft goods in the warehouse |
 | 3 | Order 1,969 more Dark Chocolate Santas today | 553 baskets, $31,609 | 313 Office Party Sharing Trays at $54.99 and 240 Chocolate Deluxe Baskets at $59.99 |
 | 4 | Call North Pole Confections | 96 baskets, $5,489 | 340 of the 1,898 Santas on the road are on two of its trucks |
-| 5 | Pack Butter Sugar Cookies from LOT-003-006 | No baskets at stake | without the lot there are 12,256 cookies for a plan that needs 2,477; packing it first saves its 2,960 units |
+| 5 | Pack Butter Sugar Cookies from LOT-003-006 | No baskets at stake; $80,300 of stock | without the lot there are 12,256 cookies for a plan that needs 2,477; packing it first saves its 2,960 units. The 18,894 units in 5 older lots can no longer ship |
 
 The order moves with the data. On a stack frozen three days later
 (`ADVENT_DESK_TODAY=2026-12-14`) trucks have arrived and 264 Santas are missing
@@ -1560,7 +1574,8 @@ done      truck.issue   Log an issue in SCO: the truck due Dec 12 of North Pole 
                         is past its committed date by 2 days            67 baskets, $3,814
 awaiting  truck.ask     Ask North Pole Confections when the truck due Dec 12 arrives
                                                                          67 baskets, $3,814
-awaiting  lot.writeoff  Write off 10 expired lots: 7,691 units           Safety first
+awaiting  lot.writeoff  Write off 10 expired lots: 7,691 units
+                                                    Safety first, $34,521 of stock
 awaiting  store.letter  Write to Evergreen Grocers: 13 baskets it has on order may be short
                                                                          13 baskets, $750
 awaiting  store.letter  ... and four more stores

@@ -249,7 +249,7 @@ paths:
                     coupons:
                       - { code: BSK, label: Baskets at risk by Dec 24, value: 6, total: 8, unit: count, display: "6 / 8", note: 2 short even if every truck arrives, status: warning, target: baskets, source: sql }
                       - { code: SUP, label: Suppliers on time, value: 59.6, unit: percent, display: "59.6%", note: "only 20.3% in Dec 7–11", status: watching, target: suppliers, source: sco-kpi, kpi: SupplierOnTimeDelivery }
-                      - { code: LOT, label: Lots expiring in 3 weeks, value: 51, total: 120, unit: count, display: "51 / 120", note: "61,189 units can't ship", status: watching, target: lots, source: sco-kpi, kpi: InventoryExpiringSoon }
+                      - { code: LOT, label: Lots expiring in 3 weeks, value: 51, total: 120, unit: count, display: "51 / 120", note: "61,189 units can't ship, $317,034 of stock", status: watching, target: lots, source: sco-kpi, kpi: InventoryExpiringSoon, stock: { value: 317033.5, currency: USD, units: 61189, unpricedUnits: 0, display: "$317,034 of stock", summary: "$317,034 of stock at purchase price: the 61,189 units in lots that can no longer ship.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART003, itemName: "Butter Sugar Cookies (12 ct)", units: 18894, unitCost: 4.25, value: 80299.5 }, { item: PART014, itemName: "Cranberry Granola Bars (6 ct)", units: 10742, unitCost: 3.5, value: 37597 }, { item: PART012, itemName: "Mixed Holiday Nuts (16 oz)", units: 3850, unitCost: 9, value: 34650 }, { item: PART007, itemName: "Milk Chocolate Truffles (12 ct)", units: 2880, unitCost: 8.5, value: 24480 }, { item: PART002, itemName: "Peppermint Bark (8 oz)", units: 3889, unitCost: 6, value: 23334 }, { item: PART006, itemName: Shortbread Tin, units: 2849, unitCost: 7.75, value: 22079.75 }, { item: PART015, itemName: "Chocolate Covered Pretzels (8 oz)", units: 3810, unitCost: 4.75, value: 18097.5 }, { item: PART013, itemName: Caramel Popcorn Tin, units: 2420, unitCost: 6.5, value: 15730 }, { item: PART010, itemName: "Roasted Cinnamon Almonds (8 oz)", units: 2700, unitCost: 5.5, value: 14850 }, { item: PART009, itemName: "Hot Cocoa Mix (6 pk)", units: 3760, unitCost: 3.75, value: 14100 }, { item: PART005, itemName: Gingerbread House Kit, units: 1116, unitCost: 12, value: 13392 }, { item: PART011, itemName: "Honey Roasted Cashews (8 oz)", units: 1659, unitCost: 6.25, value: 10368.75 }, { item: PART016, itemName: "Gift Basket & Wrap Set", units: 2290, unitCost: 3, value: 6870 }, { item: PART008, itemName: Dark Chocolate Santas, units: 240, unitCost: 3.25, value: 780 }, { item: PART004, itemName: "Gingerbread Cookies (10 ct)", units: 90, unitCost: 4.5, value: 405 } ] } }
                       - { code: EXP, label: "Expired, still on shelves", value: 8, unit: count, display: 8 lots, note: "5,091 units to write off", status: warning, target: writeoff, source: sco-kpi, kpi: InventoryExpired }
                       - { code: HUM, label: Dock humidity peak, value: 91, unit: percent, display: "91%", note: "Wed, forecast", status: warning, target: humidity, source: sco-kpi, kpi: WarehouseHumidityHigh }
                       - { code: STR, label: Late store deliveries, value: 1054, total: 3934, unit: count, display: "1,054", note: "26.8% of 3,934 delivered", status: ok, target: stores, source: sco-kpi, kpi: SalesOrdersLate }
@@ -277,7 +277,7 @@ paths:
                     coupons:
                       - { code: BSK, label: Baskets at risk by Dec 24, value: 6, total: 8, unit: count, display: "6 / 8", note: 2 short even if every truck arrives, status: warning, target: baskets, source: sql }
                       - { code: SUP, label: Suppliers on time, value: 59.6, unit: percent, display: "59.6%", note: "only 20.3% in Dec 7–11", status: watching, target: suppliers, source: sco-kpi, kpi: SupplierOnTimeDelivery }
-                      - { code: LOT, label: Lots expiring in 3 weeks, value: 51, total: 120, unit: count, display: "51 / 120", note: "61,189 units can't ship", status: watching, target: lots, source: sco-kpi, kpi: InventoryExpiringSoon }
+                      - { code: LOT, label: Lots expiring in 3 weeks, value: 51, total: 120, unit: count, display: "51 / 120", note: "61,189 units can't ship, $317,034 of stock", status: watching, target: lots, source: sco-kpi, kpi: InventoryExpiringSoon, stock: { value: 317033.5, currency: USD, units: 61189, unpricedUnits: 0, display: "$317,034 of stock", summary: "$317,034 of stock at purchase price: the 61,189 units in lots that can no longer ship.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART003, itemName: "Butter Sugar Cookies (12 ct)", units: 18894, unitCost: 4.25, value: 80299.5 }, { item: PART014, itemName: "Cranberry Granola Bars (6 ct)", units: 10742, unitCost: 3.5, value: 37597 }, { item: PART012, itemName: "Mixed Holiday Nuts (16 oz)", units: 3850, unitCost: 9, value: 34650 }, { item: PART007, itemName: "Milk Chocolate Truffles (12 ct)", units: 2880, unitCost: 8.5, value: 24480 }, { item: PART002, itemName: "Peppermint Bark (8 oz)", units: 3889, unitCost: 6, value: 23334 }, { item: PART006, itemName: Shortbread Tin, units: 2849, unitCost: 7.75, value: 22079.75 }, { item: PART015, itemName: "Chocolate Covered Pretzels (8 oz)", units: 3810, unitCost: 4.75, value: 18097.5 }, { item: PART013, itemName: Caramel Popcorn Tin, units: 2420, unitCost: 6.5, value: 15730 }, { item: PART010, itemName: "Roasted Cinnamon Almonds (8 oz)", units: 2700, unitCost: 5.5, value: 14850 }, { item: PART009, itemName: "Hot Cocoa Mix (6 pk)", units: 3760, unitCost: 3.75, value: 14100 }, { item: PART005, itemName: Gingerbread House Kit, units: 1116, unitCost: 12, value: 13392 }, { item: PART011, itemName: "Honey Roasted Cashews (8 oz)", units: 1659, unitCost: 6.25, value: 10368.75 }, { item: PART016, itemName: "Gift Basket & Wrap Set", units: 2290, unitCost: 3, value: 6870 }, { item: PART008, itemName: Dark Chocolate Santas, units: 240, unitCost: 3.25, value: 780 }, { item: PART004, itemName: "Gingerbread Cookies (10 ct)", units: 90, unitCost: 4.5, value: 405 } ] } }
                       - { code: EXP, label: "Expired, still on shelves", value: 8, unit: count, display: 8 lots, note: "5,091 units to write off", status: warning, target: writeoff, source: sco-kpi, kpi: InventoryExpired }
                       - { code: HUM, label: Dock humidity peak, value: 93, unit: percent, display: "93%", note: "Thu, storm scenario", status: warning, target: humidity, source: sql }
                       - { code: STR, label: Late store deliveries, value: 1054, total: 3934, unit: count, display: "1,054", note: "26.8% of 3,934 delivered", status: ok, target: stores, source: sco-kpi, kpi: SalesOrdersLate }
@@ -305,7 +305,7 @@ paths:
                     coupons:
                       - { code: BSK, label: Baskets at risk by Dec 24, value: 6, unit: count, display: "6 / 8", note: "2 short even if every truck arrives", status: warning, target: baskets, source: sql, total: 8 }
                       - { code: SUP, label: Suppliers on time, value: 59.6, unit: percent, display: "59.6%", note: "only 20.3% in Dec 7–11", status: watching, target: suppliers, source: sco-kpi, kpi: SupplierOnTimeDelivery }
-                      - { code: LOT, label: Lots expiring in 3 weeks, value: 51, unit: count, display: "51 / 120", note: "61,189 units can't ship", status: watching, target: lots, source: sco-kpi, kpi: InventoryExpiringSoon, total: 120 }
+                      - { code: LOT, label: Lots expiring in 3 weeks, value: 51, unit: count, display: "51 / 120", note: "61,189 units can't ship, $317,034 of stock", status: watching, target: lots, source: sco-kpi, kpi: InventoryExpiringSoon, total: 120, stock: { value: 317033.5, currency: USD, units: 61189, unpricedUnits: 0, display: "$317,034 of stock", summary: "$317,034 of stock at purchase price: the 61,189 units in lots that can no longer ship.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART003, itemName: "Butter Sugar Cookies (12 ct)", units: 18894, unitCost: 4.25, value: 80299.5 }, { item: PART014, itemName: "Cranberry Granola Bars (6 ct)", units: 10742, unitCost: 3.5, value: 37597 }, { item: PART012, itemName: "Mixed Holiday Nuts (16 oz)", units: 3850, unitCost: 9, value: 34650 }, { item: PART007, itemName: "Milk Chocolate Truffles (12 ct)", units: 2880, unitCost: 8.5, value: 24480 }, { item: PART002, itemName: "Peppermint Bark (8 oz)", units: 3889, unitCost: 6, value: 23334 }, { item: PART006, itemName: Shortbread Tin, units: 2849, unitCost: 7.75, value: 22079.75 }, { item: PART015, itemName: "Chocolate Covered Pretzels (8 oz)", units: 3810, unitCost: 4.75, value: 18097.5 }, { item: PART013, itemName: Caramel Popcorn Tin, units: 2420, unitCost: 6.5, value: 15730 }, { item: PART010, itemName: "Roasted Cinnamon Almonds (8 oz)", units: 2700, unitCost: 5.5, value: 14850 }, { item: PART009, itemName: "Hot Cocoa Mix (6 pk)", units: 3760, unitCost: 3.75, value: 14100 }, { item: PART005, itemName: Gingerbread House Kit, units: 1116, unitCost: 12, value: 13392 }, { item: PART011, itemName: "Honey Roasted Cashews (8 oz)", units: 1659, unitCost: 6.25, value: 10368.75 }, { item: PART016, itemName: "Gift Basket & Wrap Set", units: 2290, unitCost: 3, value: 6870 }, { item: PART008, itemName: Dark Chocolate Santas, units: 240, unitCost: 3.25, value: 780 }, { item: PART004, itemName: "Gingerbread Cookies (10 ct)", units: 90, unitCost: 4.5, value: 405 } ] } }
                       - { code: EXP, label: "Expired, still on shelves", value: 8, unit: count, display: "8 lots", note: "5,091 units to write off", status: warning, target: writeoff, source: sco-kpi, kpi: InventoryExpired }
                       - { code: HUM, label: Dock humidity peak, value: 92, unit: percent, display: "92%", note: "Tue, forecast", status: warning, target: humidity, source: sco-kpi, kpi: WarehouseHumidityHigh }
                       - { code: STR, label: Late store deliveries, value: 1054, unit: count, display: "1,054", note: "26.8% of 3,934 delivered", status: ok, target: stores, source: sco-kpi, kpi: SalesOrdersLate, total: 3934 }
@@ -320,13 +320,14 @@ paths:
                         impact:
                           kind: safety
                           currency: USD
-                          display: Safety first
-                          summary: "No basket figure: expired lots are already left out of every count, so pulling them changes no basket."
+                          display: "Safety first, $24,601 of stock"
+                          summary: "$24,601 of stock at purchase price: 5,091 expired units in 8 lots still on the shelves. No basket figure: expired lots are already left out of every count, so pulling them changes no basket."
                           baskets: null
                           revenue: null
-                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure."
+                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure. The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it."
                           explain: { steps: [], baskets: [], parts: [], trucks: [] }
                           protects: "It keeps 5,091 expired units in 8 lots out of the boxes that go to the stores."
+                          stock: { value: 24600.5, currency: USD, units: 5091, unpricedUnits: 0, display: "$24,601 of stock", summary: "$24,601 of stock at purchase price: 5,091 expired units in 8 lots still on the shelves.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART013, itemName: Caramel Popcorn Tin, units: 1815, unitCost: 6.5, value: 11797.5 }, { item: PART016, itemName: "Gift Basket & Wrap Set", units: 1766, unitCost: 3, value: 5298 }, { item: PART007, itemName: "Milk Chocolate Truffles (12 ct)", units: 340, unitCost: 8.5, value: 2890 }, { item: PART004, itemName: "Gingerbread Cookies (10 ct)", units: 320, unitCost: 4.5, value: 1440 }, { item: PART008, itemName: Dark Chocolate Santas, units: 350, unitCost: 3.25, value: 1137.5 }, { item: PART015, itemName: "Chocolate Covered Pretzels (8 oz)", units: 230, unitCost: 4.75, value: 1092.5 }, { item: PART014, itemName: "Cranberry Granola Bars (6 ct)", units: 270, unitCost: 3.5, value: 945 } ] }
                       - rank: 2
                         title: Clear the loading dock by Sunday evening
                         why: "Humidity forecast 88% Monday and 92% Tuesday. 34,276 units of soft goods go stale first, Butter Sugar Cookies most of all."
@@ -336,13 +337,14 @@ paths:
                         impact:
                           kind: safety
                           currency: USD
-                          display: Safety first
-                          summary: "No honest basket figure: the desk knows the 34,276 units of soft goods in the warehouse, not which of them stand on the dock."
+                          display: "Safety first, $164,965 of stock"
+                          summary: "$164,965 of stock at purchase price: the 34,276 units of soft goods in the warehouse, the most the damp air can touch. No honest basket figure: the desk does not know which of them stand on the dock."
                           baskets: null
                           revenue: null
-                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure."
+                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure. The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it."
                           explain: { steps: [], baskets: [], parts: [], trucks: [] }
                           protects: Clearing the dock keeps soft goods out of the damp air on the 2 damp days of the forecast.
+                          stock: { value: 164965.25, currency: USD, units: 34276, unpricedUnits: 0, display: "$164,965 of stock", summary: "$164,965 of stock at purchase price: the 34,276 units of soft goods in the warehouse, the most the damp air can touch.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART003, itemName: "Butter Sugar Cookies (12 ct)", units: 28294, unitCost: 4.25, value: 120249.5 }, { item: PART006, itemName: Shortbread Tin, units: 5519, unitCost: 7.75, value: 42772.25 }, { item: PART004, itemName: "Gingerbread Cookies (10 ct)", units: 393, unitCost: 4.5, value: 1768.5 }, { item: PART001, itemName: "Candy Canes (12 ct)", units: 70, unitCost: 2.5, value: 175 } ] }
                       - rank: 3
                         title: "Order 1,969 more Dark Chocolate Santas today"
                         why: "Office Party Sharing Tray and Chocolate Deluxe need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278."
@@ -399,12 +401,13 @@ paths:
                           baskets: 0
                           revenue: 0
                           currency: USD
-                          display: No baskets at stake
+                          display: "No baskets at stake; $80,300 of stock"
                           summary: "No basket depends on this lot: without it the shelf and the trucks on the road still give 12,256 Butter Sugar Cookies, and the plan to Dec 24 needs 2,477."
-                          how: "The baskets that the shelf and every truck on the road build, less the baskets they build without the 2,960 units of this lot. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
-                          explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                          how: "The baskets that the shelf and every truck on the road build, less the baskets they build without the 2,960 units of this lot. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders. The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it."
+                          explain: { steps: [ "$80,300 of stock at purchase price: the 18,894 units of Butter Sugar Cookies in 5 older lots that expire before they could reach a store." ], baskets: [], parts: [], trucks: [] }
                           protects: "Packing it first keeps its 2,960 units from being lost: after Dec 21 the lot is less than 3 weeks from its date and can no longer reach a store in time."
-                    todoOrder: "Safety lines first (expired stock on the shelves, a damp dock): they carry no revenue figure and no sum outranks them. Then the lines by the revenue that depends on them, largest first."
+                          stock: { value: 80299.5, currency: USD, units: 18894, unpricedUnits: 0, display: "$80,300 of stock", summary: "$80,300 of stock at purchase price: the 18,894 units of Butter Sugar Cookies in 5 older lots that expire before they could reach a store.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART003, itemName: "Butter Sugar Cookies (12 ct)", units: 18894, unitCost: 4.25, value: 80299.5 } ] }
+                    todoOrder: "Safety lines first (expired stock on the shelves, a damp dock): they are about the goods themselves and carry the value of that stock at purchase price, not revenue, and no sum outranks them. Then the lines by the revenue of baskets that depends on them, largest first."
                     calls: { open: 0 }
                     revenueByBasket:
                       - { productId: PROD007, name: Winter Wonderland Grand Basket, revenue: 79641, currency: USD }
@@ -466,15 +469,16 @@ paths:
                         value: 51
                         unit: count
                         display: "51 / 120"
-                        note: "61,189 units can't ship"
+                        note: "61,189 units can't ship, $317,034 of stock"
                         status: watching
                         target: lots
                         source: sco-kpi
                         kpi: InventoryExpiringSoon
                         total: 120
+                        stock: { value: 317033.5, currency: USD, units: 61189, unpricedUnits: 0, display: "$317,034 of stock", summary: "$317,034 of stock at purchase price: the 61,189 units in lots that can no longer ship.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART003, itemName: "Butter Sugar Cookies (12 ct)", units: 18894, unitCost: 4.25, value: 80299.5 }, { item: PART014, itemName: "Cranberry Granola Bars (6 ct)", units: 10742, unitCost: 3.5, value: 37597 }, { item: PART012, itemName: "Mixed Holiday Nuts (16 oz)", units: 3850, unitCost: 9, value: 34650 }, { item: PART007, itemName: "Milk Chocolate Truffles (12 ct)", units: 2880, unitCost: 8.5, value: 24480 }, { item: PART002, itemName: "Peppermint Bark (8 oz)", units: 3889, unitCost: 6, value: 23334 }, { item: PART006, itemName: Shortbread Tin, units: 2849, unitCost: 7.75, value: 22079.75 }, { item: PART015, itemName: "Chocolate Covered Pretzels (8 oz)", units: 3810, unitCost: 4.75, value: 18097.5 }, { item: PART013, itemName: Caramel Popcorn Tin, units: 2420, unitCost: 6.5, value: 15730 }, { item: PART010, itemName: "Roasted Cinnamon Almonds (8 oz)", units: 2700, unitCost: 5.5, value: 14850 }, { item: PART009, itemName: "Hot Cocoa Mix (6 pk)", units: 3760, unitCost: 3.75, value: 14100 }, { item: PART005, itemName: Gingerbread House Kit, units: 1116, unitCost: 12, value: 13392 }, { item: PART011, itemName: "Honey Roasted Cashews (8 oz)", units: 1659, unitCost: 6.25, value: 10368.75 }, { item: PART016, itemName: "Gift Basket & Wrap Set", units: 2290, unitCost: 3, value: 6870 }, { item: PART008, itemName: Dark Chocolate Santas, units: 240, unitCost: 3.25, value: 780 }, { item: PART004, itemName: "Gingerbread Cookies (10 ct)", units: 90, unitCost: 4.5, value: 405 } ] }
                         how:
                           kind: share
-                          formula: "Lots of the warehouse that are not expired yet but expire within the ship window of 21 days, too soon to reach a store, out of all lots of the warehouse."
+                          formula: "Lots of the warehouse that are not expired yet but expire within the ship window of 21 days, too soon to reach a store, out of all lots of the warehouse. $317,034 of stock at purchase price: the 61,189 units in lots that can no longer ship."
                           numerator: { label: lots that expire within 21 days, value: 51 }
                           denominator: { label: "lots of the warehouse, whatever their state", value: 120 }
                           pct: 42.5
@@ -586,13 +590,14 @@ paths:
                         impact:
                           kind: safety
                           currency: USD
-                          display: Safety first
-                          summary: "No basket figure: expired lots are already left out of every count, so pulling them changes no basket."
+                          display: "Safety first, $24,601 of stock"
+                          summary: "$24,601 of stock at purchase price: 5,091 expired units in 8 lots still on the shelves. No basket figure: expired lots are already left out of every count, so pulling them changes no basket."
                           baskets: null
                           revenue: null
-                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure."
+                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure. The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it."
                           explain: { steps: [], baskets: [], parts: [], trucks: [] }
                           protects: "It keeps 5,091 expired units in 8 lots out of the boxes that go to the stores."
+                          stock: { value: 24600.5, currency: USD, units: 5091, unpricedUnits: 0, display: "$24,601 of stock", summary: "$24,601 of stock at purchase price: 5,091 expired units in 8 lots still on the shelves.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART013, itemName: Caramel Popcorn Tin, units: 1815, unitCost: 6.5, value: 11797.5 }, { item: PART016, itemName: "Gift Basket & Wrap Set", units: 1766, unitCost: 3, value: 5298 }, { item: PART007, itemName: "Milk Chocolate Truffles (12 ct)", units: 340, unitCost: 8.5, value: 2890 }, { item: PART004, itemName: "Gingerbread Cookies (10 ct)", units: 320, unitCost: 4.5, value: 1440 }, { item: PART008, itemName: Dark Chocolate Santas, units: 350, unitCost: 3.25, value: 1137.5 }, { item: PART015, itemName: "Chocolate Covered Pretzels (8 oz)", units: 230, unitCost: 4.75, value: 1092.5 }, { item: PART014, itemName: "Cranberry Granola Bars (6 ct)", units: 270, unitCost: 3.5, value: 945 } ] }
                       - rank: 2
                         title: Clear the loading dock by Sunday evening
                         why: "Humidity forecast 86% Monday and 89% Tuesday. 34,276 units of soft goods go stale first, Butter Sugar Cookies most of all."
@@ -602,13 +607,14 @@ paths:
                         impact:
                           kind: safety
                           currency: USD
-                          display: Safety first
-                          summary: "No honest basket figure: the desk knows the 34,276 units of soft goods in the warehouse, not which of them stand on the dock."
+                          display: "Safety first, $164,965 of stock"
+                          summary: "$164,965 of stock at purchase price: the 34,276 units of soft goods in the warehouse, the most the damp air can touch. No honest basket figure: the desk does not know which of them stand on the dock."
                           baskets: null
                           revenue: null
-                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure."
+                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure. The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it."
                           explain: { steps: [], baskets: [], parts: [], trucks: [] }
                           protects: Clearing the dock keeps soft goods out of the damp air on the 2 damp days of the forecast.
+                          stock: { value: 164965.25, currency: USD, units: 34276, unpricedUnits: 0, display: "$164,965 of stock", summary: "$164,965 of stock at purchase price: the 34,276 units of soft goods in the warehouse, the most the damp air can touch.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART003, itemName: "Butter Sugar Cookies (12 ct)", units: 28294, unitCost: 4.25, value: 120249.5 }, { item: PART006, itemName: Shortbread Tin, units: 5519, unitCost: 7.75, value: 42772.25 }, { item: PART004, itemName: "Gingerbread Cookies (10 ct)", units: 393, unitCost: 4.5, value: 1768.5 }, { item: PART001, itemName: "Candy Canes (12 ct)", units: 70, unitCost: 2.5, value: 175 } ] }
                       - rank: 3
                         title: "Order 1,969 more Dark Chocolate Santas today"
                         why: "Office Party Sharing Tray and Chocolate Deluxe need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278."
@@ -665,12 +671,13 @@ paths:
                           baskets: 0
                           revenue: 0
                           currency: USD
-                          display: No baskets at stake
+                          display: "No baskets at stake; $80,300 of stock"
                           summary: "No basket depends on this lot: without it the shelf and the trucks on the road still give 12,256 Butter Sugar Cookies, and the plan to Dec 24 needs 2,477."
-                          how: "The baskets that the shelf and every truck on the road build, less the baskets they build without the 2,960 units of this lot. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
-                          explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                          how: "The baskets that the shelf and every truck on the road build, less the baskets they build without the 2,960 units of this lot. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders. The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it."
+                          explain: { steps: [ "$80,300 of stock at purchase price: the 18,894 units of Butter Sugar Cookies in 5 older lots that expire before they could reach a store." ], baskets: [], parts: [], trucks: [] }
                           protects: "Packing it first keeps its 2,960 units from being lost: after Dec 21 the lot is less than 3 weeks from its date and can no longer reach a store in time."
-                    todoOrder: "Safety lines first (expired stock on the shelves, a damp dock): they carry no revenue figure and no sum outranks them. Then the lines by the revenue that depends on them, largest first."
+                          stock: { value: 80299.5, currency: USD, units: 18894, unpricedUnits: 0, display: "$80,300 of stock", summary: "$80,300 of stock at purchase price: the 18,894 units of Butter Sugar Cookies in 5 older lots that expire before they could reach a store.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART003, itemName: "Butter Sugar Cookies (12 ct)", units: 18894, unitCost: 4.25, value: 80299.5 } ] }
+                    todoOrder: "Safety lines first (expired stock on the shelves, a damp dock): they are about the goods themselves and carry the value of that stock at purchase price, not revenue, and no sum outranks them. Then the lines by the revenue of baskets that depends on them, largest first."
                     calls: { open: 0 }
                     revenueByBasket:
                       - { productId: PROD007, name: Winter Wonderland Grand Basket, revenue: 79641, currency: USD }
@@ -711,7 +718,7 @@ paths:
                             parts: [ { item: PART008, itemName: Dark Chocolate Santas, needed: 4247, onShelf: 380, onRoad: 1898, units: 450, baskets: 126 } ]
                             trucks:
                               - { shipmentId: 7754ad7c-dda7-4931-b9c2-82673d2e8f26, supplierId: SUP-0003, supplierName: Cocoa Ridge Chocolatiers, committedDeliveryDate: "2026-12-09", item: PART008, itemName: Dark Chocolate Santas, quantity: 450, pastDue: true, lateChancePct: null }
-                    todoOrder: "Safety lines first (expired stock on the shelves, a damp dock): they carry no revenue figure and no sum outranks them. Then the lines by the revenue that depends on them, largest first."
+                    todoOrder: "Safety lines first (expired stock on the shelves, a damp dock): they are about the goods themselves and carry the value of that stock at purchase price, not revenue, and no sum outranks them. Then the lines by the revenue of baskets that depends on them, largest first."
                     calls: { open: 2 }
                     revenueByBasket: []
 
@@ -3833,8 +3840,8 @@ paths:
                         at: "2026-12-14T14:04:42Z"
                         by: "sam"
                         what: "Write off 10 expired lots: 7,691 units"
-                        why: "It keeps 7,691 expired units in 10 lots out of the boxes that go to the stores. The oldest expired 23 days ago. No basket figure: expired lots are already left out of every count, so pulling them changes no basket. Expired lots are never written off without a person."
-                        impact: { currency: "USD", display: "Safety first", baskets: null, revenue: null }
+                        why: "It keeps 7,691 expired units in 10 lots out of the boxes that go to the stores. The oldest expired 23 days ago. $34,521 of stock at purchase price: 7,691 expired units in 10 lots still on the shelves. No basket figure: expired lots are already left out of every count, so pulling them changes no basket. Expired lots are never written off without a person."
+                        impact: { currency: "USD", display: "Safety first, $34,521 of stock", baskets: null, revenue: null }
                         result: null
                         decidedBy: null
                         decidedAt: null
@@ -3996,7 +4003,7 @@ paths:
                         by: "preview"
                         what: "Write off 19 expired lots: 18,282 units"
                         why: "It keeps 18,282 expired units in 19 lots out of the boxes that go to the stores. The oldest expired 25 days ago. No basket figure: expired lots are already left out of every count, so pulling them changes no basket. Expired lots are never written off without a person."
-                        impact: { currency: "USD", display: "Safety first", baskets: null, revenue: null }
+                        impact: { currency: "USD", display: "Safety first, $34,521 of stock", baskets: null, revenue: null }
                         result: null
                         decidedBy: null
                         decidedAt: null
@@ -4120,8 +4127,8 @@ paths:
                         at: "2026-12-14T14:04:42Z"
                         by: "sam"
                         what: "Write off 10 expired lots: 7,691 units"
-                        why: "It keeps 7,691 expired units in 10 lots out of the boxes that go to the stores. The oldest expired 23 days ago. No basket figure: expired lots are already left out of every count, so pulling them changes no basket. Expired lots are never written off without a person."
-                        impact: { currency: "USD", display: "Safety first", baskets: null, revenue: null }
+                        why: "It keeps 7,691 expired units in 10 lots out of the boxes that go to the stores. The oldest expired 23 days ago. $34,521 of stock at purchase price: 7,691 expired units in 10 lots still on the shelves. No basket figure: expired lots are already left out of every count, so pulling them changes no basket. Expired lots are never written off without a person."
+                        impact: { currency: "USD", display: "Safety first, $34,521 of stock", baskets: null, revenue: null }
                         result: null
                         decidedBy: null
                         decidedAt: null
@@ -5707,13 +5714,14 @@ paths:
                         impact:
                           kind: safety
                           currency: USD
-                          display: Safety first
-                          summary: "No honest basket figure: the desk knows the 34,276 units of soft goods in the warehouse, not which of them stand on the dock."
+                          display: "Safety first, $164,965 of stock"
+                          summary: "$164,965 of stock at purchase price: the 34,276 units of soft goods in the warehouse, the most the damp air can touch. No honest basket figure: the desk does not know which of them stand on the dock."
                           baskets: null
                           revenue: null
-                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure."
+                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure. The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it."
                           explain: { steps: [], baskets: [], parts: [], trucks: [] }
                           protects: Clearing the dock keeps soft goods out of the damp air on the 2 damp days of the forecast.
+                          stock: { value: 164965.25, currency: USD, units: 34276, unpricedUnits: 0, display: "$164,965 of stock", summary: "$164,965 of stock at purchase price: the 34,276 units of soft goods in the warehouse, the most the damp air can touch.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART003, itemName: "Butter Sugar Cookies (12 ct)", units: 28294, unitCost: 4.25, value: 120249.5 }, { item: PART006, itemName: Shortbread Tin, units: 5519, unitCost: 7.75, value: 42772.25 }, { item: PART004, itemName: "Gingerbread Cookies (10 ct)", units: 393, unitCost: 4.5, value: 1768.5 }, { item: PART001, itemName: "Candy Canes (12 ct)", units: 70, unitCost: 2.5, value: 175 } ] }
                         read: false
                         readAt: null
                         noLongerTrue: null
@@ -5746,7 +5754,7 @@ paths:
                         kind: lot.tooClose
                         severity: low
                         title: "LOT-007-004 can no longer ship: 2,900 Milk Chocolate Truffles, good until Jan 1"
-                        text: "Since Dec 12 the lot is fewer than 21 days from its date, Jan 1, and cannot reach a store in time. No basket of the plan to Dec 24 is lost with LOT-007-004: its 2,900 units would add none. Pack Milk Chocolate Truffles from LOT-007-005."
+                        text: "Since Dec 12 the lot is fewer than 21 days from its date, Jan 1, and cannot reach a store in time. No basket of the plan to Dec 24 is lost with LOT-007-004: its 2,900 units would add none. Its units cost $24,650 to buy. Pack Milk Chocolate Truffles from LOT-007-005."
                         target: lots
                         params: { item: PART007 }
                         impact:
@@ -5754,10 +5762,11 @@ paths:
                           baskets: 0
                           revenue: 0
                           currency: USD
-                          display: No baskets lost
+                          display: "No baskets lost; $24,650 of stock"
                           summary: "No basket of the plan to Dec 24 is lost with LOT-007-004: its 2,900 units would add none."
-                          how: "The baskets that the shelf, every truck on the road and the units of this lot would build, less the baskets the shelf and the trucks build without them. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
-                          explain: { steps: [], baskets: [], parts: [], trucks: [] }
+                          how: "The baskets that the shelf, every truck on the road and the units of this lot would build, less the baskets the shelf and the trucks build without them. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders. The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it."
+                          explain: { steps: [ "$24,650 of stock at purchase price: the 2,900 units of LOT-007-004, which can no longer ship." ], baskets: [], parts: [], trucks: [] }
+                          stock: { value: 24650, currency: USD, units: 2900, unpricedUnits: 0, display: "$24,650 of stock", summary: "$24,650 of stock at purchase price: the 2,900 units of LOT-007-004, which can no longer ship.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART007, itemName: "Milk Chocolate Truffles (12 ct)", units: 2900, unitCost: 8.5, value: 24650 } ] }
                         read: true
                         readAt: "2026-12-13T18:14:52Z"
                         noLongerTrue: null
@@ -5781,13 +5790,14 @@ paths:
                         impact:
                           kind: safety
                           currency: USD
-                          display: Safety first
-                          summary: "No honest basket figure: the desk knows the 34,276 units of soft goods in the warehouse, not which of them stand on the dock."
+                          display: "Safety first, $164,965 of stock"
+                          summary: "$164,965 of stock at purchase price: the 34,276 units of soft goods in the warehouse, the most the damp air can touch. No honest basket figure: the desk does not know which of them stand on the dock."
                           baskets: null
                           revenue: null
-                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure."
+                          how: "A safety line: it is about what goes into the boxes, not about how many. It stands above the lines with a revenue figure. The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it."
                           explain: { steps: [], baskets: [], parts: [], trucks: [] }
                           protects: Clearing the dock keeps soft goods out of the damp air on the 2 damp days of the forecast.
+                          stock: { value: 164965.25, currency: USD, units: 34276, unpricedUnits: 0, display: "$164,965 of stock", summary: "$164,965 of stock at purchase price: the 34,276 units of soft goods in the warehouse, the most the damp air can touch.", how: "The value of the stock is the units of every part times what a unit costs to buy: the value of its lines in the purchase orders divided by their units, as the portfolio prices an order. It is what the goods cost, not revenue of baskets, and is never added to it.", parts: [ { item: PART003, itemName: "Butter Sugar Cookies (12 ct)", units: 28294, unitCost: 4.25, value: 120249.5 }, { item: PART006, itemName: Shortbread Tin, units: 5519, unitCost: 7.75, value: 42772.25 }, { item: PART004, itemName: "Gingerbread Cookies (10 ct)", units: 393, unitCost: 4.5, value: 1768.5 }, { item: PART001, itemName: "Candy Canes (12 ct)", units: 70, unitCost: 2.5, value: 175 } ] }
                         read: true
                         readAt: null
                         noLongerTrue:
@@ -7313,11 +7323,17 @@ components:
         total: { type: number, description: Denominator when the coupon shows "value / total" }
         unit: { type: string, enum: [percent, count] }
         display: { type: string, description: Value formatted for the big number }
-        note: { type: string }
+        note: { type: string, description: "A few words under the figure. For `LOT` it names the units that cannot ship and what they cost to buy: \"61,189 units can't ship, $317,034 of stock\"" }
         status: { $ref: "#/components/schemas/Status" }
         target: { $ref: "#/components/schemas/Screen" }
         source: { $ref: "#/components/schemas/Source" }
         kpi: { type: string, description: Name of the SCO Business KPI behind the number, when there is one }
+        stock:
+          allOf: [ { $ref: "#/components/schemas/StockValue" } ]
+          description: >-
+            Only with `LOT`, when a lot is too close to ship: what the units of
+            those lots cost to buy, with the parts behind the value. The `note` and
+            the `formula` of `how` say the same in words.
         how:
           allOf: [ { $ref: "#/components/schemas/CouponHow" } ]
           description: >-
@@ -7326,6 +7342,38 @@ components:
             is all seven on the contest data; it is not in `required` because a
             coupon comes without it when its sources disagree, and because the
             examples `live`, `storm` and `ranked` of `/today` were taken before it.
+
+    StockValue:
+      type: object
+      description: >-
+        What goods cost to buy: the units of every part times the purchase price of
+        a unit, which is the value of the lines of the part in the purchase orders
+        divided by their units (`SC_Data.PurchaseOrderLine`), the same price the
+        portfolio of `GET /portfolio` gives an order. A figure of its own: never
+        revenue of baskets and never added to it. A part that no purchase order
+        prices adds no value: its units are in `unpricedUnits`, its row in `parts`
+        has no `unitCost` and no `value`, and `summary` says so.
+      required: [value, currency, units, unpricedUnits, display, summary, how, parts]
+      properties:
+        value: { type: number, description: "The value at purchase price, to the cent; 0 when no part of it has a price", example: 24600.5 }
+        currency: { type: string, example: USD }
+        units: { type: integer, description: "The units it is about, priced or not", example: 5091 }
+        unpricedUnits: { type: integer, description: "Those of them that belong to parts without a purchase price and count for no value", example: 0 }
+        display: { type: string, description: "The figure in a few words; \"No purchase price\" when the value is 0", example: "$24,601 of stock" }
+        summary: { type: string, description: "One or two sentences: the value, the goods, and the parts that have no price", example: "$24,601 of stock at purchase price: 5,091 expired units in 8 lots still on the shelves." }
+        how: { type: string, description: How the value is counted }
+        parts:
+          type: array
+          description: "The parts behind the value, the largest value first, the parts without a price last; their values add up to `value` and their units to `units`"
+          items:
+            type: object
+            required: [item, itemName, units, unitCost, value]
+            properties:
+              item: { type: string, description: "The part, as in `GET /lots?item=`" }
+              itemName: { type: string }
+              units: { type: integer }
+              unitCost: { type: number, nullable: true, description: "What a unit costs in the purchase orders; null when no purchase order prices the part" }
+              value: { type: number, nullable: true, description: "`units` times `unitCost`; null without a price" }
 
     CouponHow:
       type: object
@@ -7415,7 +7463,10 @@ components:
         What depends on a to-do line, or what a late truck costs: gift baskets of the
         plan to the horizon and their revenue, counted from the demand plan, the
         recipes, the shelf and the trucks on the road. `display`, `summary`, `how` and
-        `explain` say it in words and show the rows behind the figure.
+        `explain` say it in words and show the rows behind the figure. A line that
+        is about goods themselves (expired lots, soft goods in damp air, lots that
+        can no longer ship) has a second figure in `stock`: what those goods cost
+        to buy. It is never part of `revenue`.
       required: [kind, baskets, revenue, currency, display, summary, how, explain]
       properties:
         kind:
@@ -7424,14 +7475,25 @@ components:
           description: >-
             `revenue`: counted, `baskets` and `revenue` are numbers (0 when nothing
             depends on it). `safety`: a line about what goes into the boxes (expired
-            stock, a damp dock), with no honest basket figure. `none`: the data has no
-            basket with a recipe to count.
+            stock, a damp dock), with no honest basket figure; its figure is `stock`.
+            `none`: the data has no basket with a recipe to count.
         baskets: { type: integer, nullable: true, description: "Gift baskets of the plan that depend on it. Null when kind is safety or none" }
         revenue: { type: number, nullable: true, description: "Those baskets at their average price in the store orders. Null when kind is safety or none" }
         currency: { type: string, example: USD }
-        display: { type: string, description: "The figure in a few words, for the line itself", example: "553 baskets, $31,609" }
-        summary: { type: string, description: One sentence on what the figure means for this line }
-        how: { type: string, description: How the figure is counted }
+        display: { type: string, description: "The figure in a few words, for the line itself. With `stock` the value of the stock stands after it: \"Safety first, $24,601 of stock\", \"No baskets at stake; $80,300 of stock\"", example: "553 baskets, $31,609" }
+        summary: { type: string, description: "What the figure means for this line, in a sentence. On a safety line with `stock` it opens with the summary of the stock" }
+        how: { type: string, description: "How the figure is counted. With `stock` it ends with how the stock is valued" }
+        stock:
+          allOf: [ { $ref: "#/components/schemas/StockValue" } ]
+          description: >-
+            The value of the goods the line is about, at purchase price; absent when
+            the line is not about goods of its own (a call, an order) or there are
+            no units to value. "Pull N expired lots": the expired units still on the
+            shelves. "Clear the loading dock": all the soft goods of the warehouse
+            that the line names, the most the damp air can touch. "Pack X from
+            LOT-...": the older lots of the part that expire before they could reach
+            a store, the units the `why` names. An alert `lot.tooClose`: the units of
+            the lot. The order of the to-do list does not look at it.
         protects: { type: string, description: "For a line without baskets at stake: what doing it protects instead (units kept out of the boxes or from being lost)" }
         late:
           type: object
@@ -8624,7 +8686,7 @@ components:
           required: [currency, display, baskets, revenue]
           properties:
             currency: { type: string }
-            display: { type: string, description: "Ready to show: \"67 baskets, $3,814\", \"Safety first\", \"No basket waits for it\"" }
+            display: { type: string, description: "Ready to show: \"67 baskets, $3,814\", \"Safety first, $34,521 of stock\" (a write-off: what the expired units cost to buy), \"No basket waits for it\"" }
             baskets: { type: integer, nullable: true }
             revenue: { type: number, nullable: true }
         result: { type: string, nullable: true, description: What came of it, in a sentence; null while it waits }

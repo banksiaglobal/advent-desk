@@ -174,6 +174,12 @@ Method TestTooClose()
             do ##class(AdventDesk.Core.Impact).Prices(.price)
             do ##class(AdventDesk.Core.Impact).Order(.board, item, found.quantity, .price, .worth)
             do $$$AssertEquals(alert.impact.baskets_"|"_alert.impact.revenue, worth("baskets")_"|"_worth("revenue"), "its figure is what as many more units would build: "_alert.impact.summary)
+            // And what the lot cost to buy, a figure of its own next to the baskets
+            do ##class(AdventDesk.Core.Impact).Costs(.cost)
+            if $data(cost($zconvert(item, "U")), each) {
+                do $$$AssertEquals(alert.impact.stock.units_"|"_alert.impact.stock.value, found.quantity_"|"_(+$fnumber(found.quantity * each, "", 2)), "with the units of the lot at their purchase price: "_alert.impact.stock.summary)
+                do $$$AssertTrue((alert.impact.display [ alert.impact.stock.display) && (alert.text [ ("Its units cost "_##class(AdventDesk.API.Impact).Money(alert.impact.stock.value)_" to buy.")), "which the figure and the text of the alert name: "_alert.impact.display)
+            }
         } else {
             do $$$AssertEquals(alert.severity, "low", "low: the plan has no basket that needs the part")
         }

@@ -259,11 +259,98 @@ Method TestWords()
     set board("part", "P", "onShelf") = 20
 
     set impact = ##class(AdventDesk.API.Impact).Expired({"lotCount": 2, "totalQuantity": 1500})
-    do $$$AssertEquals(impact.kind_" "_impact.%GetTypeOf("baskets")_" "_impact.%GetTypeOf("revenue")_" "_impact.display, "safety null null Safety first", "expired stock: no figure, a safety line")
+    do $$$AssertEquals(impact.kind_" "_impact.%GetTypeOf("baskets")_" "_impact.%GetTypeOf("revenue")_" "_impact.display, "safety null null Safety first", "expired stock: no basket figure, a safety line")
     do $$$AssertEquals(impact.protects, "It keeps 1,500 expired units in 2 lots out of the boxes that go to the stores.", "and what it protects")
+    do $$$AssertEquals(impact.%GetTypeOf("stock"), "unassigned", "without the lots there are no goods to value")
     set impact = ##class(AdventDesk.API.Impact).Dock({"daysAbove": 1, "softGoods": [{"quantity": 700}, {"quantity": 300}]})
-    do $$$AssertEquals(impact.kind_" "_impact.%GetTypeOf("baskets"), "safety null", "the dock: no figure either")
+    do $$$AssertEquals(impact.kind_" "_impact.%GetTypeOf("baskets"), "safety null", "the dock: no basket figure either")
     do $$$AssertEquals(impact.summary, "No honest basket figure: the desk knows the 1,000 units of soft goods in the warehouse, not which of them stand on the dock.", "and the reason")
+}
+
+/// The value of the goods a line is about: units times the purchase price of the
+/// part, a figure of its own next to the baskets
+Method TestStock()
+{
+    // P costs 2.50 a unit and Q 4, R has no purchase price
+    set cost("P") = 2.5, cost("Q") = 4
+    set goods("P") = 100, goods("P", "name") = "Part P (12 ct)", goods("q") = 10, goods("q", "name") = "Part Q"
+    set stock = ##class(AdventDesk.API.Impact).Stock(.goods, "110 units on the shelf", .cost)
+    do $$$AssertEquals(stock.value_" "_stock.currency_" "_stock.units_" "_stock.unpricedUnits, "290 USD 110 0", "100 at 2.50 and 10 at 4")
+    do $$$AssertEquals(stock.display_"|"_stock.summary, "$290 of stock|$290 of stock at purchase price: 110 units on the shelf.", "in a few words and in a sentence")
+    do $$$AssertEquals(stock.how, ##class(AdventDesk.API.Impact).#STOCKRULE, "and how it is counted")
+    set row = stock.parts.%Get(0)
+    do $$$AssertEquals(stock.parts.%Size()_" "_row.item_" "_row.itemName_" "_row.units_" "_row.unitCost_" "_row.value, "2 P Part P (12 ct) 100 2.5 250", "the parts behind it, the largest value first")
+    set (sum, units) = 0
+    set iterator = stock.parts.%GetIterator()
+    while iterator.%GetNext(.index, .row) {
+        set sum = sum + row.value, units = units + row.units
+    }
+    do $$$AssertEquals(sum_" "_units, stock.value_" "_stock.units, "the parts add up to the figure")
+
+    // A part that no purchase order prices adds no value, and the figure says so
+    set goods("R") = 7, goods("R", "name") = "Part R (8 oz)"
+    set stock = ##class(AdventDesk.API.Impact).Stock(.goods, "117 units on the shelf", .cost)
+    do $$$AssertEquals(stock.value_" "_stock.units_" "_stock.unpricedUnits, "290 117 7", "the value stays, the units are counted")
+    do $$$AssertEquals(stock.summary, "$290 of stock at purchase price: 117 units on the shelf. No purchase order gives a price to Part R: 7 units counted without value.", "said plainly")
+    set row = stock.parts.%Get(2)
+    do $$$AssertEquals(row.item_" "_row.units_" "_row.%GetTypeOf("unitCost")_" "_row.%GetTypeOf("value"), "R 7 null null", "the part without a price is last, with no value")
+    kill only
+    set only("R") = 7, only("R", "name") = "Part R (8 oz)"
+    set stock = ##class(AdventDesk.API.Impact).Stock(.only, "the 7 units of LOT-R-001", .cost)
+    do $$$AssertEquals(stock.value_"|"_stock.display_"|"_stock.summary, "0|No purchase price|No value at purchase price for the 7 units of LOT-R-001. No purchase order gives a price to Part R: 7 units counted without value.", "nothing priced: no value, and why")
+    kill none
+    set none("P") = 0
+    do $$$AssertEquals(##class(AdventDesk.API.Impact).Stock(.none, "nothing", .cost), "", "no goods, no figure")
+
+    // The lines that are about goods carry it, never in the revenue of baskets
+    set writeoff = {"lotCount": 2, "totalQuantity": 110, "lots": [{"item": "P", "itemName": "Part P (12 ct)", "quantity": 60}, {"item": "P", "itemName": "Part P (12 ct)", "quantity": 40}, {"item": "q", "itemName": "Part Q", "quantity": 10}]}
+    set impact = ##class(AdventDesk.API.Impact).Expired(writeoff, .cost)
+    do $$$AssertEquals(impact.kind_" "_impact.%GetTypeOf("baskets")_" "_impact.%GetTypeOf("revenue")_" "_impact.display, "safety null null Safety first, $290 of stock", "expired lots: still a safety line without revenue, with the value of the stock")
+    do $$$AssertEquals(impact.summary, "$290 of stock at purchase price: 110 expired units in 2 lots still on the shelves. No basket figure: expired lots are already left out of every count, so pulling them changes no basket.", "the summary opens with it")
+    do $$$AssertEquals(impact.stock.value_" "_impact.stock.units_" "_impact.stock.parts.%Size(), "290 110 2", "and the figure has its parts, a part once")
+    do $$$AssertTrue(impact.how [ "not revenue of baskets, and is never added to it", "how says what the value is and is not: "_impact.how)
+
+    set impact = ##class(AdventDesk.API.Impact).Dock({"daysAbove": 2, "softGoods": [{"item": "P", "itemName": "Part P (12 ct)", "quantity": 100}, {"item": "R", "itemName": "Part R (8 oz)", "quantity": 7}]}, .cost)
+    do $$$AssertEquals(impact.kind_" "_impact.display, "safety Safety first, $250 of stock", "the dock: the soft goods the line names")
+    do $$$AssertEquals(impact.summary, "$250 of stock at purchase price: the 107 units of soft goods in the warehouse, the most the damp air can touch. No purchase order gives a price to Part R: 7 units counted without value. No honest basket figure: the desk does not know which of them stand on the dock.", "all of them, as the most that can be touched, and the part without a price")
+
+    // "Pack X from LOT-...": the baskets of the lot to pack, and the value of the older lots that can no longer ship
+    do ..Small(.board, .lines, .price)
+    merge ctx("price") = price, ctx("line") = lines, ctx("cost") = cost
+    set ctx("by") = "Dec 24", ctx("costCurrency") = "USD"
+    set lot = {"lotCode": "LOT-P-001", "quantity": 6, "expirationDate": ($zdate(..T() + 2 + ##class(AdventDesk.Config).ShipWindowDays(), 3))}
+    set impact = ##class(AdventDesk.API.Impact).Lot(.board, .ctx, "P", "Part P (12 ct)", lot, 30, 2)
+    do $$$AssertEquals(impact.kind_" "_impact.baskets_" "_impact.revenue_" "_impact.display, "revenue 3 50 3 baskets, $50; $75 of stock", "the basket figure and its revenue stay, the stock stands after them")
+    do $$$AssertEquals(impact.explain.steps.%Get(impact.explain.steps.%Size() - 1), "$75 of stock at purchase price: the 30 units of Part P in 2 older lots that expire before they could reach a store.", "and is a step of the explanation")
+    do $$$AssertEquals(impact.stock.value_" "_impact.stock.parts.%Get(0).unitCost, "75 2.5", "with its part")
+    set impact = ##class(AdventDesk.API.Impact).Lot(.board, .ctx, "P", "Part P (12 ct)", lot)
+    do $$$AssertEquals(impact.display_" "_impact.%GetTypeOf("stock"), "3 baskets, $50 unassigned", "no older lots, no second figure")
+
+    // A safety line with the larger value still follows the order of the list: status, not money
+    set todos = [
+        {"title": "order", "status": "warning", "impact": {"kind": "revenue", "baskets": 1, "revenue": 999999}},
+        {"title": "dock", "status": "watching", "impact": {"kind": "safety", "stock": {"value": 5000}}},
+        {"title": "expired", "status": "warning", "impact": {"kind": "safety", "stock": {"value": 10}}}
+    ]
+    set sorted = ##class(AdventDesk.API.Impact).Sort(todos)
+    do $$$AssertEquals(sorted.%Get(0).title_","_sorted.%Get(1).title_","_sorted.%Get(2).title, "expired,dock,order", "the order of the list is what it was: safety first, by status")
+
+    // One source of the purchase price: the portfolio prices an order with the same cost
+    do ##class(AdventDesk.Core.Impact).Costs(.read, .currency)
+    do ##class(AdventDesk.Portfolio.Plan).Read(.p, 0)
+    set same = 1, part = ""
+    for {
+        set part = $order(read(part), 1, each)
+        quit:part=""
+        if $get(p("cost", part)) '= each set same = 0
+    }
+    set part = ""
+    for {
+        set part = $order(p("cost", part))
+        quit:part=""
+        if '$data(read(part)) set same = 0
+    }
+    do $$$AssertTrue(same, "the cost of a part is read in one place for the portfolio and for the stock")
 
     set option = ##class(AdventDesk.API.Impact).Delay(.board, .ctx, "T2", 1)
     do $$$AssertEquals(option.days_" "_option.arrival_" "_option.arrivesInTime_" "_option.label, "1 2026-12-23 1 1 day late", "a truck a day late")
@@ -335,6 +422,19 @@ Method TestToday()
         if (todo.target = "writeoff") || (todo.target = "humidity") {
             if impact.kind '= "safety" set wrong = wrong + 1, why(todo.title) = "not a safety line"
         }
+        // The value of the goods a line is about: its parts add up to it, the line shows it
+        if $isobject(impact.stock) {
+            set (value, units) = 0
+            set rows = impact.stock.parts.%GetIterator()
+            while rows.%GetNext(.i, .row) {
+                set value = value + row.value, units = units + row.units
+            }
+            if (value '= impact.stock.value) || (units '= impact.stock.units) set wrong = wrong + 1, why(todo.title) = "the parts of the stock give "_value_" for "_units_" units, the figure says "_impact.stock.value_" for "_impact.stock.units
+            if (impact.stock.value > 0) && (impact.display '[ impact.stock.display) set wrong = wrong + 1, why(todo.title) = "the value of the stock is not in the figure of the line"
+            if (impact.stock.summary = "") || (impact.stock.how = "") set wrong = wrong + 1, why(todo.title) = "a value of stock without its words"
+        } elseif (todo.target = "writeoff") || (todo.target = "lots") {
+            set wrong = wrong + 1, why(todo.title) = "a line about goods that does not say what they cost"
+        }
     }
     set title = ""
     for {
@@ -343,6 +443,19 @@ Method TestToday()
         do $$$LogMessage(title_": "_text)
     }
     do $$$AssertEquals(wrong, 0, "every line of the to-do list has its value, its words and its place")
+
+    // The coupon of the lots that can no longer ship names what their units cost to buy
+    set coupon = ""
+    set iterator = today.coupons.%GetIterator()
+    while iterator.%GetNext(.index, .one) {
+        if one.code = "LOT" set coupon = one
+    }
+    if $isobject(coupon) && $isobject(coupon.stock) {
+        do $$$AssertTrue(coupon.note [ (##class(AdventDesk.API.Impact).Count(coupon.stock.units)_" units can't ship"), "the note of LOT counts the units of the stock: "_coupon.note)
+        if coupon.stock.value > 0 do $$$AssertTrue((coupon.note [ coupon.stock.display) && (coupon.how.formula [ coupon.stock.summary), "and names their value, also in how it was computed: "_coupon.note)
+    } elseif $isobject(coupon) {
+        do $$$AssertTrue(coupon.note [ "0 units can't ship", "no lot is too close, so there is no stock to value: "_coupon.note)
+    }
 
     // The call: counted here again from the board, without the trucks of that supplier
     set call = "", order = ""
@@ -424,7 +537,7 @@ Method TestToday()
     }
     do $$$AssertTrue(safetyFirst, "December 11: the expired lots and the dock stand first, as safety lines")
     do $$$AssertEquals($listtostring(titles, "; "), ..#SNAPSHOTTITLES, "then the order of the list")
-    do $$$AssertEquals($listtostring(figures, "; "), ..#SNAPSHOTFIGURES, "and what every line is worth")
+    do $$$AssertEquals($listtostring(figures, " | "), ..#SNAPSHOTFIGURES, "and what every line is worth")
     // 313 trays at 54.99 and 240 baskets at 59.99; 54 and 42 of them wait for North Pole Confections
     do $$$AssertEquals(order.impact.baskets_" "_order.impact.revenue, "553 31609.47", "ordering the Santas: 313 x 54.99 + 240 x 59.99")
     do $$$AssertEquals(call.impact.baskets_" "_call.impact.revenue, "96 5489.04", "the call: 54 x 54.99 + 42 x 59.99")
@@ -559,7 +672,7 @@ ClassMethod Line(today As %DynamicObject, target As %String) As %DynamicObject
 /// The to-do list of the contest dataset on its own day, in order, after its safety lines
 Parameter SNAPSHOTTITLES = "Order 1,969 more Dark Chocolate Santas today; Call North Pole Confections; Pack Butter Sugar Cookies from LOT-003-006";
 
-Parameter SNAPSHOTFIGURES = "553 baskets, $31,609; 96 baskets, $5,489; No baskets at stake";
+Parameter SNAPSHOTFIGURES = "553 baskets, $31,609 | 96 baskets, $5,489 | No baskets at stake; $80,300 of stock";
 
 /// GET /shipments/{id}/delay on the data: every truck on the road gets its four
 /// answers, and they agree with the count for its supplier

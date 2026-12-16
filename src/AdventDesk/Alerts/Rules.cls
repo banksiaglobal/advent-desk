@@ -217,8 +217,14 @@ ClassMethod TooClose(ByRef board, ByRef context, after As %Integer, upTo As %Int
             set date = ##class(AdventDesk.Core.Dates).ShortLabel(expH)
             set title = lot.lotCode_" can no longer ship: "_##class(AdventDesk.API.Impact).Count(units)_" "_name_", good until "_date
             set body = "Since "_##class(AdventDesk.Core.Dates).ShortLabel(from)_" the lot is fewer than "_window_" days from its date, "_date_", and cannot reach a store in time."
-            set impact = ..LotImpact(.board, .context, item, name, lot.lotCode, units)
+            // What the lot cost to buy: the figure of stock of the alert, and a sentence of its text
+            kill goods
+            set goods(item) = units, goods(item, "name") = itemName
+            merge cost = context("cost")
+            set stock = ##class(AdventDesk.API.Impact).Stock(.goods, "the "_##class(AdventDesk.API.Impact).Count(units)_" units of "_lot.lotCode_", which can no longer ship", .cost, $get(context("costCurrency")))
+            set impact = ..LotImpact(.board, .context, item, name, lot.lotCode, units, stock)
             if $isobject(impact) && (impact.summary '= "") set body = body_" "_impact.summary
+            if $isobject(stock) && (stock.value > 0) set body = body_" Its units cost "_##class(AdventDesk.API.Impact).Money(stock.value, stock.currency)_" to buy."
             set body = body_$select(next = "": " No other lot of "_name_" can ship now.", 1: " Pack "_name_" from "_next_".")
             set severity = $select($isobject(impact) && (impact.kind = "revenue") && (impact.baskets > 0): "medium", 1: "low")
             if ..Raise("lot.tooClose", severity, title, body, "lots", {"item": (item)}, impact, about) set raised = raised + 1
@@ -231,7 +237,9 @@ ClassMethod TooClose(ByRef board, ByRef context, after As %Integer, upTo As %Int
 /// build if they could still go out. The board counts only lots that can ship, so
 /// this is the figure of "order as many more" (AdventDesk.Core.Impact.Order), with
 /// the sentences of a lot. "" when the plan has no basket that needs the part.
-ClassMethod LotImpact(ByRef board, ByRef context, item As %String, name As %String, lotCode As %String, units As %Numeric) As %DynamicObject
+/// stock is what the units of the lot cost to buy (AdventDesk.API.Impact.Stock()),
+/// the second figure of the impact.
+ClassMethod LotImpact(ByRef board, ByRef context, item As %String, name As %String, lotCode As %String, units As %Numeric, stock As %DynamicObject = "") As %DynamicObject
 {
     if '$data(board("basket")) || '$data(board("part", item)) quit ""
     set impact = ##class(AdventDesk.API.Impact).Order(.board, .context, item, units)
@@ -243,7 +251,7 @@ ClassMethod LotImpact(ByRef board, ByRef context, item As %String, name As %Stri
         set impact.summary = "No basket of the plan to "_by_" is lost with "_lotCode_": its "_count_" units would add none."
     }
     set impact.how = "The baskets that the shelf, every truck on the road and the units of this lot would build, less the baskets the shelf and the trucks build without them. "_##class(AdventDesk.API.Impact).#RULE
-    quit impact
+    quit ##class(AdventDesk.API.Impact).WithStock(impact, stock)
 }
 
 /// The damp days of the forecast (the body of GET /humidity). A run of damp days
@@ -369,7 +377,8 @@ ClassMethod DampSpell(humidity As %DynamicObject, ByRef damp, first As %Integer,
     }
     if $isobject(most) set body = body_" "_##class(AdventDesk.API.Impact).Count(units)_" units of soft goods go stale first, "_##class(AdventDesk.API.Today).PlainName(most.itemName)_" most of all."
     set body = body_" Clear the loading dock "_$case(first - todayH, 0: "today", 1: "by this evening", : "by "_$zdate(first - 1, 12)_" evening")_"."
-    // The same line as "Clear the loading dock" on the Today screen: no basket figure
+    // The same line as "Clear the loading dock" on the Today screen: no basket
+    // figure, and what the soft goods cost to buy
     set impact = ##class(AdventDesk.API.Impact).Dock(humidity)
     set severity = $select((first - todayH) < 2: "high", 1: "medium")
     quit ..Raise("humidity.high", severity, title, body, "humidity", {}, impact, "humidity|"_##class(AdventDesk.Core.Dates).ToISO(first))
