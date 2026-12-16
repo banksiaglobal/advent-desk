@@ -1,4 +1,5 @@
-/// GET /today: the coupons, the to-do list and revenue by basket.
+/// GET /today: the coupons, the to-do list, the calls that are open and revenue
+/// by basket.
 /// Every line of the to-do list carries its `impact`, the gift baskets and the
 /// revenue that depend on it (AdventDesk.API.Impact), and the list is in the
 /// order of that value: see AdventDesk.API.Impact.Sort().
@@ -41,12 +42,18 @@ ClassMethod Body() As %DynamicObject
     do body.coupons.%Push(..IssueCoupon())
 
     do ##class(AdventDesk.API.Impact).Context(.baskets, .context)
+    // The calls the warehouse manager is asked to make (GET /tasks). While one is
+    // open the "Call" line of the list is the first of them, and not the supplier
+    // with the worst week: the list and the tasks name the same call
+    set open = ..OpenCalls(.baskets, .context, .call)
     set todos = []
-    for todo = ..PackTodo(.inventory, .baskets, .context), ..BasketTodo(.baskets, .context), ..WriteoffTodo(writeoff), ..SupplierTodo(suppliers, .baskets, .context), ..HumidityTodo(humidity) {
+    for todo = ..PackTodo(.inventory, .baskets, .context), ..BasketTodo(.baskets, .context), ..WriteoffTodo(writeoff), $select($isobject(call): call, 1: ..SupplierTodo(suppliers, .baskets, .context)), ..HumidityTodo(humidity) {
         if $isobject(todo) do todos.%Push(todo)
     }
     set body.todos = ##class(AdventDesk.API.Impact).Sort(todos)
     set body.todoOrder = ##class(AdventDesk.API.Impact).#ORDER
+    set body.calls = {}
+    do body.calls.%Set("open", open, "number")
 
     set body.revenueByBasket = ..Revenue(.source)
     // Where the revenue comes from, as `source` and `kpi` say it for a coupon
@@ -311,7 +318,8 @@ ClassMethod WriteoffTodo(writeoff As %DynamicObject) As %DynamicObject
     quit {"rank": 0, "title": ("Pull "_count_" expired lot"_$select(count = 1: "", 1: "s")_" off the shelves"), "why": (why), "status": "warning", "target": "writeoff", "params": {}, "impact": (##class(AdventDesk.API.Impact).Expired(writeoff))}
 }
 
-/// "Call X" for the supplier with the worst week
+/// "Call X" for the supplier with the worst week. The line of a day without an
+/// open task to call: with one, the line is OpenCalls().
 ClassMethod SupplierTodo(suppliers As %DynamicObject, ByRef baskets, ByRef context) As %DynamicObject
 {
     set worst = ""
@@ -327,6 +335,74 @@ ClassMethod SupplierTodo(suppliers As %DynamicObject, ByRef baskets, ByRef conte
     if (worst.%GetTypeOf("likelyLate") = "number") && (worst.likelyLate > worst.overdue) set why = why_", "_(worst.likelyLate - worst.overdue)_" more likely late"
     set why = why_"."
     quit {"rank": 0, "title": ("Call "_worst.name), "why": (why), "status": (worst.status), "target": "suppliers", "params": {"supplier": (worst.id)}, "impact": (##class(AdventDesk.API.Impact).Supplier(.baskets, .context, worst.id, worst.name))}
+}
+
+/// The open tasks to call a supplier about a truck: the call action of a scenario
+/// analysis of SCO (AdventDesk.Scenario.TruckCall) and the question of the desk
+/// that settled nothing (AdventDesk.Supplier.Desk). Returns how many are open.
+/// call is the to-do line of the one to make first, "" when none is open: the truck with the most
+/// revenue waiting for it, then with the most baskets, then a truck past its
+/// committed date before one that is not, then the oldest task. The figure is the
+/// count of the desk for that truck on the day of the answer, not the one the
+/// task was made with: a truck that has arrived since has nothing waiting for it.
+ClassMethod OpenCalls(ByRef baskets, ByRef context, Output call As %DynamicObject) As %Integer
+{
+    set call = "", open = 0
+    set todayH = ##class(AdventDesk.Config).TodayH()
+    do ##class(AdventDesk.Data.Scenario).WithTask(.ids)
+    for n = 1:1:+$get(ids) {
+        set run = ##class(AdventDesk.Data.Scenario).%OpenId(ids(n))
+        continue:'$isobject(run)||(run.taskId="")||(run.taskStatus'="open")
+        set open = open + 1
+        set name = ##class(AdventDesk.Core.Promises).SupplierName(run.supplierId)
+        set impact = ##class(AdventDesk.API.Impact).Truck(.baskets, .context, run.shipmentId, name)
+        set onTheRoad = ##class(AdventDesk.Core.Promises).Shipment(run.shipmentId, .info) && info("onTheRoad")
+        set committedH = $get(info("committedH"))
+        set pastDue = onTheRoad && (committedH '= "") && (committedH < todayH)
+        set sorted(-impact.revenue, -impact.baskets, 'pastDue, +run.%Id()) = $listbuild(onTheRoad, committedH)
+        set impacts(+run.%Id()) = impact
+    }
+    if open = 0 quit 0
+
+    set revenue = $order(sorted("")), count = $order(sorted(revenue, "")), notDue = $order(sorted(revenue, count, ""))
+    set id = $order(sorted(revenue, count, notDue, ""), 1, truck)
+    set run = ##class(AdventDesk.Data.Scenario).%OpenId(id), impact = impacts(id)
+    set $listbuild(onTheRoad, committedH) = truck
+    set name = ##class(AdventDesk.Core.Promises).SupplierName(run.supplierId)
+
+    // Which truck and when it is due, then why the call is asked for
+    set label = ##class(AdventDesk.Scenario.Desk).TruckLabel(committedH), days = committedH - todayH
+    set label = $zconvert($extract(label), "U")_$extract(label, 2, *)
+    set why = $select('onTheRoad: label_" is no longer on the road: answer the task to close it.",
+        committedH = "": "The truck has no committed date.",
+        days < 0: label_" is "_(-days)_" day"_$select(days = -1: "", 1: "s")_" past its committed date.",
+        days = 0: "The truck is due today.",
+        1: "The truck is due on "_##class(AdventDesk.Core.Dates).ShortLabel(committedH)_", in "_days_" day"_$select(days = 1: "", 1: "s")_".")
+    set why = why_" "_..CallReason(run, name)
+    if open > 1 set why = why_" "_(open - 1)_" more call"_$select(open = 2: " is", 1: "s are")_" open."
+
+    set params = {"supplier": (run.supplierId), "shipment": (run.shipmentId)}
+    do params.%Set("task", +run.taskId, "number")
+    set call = {"rank": 0, "title": ("Call "_name), "why": (why), "status": ($select(impact.baskets > 0: "warning", 1: "watching")), "target": "suppliers", "params": (params), "impact": (impact)}
+    quit open
+}
+
+/// Why a task to call was made, in a sentence: what the supplier said to the
+/// question of the desk, or that SCO asked for the call
+ClassMethod CallReason(run As AdventDesk.Data.Scenario, name As %String) As %String
+{
+    if run.kind '= "supplier-request" quit "The scenario analysis of SCO found baskets at stake if it is late and asked for the call."
+    set request = ##class(AdventDesk.Data.Request).%OpenId(+$piece(run.analysisId, ":", 2))
+    if '$isobject(request) quit "A question of the desk to "_name_" settled nothing."
+    set by = ##class(AdventDesk.Core.Dates).ShortLabel(##class(AdventDesk.Core.Dates).ToH(run.horizon))
+    set said = $case(request.reason,
+        "silent": name_" did not answer the question of the desk.",
+        "not-sent": "The question of the desk could not be sent to "_name_".",
+        "dont-know": name_" told the desk it does not know when the truck arrives.",
+        "not-coming": name_" told the desk the truck is not coming.",
+        "past-horizon": name_" told the desk it arrives on "_##class(AdventDesk.Core.Dates).ShortLabel(##class(AdventDesk.Core.Dates).ToH(request.promisedDate))_", after the plan to "_by_".",
+        : "A question of the desk to "_name_" settled nothing.")
+    quit said_$select(request.note = "": "", 1: " The supplier added: "_request.note)
 }
 
 /// The start of a "how it was computed" block of a coupon.

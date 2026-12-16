@@ -223,6 +223,8 @@ check "/today" 200 '"code":"SUP"' '"code":"EXP"' '"todos"' '"revenueByBasket"'
 # The price of a decision: every to-do line says what depends on it, and the list is
 # ordered by that, safety lines first
 check "/today" 200 '"impact":{"kind":"' '"display":"' '"explain":{"steps":[' '"todoOrder":"Safety lines first '
+# And how many calls the warehouse manager is asked to make: the open tasks of GET /tasks
+check "/today" 200 '"calls":{"open":'
 # What if a truck is late: the same count for one shipment on the road. It only reads.
 SHIPMENT="$(curl -s -u "$AUTH" "$BASE/shipments/inbound" | sed -n 's/.*"shipments":\[{"id":"\([^"]*\)".*/\1/p')"
 if [ -n "$SHIPMENT" ]; then
@@ -1117,6 +1119,10 @@ if [ -n "$SCENARIO_DONE" ]; then
       SUPPLIER_OF_RISK="$(curl -s -u "$AUTH" "$BASE/tasks" | grep -o "\"shipmentId\":\"$RISK\",\"supplierId\":\"[^\"]*\"" | sed 's/.*"supplierId":"\([^"]*\)"/\1/')"
       check "/tasks" 200 "{\"id\":$TASK,\"status\":\"open\",\"role\":\"Warehouse manager\",\"subject\":\"Call " " at stake\",\"message\":\"SCO counted what a late arrival of shipment $RISK costs the plan to " "\"issueId\":\"$SCENARIO_ISSUE\"" "\"baskets\":$RISK_BASKETS," '"outcomes":["on-time","new-date","not-coming","no-answer"],"outcome":null'
       check "/shipments/$RISK/delay" 200 "\"followUp\":\"task\",\"task\":{\"id\":$TASK,"
+      # With a task open the "Call" line of the to-do list is the call of a task: it
+      # names the truck and the task, not the supplier with the worst week
+      check "/today" 200 '"title":"Call ' '"target":"suppliers","params":{"supplier":"' '","task":'
+      [ "$(count_of "/today" '"calls":{"open":0}')" = "0" ] || { echo "FAIL /today: a task to call is open and calls.open is 0"; FAILED=1; }
       check "/suppliers/$SUPPLIER_OF_RISK/call-sheet" 200 "\"task\":{\"id\":$TASK,\"status\":\"open\""
       # SCO has the issue wait for the call action of the template, and the task is in its Workflow
       check "/api/SC/scdata/v1/issues/$SCENARIO_ISSUE" 200 '"status":"workflow action triggered"' '"resolutionNote":"Advent Desk plans for option '

@@ -275,6 +275,17 @@ Method TestWords()
     do $$$AssertEquals(option.label_": "_option.impact.summary, "2 more days: After 2 more days it arrives on Dec 22, still by Dec 24: no basket of the plan changes.", "a truck past its date is asked about from today")
     do $$$AssertEquals(##class(AdventDesk.API.Impact).Delay(.board, .ctx, "T9", 1), "", "no answer about a truck that is not on the road")
 
+    // One truck, for a task to call about it
+    set impact = ##class(AdventDesk.API.Impact).Truck(.board, .ctx, "T2", "Second Supplier")
+    do $$$AssertEquals(impact.display_": "_impact.summary, "2 baskets, $40: 2 baskets of the plan to Dec 24 can be built only if this truck of Second Supplier arrives by then.", "a call about one truck is worth what waits for that truck")
+    do $$$AssertEquals(impact.explain.steps.%Get(0), "Part P: the plan needs 40, the shelf holds 20 and the trucks on the road bring 12, of which 4 are on this truck.", "with the part behind it")
+    set board("part", "P", "onShelf") = 200
+    set impact = ##class(AdventDesk.API.Impact).Truck(.board, .ctx, "T2", "Second Supplier")
+    do $$$AssertEquals(impact.display_": "_impact.summary, "No baskets at stake: No basket waits for this truck of Second Supplier: the shelf and the other trucks cover every part it brings.", "a truck nothing waits for: an honest zero")
+    set board("part", "P", "onShelf") = 20
+    set impact = ##class(AdventDesk.API.Impact).Truck(.board, .ctx, "T9", "Second Supplier")
+    do $$$AssertEquals(impact.baskets_" "_impact.summary, "0 No basket waits for shipment T9 of Second Supplier: it is no longer on the road.", "and a truck that has arrived")
+
     kill empty
     set empty("today") = ..T(), empty("horizon") = ..T() + 4
     set impact = ##class(AdventDesk.API.Impact).Supplier(.empty, .ctx, "S1", "First Supplier")
@@ -340,6 +351,12 @@ Method TestToday()
         if todo.target = "suppliers" set call = todo
         if todo.target = "baskets" set order = todo
     }
+    do $$$AssertEquals(today.calls.open, ##class(AdventDesk.API.Scenario).TasksBody("open").tasks.%Size(), "the answer says how many calls are open: the open tasks of GET /tasks")
+    if $isobject(call) && (call.params.task '= "") {
+        // The line of an open task to call: counted for its truck, see TestCalls
+        do $$$AssertTrue(today.calls.open > 0, "the call is an open task: "_call.why)
+        set call = ""
+    }
     if $isobject(call) {
         do ##class(AdventDesk.Core.Baskets).RoadLines(.lines)
         set item = ""
@@ -391,6 +408,8 @@ Method TestToday()
     do $$$AssertTrue(same, "what the shelf builds on the board is what Buildable says")
 
     if (##class(AdventDesk.Config).Today() '= ##class(AdventDesk.Config).#SNAPSHOTDATE) quit
+    // With a task to call open the list is another: TestCalls
+    if today.calls.open > 0 quit
     // The contest dataset as it came. Two lines are left out: the dock follows the
     // weather forecast of the day, and the expired lots are fewer once Sam has
     // written some off. Both are safety lines and stand first when they are there.
@@ -411,6 +430,130 @@ Method TestToday()
     do $$$AssertEquals(call.impact.baskets_" "_call.impact.revenue, "96 5489.04", "the call: 54 x 54.99 + 42 x 59.99")
     set row = call.impact.explain.parts.%Get(0)
     do $$$AssertEquals(row.item_" "_row.needed_" "_row.onShelf_" "_row.onRoad_" "_row.units, "PART008 4247 380 1898 340", "340 of the 1,898 Santas on the road are on its trucks")
+}
+
+/// A task to call about a truck, as the scenario analysis of SCO or a question of
+/// the desk leaves it; not saved by a look of the production: the test makes it
+/// in a transaction it rolls back. requestReason makes it the task of a question
+/// that settled nothing.
+ClassMethod Task(shipment As %String, supplier As %String, taskId As %Integer, requestReason As %String = "") As AdventDesk.Data.Scenario
+{
+    set run = ##class(AdventDesk.Data.Scenario).%New()
+    set run.shipmentId = shipment, run.supplierId = supplier, run.status = "complete"
+    set run.askedOn = ##class(AdventDesk.Config).Today(), run.horizon = ##class(AdventDesk.Core.Dates).ToISO(##class(AdventDesk.Core.Baskets).Horizon(##class(AdventDesk.Config).TodayH()))
+    set run.followUp = "task", run.taskStatus = "open", run.taskId = taskId, run.taskSubject = "Call about "_shipment
+    set run.analysisId = "test-"_taskId
+    if requestReason '= "" {
+        set request = ##class(AdventDesk.Data.Request).%New()
+        set request.shipmentId = shipment, request.supplierId = supplier, request.token = ##class(AdventDesk.Supplier.Desk).NewToken()
+        set request.status = "escalated", request.reason = requestReason, request.note = $select(requestReason = "dont-know": "The driver does not pick up.", 1: "")
+        do request.%Save()
+        set run.kind = "supplier-request", run.analysisId = ##class(AdventDesk.Supplier.Desk).#COMMAND_request.%Id()
+    }
+    do run.%Save()
+    quit run
+}
+
+/// The "Call" line of GET /today comes from the open tasks to call, and the
+/// answer says how many there are
+Method TestCalls()
+{
+    if '##class(AdventDesk.Setup.Dataset).IsLoaded() {
+        do $$$AssertSkipped("no data")
+        quit
+    }
+    do ##class(AdventDesk.Core.Baskets).Board(.board)
+    do ##class(AdventDesk.API.Impact).Context(.board, .ctx)
+    merge lines = ctx("line"), price = ctx("price")
+    // The trucks on the road by what waits for them: one with baskets at stake, and
+    // of those nothing waits for, one past its date and two that are not
+    set (costly, pastDue, early, other) = "", n = ""
+    for {
+        set n = $order(lines(n), 1, line)
+        quit:n=""
+        set shipment = $list(line, 1)
+        continue:$data(seen(shipment))
+        set seen(shipment) = $list(line, 2)
+        do ##class(AdventDesk.Core.Impact).Delay(.board, .lines, shipment, "", .price, .worth)
+        set late = ($list(line, 3) '= "") && ($list(line, 3) < board("today"))
+        if worth("baskets") > 0 {
+            if (costly = "") || (worth("revenue") > most) set costly = shipment, most = worth("revenue"), mostBaskets = worth("baskets")
+        } elseif late {
+            if pastDue = "" set pastDue = shipment
+        } elseif $list(line, 3) '= "" {
+            if early = "" { set early = shipment } elseif other = "" { set other = shipment }
+        }
+    }
+    if (early = "") || (other = "") {
+        do $$$AssertSkipped("fewer than two trucks on the road that nothing waits for")
+        quit
+    }
+
+    tstart
+    try {
+        // Whatever is open on this server is answered for the length of the test
+        do ##class(AdventDesk.Data.Scenario).WithTask(.ids)
+        for n = 1:1:+$get(ids) {
+            set run = ##class(AdventDesk.Data.Scenario).%OpenId(ids(n))
+            if $isobject(run) && (run.taskStatus = "open") set run.taskStatus = "done" do run.%Save()
+        }
+        set today = ##class(AdventDesk.API.Today).Body()
+        set call = ..Line(today, "suppliers")
+        do $$$AssertEquals(today.calls.open, 0, "no task to call is open")
+        do $$$AssertTrue('$isobject(call) || (call.params.task = ""), "and the call of the list, when it has one, is the supplier with the worst week")
+
+        // Two trucks nothing waits for: the older task first
+        set first = ..Task(early, seen(early), 990001)
+        set second = ..Task(other, seen(other), 990002, "silent")
+        set today = ##class(AdventDesk.API.Today).Body(), call = ..Line(today, "suppliers")
+        do $$$AssertEquals(today.calls.open, 2, "two tasks to call are open")
+        do $$$AssertEquals(call.title_"|"_call.params.supplier_"|"_call.params.shipment_"|"_call.params.task_"|"_call.params.%GetTypeOf("task"), "Call "_##class(AdventDesk.Core.Promises).SupplierName(seen(early))_"|"_seen(early)_"|"_early_"|990001|number", "the line is the call of the task: the supplier, the truck and the task")
+        do $$$AssertEquals(call.impact.kind_" "_call.impact.baskets_" "_call.impact.display_" "_call.status, "revenue 0 No baskets at stake watching", "worth what waits for that truck: nothing, said plainly")
+        do $$$AssertTrue((call.why [ "The truck is due ") && (call.why [ "The scenario analysis of SCO found baskets at stake if it is late and asked for the call.") && ($piece(call.why, ". ", *) = "1 more call is open."), "the why names the truck, when it is due, why the call is asked for and that another one waits: "_call.why)
+        set n = 0, iterator = today.todos.%GetIterator()
+        while iterator.%GetNext(.index, .todo) {
+            if todo.target = "suppliers" set n = n + 1
+        }
+        do $$$AssertEquals(n, 1, "the list has one call, not one more for the worst week")
+
+        // A truck past its date goes before one that is not
+        if pastDue '= "" {
+            set third = ..Task(pastDue, seen(pastDue), 990003, "dont-know")
+            set today = ##class(AdventDesk.API.Today).Body(), call = ..Line(today, "suppliers")
+            do $$$AssertEquals(today.calls.open_" "_call.params.task, "3 990003", "of calls nothing waits for, the truck past its committed date is first")
+            do $$$AssertTrue((call.why ? 1"The truck due "1.e1" is "1.n1" day".e) && (call.why [ " past its committed date. ") && (call.why [ (##class(AdventDesk.Core.Promises).SupplierName(seen(pastDue))_" told the desk it does not know when the truck arrives. The supplier added: The driver does not pick up.")) && ($piece(call.why, ". ", *) = "2 more calls are open."), "with what the supplier said: "_call.why)
+        }
+        // And the truck with the most revenue waiting for it before them all
+        if costly '= "" {
+            set fourth = ..Task(costly, seen(costly), 990004, "silent")
+            set today = ##class(AdventDesk.API.Today).Body(), call = ..Line(today, "suppliers")
+            do $$$AssertEquals(call.params.task_" "_call.impact.baskets_" "_call.impact.revenue_" "_call.status, "990004 "_mostBaskets_" "_most_" warning", "the call with the most revenue at stake is the line: "_call.impact.display)
+            do $$$AssertTrue(call.why [ (##class(AdventDesk.Core.Promises).SupplierName(seen(costly))_" did not answer the question of the desk."), "a silent supplier: "_call.why)
+            do $$$AssertTrue(call.impact.explain.trucks.%Size() > 0, "with the lines of the truck behind the figure")
+            set fourth.taskStatus = "done"
+            do fourth.%Save()
+        }
+        // An answered task is no call to make
+        set first.taskStatus = "done"
+        do first.%Save()
+        if pastDue '= "" set third.taskStatus = "done" do third.%Save()
+        set today = ##class(AdventDesk.API.Today).Body(), call = ..Line(today, "suppliers")
+        do $$$AssertEquals(today.calls.open_" "_call.params.task, "1 990002", "an answered task leaves the list to the next one")
+        do $$$AssertTrue(call.why '[ "more call", "the last one says nothing of others: "_call.why)
+    } catch ex {
+        do $$$AssertStatusOK(ex.AsStatus(), "the calls of the to-do list")
+    }
+    trollback
+}
+
+/// The line of a to-do list that leads to a screen, "" when there is none
+ClassMethod Line(today As %DynamicObject, target As %String) As %DynamicObject
+{
+    set found = "", iterator = today.todos.%GetIterator()
+    while iterator.%GetNext(.index, .todo) {
+        if todo.target = target set found = todo
+    }
+    quit found
 }
 
 /// The to-do list of the contest dataset on its own day, in order, after its safety lines

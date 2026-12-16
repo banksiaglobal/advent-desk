@@ -203,6 +203,17 @@ paths:
         first, then the lines without a figure. `rank` is the place in that order.
         `impact` follows `?today=` and `?scenario=storm` like the rest of the answer.
 
+        The "Call" line is a call the warehouse manager is asked to make. While
+        `GET /tasks` has open tasks, it is the first of them: the truck with the most
+        revenue waiting for it, then the most baskets, then a truck past its committed
+        date before one that is not, then the oldest task. Its `why` names the truck
+        and what its supplier said, `params` carry `supplier`, `shipment` and `task`
+        (the `id` of the task), and `impact` is the count for that truck on the day of
+        the answer. `calls.open` says how many such tasks are open, for a link to
+        "N calls to make". Without an open task the line is the supplier with the
+        worst week and `params` carry only `supplier`. The example `callFromTask`
+        shows the line with two tasks open.
+
         The examples `live` and `storm` show the list as it was before it had a price
         (no `impact`, the earlier order): the tests of the web interface read the first
         one. `ranked` is the answer of the server with the price of every line.
@@ -394,6 +405,7 @@ paths:
                           explain: { steps: [], baskets: [], parts: [], trucks: [] }
                           protects: "Packing it first keeps its 2,960 units from being lost: after Dec 21 the lot is less than 3 weeks from its date and can no longer reach a store in time."
                     todoOrder: "Safety lines first (expired stock on the shelves, a damp dock): they carry no revenue figure and no sum outranks them. Then the lines by the revenue that depends on them, largest first."
+                    calls: { open: 0 }
                     revenueByBasket:
                       - { productId: PROD007, name: Winter Wonderland Grand Basket, revenue: 79641, currency: USD }
                       - { productId: PROD003, name: Chocolate Deluxe Basket, revenue: 53091, currency: USD }
@@ -659,6 +671,7 @@ paths:
                           explain: { steps: [], baskets: [], parts: [], trucks: [] }
                           protects: "Packing it first keeps its 2,960 units from being lost: after Dec 21 the lot is less than 3 weeks from its date and can no longer reach a store in time."
                     todoOrder: "Safety lines first (expired stock on the shelves, a damp dock): they carry no revenue figure and no sum outranks them. Then the lines by the revenue that depends on them, largest first."
+                    calls: { open: 0 }
                     revenueByBasket:
                       - { productId: PROD007, name: Winter Wonderland Grand Basket, revenue: 79641, currency: USD }
                       - { productId: PROD003, name: Chocolate Deluxe Basket, revenue: 53091, currency: USD }
@@ -669,6 +682,38 @@ paths:
                       - { productId: PROD002, name: Peppermint Lovers Basket, revenue: 31491, currency: USD }
                       - { productId: PROD006, name: Fireside Snack Box, revenue: 26091, currency: USD }
                     revenueSource: { source: sco-kpi, kpi: RevenueByBasket }
+                callFromTask:
+                  summary: "With two open tasks to call: the Call line is the first of them. The coupons, the other lines and the baskets are as in `ranked` and left out here"
+                  value:
+                    today: "2026-12-11"
+                    daysToChristmasEve: 13
+                    coupons: []
+                    todos:
+                      - rank: 4
+                        title: Call Cocoa Ridge Chocolatiers
+                        why: "The truck due Dec 9 is 2 days past its committed date. Cocoa Ridge Chocolatiers did not answer the question of the desk. 1 more call is open."
+                        status: warning
+                        target: suppliers
+                        params: { supplier: SUP-0003, shipment: 7754ad7c-dda7-4931-b9c2-82673d2e8f26, task: 412 }
+                        impact:
+                          kind: revenue
+                          baskets: 126
+                          revenue: 7203.74
+                          currency: USD
+                          display: "126 baskets, $7,204"
+                          summary: "126 baskets of the plan to Dec 24 can be built only if this truck of Cocoa Ridge Chocolatiers arrives by then."
+                          how: "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. A part that several baskets use is divided between them in proportion to what each needs, as on the Baskets screen. A basket counts at its average price in the store orders."
+                          explain:
+                            steps: [ "Dark Chocolate Santas: the plan needs 4,247, the shelf holds 380 and the trucks on the road bring 1,898, of which 450 are on this truck." ]
+                            baskets:
+                              - { id: PROD008, name: Office Party Sharing Tray, with: 361, without: 290, baskets: 71, price: 54.99, revenue: 3904.29 }
+                              - { id: PROD003, name: Chocolate Deluxe Basket, with: 277, without: 222, baskets: 55, price: 59.99, revenue: 3299.45 }
+                            parts: [ { item: PART008, itemName: Dark Chocolate Santas, needed: 4247, onShelf: 380, onRoad: 1898, units: 450, baskets: 126 } ]
+                            trucks:
+                              - { shipmentId: 7754ad7c-dda7-4931-b9c2-82673d2e8f26, supplierId: SUP-0003, supplierName: Cocoa Ridge Chocolatiers, committedDeliveryDate: "2026-12-09", item: PART008, itemName: Dark Chocolate Santas, quantity: 450, pastDue: true, lateChancePct: null }
+                    todoOrder: "Safety lines first (expired stock on the shelves, a damp dock): they carry no revenue figure and no sum outranks them. Then the lines by the revenue that depends on them, largest first."
+                    calls: { open: 2 }
+                    revenueByBasket: []
 
   /summary:
     get:
@@ -7292,6 +7337,8 @@ components:
             item: { type: string }
             supplier: { type: string }
             basket: { type: string }
+            shipment: { type: string, description: "With `supplier`, when the line is the call of an open task: the truck to call about, the `id` of `GET /shipments/inbound`" }
+            task: { type: integer, description: "With `shipment`: the task the call answers, the `id` of `GET /tasks`" }
         impact:
           allOf: [ { $ref: "#/components/schemas/Impact" } ]
           description: >-
@@ -7407,6 +7454,12 @@ components:
           description: In the order of `todoOrder`
           items: { $ref: "#/components/schemas/Todo" }
         todoOrder: { type: string, description: "The rule the to-do list is ordered by, in one or two sentences. The server always sends it" }
+        calls:
+          type: object
+          description: "The calls the warehouse manager is asked to make: the open tasks of `GET /tasks`. The first of them is the \"Call\" line of `todos`. The server always sends it"
+          required: [open]
+          properties:
+            open: { type: integer, description: "How many tasks to call are open, 0 when none" }
         revenueByBasket:
           type: array
           description: "Revenue of the store orders by basket, largest first: the SCO Business KPI `RevenueByBasket` expanded by basket, see `revenueSource`"

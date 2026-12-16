@@ -91,6 +91,33 @@ ClassMethod Supplier(ByRef board, ByRef ctx, supplier As %String, name As %Strin
     quit impact
 }
 
+/// "Call X" about one truck, for an open task to call: the baskets that wait for
+/// that truck alone, as GET /shipments/{id}/delay counts a truck that is not here
+/// by the horizon.
+ClassMethod Truck(ByRef board, ByRef ctx, shipment As %String, name As %String) As %DynamicObject
+{
+    if '$data(board("basket")) quit ..None()
+    merge price = ctx("price"), lines = ctx("line")
+    do ##class(AdventDesk.Core.Impact).Delay(.board, .lines, shipment, "", .price, .worth)
+    set impact = ..Figure(.board, .ctx, .worth)
+    if 'worth("found") {
+        set impact.summary = "No basket waits for shipment "_shipment_" of "_name_": it is no longer on the road."
+    } elseif worth("baskets") = 0 {
+        set impact.summary = "No basket waits for this truck of "_name_": the shelf and the other trucks cover every part it brings."
+    } else {
+        set impact.summary = ..Plural(worth("baskets"), "basket")_" of the plan to "_ctx("by")_" can be built only if this truck of "_name_" arrives by then."
+        set item = ""
+        for {
+            set item = $order(worth("part", item), 1, part)
+            quit:item=""
+            do impact.explain.steps.%Push(..PartLine(.board, item)_", of which "_..Count($list(part, 1))_" are on this truck.")
+        }
+    }
+    do ..Unpriced(.board, .worth, impact)
+    set impact.how = "The baskets that the shelf and every truck on the road build, less the baskets they build without this truck. "_..#RULE
+    quit impact
+}
+
 /// "Order N more X": the baskets the ordered units add
 ClassMethod Order(ByRef board, ByRef ctx, item As %String, units As %Numeric) As %DynamicObject
 {

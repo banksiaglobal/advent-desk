@@ -628,7 +628,11 @@ orders (`SC_Data.SalesOrderLine`). One method counts every line
   shelf and the road.
 - **Call a supplier**: the shelf and the road against the same without the trucks
   of that supplier. `late` is the part of the figure that waits for its trucks past
-  the committed date or likely late by the model.
+  the committed date or likely late by the model. While the warehouse manager has
+  open tasks to call (`GET /tasks`), the line is the first of them and not the
+  supplier with the worst week: the truck with the most revenue waiting for it,
+  counted against the same supply without that one truck. `calls.open` says how
+  many calls are open.
 - **Pack a lot first**: the shelf and the road against the same without the lot.
   When no basket waits for it, `protects` says what packing it first saves.
 - **Pull expired lots, clear the dock**: no figure. Expired lots are already left

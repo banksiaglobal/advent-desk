@@ -104,10 +104,13 @@ ClassMethod Call(links As %DynamicArray) As %String
     set sheet = ##class(AdventDesk.Ask.Tools).CallSheet(line.params.supplier)
     do links.%Push({"label": (sheet.supplier.name), "target": "suppliers", "params": {"supplier": (sheet.supplier.id)}})
     set text = "Call "_sheet.supplier.name_" first. "_line.why
-    if sheet.impact.baskets > 0 {
-        set text = text_" "_sheet.impact.summary_" At stake: "_sheet.impact.display_"."
+    // The call of an open task is about one truck, and so is its figure on the list
+    set truck = (line.params.task '= "") && $isobject(line.impact)
+    set impact = $select(truck: line.impact, 1: sheet.impact)
+    if impact.baskets > 0 {
+        set text = text_" "_impact.summary_" At stake: "_impact.display_"."
     } else {
-        set text = text_" No basket of the plan depends on its trucks."
+        set text = text_$select(truck: " No basket of the plan waits for this truck.", 1: " No basket of the plan depends on its trucks.")
     }
     // The next call on the list, when there is one
     set next = ..CallLine(today, line.rank)
