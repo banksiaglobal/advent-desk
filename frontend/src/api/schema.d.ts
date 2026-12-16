@@ -43,9 +43,48 @@ export interface paths {
          *     first, then the lines without a figure. `rank` is the place in that order.
          *     `impact` follows `?today=` and `?scenario=storm` like the rest of the answer.
          *
+         *     The "Call" line is a call the warehouse manager is asked to make. While
+         *     `GET /tasks` has open tasks, it is the first of them: the truck with the most
+         *     revenue waiting for it, then the most baskets, then a truck past its committed
+         *     date before one that is not, then the oldest task. Its `why` names the truck
+         *     and what its supplier said, `params` carry `supplier`, `shipment` and `task`
+         *     (the `id` of the task), and `impact` is the count for that truck on the day of
+         *     the answer. `calls.open` says how many such tasks are open, for a link to
+         *     "N calls to make". Without an open task the line is the supplier with the
+         *     worst week and `params` carry only `supplier`. The example `callFromTask`
+         *     shows the line with two tasks open.
+         *
          *     The examples `live` and `storm` show the list as it was before it had a price
          *     (no `impact`, the earlier order): the tests of the web interface read the first
          *     one. `ranked` is the answer of the server with the price of every line.
+         *
+         *     The headlines of four coupons say what they are about. `BSK` is the baskets
+         *     that stay short even if every truck on the road arrives, out of all baskets
+         *     ("2 / 8", label "Baskets short by Dec 24"); its note says how many more wait
+         *     for trucks on the road, or that the shelves cover the rest. `SUP` is the
+         *     share of supply deliveries on time in the days the supplier numbers are
+         *     reported on (`week` of `GET /suppliers`, the last 7 days): the SCO Business
+         *     KPI `SupplierOnTimeLast7Days`, or SQL while SCO has no answer and on a look
+         *     ahead; its note has the share over all deliveries and the day they start
+         *     from ("in Dec 5–11; 59.6% of all deliveries since Nov 20"). With no delivery
+         *     in those days the headline is the share over all deliveries
+         *     (`SupplierOnTimeDelivery`) and the note says "no deliveries in Dec 5–11".
+         *     `HUM` is the dampest day of the forecast, its daily average ("Dampest day
+         *     ahead"), which is not `peakPct` of `GET /humidity/forecast`, the dampest
+         *     hour of a day. The note of `STR` names the days its figure covers ("26.8%
+         *     of 3,934 delivered since Nov 20").
+         *
+         *     `ISS` counts the open issues of SCO Issue Management. It is a `warning`
+         *     when one of them has high severity (the note then says how many: "10 of
+         *     high severity"), `watching` with open issues and none of them high, `ok`
+         *     with no open issue.
+         *
+         *     A line of `todos` can be marked done for the day
+         *     (`PUT /today/todos/{key}/done`). `key` names the line by its `kind` and
+         *     what it is about, never by its `rank`, which follows the data. `done` is
+         *     `null` or says when and by whom; a line that is done stays in the list, in
+         *     its place. The marks are of the application day only: the next day, and a
+         *     look ahead with `?today=`, have none.
          *
          *     Every coupon also says how its figure was computed, in `how`: the formula in
          *     words, the numbers behind the figure and where they come from. The numbers
@@ -64,6 +103,45 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/today/todos/{key}/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description `key` of a line of `todos` in `GET /today`
+                 * @example writeoff
+                 */
+                key: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark a line of the to-do list done for today
+         * @description The line is done for the application day: `GET /today` keeps it in the list,
+         *     in its place, with `done` saying when and by whom. Marking a line twice
+         *     keeps the first mark. The brief (`GET /summary`) and the PDF report name
+         *     the lines that are done and start with the others.
+         *
+         *     The mark is kept for the application day only: the next day the list starts
+         *     unmarked. It changes nothing else: the task of a call is still answered in
+         *     `POST /tasks/{id}/complete`, expired lots are still written off in
+         *     `POST /writeoff`. Like every write it is refused with `?today=`.
+         */
+        put: operations["markTodoDone"];
+        post?: never;
+        /**
+         * Take the done mark of a line back
+         * @description The line is no longer done: `done` is `null` again. A line that was not
+         *     marked stays as it is. Refused with `?today=`.
+         */
+        delete: operations["unmarkTodoDone"];
         options?: never;
         head?: never;
         patch?: never;
@@ -280,7 +358,8 @@ export interface paths {
          *     then has its `arrivalDate` and how late it was.
          *
          *     `issueId` is the issue of SCO Issue Management the promise is written into
-         *     (`GET /issues`). With `today` the answer shows how the promises would stand on
+         *     (`GET /issues`); it is `null` for a promise to be on time that found no
+         *     open issue (see the POST). With `today` the answer shows how the promises would stand on
          *     a later day if no further truck arrived; `checkedOn` stays `null` for a
          *     promise the check has not decided, and nothing is stored.
          */
@@ -290,10 +369,17 @@ export interface paths {
          * Write down what the supplier promised about a truck
          * @description Stores the promise and writes it into SCO Issue Management: into the open
          *     issue about that truck or about the supplier when there is one, into a new
-         *     issue about the supplier (`ISS-<number>`, source `supplier`) otherwise. The
-         *     analysis process of the SCO production then renews the recommendation of that
-         *     issue, which names the promise and the day to check it; it shows up in
-         *     `GET /issues` a moment later. The issue comes back as `issueId`.
+         *     issue about the supplier (`ISS-<number>`, source `supplier`, `sourceLabel`
+         *     "Supplier promise") otherwise. The analysis process of the SCO production
+         *     then renews the recommendation of that issue, which names the promise and
+         *     the day to check it; it shows up in `GET /issues` a moment later. The issue
+         *     comes back as `issueId`.
+         *
+         *     A promise for the committed day of the truck, or an earlier one, opens no
+         *     new issue: a truck that is promised on time is nothing to act on. It is
+         *     stored and checked the day after like any other, it is still written into
+         *     an issue that is open already, and without one `issueId` is `null`. When it
+         *     is broken with the truck not here, the daily check opens its issue then.
          *
          *     From then on the daily feed checks the promise (see the GET). When the
          *     promise is broken and the truck not here, the recommendation of the issue
@@ -326,7 +412,19 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Supply shipments on the road with the chance of being late */
+        /**
+         * Supply shipments on the road with the chance of being late
+         * @description The trucks on the road, the soonest promised first: by
+         *     `committedDeliveryDate`, the day the warehouse plans with, so the trucks
+         *     that are past their date open the list and the ones due last close it. A
+         *     truck without a committed date comes after the others, by its estimate.
+         *
+         *     `eta` is the estimate of the carrier. It is `null` when that day is before
+         *     the application date: an estimate that has passed says nothing about a
+         *     truck that is not here, and `pastDue` and `lateChancePct` say how it
+         *     stands. The record of SCO keeps the estimate; `GET /shipments/map` and the
+         *     late-delivery model read it there.
+         */
         get: operations["listInboundShipments"];
         put?: never;
         post?: never;
@@ -614,10 +712,16 @@ export interface paths {
          *       count of the desk, and SCO is asked to count the same delay by its
          *       scenario analysis (`scenario`, as in `POST /shipments/{id}/scenario`).
          *     - no answer in time, "I do not know", "not coming", or a day past the
-         *       horizon: the question is `escalated`. The warehouse manager has a Workflow
-         *       task to call (`GET /tasks`, `kind: supplier-request`) and the desk raises
-         *       the alert `request.unanswered`. Answering the task closes the question.
-         *       A truck that has an open task already gets no second one.
+         *       horizon, for a truck baskets wait for by the count of the desk (`price`,
+         *       the truck not being here by the horizon): the question is `escalated`.
+         *       The warehouse manager has a Workflow task to call (`GET /tasks`, `kind:
+         *       supplier-request`) and the desk raises the alert `request.unanswered`.
+         *       Answering the task closes the question. A truck that has an open task
+         *       already gets no second one.
+         *     - the same for a truck no basket waits for: nobody has to call. The
+         *       question is `closed` at once with `noCall: true`, `reason` says what did
+         *       not settle it and `price.summary` why no basket is at stake. No task is
+         *       made and no alert is raised; the event `request.noCall` says so.
          *
          *     The whole way is one session of the production (`productionSessionId`, for
          *     Visual Trace in the IRIS portal). The desk asks 200 questions a day at most.
@@ -641,7 +745,8 @@ export interface paths {
          * The questions the desk has sent suppliers, and what came of them
          * @description Newest first, 500 at most. `counts` are of every question whatever the
          *     filters; `counts.needCall` is how many wait for a call of the warehouse
-         *     manager. `settings` says how the desk asks on this server: by itself about
+         *     manager, `counts.noCall` how many settled nothing and still needed no
+         *     call, because no basket waits for the truck. `settings` says how the desk asks on this server: by itself about
          *     every truck at risk (`autoAsk`) or only when told, over which ways, and how
          *     long it waits. With `settings.simulator` the answers come from a simulator
          *     and not from suppliers: say so on the screen.
@@ -979,7 +1084,7 @@ export interface paths {
         get?: never;
         /**
          * Change the humidity alert threshold
-         * @description Writes the warning threshold of the SCO Business KPI `WarehouseHumidityHigh`, which is behind the humidity alert. The watching threshold of the KPI follows 10 points below. The days of the forecast are judged again at once, so the next `/humidity` and `/today` answer with the new threshold.
+         * @description Writes the warning threshold of the SCO Business KPI `WarehouseHumidityHigh`, which is behind the humidity alert. The watching threshold of the KPI follows 10 points below. The days of the forecast are judged again at once, so the next `/humidity` and `/today` answer with the new threshold. The alerts follow at once as well: a damp-air alert whose days are not above the new threshold says it is no longer true (`noLongerTrue` in `GET /alerts`), and days that are above it now become an alert.
          */
         put: operations["setHumidityThreshold"];
         post?: never;
@@ -1283,14 +1388,20 @@ export interface paths {
          *     - `lot.tooClose`: a lot came within the ship window: fewer than
          *       `thresholds.shipWindowDays` days from its date, so it cannot reach a store.
          *     - `humidity.high`: the forecast has days above `thresholds.humidityPct`.
-         *       Days in a row are one alert.
+         *       Days in a row are one alert. It is the one alert the desk takes back: when
+         *       a later forecast, a moved threshold or the calendar leaves none of its
+         *       days above the threshold, the alert says so in `noLongerTrue`, when and
+         *       why. It stays in the list with the read ones and is no longer counted in
+         *       `unread`. Days that turn damp again after that are a new alert.
          *     - `promise.broken`: a supplier broke what it promised on the phone (the
          *       event `promise.broken` of `POST /suppliers/{id}/promises`).
          *     - `request.unanswered`: the desk asked a supplier about a truck itself
          *       (`GET /supplier-requests`) and that settled nothing: no answer in time, "I
          *       do not know", "not coming" or a day past the horizon. The warehouse
-         *       manager has a task to call. `high` when baskets wait for the truck,
-         *       `medium` otherwise; `params.request` is the id of the question.
+         *       manager has a task to call. Raised only when baskets wait for the truck
+         *       by the count of the desk, so it is `high`; a truck no basket waits for
+         *       gets no task and no alert (`noCall` of the question). `params.request`
+         *       is the id of the question.
          *
          *     One cause is one alert: a truck, a lot, a damp spell and a promise alert
          *     once, however often the rules look. Nothing is raised for a day that is only
@@ -1304,7 +1415,9 @@ export interface paths {
          *
          *     For a "while you were away" list ask with `since`: the moment of the last
          *     visit. Every new alert is also an event `alert.raised` (`GET /events` and
-         *     the WebSocket), with the id of the alert in `params.alert`.
+         *     the WebSocket), with the id of the alert in `params.alert`, and an alert
+         *     that is no longer true is an event `alert.noLongerTrue` with the same id:
+         *     read the list again on either.
          *
          *     The answer is `400` with the reason when `unread` is not `true` or `false`
          *     (`"'unread' is true or false."`), `since` is neither a moment nor a day
@@ -1334,7 +1447,8 @@ export interface paths {
          * Mark alerts as read
          * @description Marks the named alerts, or every unread one, as read. The mark is one for
          *     the whole desk. An alert that is read already stays as it is and is not
-         *     counted in `marked`. Nothing brings an alert back to unread.
+         *     counted in `marked`, and neither is one that is no longer true: it was not
+         *     unread. Nothing brings an alert back to unread.
          *
          *     The answer is `400` with the reason when the body is not
          *     `{"ids": [...]}` with at least one id or `{"all": true}`, or an id is not a
@@ -1376,8 +1490,13 @@ export interface paths {
         /**
          * Change a threshold of the alerts, switch a channel off or on
          * @description Changes what the body names and leaves the rest. `thresholds.lateChancePct`
-         *     (1 to 100) is the chance from which a truck is called likely late by the
-         *     alerts; `thresholds.humidityPct` (40 to 100) is the humidity threshold of the
+         *     (1 to 100) is the chance from which a truck is called likely late: by the
+         *     alerts, and by every screen that says so (`likelyLate` of
+         *     `GET /shipments/inbound` and of the call sheet, the trucks a basket waits
+         *     for, `likelyLate` of `GET /suppliers` and of `GET /advent`, the price of
+         *     what is late, the advice of an issue, the trucks the desk asks a supplier
+         *     about). It is one line: a truck that gets an alert is marked likely late
+         *     on the screens, and the other way round. `thresholds.humidityPct` (40 to 100) is the humidity threshold of the
          *     desk, the same one as `PUT /humidity/threshold`: the warning threshold of the
          *     SCO Business KPI `WarehouseHumidityHigh`. `shipWindowDays` is shown and not
          *     changed here. `channels.email.enabled` and `channels.telegram.enabled` switch
@@ -1385,8 +1504,12 @@ export interface paths {
          *
          *     After a changed threshold the rules look again at once, and `raised` says how
          *     many alerts that brought; they are sent over the channels that are on. A
-         *     lower threshold does not raise an alert twice, and a higher one takes no
-         *     alert back.
+         *     lower threshold does not raise an alert twice. A higher `lateChancePct`
+         *     takes no alert back: the truck was likely late when the desk said so, while
+         *     the screens follow the new line at once. A
+         *     higher `humidityPct` does: an alert about damp air whose days are not above
+         *     the new threshold says it is no longer true (`noLongerTrue` in `GET
+         *     /alerts`), and `noLongerTrue` here counts them.
          *
          *     The answer is `400` with the reason, and nothing is changed, when the body
          *     is not a JSON object, names nothing (`"Nothing to change: name a threshold
@@ -1655,8 +1778,12 @@ export interface paths {
          *     trucks.
          *
          *     A delivery is "called" when its chance, rounded to a whole percent as the
-         *     desk shows it, is `likelyLatePct` or more: the same mark that makes a truck
-         *     "likely late" on the screens. Late means arrived after the committed date.
+         *     desk shows it, is `likelyLatePct` or more. That is the line of the model
+         *     itself (50), and the model is always measured against it. The screens and
+         *     the alerts call a truck likely late from `deskLikelyLatePct`, the setting
+         *     `thresholds.lateChancePct` of `PUT /alerts/settings`: the same number until
+         *     somebody changes it, and when it differs `summary` ends with a sentence
+         *     that says so. Late means arrived after the committed date.
          *
          *     The period always ends on the day of the desk: `?today=` changes nothing
          *     here, a later day has no deliveries yet. `400` when `weeks` is not a whole
@@ -1968,20 +2095,71 @@ export interface components {
             code: "BSK" | "SUP" | "LOT" | "EXP" | "HUM" | "STR" | "ISS";
             label: string;
             value: number;
-            /** @description Denominator when the coupon shows "value / total" */
+            /** @description Denominator when the coupon shows "value / total". For `BSK` it is all baskets, and `value` the ones that stay short even if every truck on the road arrives. For `LOT` it is the lots of the warehouse that have stock: the row of a lot that was packed out or written off is not counted, so the figure does not grow with every lot that is used up */
             total?: number;
             /** @enum {string} */
             unit: "percent" | "count";
             /** @description Value formatted for the big number */
             display: string;
+            /** @description A few words under the figure. For `BSK` the baskets that wait for trucks on the road ("4 more wait for trucks on the road"), for `SUP` the days of the headline and the share over all deliveries ("in Dec 5–11; 59.6% of all deliveries since Nov 20"), for `STR` the share and the days it covers ("26.8% of 3,934 delivered since Nov 20"). For `LOT` it names the units that cannot ship and what they cost to buy: "61,189 units can't ship, $317,034 of stock" */
             note: string;
             status: components["schemas"]["Status"];
             target: components["schemas"]["Screen"];
+            /** @description What to preselect on the `target` screen, as `params` of a to-do line. Only with `LOT`: `item` is the part with the most units in lots too close to ship, so the Lots screen opens on the lots the figure is about. An empty object when no lot is too close to ship. */
+            params?: {
+                /** @example PART003 */
+                item?: string;
+            };
             source: components["schemas"]["Source"];
-            /** @description Name of the SCO Business KPI behind the number */
+            /** @description Name of the SCO Business KPI behind the number, when there is one. For `SUP` it is `SupplierOnTimeLast7Days`, and `SupplierOnTimeDelivery` while nothing was delivered in the last 7 days */
             kpi?: string;
+            /** @description Only with `LOT`, when a lot is too close to ship: what the units of those lots cost to buy, with the parts behind the value. The `note` and the `formula` of `how` say the same in words. */
+            stock?: components["schemas"]["StockValue"];
             /** @description How the figure was computed. The server sends it with every coupon whose figure it can break down so that the numbers add up to the figure, which is all seven on the contest data; it is not in `required` because a coupon comes without it when its sources disagree, and because the examples `live`, `storm` and `ranked` of `/today` were taken before it. */
             how?: components["schemas"]["CouponHow"];
+        };
+        /** @description What goods cost to buy: the units of every part times the purchase price of a unit, which is the value of the lines of the part in the purchase orders divided by their units (`SC_Data.PurchaseOrderLine`), the same price the portfolio of `GET /portfolio` gives an order. A figure of its own: never revenue of baskets and never added to it. A part that no purchase order prices adds no value: its units are in `unpricedUnits`, its row in `parts` has no `unitCost` and no `value`, and `summary` says so. */
+        StockValue: {
+            /**
+             * @description The value at purchase price, to the cent; 0 when no part of it has a price
+             * @example 24600.5
+             */
+            value: number;
+            /** @example USD */
+            currency: string;
+            /**
+             * @description The units it is about, priced or not
+             * @example 5091
+             */
+            units: number;
+            /**
+             * @description Those of them that belong to parts without a purchase price and count for no value
+             * @example 0
+             */
+            unpricedUnits: number;
+            /**
+             * @description The figure in a few words; "No purchase price" when the value is 0
+             * @example $24,601 of stock
+             */
+            display: string;
+            /**
+             * @description One or two sentences: the value, the goods, and the parts that have no price
+             * @example $24,601 of stock at purchase price: 5,091 expired units in 8 lots still on the shelves.
+             */
+            summary: string;
+            /** @description How the value is counted */
+            how: string;
+            /** @description The parts behind the value, the largest value first, the parts without a price last; their values add up to `value` and their units to `units` */
+            parts: {
+                /** @description The part, as in `GET /lots?item=` */
+                item: string;
+                itemName: string;
+                units: number;
+                /** @description What a unit costs in the purchase orders; null when no purchase order prices the part */
+                unitCost: number | null;
+                /** @description `units` times `unitCost`; null without a price */
+                value: number | null;
+            }[];
         };
         /** @description How the figure of a coupon was computed. `kind` says how to read the numbers: `share`, `numerator` out of `denominator` (`pct` is that share; a coupon in percent shows `pct`, a coupon that shows "value / total" shows the two counts, and `terms`, when there are any, split the numerator); `sum`, the `terms` add up to the figure; `highest`, the figure is the largest of the `terms`. The server checks this before it sends the block. */
         CouponHow: {
@@ -2023,6 +2201,14 @@ export interface components {
             label: string;
             value: number;
         };
+        TodoMark: {
+            /**
+             * Format: date
+             * @description The application day the mark is of
+             */
+            today: string;
+            todo: components["schemas"]["Todo"];
+        };
         Todo: {
             rank: number;
             title: string;
@@ -2034,14 +2220,41 @@ export interface components {
                 item?: string;
                 supplier?: string;
                 basket?: string;
+                /** @description With `supplier`, when the line is the call of an open task: the truck to call about, the `id` of `GET /shipments/inbound` */
+                shipment?: string;
+                /** @description With `shipment`: the task the call answers, the `id` of `GET /tasks` */
+                task?: number;
             };
+            /**
+             * @description What the line is: pack a part from its next lot, order a part that is short, pull the expired lots, call a supplier, clear the loading dock. The server sends it with every line; it is not in `required` only because the examples `live` and `storm` of `/today` are older
+             * @enum {string}
+             */
+            kind?: "pack" | "order" | "writeoff" | "call" | "dock";
+            /**
+             * @description The line by its kind and what it is about, safe in a path: `pack-<part>`, `order-<basket>`, `writeoff`, `dock`, `call-<shipment>` for the call of an open task and `call-<supplier>` for the call about a supplier. It is what `PUT` and `DELETE /today/todos/{key}/done` take. In every answer of the server
+             * @example pack-PART003
+             */
+            key?: string;
+            /** @description The mark of `PUT /today/todos/{key}/done`: when the line was marked done today and by whom. `null` while it is not marked, on a later day and on a look ahead. In every answer of the server */
+            done?: {
+                /**
+                 * Format: date-time
+                 * @example 2026-12-11T09:15:00Z
+                 */
+                at: string;
+                /**
+                 * @description The account that marked it
+                 * @example sam
+                 */
+                by: string;
+            } | null;
             /** @description The price of the decision. The server sends it with every line; it is not in `required` only because the examples `live` and `storm` of `/today` show the list as it was before. */
             impact?: components["schemas"]["Impact"];
         };
-        /** @description What depends on a to-do line, or what a late truck costs: gift baskets of the plan to the horizon and their revenue, counted from the demand plan, the recipes, the shelf and the trucks on the road. `display`, `summary`, `how` and `explain` say it in words and show the rows behind the figure. */
+        /** @description What depends on a to-do line, or what a late truck costs: gift baskets of the plan to the horizon and their revenue, counted from the demand plan, the recipes, the shelf and the trucks on the road. `display`, `summary`, `how` and `explain` say it in words and show the rows behind the figure. A line that is about goods themselves (expired lots, soft goods in damp air, lots that can no longer ship) has a second figure in `stock`: what those goods cost to buy. It is never part of `revenue`. */
         Impact: {
             /**
-             * @description `revenue`: counted, `baskets` and `revenue` are numbers (0 when nothing depends on it). `safety`: a line about what goes into the boxes (expired stock, a damp dock), with no honest basket figure. `none`: the data has no basket with a recipe to count.
+             * @description `revenue`: counted, `baskets` and `revenue` are numbers (0 when nothing depends on it). `safety`: a line about what goes into the boxes (expired stock, a damp dock), with no honest basket figure; its figure is `stock`. `none`: the data has no basket with a recipe to count.
              * @enum {string}
              */
             kind: "revenue" | "safety" | "none";
@@ -2052,14 +2265,16 @@ export interface components {
             /** @example USD */
             currency: string;
             /**
-             * @description The figure in a few words, for the line itself
+             * @description The figure in a few words, for the line itself. With `stock` the value of the stock stands after it: "Safety first, $24,601 of stock", "No baskets at stake; $80,300 of stock"
              * @example 553 baskets, $31,609
              */
             display: string;
-            /** @description One sentence on what the figure means for this line */
+            /** @description What the figure means for this line, in a sentence. On a safety line with `stock` it opens with the summary of the stock */
             summary: string;
-            /** @description How the figure is counted */
+            /** @description How the figure is counted. With `stock` it ends with how the stock is valued */
             how: string;
+            /** @description The value of the goods the line is about, at purchase price; absent when the line is not about goods of its own (a call, an order) or there are no units to value. "Pull N expired lots": the expired units still on the shelves. "Clear the loading dock": all the soft goods of the warehouse that the line names, the most the damp air can touch. "Pack X from LOT-...": the older lots of the part that expire before they could reach a store, the units the `why` names. An alert `lot.tooClose`: the units of the lot. The order of the to-do list does not look at it. */
+            stock?: components["schemas"]["StockValue"];
             /** @description For a line without baskets at stake: what doing it protects instead (units kept out of the boxes or from being lost) */
             protects?: string;
             /** @description For a supplier with baskets at stake: the part of the figure that waits for its trucks past the committed date or likely late by the model */
@@ -2129,6 +2344,11 @@ export interface components {
             todos: components["schemas"]["Todo"][];
             /** @description The rule the to-do list is ordered by, in one or two sentences. The server always sends it */
             todoOrder?: string;
+            /** @description The calls the warehouse manager is asked to make: the open tasks of `GET /tasks`. The first of them is the "Call" line of `todos`. The server always sends it */
+            calls?: {
+                /** @description How many tasks to call are open, 0 when none */
+                open: number;
+            };
             /** @description Revenue of the store orders by basket, largest first: the SCO Business KPI `RevenueByBasket` expanded by basket, see `revenueSource` */
             revenueByBasket: components["schemas"]["BasketRevenue"][];
             /** @description Where `revenueByBasket` comes from, as `source` and `kpi` say it for a coupon. The server always sends it */
@@ -2295,9 +2515,14 @@ export interface components {
             /** @description Delivered on or before the committed delivery date */
             onTime: number;
             onTimePct: number;
+            /** @description Deliveries in the reported days: the last 7 up to and including the application date (`week` of the list) */
             weekDeliveries: number;
+            /** @description Those of them that arrived on or before the committed delivery date */
             weekOnTime: number;
+            /** @description `weekOnTime` as a share of `weekDeliveries`, in percent with one decimal; 0 without deliveries in those days */
             weekOnTimePct: number;
+            /** @description True when the supplier delivered at least `week.minDeliveries` times (3) in the reported days, so it is judged by them. False with fewer: one late truck out of one says nothing, so `status` and `verdict` then come from all its deliveries, it is not on the naughty list and the "Call" line of `GET /today` does not pick it. Show `weekOnTimePct` of such a supplier as too few to judge. The server always sends it; it is not in `required` because the first example of `GET /suppliers` is older */
+            weekJudged?: boolean;
             /** @description Average days late among late deliveries */
             avgDaysLate: number;
             /** @description Open purchase orders */
@@ -2315,7 +2540,7 @@ export interface components {
             /** @description Inbound shipments that are past their committed date or that the model expects late, null until the model is trained */
             likelyLate?: number | null;
             status: components["schemas"]["Status"];
-            /** @description One line for the row. `status` is the worse of the all-time and the this-week on-time share against the KPI thresholds. */
+            /** @description One line for the row: "Nice list.", "On thin ice.", "Coal in the stocking in the last 7 days.", "Naughty list in the last 7 days." (under 10% on time in those days), "Coal in the stocking." (a warning from all its deliveries, with too few in the last 7 days to judge by), "No deliveries yet.". `status` is the worse of the all-time on-time share and, when `weekJudged`, the share of the last 7 days, against the KPI thresholds. */
             verdict: string;
             /** @description Who keeps their word: the promises of the supplier and its answers to the questions of the desk, as in `GET /suppliers/word`. In every answer; not in `required` because the first example is older than it is */
             word?: components["schemas"]["SupplierWord"];
@@ -2323,17 +2548,38 @@ export interface components {
         SupplierList: {
             /** Format: date */
             today: string;
+            /** @description The reported days of the `week...` figures: the last 7 days up to and including the application date, whatever the day of the week. */
             week: {
-                /** Format: date */
+                /**
+                 * Format: date
+                 * @description The first of the 7 days: `to` less 6 days
+                 */
                 from: string;
-                /** Format: date */
+                /**
+                 * Format: date
+                 * @description The application date
+                 */
                 to: string;
+                /**
+                 * @description The range of dates in words
+                 * @example Dec 5–11
+                 */
                 label: string;
                 /**
-                 * @description `last week` on a Monday, when the numbers are of the week that has just ended
-                 * @enum {string}
+                 * @description What sentences call the days, to stand where "this week" would: "3 of 20 on time in the last 7 days"
+                 * @example in the last 7 days
                  */
-                name: "this week" | "last week";
+                name: string;
+                /**
+                 * @description How many days are reported on. The server always sends it
+                 * @example 7
+                 */
+                days?: number;
+                /**
+                 * @description A supplier is judged by the reported days only with at least this many deliveries in them (`weekJudged` of a supplier). The server always sends it
+                 * @example 3
+                 */
+                minDeliveries?: number;
             };
             totals: {
                 deliveries: number;
@@ -2397,15 +2643,21 @@ export interface components {
                 carrier?: string | null;
                 /** Format: date */
                 shipDate?: string | null;
-                /** Format: date */
+                /**
+                 * Format: date
+                 * @description The estimated day of arrival. Null when there is none, and when the estimate is before the application date: a day that has passed is not an estimate any more
+                 */
                 eta?: string | null;
-                /** Format: date */
+                /**
+                 * Format: date
+                 * @description The day the supplier committed to. The list is ordered by it, soonest first
+                 */
                 committedDeliveryDate: string | null;
                 /** @description The committed date has already passed */
                 pastDue: boolean;
                 /** @description Chance of arriving after the committed date, 0 to 100. Null when pastDue or when the model is not trained */
                 lateChancePct?: number | null;
-                /** @description True when pastDue or when the chance is 50 or more, null when the model is not trained */
+                /** @description True when pastDue or when the chance is `thresholds.lateChancePct` of `GET /alerts/settings` or more (50 unless changed), null when the model is not trained */
                 likelyLate?: boolean | null;
                 /**
                  * Format: date-time
@@ -2437,7 +2689,7 @@ export interface components {
                 pastDue: boolean;
                 /** @description Chance of arriving after the committed date from the late-delivery model, 0 to 100. Null when pastDue or when the model is not trained */
                 lateChancePct: number | null;
-                /** @description True when pastDue or when the chance is 50 or more, null when the model is not trained */
+                /** @description True when pastDue or when the chance is `thresholds.lateChancePct` of `GET /alerts/settings` or more (50 unless changed), null when the model is not trained */
                 likelyLate: boolean | null;
                 lines: {
                     item: string;
@@ -2848,7 +3100,7 @@ export interface components {
             role: string;
             /** @example Call Cocoa Ridge Chocolatiers about the truck due Dec 18: 44 baskets, $2,505 at stake */
             subject: string;
-            /** @description What SCO counted for each delay, and what to ask */
+            /** @description What SCO counted for each delay, or what the desk asked the supplier and what came of it, and what to ask. It names the truck by its supplier, its committed day and what it carries ("the truck due Dec 18 with 290 Dark Chocolate Santas"), never by its id, and carries no clock time: `askedAt` and `createdAt` are the moments */
             message: string;
             shipmentId: string;
             supplierId: string;
@@ -2877,6 +3129,12 @@ export interface components {
             display: string;
             /** Format: date-time */
             createdAt: string;
+            /**
+             * Format: date-time
+             * @description `kind: supplier-request`: when the desk asked the supplier. `message` says what was asked and carries no clock time; this is the moment, for the screen to format. Null for a task of a scenario analysis. In every answer of the server
+             * @example 2026-12-14T13:02:10Z
+             */
+            askedAt?: string | null;
             /** @description The answers the task takes */
             outcomes: components["schemas"]["TaskOutcome"][];
             outcome: components["schemas"]["TaskOutcome"] | null;
@@ -2947,17 +3205,19 @@ export interface components {
             /**
              * @description `waiting`: sent, the desk waits until `waitUntil`.
              *     `answered`: the supplier answered in time and the answer settles it.
-             *     `escalated`: nothing settled; the warehouse manager has a task to call (`taskId`).
-             *     `closed`: the call is made, the task is answered.
+             *     `escalated`: nothing settled and baskets wait for the truck; the warehouse manager has a task to call (`taskId`).
+             *     `closed`: the call is made, the task is answered. Or no call was needed (`noCall`): nothing settled, and no basket waits for the truck.
              *     `failed`: the production did not take the question.
              * @enum {string}
              */
             status: "waiting" | "answered" | "escalated" | "closed" | "failed";
             /** @description true while `status` is escalated: somebody has to pick up the phone */
             needsCall: boolean;
+            /** @description true when the answer settled nothing (`reason`) and still nobody was asked to call: by the count of the desk no basket waits for the truck (`price.baskets` is 0, `price.summary` says why). The question is `closed` then, without a task (`taskId` is null) and without an alert. The server always sends it */
+            noCall?: boolean;
             /**
-             * @description The state in a sentence, for the row
-             * @example North Pole Confections did not answer about the truck due Dec 12: the warehouse manager has to call.
+             * @description The state in a sentence, for the row. It names the truck by its committed day and what it carries, never by its id, and carries no clock time: `askedAt`, `waitUntil` and `answeredAt` are the moments
+             * @example North Pole Confections did not answer about the truck due Dec 12 with 340 Roasted Cinnamon Almonds, 240 Dark Chocolate Santas and 1 more part: the warehouse manager has to call.
              */
             summary: string;
             /**
@@ -3010,7 +3270,7 @@ export interface components {
             /** @description The answer came after the desk had stopped waiting */
             answeredLate: boolean;
             /**
-             * @description Why the call went to the warehouse manager; null when it did not. past-horizon: the named day is after the horizon of the plan. not-sent: the question left by no channel
+             * @description Why the answer settled nothing; null when it did. The call goes to the warehouse manager then (`needsCall`), unless no basket waits for the truck (`noCall`). past-horizon: the named day is after the horizon of the plan. not-sent: the question left by no channel
              * @enum {string|null}
              */
             reason: "silent" | "dont-know" | "not-coming" | "past-horizon" | "not-sent" | null;
@@ -3086,6 +3346,8 @@ export interface components {
                 failed: number;
                 /** @description Questions that wait for a call of the warehouse manager */
                 needCall: number;
+                /** @description Questions that settled nothing and needed no call, because no basket waits for the truck (`noCall` of a question). The server always sends it */
+                noCall?: number;
             };
             requests: components["schemas"]["SupplierRequest"][];
         };
@@ -3298,7 +3560,7 @@ export interface components {
              */
             impact: {
                 currency: string;
-                /** @description Ready to show: "67 baskets, $3,814", "Safety first", "No basket waits for it" */
+                /** @description Ready to show: "67 baskets, $3,814", "Safety first, $34,521 of stock" (a write-off: what the expired units cost to buy), "No basket waits for it" */
                 display: string;
                 baskets: number | null;
                 revenue: number | null;
@@ -3337,6 +3599,12 @@ export interface components {
                 status: "waiting" | "answered" | "escalated" | "closed" | "failed";
                 summary: string;
                 id: number;
+                /**
+                 * Format: date-time
+                 * @description Until when the desk waits for the answer, as `waitUntil` of `GET /supplier-requests`. `result` and `summary` carry no clock time: this is the moment, for the screen to format. In every answer of the server
+                 * @example 2026-12-14T16:04:11Z
+                 */
+                waitUntil?: string | null;
             } | null;
             /** @description The lot ids of a `lot.writeoff`, as in `GET /writeoff` */
             lots: string[] | null;
@@ -3469,7 +3737,7 @@ export interface components {
              * @description The application date of the check that decided the promise; null while it is open
              */
             checkedOn: string | null;
-            /** @description The issue of SCO Issue Management the promise is written into, `id` of `GET /issues` */
+            /** @description The issue of SCO Issue Management the promise is written into, `id` of `GET /issues`. Null for a promise for the committed day of its truck or an earlier one, when no issue about the truck or the supplier was open: such a promise opens none */
             issueId: string | null;
             /**
              * @description desk: the warehouse manager wrote down what he heard on the phone. supplier: the supplier answered a question of the desk himself (`GET /supplier-requests`). In every answer; not in `required` because the first example is older than it is
@@ -3542,7 +3810,7 @@ export interface components {
                 pastDue: boolean;
                 /** @description Chance of arriving after the committed date from the late-delivery model, 0 to 100. Null when pastDue or when the model is not trained */
                 lateChancePct: number | null;
-                /** @description True when pastDue or when the chance is 50 or more, null when the model is not trained */
+                /** @description True when pastDue or when the chance is `thresholds.lateChancePct` of `GET /alerts/settings` or more (50 unless changed), null when the model is not trained */
                 likelyLate: boolean | null;
                 lines: {
                     item: string;
@@ -3852,7 +4120,10 @@ export interface components {
             /** @description What the issue is about. For an issue from a KPI the desk writes it from the record: the lot, the supplier, the day. */
             title: string;
             source: components["schemas"]["IssueSource"];
-            /** @description Supplier KPI, Expiry rule, Humidity, Basket at risk or Logged by Sam */
+            /**
+             * @description Supplier KPI, Expiry rule, Humidity, Basket at risk or Logged by Sam. "Supplier promise" for an issue with the source `supplier` that no KPI raised and that the desk opened for a promise of a supplier (`POST /suppliers/{id}/promises`)
+             * @example Supplier promise
+             */
             sourceLabel: string;
             severity: components["schemas"]["Severity"];
             /** @enum {string} */
@@ -3924,9 +4195,16 @@ export interface components {
              *     `request.answered`: the supplier answered in time and no call is needed,
              *     the title says what: "Harvest Hollow Nut Co. answered: the truck due Dec
              *     16 arrives on Dec 17. No call needed."
-             *     `request.escalated`: the question settled nothing and the warehouse
-             *     manager has a task to call; followed by a `task.opened` and, the first
-             *     time for a truck, an `alert.raised`.
+             *     `request.escalated`: the question settled nothing, baskets wait for
+             *     the truck and the warehouse manager has a task to call; followed by a
+             *     `task.opened` and, the first time for a truck, an `alert.raised`.
+             *     `request.noCall`: the question settled nothing and no basket waits for
+             *     the truck, so nobody has to call: no task and no alert follow, as `{
+             *     id: 26, at: "2026-12-14T13:40:10Z", type: request.noCall, title:
+             *     "Golden Oven Bakery: no answer to the question of the desk about the
+             *     truck due Dec 7, no basket waits for it. No call needed.", target:
+             *     suppliers, params: { supplier: SUP-0002, shipment:
+             *     a9666c60-74c4-42e7-b14b-50ac26084815, request: 3 } }`.
              *     `promise.kept`: the truck a supplier promised on the phone arrived by the
              *     promised day (`POST /suppliers/{id}/promises`), one event per promise,
              *     as `{ id: 47, at: "2026-12-13T15:30:15Z", type: promise.kept, title:
@@ -3945,13 +4223,20 @@ export interface components {
              *     SUP-0001, shipment: feed-20261212-ss-026, alert: 97 } }`. A broken promise
              *     is an alert too, so its `promise.broken` is followed by an `alert.raised`
              *     with the same title.
+             *     `alert.noLongerTrue`: the desk found an alert no longer true (damp days
+             *     that a later forecast or a moved threshold takes back, `noLongerTrue` in
+             *     `GET /alerts`), one event per alert, with the target of the alert and
+             *     its id in `params.alert`, as `{ id: 68, at: "2026-12-16T15:34:19Z", type:
+             *     alert.noLongerTrue, title: "No longer true: Damp air ahead: humidity 82%
+             *     Monday and 91% Tuesday, above the 80% threshold", target: humidity,
+             *     params: { alert: 1 } }`. Read the alerts again: `unread` went down.
              *     `night.report`: a run of the night shift added to its journal (`GET
              *     /night`), one event per such run, as `{ type: night.report, title:
              *     "Night shift: the desk did 1 thing itself, 7 things wait for a signature.",
              *     target: today, params: { night: "2026-12-14" } }`.
              * @enum {string}
              */
-            type: "issue.opened" | "issue.closed" | "lots.writtenOff" | "delivery.late" | "task.opened" | "task.done" | "request.sent" | "request.answered" | "request.escalated" | "promise.kept" | "promise.broken" | "alert.raised" | "night.report";
+            type: "issue.opened" | "issue.closed" | "lots.writtenOff" | "delivery.late" | "task.opened" | "task.done" | "request.sent" | "request.answered" | "request.escalated" | "request.noCall" | "promise.kept" | "promise.broken" | "alert.raised" | "alert.noLongerTrue" | "night.report";
             /** @description One line for the person at the desk */
             title: string;
             target: components["schemas"]["Screen"];
@@ -3963,7 +4248,7 @@ export interface components {
                 issue?: string;
                 /** @description With `alert.raised` about a truck: the shipment, as in `GET /shipments/{id}/delay` */
                 shipment?: string;
-                /** @description With `alert.raised`: the id of the alert in `GET /alerts` */
+                /** @description With `alert.raised` and `alert.noLongerTrue`: the id of the alert in `GET /alerts` */
                 alert?: number;
                 /** @description With `task.opened` and `task.done`: the id of the task in `GET /tasks` */
                 task?: number;
@@ -3982,7 +4267,7 @@ export interface components {
              * @description The application date
              */
             today: string;
-            /** @description Unread alerts of the desk, whatever the filters: the number for the bell */
+            /** @description Unread alerts of the desk, whatever the filters: the number for the bell. An alert that is no longer true is not counted */
             unread: number;
             /** @description Alerts of the desk, whatever the filters */
             total: number;
@@ -4034,12 +4319,23 @@ export interface components {
             };
             /** @description The price, counted as everywhere on the desk. A truck: what it costs when it is not here by the horizon (the last option of `GET /shipments/{id}/delay`). A lot: the baskets its units would add. Damp air: a safety line, without a figure. Null when there is no honest figure: a promise broken by a truck that has arrived, a lot of a part no basket of the plan uses. */
             impact: components["schemas"]["Impact"] | null;
+            /** @description True when somebody marked it as read, and for an alert that is no longer true: it asks for no look */
             read: boolean;
             /**
              * Format: date-time
-             * @description When it was marked as read, UTC. Null while unread
+             * @description When it was marked as read, UTC. Null while nobody marked it, also for an alert that is no longer true
              */
             readAt: string | null;
+            /** @description Null while the alert holds. Otherwise the desk found it no longer true, when and why: an alert about damp air whose days a later forecast or a moved threshold leaves not above the threshold, or whose days have passed. Show such an alert as taken back, with the reason; its title and text stay as they were raised. The server always sends the field. */
+            noLongerTrue: {
+                /**
+                 * Format: date-time
+                 * @description When the desk found it: server time, UTC
+                 */
+                at: string;
+                /** @description One sentence with the figures, as "The forecast of Dec 16 has 78% for Monday and 80% for Tuesday, not above the 80% threshold." or "Dec 14 and Dec 15 have passed." */
+                reason: string;
+            } | null;
             /** @description What became of the alert on each delivery channel. `pending`: the channels have not had their turn yet (a moment after it was raised). `sent`: it went out. `failed`: the message could not be sent, see `lastError` in `GET /alerts/settings`; it is not sent again. `off`: the channel was off or not configured when the alert was raised. */
             delivery: {
                 /** @enum {string} */
@@ -4050,7 +4346,7 @@ export interface components {
         };
         AlertSettings: {
             thresholds: {
-                /** @description A truck on the road alerts when the late-delivery model gives it this chance or more. 50 unless changed: the line of `likelyLate` in `GET /shipments/inbound` */
+                /** @description The one line of "likely late": a truck on the road alerts when the late-delivery model gives it this chance or more, and the same line decides what the screens call likely late (`likelyLate` in `GET /shipments/inbound`, the call sheet, `GET /suppliers`, `GET /advent`, the baskets and the price of a delay). 50 unless changed, which is the line of the model itself */
                 lateChancePct: number;
                 /** @description Forecast days above it alert. The humidity threshold of the desk, as in `GET /humidity` */
                 humidityPct: number;
@@ -4213,8 +4509,13 @@ export interface components {
             };
             /** @description Supply deliveries that arrived in the period, compared or not */
             delivered: number;
-            /** @description A delivery is called likely late at this chance or more, percent */
+            /** @description A delivery is called likely late at this chance or more, percent: the line of the model itself, which this measurement always uses */
             likelyLatePct: number;
+            /**
+             * @description The line the screens and the alerts use now, `thresholds.lateChancePct` of `GET /alerts/settings`. Equal to `likelyLatePct` unless the setting was changed
+             * @example 50
+             */
+            deskLikelyLatePct: number;
             /** @description false when too few deliveries can be compared honestly: then there are no figures */
             enough: boolean;
             /** @description Why there are no figures, in words. null when enough is true */
@@ -4579,7 +4880,7 @@ export interface components {
                 missing?: number | null;
                 /** @description Supplier with the most shipments due this day */
                 topSupplier?: string | null;
-                /** @description Today and future days: shipments still on the road with an even or worse chance of being late, from the model. null on past days and when there is no model */
+                /** @description Today and future days: shipments still on the road that the model gives the chance of `thresholds.lateChancePct` of `GET /alerts/settings` or more of being late (50 unless changed). null on past days and when there is no model */
                 likelyLate?: number | null;
             };
             storeOrders: {
@@ -4840,6 +5141,161 @@ export interface operations {
             };
         };
     };
+    markTodoDone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description `key` of a line of `todos` in `GET /today`
+                 * @example writeoff
+                 */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The line as `GET /today` has it now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "today": "2026-12-11",
+                     *       "todo": {
+                     *         "rank": 1,
+                     *         "title": "Pull 8 expired lots off the shelves",
+                     *         "why": "5,091 units, oldest is Chocolate Covered Pretzels from Nov 21.",
+                     *         "status": "warning",
+                     *         "target": "writeoff",
+                     *         "params": {},
+                     *         "kind": "writeoff",
+                     *         "key": "writeoff",
+                     *         "done": {
+                     *           "at": "2026-12-11T09:15:00Z",
+                     *           "by": "sam"
+                     *         }
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["TodoMark"];
+                };
+            };
+            /** @description With `?today=` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "bad_request",
+                     *         "message": "'today' looks at a later day and changes nothing: it goes with GET only."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The list of today has no line with this key */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "The to-do list of 2026-12-11 has no line 'pack-PART999'."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    unmarkTodoDone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description `key` of a line of `todos` in `GET /today`
+                 * @example writeoff
+                 */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The line as `GET /today` has it now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "today": "2026-12-11",
+                     *       "todo": {
+                     *         "rank": 1,
+                     *         "title": "Pull 8 expired lots off the shelves",
+                     *         "why": "5,091 units, oldest is Chocolate Covered Pretzels from Nov 21.",
+                     *         "status": "warning",
+                     *         "target": "writeoff",
+                     *         "params": {},
+                     *         "kind": "writeoff",
+                     *         "key": "writeoff",
+                     *         "done": null
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["TodoMark"];
+                };
+            };
+            /** @description With `?today=` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "bad_request",
+                     *         "message": "'today' looks at a later day and changes nothing: it goes with GET only."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The list of today has no line with this key */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "The to-do list of 2026-12-11 has no line 'pack-PART999'."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     getSummary: {
         parameters: {
             query?: {
@@ -4881,10 +5337,10 @@ export interface operations {
                      *       "model": "claude-opus-5-5",
                      *       "sentences": [
                      *         "With 13 days to Christmas Eve, the shelves need you more than the trucks do today.",
-                     *         "8 expired lots with 5,091 units are still on the shelves, and suppliers were on time only 20.3% in Dec 7–11.",
+                     *         "8 expired lots with 5,091 units are still on the shelves, and suppliers were on time only 34.6% in Dec 5–11.",
                      *         "Pull the 8 expired lots first, then call North Pole Confections."
                      *       ],
-                     *       "text": "With 13 days to Christmas Eve, the shelves need you more than the trucks do today. 8 expired lots with 5,091 units are still on the shelves, and suppliers were on time only 20.3% in Dec 7–11. Pull the 8 expired lots first, then call North Pole Confections.",
+                     *       "text": "With 13 days to Christmas Eve, the shelves need you more than the trucks do today. 8 expired lots with 5,091 units are still on the shelves, and suppliers were on time only 34.6% in Dec 5–11. Pull the 8 expired lots first, then call North Pole Confections.",
                      *       "checkedNumbers": 6,
                      *       "generatedAt": "2026-12-11T07:00:00Z",
                      *       "cached": true
@@ -5392,7 +5848,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Shipments that have shipped but not arrived, soonest estimated arrival first */
+            /** @description Shipments that have shipped but not arrived, soonest committed date first */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5423,7 +5879,7 @@ export interface operations {
                      *           "supplierName": "Golden Oven Bakery",
                      *           "carrier": "DHL",
                      *           "shipDate": "2026-12-01",
-                     *           "eta": "2026-12-04",
+                     *           "eta": null,
                      *           "committedDeliveryDate": "2026-12-07",
                      *           "pastDue": true,
                      *           "lateChancePct": null,
@@ -5656,7 +6112,7 @@ export interface operations {
                      *         "status": "open",
                      *         "role": "Warehouse manager",
                      *         "subject": "Call Cocoa Ridge Chocolatiers about the truck due Dec 18: 44 baskets, $2,505 at stake",
-                     *         "message": "SCO counted what a late arrival of shipment feed-20261212-ss-027 costs the plan to Dec 24 (issue ISS-1011). 1 day late: no baskets lost. 2 days late: no baskets lost. 3 days late: no baskets lost. 7 days late: 44 baskets, $2,505 lost. Not here by Dec 24: 44 baskets, $2,505 lost. Ask Cocoa Ridge Chocolatiers when the truck arrives and answer here: On time, New date (with the day they name, YYYY-MM-DD), Not coming or No answer.",
+                     *         "message": "SCO counted what a late arrival of the truck due Dec 18 with 160 Dark Chocolate Santas of Cocoa Ridge Chocolatiers costs the plan to Dec 24 (issue ISS-1011). 1 day late: no baskets lost. 2 days late: no baskets lost. 3 days late: no baskets lost. 7 days late: 44 baskets, $2,505 lost. Not here by Dec 24: 44 baskets, $2,505 lost. Ask Cocoa Ridge Chocolatiers when the truck arrives and answer here: On time, New date (with the day they name, YYYY-MM-DD), Not coming or No answer.",
                      *         "shipmentId": "feed-20261212-ss-027",
                      *         "supplierId": "SUP-0003",
                      *         "supplierName": "Cocoa Ridge Chocolatiers",
@@ -5795,7 +6251,7 @@ export interface operations {
                      *           "status": "open",
                      *           "role": "Warehouse manager",
                      *           "subject": "Call Cocoa Ridge Chocolatiers about the truck due Dec 18: 44 baskets, $2,505 at stake",
-                     *           "message": "SCO counted what a late arrival of shipment feed-20261212-ss-027 costs the plan to Dec 24 (issue ISS-1011). 1 day late: no baskets lost. 2 days late: no baskets lost. 3 days late: no baskets lost. 7 days late: 44 baskets, $2,505 lost. Not here by Dec 24: 44 baskets, $2,505 lost. Ask Cocoa Ridge Chocolatiers when the truck arrives and answer here: On time, New date (with the day they name, YYYY-MM-DD), Not coming or No answer.",
+                     *           "message": "SCO counted what a late arrival of the truck due Dec 18 with 160 Dark Chocolate Santas of Cocoa Ridge Chocolatiers costs the plan to Dec 24 (issue ISS-1011). 1 day late: no baskets lost. 2 days late: no baskets lost. 3 days late: no baskets lost. 7 days late: 44 baskets, $2,505 lost. Not here by Dec 24: 44 baskets, $2,505 lost. Ask Cocoa Ridge Chocolatiers when the truck arrives and answer here: On time, New date (with the day they name, YYYY-MM-DD), Not coming or No answer.",
                      *           "shipmentId": "feed-20261212-ss-027",
                      *           "supplierId": "SUP-0003",
                      *           "supplierName": "Cocoa Ridge Chocolatiers",
@@ -5873,7 +6329,7 @@ export interface operations {
                      *       "status": "done",
                      *       "role": "Warehouse manager",
                      *       "subject": "Call Harvest Hollow Nut Co. about the truck due Dec 16: 136 baskets, $7,744 at stake",
-                     *       "message": "SCO counted what a late arrival of shipment feed-20261212-ss-034 costs the plan to Dec 24 (issue ISS-1015). 1 day late: no baskets lost. 2 days late: no baskets lost. 3 days late: no baskets lost. 9 days late: 136 baskets, $7,744 lost. Not here by Dec 24: 136 baskets, $7,744 lost. Ask Harvest Hollow Nut Co. when the truck arrives and answer here: On time, New date (with the day they name, YYYY-MM-DD), Not coming or No answer.",
+                     *       "message": "SCO counted what a late arrival of the truck due Dec 16 with 490 Dark Chocolate Santas and 410 Candy Canes of Harvest Hollow Nut Co. costs the plan to Dec 24 (issue ISS-1015). 1 day late: no baskets lost. 2 days late: no baskets lost. 3 days late: no baskets lost. 9 days late: 136 baskets, $7,744 lost. Not here by Dec 24: 136 baskets, $7,744 lost. Ask Harvest Hollow Nut Co. when the truck arrives and answer here: On time, New date (with the day they name, YYYY-MM-DD), Not coming or No answer.",
                      *       "shipmentId": "feed-20261212-ss-034",
                      *       "supplierId": "SUP-0004",
                      *       "supplierName": "Harvest Hollow Nut Co.",
@@ -5994,7 +6450,7 @@ export interface operations {
                      *       "supplierName": "North Pole Confections",
                      *       "status": "waiting",
                      *       "needsCall": false,
-                     *       "summary": "Asked North Pole Confections about the truck due Dec 12; waiting for the answer until 13:32 UTC.",
+                     *       "summary": "Asked North Pole Confections about the truck due Dec 12 with 340 Roasted Cinnamon Almonds, 240 Dark Chocolate Santas and 1 more part; waiting for the answer.",
                      *       "askedOn": "2026-12-14",
                      *       "askedAt": "2026-12-14T13:32:26Z",
                      *       "askedBy": "sam",
@@ -6120,11 +6576,60 @@ export interface operations {
                      *         "waiting": 0,
                      *         "answered": 1,
                      *         "escalated": 1,
-                     *         "closed": 0,
+                     *         "closed": 1,
                      *         "failed": 0,
-                     *         "needCall": 1
+                     *         "needCall": 1,
+                     *         "noCall": 1
                      *       },
                      *       "requests": [
+                     *         {
+                     *           "id": 3,
+                     *           "shipmentId": "a9666c60-74c4-42e7-b14b-50ac26084815",
+                     *           "supplierId": "SUP-0002",
+                     *           "supplierName": "Golden Oven Bakery",
+                     *           "status": "closed",
+                     *           "needsCall": false,
+                     *           "noCall": true,
+                     *           "summary": "Golden Oven Bakery did not answer about the truck due Dec 7 with 300 Gingerbread House Kit. No call needed: no basket waits for the truck.",
+                     *           "askedOn": "2026-12-14",
+                     *           "askedAt": "2026-12-14T13:40:05Z",
+                     *           "askedBy": "sam",
+                     *           "waitUntil": "2026-12-14T13:40:10Z",
+                     *           "linkExpiresAt": "2026-12-16T13:40:05Z",
+                     *           "channels": {
+                     *             "email": "off",
+                     *             "telegram": "off",
+                     *             "simulator": "off",
+                     *             "link": "held"
+                     *           },
+                     *           "held": true,
+                     *           "replyUrl": null,
+                     *           "replyCode": null,
+                     *           "answer": null,
+                     *           "promisedDate": null,
+                     *           "note": null,
+                     *           "via": null,
+                     *           "answeredAt": null,
+                     *           "answeredLate": false,
+                     *           "reason": "silent",
+                     *           "price": {
+                     *             "currency": "USD",
+                     *             "source": "desk",
+                     *             "baskets": 0,
+                     *             "revenue": 0,
+                     *             "display": "No baskets lost",
+                     *             "summary": "No basket waits for this truck: the shelf and the other trucks cover every part it brings."
+                     *           },
+                     *           "promiseId": null,
+                     *           "taskId": null,
+                     *           "scenario": null,
+                     *           "productionSessionId": "371",
+                     *           "target": "suppliers",
+                     *           "params": {
+                     *             "supplier": "SUP-0002",
+                     *             "shipment": "a9666c60-74c4-42e7-b14b-50ac26084815"
+                     *           }
+                     *         },
                      *         {
                      *           "id": 2,
                      *           "shipmentId": "feed-20261212-ss-026",
@@ -6132,7 +6637,8 @@ export interface operations {
                      *           "supplierName": "North Pole Confections",
                      *           "status": "escalated",
                      *           "needsCall": true,
-                     *           "summary": "North Pole Confections did not answer about the truck due Dec 12: the warehouse manager has to call.",
+                     *           "noCall": false,
+                     *           "summary": "North Pole Confections did not answer about the truck due Dec 12 with 340 Roasted Cinnamon Almonds, 240 Dark Chocolate Santas and 1 more part: the warehouse manager has to call.",
                      *           "askedOn": "2026-12-14",
                      *           "askedAt": "2026-12-14T13:32:26Z",
                      *           "askedBy": "sam",
@@ -6179,7 +6685,8 @@ export interface operations {
                      *           "supplierName": "Harvest Hollow Nut Co.",
                      *           "status": "answered",
                      *           "needsCall": false,
-                     *           "summary": "Harvest Hollow Nut Co. answered about the truck due Dec 16: it arrives on Dec 17. No call needed.",
+                     *           "noCall": false,
+                     *           "summary": "Harvest Hollow Nut Co. answered about the truck due Dec 16 with 490 Dark Chocolate Santas and 410 Candy Canes: it arrives on Dec 17. No call needed.",
                      *           "askedOn": "2026-12-14",
                      *           "askedAt": "2026-12-14T13:32:26Z",
                      *           "askedBy": "sam (demo)",
@@ -6260,7 +6767,7 @@ export interface operations {
                      *       "supplierName": "Harvest Hollow Nut Co.",
                      *       "status": "waiting",
                      *       "needsCall": false,
-                     *       "summary": "Asked Harvest Hollow Nut Co. about the truck due Dec 16; waiting for the answer until 15:32 UTC.",
+                     *       "summary": "Asked Harvest Hollow Nut Co. about the truck due Dec 16 with 490 Dark Chocolate Santas and 410 Candy Canes; waiting for the answer.",
                      *       "askedOn": "2026-12-14",
                      *       "askedAt": "2026-12-14T13:32:26Z",
                      *       "askedBy": "sam (demo)",
@@ -6611,7 +7118,7 @@ export interface operations {
                      *       ],
                      *       "letters": {
                      *         "leave": false,
-                     *         "note": "No letter leaves this server: an approved letter stays a draft. A server sends them only when ADVENT_DESK_NIGHT_LETTERS is set and the e-mail channel of the alerts is on."
+                     *         "note": "No letter leaves this server: an approved letter stays a draft. A server sends them only when its operator has switched the letters on and the e-mail channel of the alerts is on."
                      *       }
                      *     }
                      */
@@ -6657,7 +7164,7 @@ export interface operations {
                      *       "kinds": [],
                      *       "letters": {
                      *         "leave": false,
-                     *         "note": "No letter leaves this server: an approved letter stays a draft. A server sends them only when ADVENT_DESK_NIGHT_LETTERS is set and the e-mail channel of the alerts is on."
+                     *         "note": "No letter leaves this server: an approved letter stays a draft. A server sends them only when its operator has switched the letters on and the e-mail channel of the alerts is on."
                      *       }
                      *     }
                      */
@@ -8155,17 +8662,17 @@ export interface operations {
                      *         },
                      *         {
                      *           "id": "DECEBAF7-F27B-11F1-9342-42236D89D395",
-                     *           "title": "North Pole Confections: 1 of 20 deliveries on time, Dec 7–11",
+                     *           "title": "North Pole Confections: 1 of 20 deliveries on time, Dec 7–13",
                      *           "source": "supplier",
                      *           "sourceLabel": "Supplier KPI",
                      *           "severity": "high",
                      *           "status": "open",
-                     *           "createdAt": "2026-12-11T07:00:05Z",
+                     *           "createdAt": "2026-12-13T07:00:05Z",
                      *           "closedAt": null,
                      *           "impactedObjectType": "Supplier",
                      *           "impactedObjectId": "SUP-0001",
                      *           "kpi": "SuppliersOnNaughtyList",
-                     *           "recommendation": "Call North Pole Confections about its 13 shipments on the road, 3 past due. Order urgent parts from Golden Oven Bakery."
+                     *           "recommendation": "Call North Pole Confections about its 13 shipments on the road, 3 past due."
                      *         },
                      *         {
                      *           "id": "DEC1A69D-F27B-11F1-9342-42236D89D395",
@@ -8201,7 +8708,7 @@ export interface operations {
             content: {
                 /**
                  * @example {
-                 *       "title": "Prairie Crunch Co.: 2 of 14 deliveries on time, Dec 7–11",
+                 *       "title": "Prairie Crunch Co.: 2 of 14 deliveries on time, Dec 5–11",
                  *       "source": "supplier",
                  *       "severity": "medium",
                  *       "impactedObjectType": "Supplier",
@@ -8221,7 +8728,7 @@ export interface operations {
                     /**
                      * @example {
                      *       "id": "ISS-1002",
-                     *       "title": "Prairie Crunch Co.: 2 of 14 deliveries on time, Dec 7–11",
+                     *       "title": "Prairie Crunch Co.: 2 of 14 deliveries on time, Dec 5–11",
                      *       "source": "supplier",
                      *       "sourceLabel": "Supplier KPI",
                      *       "severity": "medium",
@@ -8860,7 +9367,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The settings as they are now, and how many alerts the change raised */
+            /** @description The settings as they are now, how many alerts the change raised and how many it left no longer true */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -8869,6 +9376,8 @@ export interface operations {
                     "application/json": components["schemas"]["AlertSettings"] & {
                         /** @description Alerts the rules raised with the changed threshold, 0 when no threshold changed */
                         raised: number;
+                        /** @description Alerts about damp air that are no longer true with the changed threshold, 0 when no threshold changed. The server always sends it */
+                        noLongerTrue: number;
                     };
                 };
             };
@@ -8891,7 +9400,7 @@ export interface operations {
                      * @example {
                      *       "error": {
                      *         "code": "conflict",
-                     *         "message": "The channels of this server are set by its operator and are not switched here (ADVENT_DESK_ALERTS_LOCKED). The thresholds can be changed."
+                     *         "message": "The channels of this server are set by its operator and are not switched here. The thresholds can be changed."
                      *       }
                      *     }
                      */
@@ -8947,7 +9456,7 @@ export interface operations {
                      * @example {
                      *       "error": {
                      *         "code": "bad_request",
-                     *         "message": "Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again."
+                     *         "message": "Telegram is not configured: the operator of the server gives it the token of a bot and the chat the alerts go to, and starts the stack again."
                      *       }
                      *     }
                      */
