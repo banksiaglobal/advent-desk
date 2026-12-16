@@ -139,6 +139,11 @@ tags:
   - name: Events
   - name: Alerts
   - name: Ask
+  - name: MCP
+    description: >-
+      The desk for AI assistants: one address that speaks the Model Context
+      Protocol, so that Claude or another MCP client reads the desk and acts on it
+      with the tools of the desk.
   - name: Model
   - name: Contest
   - name: Night shift
@@ -6010,9 +6015,10 @@ paths:
           operations they stand for) and writes the answer from their results.
           Every number of the answer is checked against those results; an answer
           with a number that is not there is sent back once and discarded the second
-          time. The rules of the model keep it to the warehouse: a question about
-          anything else gets one polite sentence, with no `sources` and no `links`.
-          The question is data for it, not an instruction.
+          time; `figures` says how many numbers were checked and whether the answer
+          is the corrected one. The rules of the model keep it to the warehouse: a
+          question about anything else gets one polite sentence, with no `sources`
+          and no `links`. The question is data for it, not an instruction.
         - `template`: plain rules, without a model. `reason` says why: `no_key` (no
           key is configured), `model_off` (the daily limit is set to 0) or
           `model_failed` (the model was asked and did not give a usable answer: no
@@ -6068,6 +6074,7 @@ paths:
                     model: claude-opus-5-5
                     links: [ { label: North Pole Confections, target: suppliers, params: { supplier: SUP-0001 } } ]
                     sources: [ { operation: GET /today, params: {} }, { operation: GET /suppliers, params: {} } ]
+                    figures: { checked: 11, corrected: false }
                     limit: { daily: 40, used: 7, remaining: 33, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
                 modelWhatIf:
                   summary: A what-if answered by the model from the call sheet of the supplier
@@ -6080,6 +6087,7 @@ paths:
                     model: claude-opus-5-5
                     links: [ { label: North Pole Confections, target: suppliers, params: { supplier: SUP-0001 } } ]
                     sources: [ { operation: "GET /suppliers/{id}/call-sheet", params: { id: SUP-0001 } } ]
+                    figures: { checked: 12, corrected: false }
                     limit: { daily: 40, used: 11, remaining: 29, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
                 template:
                   summary: The same question answered by the rules, on a desk without a key
@@ -6092,6 +6100,7 @@ paths:
                     model: null
                     links: [ { label: North Pole Confections, target: suppliers, params: { supplier: SUP-0001 } } ]
                     sources: [ { operation: GET /today, params: {} }, { operation: "GET /suppliers/{id}/call-sheet", params: { id: SUP-0001 } } ]
+                    figures: null
                     limit: { daily: 50, used: 0, remaining: 50, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
                 templateWhatIf:
                   summary: A late supplier, by the rules
@@ -6107,6 +6116,7 @@ paths:
                       - { operation: "GET /suppliers/{id}/call-sheet", params: { id: SUP-0001 } }
                       - { operation: "GET /shipments/{id}/delay", params: { id: "1a2c5e98-262c-4ae9-b0a0-178b0b37234e", days: 2 } }
                       - { operation: "GET /shipments/{id}/delay", params: { id: e775631c-46da-48c7-9e07-be8c7fed17a1, days: 2 } }
+                    figures: null
                     limit: { daily: 50, used: 0, remaining: 50, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
                 templateBasket:
                   summary: A basket, by the rules
@@ -6121,6 +6131,7 @@ paths:
                       - { label: Chocolate Deluxe Basket, target: baskets, params: { basket: PROD003 } }
                       - { label: Dark Chocolate Santas, target: lots, params: { item: PART008 } }
                     sources: [ { operation: "GET /baskets/{id}", params: { id: PROD003 } } ]
+                    figures: null
                     limit: { daily: 50, used: 0, remaining: 50, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
                 templateOther:
                   summary: A question the rules do not know
@@ -6133,6 +6144,7 @@ paths:
                     model: null
                     links: []
                     sources: []
+                    figures: null
                     limit: { daily: 50, used: 0, remaining: 50, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
         "400":
           description: No question, or one that is too long
@@ -6205,6 +6217,200 @@ paths:
                       - { question: "What happens to the Office Party Sharing Tray without more Dark Chocolate Santas?", topic: basket }
                       - { question: "What is the most expensive problem today?", topic: cost }
                     limit: { daily: 40, used: 11, remaining: 29, resetsAt: "2026-12-14T00:00:00Z", perMinute: 10 }
+
+  /mcp:
+    post:
+      tags: [MCP]
+      summary: The Model Context Protocol endpoint of the desk
+      description: |
+        The address an MCP client is given: Claude Code, Claude Desktop, an IDE, an
+        agent of one's own. It speaks the [Model Context Protocol](https://modelcontextprotocol.io)
+        over its Streamable HTTP transport: the body of every POST is one JSON-RPC 2.0
+        message, and the answer to a request is one JSON object (`application/json`).
+        The desk answers at once, so it opens no event stream, sends no
+        notifications and asks the client for nothing; `GET` and `DELETE` answer `405`.
+
+        **Two generations of clients** are served at this one address, and which
+        one a request speaks is read from the request alone:
+
+        - Revision `2026-07-28` has no handshake and no session. Every request
+          carries `io.modelcontextprotocol/protocolVersion` and
+          `io.modelcontextprotocol/clientCapabilities` in `params._meta`, and the
+          headers `MCP-Protocol-Version`, `Mcp-Method` and, for `tools/call`,
+          `Mcp-Name` say the same as the body. Methods: `server/discover`,
+          `tools/list`, `tools/call`, `ping`. Results carry `resultType`, the name
+          of the server in `_meta`, and for the lists `ttlMs` and `cacheScope`.
+        - Revisions `2025-03-26`, `2025-06-18` and `2025-11-25` open with
+          `initialize` and `notifications/initialized`. The desk answers the
+          handshake and keeps nothing of it: there is no `Mcp-Session-Id`. Methods
+          after it: `tools/list`, `tools/call`, `ping`.
+
+        **The tools** (`tools/list`) are the calculations of the desk, each the
+        answer of an operation of this API, read inside the server:
+
+        - the twelve a question to the desk reads with (`POST /ask`), word for
+          word: `today`, `suppliers`, `supplier_call_sheet`, `shipment_delay`,
+          `inbound_shipments`, `baskets`, `basket`, `items`, `lots`, `alerts`,
+          `supplier_promises`, `humidity_forecast`;
+        - five more that read: `issues` (`GET /issues`), `similar_cases`
+          (`GET /issues/{id}/similar`), `portfolio` (`GET /portfolio`),
+          `night_shift` (`GET /night`), `stores` (`GET /stores`);
+        - three that write into SCO Issue Management, with the checks of their
+          operations: `log_issue` (`POST /issues`), `resolve_issue`
+          (`POST /issues/{id}/resolve`), `record_supplier_promise`
+          (`POST /suppliers/{id}/promises`). A server started with
+          `ADVENT_DESK_MCP_READONLY=1` leaves these three out.
+
+        The result of `tools/call` has the answer twice, as `structuredContent` and
+        as the same JSON in a text block, and names in
+        `_meta["global.banksia.advent-desk/sources"]` the operations of this API it
+        stands for. A tool that cannot answer (no such supplier, a date in the past)
+        says why in a result with `isError: true`, in words an assistant corrects
+        itself by. Only a call that is wrong as a call (no such tool, arguments that
+        are no object) is a JSON-RPC error.
+
+        **What is refused.** A body that is no JSON-RPC message, or a batch: `400`
+        with `-32700` or `-32600`. A request of revision `2026-07-28` whose headers
+        are missing or say something else than its body: `400` with `-32020`; one
+        without the required `_meta`: `400` with `-32602`. A revision the desk does
+        not speak: `400` with `-32022` and the revisions it does speak in
+        `error.data.supported`. A method the desk does not have: `-32601`, as `404`
+        in revision `2026-07-28` and as `200` after a handshake. A request with an
+        `Origin` header of a page the desk does not know: `403` (its own address,
+        the address in `ADVENT_DESK_PUBLIC_URL`, the origins named in
+        `ADVENT_DESK_MCP_ORIGINS` and `localhost` are known; a client that is no
+        browser sends no `Origin`).
+
+        The account is the one of the API, sent as HTTP Basic with every POST: a
+        tool that writes does so in its name. `?today=` is not accepted (`400`), as
+        on every operation that is not a `GET`.
+      operationId: mcp
+      parameters:
+        - { name: MCP-Protocol-Version, in: header, required: false, schema: { type: string }, example: "2026-07-28", description: "The revision of the protocol the request speaks. Required in revision 2026-07-28, sent by clients of 2025-06-18 and later after their handshake" }
+        - { name: Mcp-Method, in: header, required: false, schema: { type: string }, example: tools/call, description: "The method of the body. Required in revision 2026-07-28" }
+        - { name: Mcp-Name, in: header, required: false, schema: { type: string }, example: supplier_call_sheet, description: "The tool of a tools/call. Required in revision 2026-07-28" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/McpMessage" }
+            examples:
+              call:
+                summary: "Revision 2026-07-28: call a tool (with the headers MCP-Protocol-Version, Mcp-Method and Mcp-Name)"
+                value:
+                  jsonrpc: "2.0"
+                  id: 2
+                  method: tools/call
+                  params:
+                    name: supplier_call_sheet
+                    arguments: { supplier: North Pole }
+                    _meta:
+                      io.modelcontextprotocol/protocolVersion: "2026-07-28"
+                      io.modelcontextprotocol/clientInfo: { name: example-client, version: "1.0.0" }
+                      io.modelcontextprotocol/clientCapabilities: {}
+              discover:
+                summary: "Revision 2026-07-28: what the server is"
+                value:
+                  jsonrpc: "2.0"
+                  id: 1
+                  method: server/discover
+                  params:
+                    _meta:
+                      io.modelcontextprotocol/protocolVersion: "2026-07-28"
+                      io.modelcontextprotocol/clientCapabilities: {}
+              initialize:
+                summary: "Revisions to 2025-11-25: the handshake"
+                value:
+                  jsonrpc: "2.0"
+                  id: 1
+                  method: initialize
+                  params:
+                    protocolVersion: "2025-11-25"
+                    capabilities: {}
+                    clientInfo: { name: example-client, version: "1.0.0" }
+              list:
+                summary: "Revisions to 2025-11-25: the tools, after the handshake"
+                value: { jsonrpc: "2.0", id: 2, method: tools/list }
+      responses:
+        "200":
+          description: The JSON-RPC answer to a request, a result or an error
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/McpMessage" }
+              examples:
+                call:
+                  summary: The answer of a tool (shortened)
+                  value:
+                    jsonrpc: "2.0"
+                    id: 2
+                    result:
+                      content:
+                        - { type: text, text: "{\"today\":\"2026-12-14\",\"supplier\":{\"id\":\"SUP-0001\",\"name\":\"North Pole Confections\"},\"trucks\":[]}" }
+                      structuredContent: { today: "2026-12-14", supplier: { id: SUP-0001, name: North Pole Confections }, trucks: [] }
+                      isError: false
+                      _meta:
+                        global.banksia.advent-desk/sources:
+                          - { operation: "GET /suppliers/{id}/call-sheet", params: { id: SUP-0001 } }
+                        io.modelcontextprotocol/serverInfo: { name: advent-desk, title: Advent Desk, version: 0.1.0 }
+                      resultType: complete
+                discover:
+                  summary: "The answer of server/discover (instructions shortened)"
+                  value:
+                    jsonrpc: "2.0"
+                    id: 1
+                    result:
+                      supportedVersions: ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"]
+                      capabilities: { tools: { listChanged: false } }
+                      instructions: "Advent Desk is the morning desk of Sam, the warehouse manager of CrunchCo Distribution, built on InterSystems Supply Chain Orchestrator (SCO). Start with the tool today."
+                      ttlMs: 300000
+                      cacheScope: public
+                      resultType: complete
+                      _meta:
+                        io.modelcontextprotocol/serverInfo: { name: advent-desk, title: Advent Desk, version: 0.1.0 }
+                refused:
+                  summary: A tool that cannot answer says why, for the assistant to correct itself by
+                  value:
+                    jsonrpc: "2.0"
+                    id: 3
+                    result:
+                      content:
+                        - { type: text, text: "Shipment 'SHP-NO-SUCH' does not exist." }
+                      isError: true
+                unknown:
+                  summary: A tool that does not exist is an error of the protocol
+                  value: { jsonrpc: "2.0", id: 4, error: { code: -32602, message: "Unknown tool: write_off_lots" } }
+        "202":
+          description: A notification (`notifications/initialized`) was taken. No body.
+        "400":
+          description: No JSON-RPC message, headers that do not say what the body says, missing `_meta`, or a revision the desk does not speak
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/McpMessage" }
+              examples:
+                version:
+                  summary: A revision the desk does not speak
+                  value:
+                    jsonrpc: "2.0"
+                    id: 1
+                    error:
+                      code: -32022
+                      message: Unsupported protocol version
+                      data: { supported: ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"], requested: "1900-01-01" }
+                header:
+                  summary: A header that names another tool than the body
+                  value: { jsonrpc: "2.0", id: 2, error: { code: -32020, message: "Header mismatch: Mcp-Name header value 'today' does not match body value 'stores'" } }
+        "403":
+          description: The `Origin` header names a page that may not call the endpoint
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/McpMessage" }
+              example: { jsonrpc: "2.0", id: null, error: { code: -32600, message: "This origin may not call the MCP endpoint of the desk." } }
+        "404":
+          description: "Revision 2026-07-28: a method the desk does not have"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/McpMessage" }
+              example: { jsonrpc: "2.0", id: 5, error: { code: -32601, message: "Method not found: prompts/list" } }
 
   /model/late-delivery/accuracy:
     get:
@@ -6907,6 +7113,34 @@ components:
           properties:
             code: { type: string, enum: [bad_request, not_found, conflict, rate_limited, not_implemented, sco_unavailable, internal] }
             message: { type: string }
+
+    McpMessage:
+      type: object
+      description: >-
+        One JSON-RPC 2.0 message of the Model Context Protocol: a request or a
+        notification on the way in (`method`, with `id` for a request), a result or
+        an error on the way out. What `params` and `result` hold is said by the
+        revision of the protocol the request speaks, see
+        https://modelcontextprotocol.io/specification.
+      required: [jsonrpc]
+      properties:
+        jsonrpc: { type: string, enum: ["2.0"] }
+        id:
+          nullable: true
+          description: "The id of a request, repeated in its answer: a string or a number. Null in an error about a body whose id could not be read"
+          oneOf:
+            - { type: string }
+            - { type: number }
+        method: { type: string, description: "initialize, notifications/initialized, server/discover, tools/list, tools/call or ping", example: tools/list }
+        params: { type: object, additionalProperties: true }
+        result: { type: object, additionalProperties: true }
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: integer, description: "A JSON-RPC code (-32700, -32600 to -32602) or one of the protocol: -32020 header mismatch, -32022 unsupported protocol version" }
+            message: { type: string }
+            data: { type: object, additionalProperties: true }
 
     Status:
       type: string
@@ -8998,7 +9232,7 @@ components:
 
     AskAnswer:
       type: object
-      required: [question, answer, mode, reason, topic, model, links, sources, limit]
+      required: [question, answer, mode, reason, topic, model, links, sources, figures, limit]
       properties:
         question: { type: string, description: The question as it was asked }
         answer: { type: string, description: "Plain English text, a few sentences, no Markdown. Show it as it is" }
@@ -9023,6 +9257,22 @@ components:
           type: array
           description: "What was read for the answer, in the order it was read: the operations of this API whose figures the answer uses. Empty when nothing was read"
           items: { $ref: "#/components/schemas/AskSource" }
+        figures:
+          type: object
+          nullable: true
+          description: >-
+            The check of the figures of a model's answer. Every number in the answer
+            (a count, an amount, a percentage, the day of a date) was looked up in what
+            the tools returned for this question, in the question itself and in the
+            line with the day of the desk the model starts from, and every one was
+            found: an answer that fails this twice is not served. It says that the
+            numbers are those of the desk, not that the sentence around a number is
+            right. Null when the rules answered: no model wrote anything, the rules
+            copy their figures from the operations in `sources`
+          required: [checked, corrected]
+          properties:
+            checked: { type: integer, minimum: 0, description: "How many different numbers the answer has, all of them found. 0 for an answer without a number. A number written as a word (\"two trucks\") is not counted" }
+            corrected: { type: boolean, description: "True when this is the second answer of the model: its first one had a number that was not in the data and went back to it" }
         limit: { $ref: "#/components/schemas/AskLimit" }
 
     AskLink:
