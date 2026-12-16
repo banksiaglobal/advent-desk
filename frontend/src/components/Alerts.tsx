@@ -3,13 +3,14 @@
 // Opening an alert goes to its screen and marks it read for the whole desk.
 
 import { useEffect, useId, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAlerts, useMarkAlertsRead } from '../api/hooks'
 import type { Alert } from '../api/types'
 import { fmtMoment } from '../lib/format'
 import { PREVIEW_LOCKED, usePreviewDay } from '../lib/preview'
 import { screenPath } from '../lib/routes'
 import { ImpactFigure } from './Impact'
+import { MorningBrief } from './MorningBrief'
 import { SampleBadge } from './ui'
 import './Alerts.css'
 
@@ -99,11 +100,17 @@ export function AlertBell() {
   const mark = useMarkAlertsRead()
   const ahead = !!usePreviewDay()
   const openAlert = useOpenAlert()
+  const { pathname } = useLocation()
+
+  // Another screen, by a link or by the tour: the panel closes
+  useEffect(() => setOpen(false), [pathname])
 
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
-    const onDown = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false)
+    // The card of the tour is no click elsewhere: the tour shows the bell open
+    const onDown = (e: PointerEvent) =>
+      !box.current?.contains(e.target as Node) && !(e.target as Element).closest?.('.tour__card') && setOpen(false)
     document.addEventListener('keydown', onKey)
     document.addEventListener('pointerdown', onDown)
     return () => {
@@ -124,6 +131,7 @@ export function AlertBell() {
         aria-expanded={open}
         aria-controls={panelId}
         aria-label={unread > 0 ? `Alerts, ${unread} unread` : 'Alerts, none unread'}
+        title="Morning brief and alerts"
         onClick={() => setOpen(!open)}
       >
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -135,6 +143,7 @@ export function AlertBell() {
 
       {open && (
         <div className="bell__panel" id={panelId} role="dialog" aria-label="Alerts">
+          <MorningBrief onOpen={() => setOpen(false)} />
           <div className="bell__top">
             <span className="bell__title">Alerts</span>
             {count.data.sample && <SampleBadge />}

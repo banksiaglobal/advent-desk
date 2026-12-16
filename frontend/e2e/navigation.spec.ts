@@ -26,9 +26,11 @@ test('the brand link in the header returns to Today', async ({ page }) => {
   await expect(page).toHaveURL(/#\/$/)
 })
 
-test('mock mode listens to no events: no badge in the header, no notes', async ({ page }) => {
+test('mock mode listens to no events: no badge in the menu, no notes', async ({ page }) => {
   await page.goto('/#/')
   await expect(page.locator('.header__countdown')).toBeVisible()
+  await page.getByRole('button', { name: 'Menu' }).click()
+  await expect(page.getByRole('navigation', { name: 'All pages' })).toBeVisible()
   await expect(page.locator('.header__live')).toHaveCount(0)
   await expect(page.locator('.live-event')).toHaveCount(0)
 })

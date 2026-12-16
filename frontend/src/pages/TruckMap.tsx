@@ -280,7 +280,7 @@ function HumidityLegend({ grid: g }: { grid: HumidityGrid }) {
       <p className="muted">
         {s.above} of {s.points} points above {g.threshold}%
         {s.minPct != null && s.maxPct != null && `, ${Math.round(s.minPct)}–${Math.round(s.maxPct)}%`}.
-        {' '}Weather around the ways of the trucks, not the alert of the warehouse. {g.attribution}
+        {' '}Weather around the ways of the trucks, not the alert of the warehouse. Past the points of the grid the levels fade out freehand: drawn, not measured. {g.attribution}
       </p>
     </div>
   )

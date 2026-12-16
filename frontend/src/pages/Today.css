@@ -15,6 +15,83 @@
   gap: var(--s2);
 }
 
+.today__tour-time {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+/* The first visit of this browser: the way into the tour glows until it is taken */
+.today__tour--new {
+  animation: tour-glow 1.8s ease-in-out infinite;
+}
+
+@keyframes tour-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 122, 92, 0.55); }
+  50% { box-shadow: 0 0 0 8px rgba(255, 122, 92, 0), 0 0 24px rgba(255, 122, 92, 0.55); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .today__tour--new {
+    animation: none;
+    box-shadow: 0 0 0 3px rgba(255, 122, 92, 0.6);
+  }
+}
+
+/* The very first visit: the screen dims, the way into the tour stays bright */
+.today__spot {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(6, 8, 24, 0.78);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  animation: spot-in 0.4s ease-out both;
+}
+
+.today__tour-box {
+  position: relative;
+}
+
+.today__tour-box--spot {
+  z-index: 91;
+}
+
+.today__spot-note {
+  position: absolute;
+  top: calc(100% + 14px);
+  right: 0;
+  width: 280px;
+  margin: 0;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.45;
+  text-align: right;
+  animation: spot-in 0.4s 0.2s ease-out both;
+}
+
+.today__spot-skip {
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--peach);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@keyframes spot-in {
+  from { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .today__spot,
+  .today__spot-note {
+    animation: none;
+  }
+}
+
 .today__report {
   display: grid;
   justify-items: end;
@@ -38,47 +115,6 @@
   font-size: 17px;
 }
 
-/* Morning brief */
-.brief {
-  margin: 0 0 var(--s6);
-  padding: var(--s4) var(--s5);
-  border-left: 3px solid var(--coral);
-  border-radius: 0 var(--radius) var(--radius) 0;
-  background: rgba(255, 255, 255, 0.04);
-}
-
-.brief__label {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: var(--peach);
-}
-
-.brief__text {
-  margin: var(--s2) 0 0;
-  font-size: 17px;
-  line-height: 1.55;
-}
-
-.brief__text--pending {
-  color: var(--ink-mute);
-}
-
-.brief__night {
-  margin: var(--s3) 0 0;
-  padding-top: var(--s3);
-  border-top: 1px solid var(--line);
-  font-size: 14px;
-}
-
-.brief__by {
-  margin: var(--s2) 0 0;
-  font-size: 13px;
-  color: var(--ink-mute);
-}
-
 .today__coupons {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
@@ -90,10 +126,6 @@
   grid-template-columns: 1.4fr 1fr;
   gap: var(--s5);
   margin-top: var(--s8);
-}
-
-.today__ask {
-  margin-top: var(--s5);
 }
 
 @media (max-width: 960px) {
@@ -255,138 +287,4 @@
   height: 100%;
   border-radius: 3px;
   background: linear-gradient(90deg, var(--violet-500), var(--coral));
-}
-
-/* Monday-morning test */
-.monday {
-  display: grid;
-  grid-template-columns: 1.3fr 1fr;
-  gap: var(--s8);
-  margin-top: var(--s8);
-  padding: var(--s8);
-}
-
-@media (max-width: 860px) {
-  .monday {
-    grid-template-columns: 1fr;
-  }
-}
-
-.monday__sub {
-  margin: var(--s1) 0 var(--s4);
-  color: var(--paper-ink-soft);
-}
-
-.monday__checks {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--s2);
-}
-
-.monday__checks li {
-  display: flex;
-  align-items: center;
-  gap: var(--s3);
-}
-
-.monday__checks li.todo {
-  color: var(--paper-ink-soft);
-}
-
-.monday__box {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  flex: none;
-  border-radius: 5px;
-  border: 2px solid var(--paper-ink);
-  font-weight: 700;
-  color: var(--coral-deep);
-}
-
-.todo .monday__box {
-  border-style: dashed;
-  border-color: var(--paper-ink-soft);
-}
-
-.monday__soon {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--paper-ink-soft);
-}
-
-.monday__so-far {
-  white-space: nowrap;
-  font-size: 13px;
-  color: var(--coral-deep);
-}
-
-.monday__sam {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--s4);
-  text-align: center;
-}
-
-.monday__stamp {
-  display: grid;
-  place-items: center;
-  width: 170px;
-  height: 170px;
-  border-radius: 50%;
-  border: 4px double var(--red-deep);
-  color: var(--red-deep);
-  transform: rotate(-12deg);
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 22px;
-  line-height: 1.05;
-  text-transform: uppercase;
-  align-content: center;
-  opacity: 0.88;
-}
-
-.monday__stamp small {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 500;
-  text-transform: none;
-}
-
-.monday__stamp--pending {
-  border-color: var(--paper-ink-soft);
-  color: var(--paper-ink-soft);
-  opacity: 0.5;
-}
-
-.monday__quote {
-  margin: 0;
-  max-width: 320px;
-  font-family: var(--font-display);
-  font-style: italic;
-  font-size: 17px;
-}
-
-.monday__ask {
-  color: var(--paper-ink);
-  border-color: var(--paper-line);
-}
-
-.monday__ask:hover {
-  background: var(--paper-2);
-  border-color: var(--paper-ink-soft);
-}
-
-/* The way into the tour "Monday, 7:45", next to Sam's checklist */
-.monday__tour {
-  white-space: nowrap;
-  color: var(--coral-deep);
-  font-weight: 600;
 }

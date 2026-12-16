@@ -144,8 +144,8 @@
   z-index: 60;
   display: grid;
   gap: var(--s3);
-  width: min(400px, calc(100vw - 24px));
-  max-height: min(560px, calc(100vh - 120px));
+  width: min(440px, calc(100vw - 24px));
+  max-height: min(640px, calc(100vh - 120px));
   overflow-y: auto;
   padding: var(--s4);
   border-radius: var(--radius);
@@ -403,4 +403,44 @@
   .alerts-page__layout {
     grid-template-columns: 1fr;
   }
+}
+
+/* The morning brief, at the top of the bell (MorningBrief.tsx) */
+.brief {
+  padding: var(--s3) var(--s4);
+  border-left: 3px solid var(--coral);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.brief__label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--peach);
+}
+
+.brief__text {
+  margin: var(--s2) 0 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.brief__text--pending {
+  color: var(--ink-mute);
+}
+
+.brief__night {
+  margin: var(--s2) 0 0;
+  padding-top: var(--s2);
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.brief__by {
+  margin: var(--s2) 0 0;
+  font-size: 12px;
+  color: var(--ink-mute);
 }

@@ -1,9 +1,9 @@
-import { Link, NavLink } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { useMeta } from '../api/hooks'
 import { API_MODE } from '../api/client'
 import { AlertBell } from './Alerts'
 import { DayPicker } from './DayPicker'
-import { EventsLinkBadge } from './LiveEvents'
+import { PagesMenu } from './PagesMenu'
 import { Snow } from './Snow'
 import './Header.css'
 
@@ -36,18 +36,7 @@ export function Header() {
             <div className="header__date">
               <DayPicker meta={m} />
               {m.clock === 'frozen' && <span className="header__frozen" title="The application date is fixed in the settings">frozen</span>}
-              <EventsLinkBadge />
             </div>
-          )}
-          {/* For the judges: the four tasks of the contest, each checked now */}
-          {m && (
-            <NavLink to="/contest" className="header__contest" title="Contest checklist: the four tasks, checked now">
-              <svg viewBox="0 0 24 24" aria-hidden>
-                <rect x="4" y="3" width="16" height="18" rx="3" fill="none" stroke="currentColor" strokeWidth="2" />
-                <path d="M8 9l2 2 4-4M8 15.5h8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-              <span className="header__contest-label">Contest</span>
-            </NavLink>
           )}
           {/* What the API says it answers, built from its own routes: beside this page on the server */}
           {m && (
@@ -70,6 +59,8 @@ export function Header() {
               </span>
             </div>
           )}
+          {/* In the corner: every screen of the desk and the state of the events */}
+          {m && <PagesMenu />}
         </div>
       </div>
     </header>

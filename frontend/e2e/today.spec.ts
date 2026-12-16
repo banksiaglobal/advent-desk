@@ -10,12 +10,16 @@ test.describe('Today', () => {
     await page.goto('/#/')
   })
 
-  test('header shows the date, countdown and mock marker', async ({ page }) => {
+  test('header shows the date, countdown and mock marker, and the menu in the corner', async ({ page }) => {
     const header = page.locator('header.header')
     await expect(header.getByText('Friday, December 11')).toBeVisible()
     await expect(header.locator('.header__days')).toHaveText('13')
     await expect(header.getByText('days to')).toBeVisible()
     await expect(header.getByText('mock data')).toBeVisible()
+    // The menu is the last thing of the header, right of the days
+    const days = (await header.locator('.header__countdown').boundingBox())!
+    const menu = (await header.getByRole('button', { name: 'Menu' }).boundingBox())!
+    expect(menu.x).toBeGreaterThan(days.x + days.width)
   })
 
   test('renders the 7 coupons with their numbers', async ({ page }) => {
@@ -28,11 +32,13 @@ test.describe('Today', () => {
     await expect(coupon(page, 'STR').locator('.coupon__value')).toHaveText('1,054')
   })
 
-  test('morning brief stands above the coupons', async ({ page }) => {
-    const brief = page.locator('section.brief')
+  test('the morning brief opens with the bell, above the alerts', async ({ page }) => {
+    await expect(page.locator('section.brief')).toHaveCount(0)
+    await page.getByRole('button', { name: /^Alerts, / }).click()
+    const brief = page.getByRole('dialog', { name: 'Alerts' }).locator('section.brief')
     await expect(brief.locator('.brief__text')).toContainText('8 expired lots with 5,091 units are still on the shelves')
     await expect(brief.locator('.brief__text')).toContainText('then call North Pole Confections.')
-    await expect(brief.locator('.brief__by')).toHaveText(/^Written by AI from the numbers below\. Every number in it was checked against them\./)
+    await expect(brief.locator('.brief__by')).toHaveText(/^Written by AI from the numbers of Today\. Every number in it was checked against them\./)
     await expect(brief.locator('.sample-badge')).toHaveText('sample')
   })
 
@@ -79,11 +85,10 @@ test.describe('Today', () => {
     await expect(page.getByRole('heading', { name: 'North Pole Confections', exact: true })).toBeVisible()
   })
 
-  test('Ask Sam again changes the quote', async ({ page }) => {
-    const quote = page.locator('.monday__quote')
-    const first = await quote.textContent()
-    await page.getByRole('button', { name: 'Ask Sam again' }).click()
-    await expect(quote).not.toHaveText(first!)
+  test('Today has no Ask block and no Monday-morning test: asking is the button at the bottom', async ({ page }) => {
+    await expect(page.getByRole('region', { name: 'Ask the desk' })).toHaveCount(0)
+    await expect(page.getByText('Monday-morning test')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Ask the desk' })).toBeVisible()
   })
 
   test('On the floor, next to the PDF, opens the pick screen', async ({ page }) => {

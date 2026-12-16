@@ -1,16 +1,17 @@
-// The stops of the tour "Monday, 7:45": the five decisions Sam makes before the
+// The stops of the tour "Monday, 7:45": the six decisions Sam makes before the
 // huddle, each on its real screen with the record that is most urgent right now.
 // Nothing here is fixed: the supplier, the truck, the item, the basket and the
 // issue are chosen from the answers of the API, the same ones the screens show,
 // and the captions are written from their numbers.
 
 import type {
-  BasketDetail, BasketList, Humidity, InboundShipmentList, Issue, IssueList, ItemList, NextLot, SupplierList, Today,
+  BasketList, Humidity, InboundShipmentList, Issue, IssueList, ItemList, NextLot, NightReport, PortfolioChoice, Summary,
+  SupplierList, Today, TruckMap,
 } from '../api/types'
-import { fmtDay, fmtInt, fmtPct, plural } from '../lib/format'
+import { fmtDay, fmtInt, fmtMoney, fmtPct, plural } from '../lib/format'
 
 export interface Stop {
-  /** The decision this stop belongs to, 1 to 5 */
+  /** The decision this stop belongs to, 1 to STEPS */
   step: number
   /** The decision, as Sam would ask it */
   title: string
@@ -32,24 +33,25 @@ export interface Stop {
 
 /** What the tour reads. Any of it may be missing: its stop then shows the screen as it is. */
 export interface TourData {
+  summary?: Summary
+  night?: NightReport
   today?: Today
   suppliers?: SupplierList
   inbound?: InboundShipmentList
   items?: ItemList
   nextLot?: NextLot
+  map?: TruckMap
   humidity?: Humidity
   storm?: Humidity
-  stormToday?: Today
   baskets?: BasketList
-  basket?: BasketDetail
+  portfolio?: PortfolioChoice
   issues?: IssueList
 }
 
-export const STEPS = 5
+export const STEPS = 6
 
 type Supplier = SupplierList['suppliers'][number]
 type Shipment = InboundShipmentList['shipments'][number]
-type Basket = BasketList['baskets'][number]
 
 const todo = (today: Today | undefined, target: string) => today?.todos.find((t) => t.target === target)
 
@@ -87,18 +89,6 @@ export function urgentItem(today?: Today, items?: ItemList): string | undefined 
   return (all.find((i) => i.id === named) ?? all[0])?.id ?? named
 }
 
-/** The basket at risk: the one the to-do list names, else the one that is most short */
-export function urgentBasket(today?: Today, baskets?: BasketList): Basket | undefined {
-  const all = baskets?.baskets ?? []
-  const named = todo(today, 'baskets')?.params?.basket
-  return (
-    all.find((b) => b.id === named) ??
-    [...all].filter((b) => b.status === 'short').sort((a, b) => b.short - a.short)[0] ??
-    all.find((b) => b.status === 'trucks') ??
-    all[0]
-  )
-}
-
 const SEVERITY_RANK: Record<Issue['severity'], number> = { high: 0, medium: 1, low: 2 }
 
 /** The open issue to read first: the most severe one that SCO has advice for */
@@ -115,12 +105,40 @@ const attr = (name: string, value: string) => `[${name}="${CSS.escape(value)}"]`
 export function buildStops(d: TourData): Stop[] {
   const stops: Stop[] = []
 
-  // 1. Whom to call
+  // 1. What happened while the desk was closed
+  const brief = d.summary
+  stops.push({
+    step: 1,
+    title: 'What happened overnight',
+    route: '/',
+    target: '.bell__panel',
+    ready: '.bell__panel .brief__text:not(.brief__text--pending), .bell__panel .bell__list, .bell__panel .bell__empty',
+    press: { button: '.bell__button', pressed: true },
+    text: 'The bell opens the morning: three sentences on the day, then the alerts the desk raised while Sam was away.',
+    behind: brief?.source === 'llm'
+      ? `Written by ${brief.model ?? 'a language model'} from the numbers of Today; every number is checked against them`
+      : 'Put together from the numbers of Today. Alerts go out by e-mail and Telegram too',
+    ms: 8000,
+  })
+  const night = d.night
+  stops.push({
+    step: 1,
+    title: 'What the desk did by itself',
+    route: '/night',
+    target: night && night.counts.awaiting > 0 ? '.night__actions section[aria-label="Waits for a signature"]' : '.night__actions, .stat-strip',
+    text: night?.headline
+      ? `${night.headline} Sam signs what waits, or rejects it.`
+      : 'While the desk is closed it acts: some things by itself, the rest prepared for Sam to sign.',
+    behind: 'The night shift, a process of the SCO production. What it may do alone is the policy Sam sets',
+    ms: 8000,
+  })
+
+  // 2. Whom to call
   const supplier = urgentSupplier(d.today, d.suppliers)
   const week = d.suppliers?.week
   const supplierKpi = d.suppliers?.kpi?.name
   stops.push({
-    step: 1,
+    step: 2,
     title: 'Whom to call',
     route: supplier ? `/suppliers/${encodeURIComponent(supplier.id)}` : '/suppliers',
     target: supplier ? '.verdict' : '.sup-table',
@@ -138,16 +156,20 @@ export function buildStops(d: TourData): Stop[] {
   if (supplier && truck) {
     const trucks = (d.inbound?.shipments ?? []).filter((s) => s.supplierId === supplier.id).length
     const model = d.inbound?.model
+    // The map shows the truck where it is, when the map knows it
+    const onMap = d.map?.trucks.some((t) => t.id === truck.id)
     stops.push({
-      step: 1,
-      title: 'Whom to call, and about which truck',
-      route: `/suppliers/${encodeURIComponent(supplier.id)}`,
-      target: attr('data-shipment', truck.id),
+      step: 2,
+      title: 'About which truck',
+      route: onMap ? `/map?truck=${encodeURIComponent(truck.id)}` : `/suppliers/${encodeURIComponent(supplier.id)}`,
+      target: onMap ? '.map-page__body' : attr('data-shipment', truck.id),
+      ready: onMap ? '.truck-card' : undefined,
       text:
         `Of its ${plural(trucks, 'truck')} on the road, the one promised for ${fmtDay(truck.committedDeliveryDate)} ` +
         (truck.pastDue || truck.lateChancePct == null
           ? 'is past due already. Sam asks about that one first.'
-          : `is ${truck.lateChancePct}% likely to arrive late. Sam asks about that one by name.`),
+          : `is ${truck.lateChancePct}% likely to arrive late. Sam asks about that one by name.`) +
+        (onMap ? ' The map shows where it is and what is lost if it is late.' : ''),
       behind: model
         ? `${model.integratedML ? 'IntegratedML model' : 'Model'} ${model.name}: every shipment gets its chance within seconds of being shipped`
         : 'The committed dates of the SCO data model',
@@ -155,7 +177,7 @@ export function buildStops(d: TourData): Stop[] {
     })
   }
 
-  // 2. Which lot to pack first
+  // 3. Which lot to pack first
   const item = urgentItem(d.today, d.items)
   const next = d.nextLot
   const skipped = next && list([
@@ -164,7 +186,7 @@ export function buildStops(d: TourData): Stop[] {
     next.skipped.empty > 0 && `${fmtInt(next.skipped.empty)} empty`,
   ])
   stops.push({
-    step: 2,
+    step: 3,
     title: 'Which lot to pack first',
     route: item ? `/lots?item=${encodeURIComponent(item)}` : '/lots',
     target: '.next-lot',
@@ -174,14 +196,14 @@ export function buildStops(d: TourData): Stop[] {
         ? `No lot of ${next.itemName} can reach a store in time${skipped ? `: ${skipped}` : ''}. Nothing of it goes into a box today.`
         : `Pack ${next.lot.lotCode} of ${next.itemName} first. ${skipped ? `Skipped on the way: ${skipped}.` : 'It is the oldest lot on the shelf and has time to reach a store.'}`,
     behind: 'The next-lot rule over the lots of the SCO data model, contest task 2',
-    ms: 11000,
+    ms: 9000,
   })
 
-  // 3. Which days are too damp for the dock
+  // 4. Which days are too damp for the dock
   const forecast = d.humidity
   const damp = forecast?.forecast.filter((day) => day.above) ?? []
   stops.push({
-    step: 3,
+    step: 4,
     title: 'Which days are too damp for the dock',
     route: '/humidity',
     target: '.fc-alert, .fc-week',
@@ -197,41 +219,26 @@ export function buildStops(d: TourData): Stop[] {
   // A desk that is switched to the storm scenario shows the storm week already
   if (forecast && forecast.scenario !== 'storm' && d.storm) {
     const stormDamp = d.storm.forecast.filter((day) => day.above).length
-    const dock = todo(d.stormToday, 'humidity')
-    const play = { button: '.fc-play button', pressed: true }
     stops.push({
-      step: 3,
+      step: 4,
       title: 'And when a damp week comes',
       route: '/humidity',
-      target: '.fc-alert, .fc-week',
+      target: '.fc-alert, .fc-week, .fc-would',
       ready: '.fc-would__list',
-      press: play,
+      press: { button: '.fc-play button', pressed: true },
       text:
-        `The storm week, played: ${plural(stormDamp, 'damp day')}${d.storm.peak?.humidityPct != null ? `, ${d.storm.peak.humidityPct}% at the peak` : ''}. ` +
+        `The storm week, played: ${plural(stormDamp, 'damp day')}${d.storm.peak?.humidityPct != null ? `, ${d.storm.peak.humidityPct}% at the peak` : ''}, and what the desk would do about it. ` +
         'A preview only: nothing is stored and SCO raises no issue.',
-      behind: 'The damp week of the own dataset, asked for with ?scenario=storm',
-      ms: 7000,
-    })
-    stops.push({
-      step: 3,
-      title: 'What the desk would do then',
-      route: '/humidity',
-      target: '.fc-would',
-      ready: '.fc-would__list',
-      press: play,
-      text:
-        (dock ? `It would put “${dock.title}” on the to-do list, turn the coupon red` : 'It would turn the coupon of the dock') +
-        `${stormDamp > 0 ? `, and SCO would raise an issue for ${stormDamp === 1 ? 'the damp day' : 'each damp day'}` : ''}.`,
-      behind: 'GET /today?scenario=storm: the code of the real morning, asked about the played week',
-      ms: 9000,
+      behind: 'The damp week of the own dataset, asked for with ?scenario=storm: the code of the real morning, on the played week',
+      ms: 8000,
     })
   }
 
-  // 4. Which baskets cannot be built by Christmas Eve
+  // 5. Which baskets cannot be built, and what to pay for tonight
   const board = d.baskets
   const by = board ? fmtDay(board.horizon) : 'Christmas Eve'
   stops.push({
-    step: 4,
+    step: 5,
     title: 'Which baskets cannot be built in time',
     route: '/baskets',
     target: '.stat-strip',
@@ -243,36 +250,29 @@ export function buildStops(d: TourData): Stop[] {
     behind: 'The demand plan against the recipes, the shelves and the trucks on the road, all in the SCO data model',
     ms: 7000,
   })
-  const basket = urgentBasket(d.today, board)
-  if (basket) {
-    const detail = d.basket?.id === basket.id ? d.basket : undefined
-    const trucks = detail?.trucks ?? []
-    const late = trucks.filter((t) => t.pastDue || (t.lateChancePct ?? 0) >= 50).length
-    const waits = basket.limitingItemName
-      ? ` It waits for ${basket.limitingItemName}${detail ? `: ${plural(trucks.length, 'truck')} on the road${late ? `, ${fmtInt(late)} past due or likely late` : ''}` : ''}.`
-      : ''
-    stops.push({
-      step: 4,
-      title: 'And what they wait for',
-      route: `/baskets/${encodeURIComponent(basket.id)}`,
-      target: detail && basket.limitingItemName ? '.bsk-trucks' : '.bsk-verdict',
-      text:
-        (basket.status === 'short'
-          ? `${basket.name} is ${fmtInt(basket.short)} short by ${by}.`
-          : basket.status === 'trucks'
-            ? `${basket.name} can be built by ${by} only if the trucks arrive.`
-            : `${basket.name} is covered by the shelf.`) + waits,
-      behind: 'Each truck has its chance from the IntegratedML model. A short basket is an SCO issue, raised from the KPI BasketsShort',
-      ms: 9000,
-    })
-  }
+  const pf = d.portfolio
+  stops.push({
+    step: 5,
+    title: 'What to pay for tonight',
+    route: '/portfolio',
+    target: '.portfolio__pick',
+    text: !pf
+      ? 'A truck brought in on time or a rush order of a short part: which of them save the most baskets for the money.'
+      : pf.recommended.actions.length
+        ? `${fmtMoney(pf.baseline.lost, pf.currency)} is at stake. ${plural(pf.recommended.actions.length, 'action')} for ${fmtMoney(pf.recommended.cost, pf.currency)} ${pf.recommended.actions.length === 1 ? 'saves' : 'save'} ${fmtMoney(pf.recommended.saved.expected, pf.currency)} on average, about ${plural(Math.round(pf.recommended.saved.baskets), 'basket')}.`
+        : `Nothing is worth paying for tonight: ${fmtMoney(pf.baseline.lost, pf.currency)} is at stake, and no action saves more than it costs.`,
+    behind: pf
+      ? `Every set of actions weighed over ${fmtInt(pf.scenarios.count)} ways the days can go, counted at night. The desk orders nothing: it only counts`
+      : 'Every set of actions weighed over the ways the days can go. The desk orders nothing: it only counts',
+    ms: 9000,
+  })
 
-  // 5. The open issues
+  // 6. The open issues
   const issue = urgentIssue(d.issues)
   const open = d.issues?.issues.filter((i) => i.status === 'open').length ?? 0
   const card = issue ? attr('id', `issue-${issue.id}`) : '.iss-list'
   stops.push({
-    step: 5,
+    step: 6,
     title: 'What is still open',
     route: '/issues?sort=severity',
     target: card,
@@ -282,13 +282,13 @@ export function buildStops(d: TourData): Stop[] {
       : `${plural(open, 'issue')} ${open === 1 ? 'is' : 'are'} open, the most severe first. ` +
         (issue.kpi
           ? `SCO raised this one by itself${issue.recommendation ? ' and wrote what to do about it.' : ', and it stays until Sam closes it.'}`
-          : `Sam logged this one${issue.recommendation ? ', and SCO wrote what to do about it.' : ', and it stays until he closes it.'}`),
+          : `Sam logged this one${issue.recommendation ? ', and SCO wrote what to do about it.' : ', and it stays until Sam closes it.'}`),
     behind: `SCO Issue Management${issue?.kpi ? `, raised from the Business KPI ${issue.kpi}` : ''}. The advice is written by a process of the SCO production`,
     ms: 8000,
   })
   if (issue) {
     stops.push({
-      step: 5,
+      step: 6,
       title: 'Seen this before?',
       route: '/issues?sort=severity',
       target: `${card} .similar`,
@@ -296,7 +296,7 @@ export function buildStops(d: TourData): Stop[] {
       press: { button: `${card} .similar__toggle`, pressed: true },
       text: 'One press brings the past cases most like this issue, each with what worked then.',
       behind: 'IRIS Vector Search over the casebook of the own dataset and the issues closed with a comment',
-      ms: 10000,
+      ms: 9000,
     })
   }
 

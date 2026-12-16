@@ -164,7 +164,7 @@
 
 .map-layers .is-warehouse { background: var(--coral); }
 .map-layers .is-suppliers { background: var(--ice); }
-.map-layers .is-humidity { background: linear-gradient(135deg, rgb(38, 150, 160), rgb(110, 226, 214)); }
+.map-layers .is-humidity { background: linear-gradient(135deg, rgb(78, 139, 145), rgb(149, 213, 206)); }
 .map-layers .is-late { background: var(--red); }
 .map-layers .is-risk { background: var(--amber); }
 .map-layers .is-ok { background: var(--mint); }

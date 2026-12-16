@@ -19,6 +19,13 @@ async function desk(page: Page, signIn: 'ok' | 'busy') {
   )
 }
 
+/** How the events arrive, as the menu of pages shows it; the menu closes again */
+async function liveIs(page: Page, text: string) {
+  await page.getByRole('button', { name: 'Menu' }).click()
+  await expect(page.locator('.header__live')).toHaveText(text)
+  await page.keyboard.press('Escape')
+}
+
 /** Opens a screen with a socket the test holds: events are sent through it */
 async function withSocket(page: Page, hash = '/#/'): Promise<{ socket: () => WebSocketRoute; url: () => string }> {
   await desk(page, 'ok')
@@ -27,7 +34,7 @@ async function withSocket(page: Page, hash = '/#/'): Promise<{ socket: () => Web
     socket = ws
   })
   await page.goto(hash)
-  await expect(page.locator('.header__live')).toHaveText('live')
+  await liveIs(page, 'live')
   return { socket: () => socket!, url: () => socket!.url() }
 }
 
@@ -77,7 +84,7 @@ test.describe('Live events', () => {
     await desk(page, 'ok')
     await page.routeWebSocket(/AdventDesk\.Events\.Socket\.cls/, (ws) => ws.close())
     await page.goto('/#/')
-    await expect(page.locator('.header__live')).toHaveText('every 15 s')
+    await liveIs(page, 'every 15 s')
   })
 
   test('no room for a socket: GET /events every 15 seconds brings the news', async ({ page }) => {
@@ -96,7 +103,7 @@ test.describe('Live events', () => {
     })
 
     await page.goto('/#/')
-    await expect(page.locator('.header__live')).toHaveText('every 15 s')
+    await liveIs(page, 'every 15 s')
     await expect.poll(() => asked.length).toBe(1)
     // The first answer only says where to start from
     expect(asked[0]).not.toContain('after=')

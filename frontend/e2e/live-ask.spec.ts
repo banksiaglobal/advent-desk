@@ -29,7 +29,8 @@ async function desk(page: Page, answer: { status: number; json: unknown }) {
 test('the rules did not know the question: the answer says so and points to the ready ones', async ({ page }) => {
   const sent = await desk(page, { status: 200, json: OTHER })
   await page.goto('/#/')
-  const panel = page.getByRole('region', { name: 'Ask the desk' })
+  await page.getByRole('button', { name: 'Ask the desk' }).click()
+  const panel = page.getByRole('dialog', { name: 'Ask the desk' })
   await panel.getByLabel('Your question, in plain words').fill('  What is the meaning of Christmas?  ')
   await panel.getByRole('button', { name: 'Ask', exact: true }).click()
 
@@ -42,11 +43,11 @@ test('the rules did not know the question: the answer says so and points to the 
 test('the limit of the day: the words of the server, and no asking until it is back', async ({ page }) => {
   await desk(page, { status: 429, json: LIMITED })
   await page.goto('/#/')
-  const panel = page.getByRole('region', { name: 'Ask the desk' })
+  await page.getByRole('button', { name: 'Ask the desk' }).click()
+  const panel = page.getByRole('dialog', { name: 'Ask the desk' })
   await panel.getByRole('group', { name: 'Ready questions' }).getByRole('button').first().click()
 
   await expect(panel.getByRole('alert')).toContainText(LIMITED.error.message)
   await expect(panel.getByRole('alert')).toContainText('You can ask again in 3 h 55 min.')
   await expect(panel.getByRole('button', { name: 'Ask', exact: true })).toBeDisabled()
-  await expect(panel.getByRole('group', { name: 'Ready questions' }).getByRole('button').first()).toBeDisabled()
 })

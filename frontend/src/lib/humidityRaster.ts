@@ -4,9 +4,14 @@
 // is cut into bands of humidity, each a denser and brighter turquoise. The fill is a
 // picture, its edges smoothed over about a pixel. The lines where one band meets the
 // next are not in the picture: they are traced on the same surface (marching squares)
-// and drawn as lines of the map, so they stay thin at every zoom. Air drier than the first band is clear, so the
-// picture shows zones of damp air and not the rectangle of the grid. One band ends at
-// the threshold of the humidity alert. Toward the outer points the picture fades out.
+// and drawn as lines of the map, so they stay thin at every zoom. Air drier than the
+// first band is clear, so the picture shows zones of damp air.
+//
+// The grid is a rectangle, and the air does not end with it: past the last points the
+// surface goes on a few steps, falling from the nearest point to dry air along an
+// uneven edge (a noise tied to the place, so it does not move as the moment does).
+// So the levels close by themselves instead of being cut along the rectangle. That
+// part is drawn, not measured: the legend says so.
 
 import type { HumidityGrid } from '../api/types'
 
@@ -34,20 +39,13 @@ export const HUMIDITY_FLOOR = HUMIDITY_BANDS[0]
 
 /** A thin turquoise for the first level, a dense bright one for the last */
 const BAND_COLOR: [number, number, number, number][] = [
-  [38, 150, 160, 0.2],
-  [40, 172, 172, 0.32],
-  [56, 196, 188, 0.46],
-  [110, 226, 214, 0.6],
+  [78, 139, 145, 0.18],
+  [89, 162, 162, 0.28],
+  [107, 184, 180, 0.4],
+  [149, 213, 206, 0.52],
 ]
 /** The fine line where a level meets a drier one */
-export const HUMIDITY_LINE = { color: '#aff5ec', opacity: 0.8 }
-
-/** The level a humidity falls in, -1 below the first */
-export function humidityBand(pct: number) {
-  let band = -1
-  HUMIDITY_BANDS.forEach((from, i) => { if (pct >= from) band = i })
-  return band
-}
+export const HUMIDITY_LINE = { color: '#c2e6e1', opacity: 0.7 }
 
 /** A CSS gradient with a hard stop per level, for the legend */
 export function humidityGradient() {
@@ -68,21 +66,75 @@ const ease = (f: number) => f * f * (3 - 2 * f)
 const spline = (p0: number, p1: number, p2: number, p3: number, t: number) =>
   0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t * t * t)
 
+/** Steps of the grid the surface goes on past its last points */
+const BEYOND = 6
+/** Where it ends up there: drier than the first level, so every level closes before the end */
+const DRY = 40
+
+/** A number from -1 to 1 for a place of the grid, the same every time */
+function noise(c: number, r: number, seed: number) {
+  let h = Math.imul(c, 374761393) ^ Math.imul(r, 668265263) ^ Math.imul(seed, 2147483647)
+  h = Math.imul(h ^ (h >>> 13), 1274126177)
+  return ((h ^ (h >>> 16)) >>> 0) / 2147483647.5 - 1
+}
+
 export function humidityRaster(g: HumidityGrid, pixelsPerStep = 48): Raster | null {
   const step = g.grid?.stepDegrees
   if (!step || !g.features.length) return null
   const lons = g.features.map((f) => f.geometry.coordinates[0])
   const lats = g.features.map((f) => f.geometry.coordinates[1])
-  const [west, east, south, north] = [Math.min(...lons), Math.max(...lons), Math.min(...lats), Math.max(...lats)]
-  const cols = Math.round((east - west) / step) + 1
-  const rows = Math.round((north - south) / step) + 1
-  const value = new Float32Array(cols * rows).fill(NaN)
+  const [west0, east0, south0, north0] = [Math.min(...lons), Math.max(...lons), Math.min(...lats), Math.max(...lats)]
+  const dataCols = Math.round((east0 - west0) / step) + 1
+  const dataRows = Math.round((north0 - south0) / step) + 1
+  const measured = new Float32Array(dataCols * dataRows).fill(NaN)
   for (const f of g.features) {
     const [lon, lat] = f.geometry.coordinates
-    const c = Math.round((lon - west) / step)
-    const r = Math.round((lat - south) / step)
-    if (f.properties.humidityPct != null) value[r * cols + c] = f.properties.humidityPct
+    const c = Math.round((lon - west0) / step)
+    const r = Math.round((lat - south0) / step)
+    if (f.properties.humidityPct != null) measured[r * dataCols + c] = f.properties.humidityPct
   }
+  // The grid with a band of BEYOND steps around it
+  const [west, east, south, north] = [west0 - BEYOND * step, east0 + BEYOND * step, south0 - BEYOND * step, north0 + BEYOND * step]
+  const cols = dataCols + 2 * BEYOND
+  const rows = dataRows + 2 * BEYOND
+  const value = new Float32Array(cols * rows)
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const dc = c - BEYOND
+      const dr = r - BEYOND
+      const nc = Math.min(Math.max(dc, 0), dataCols - 1)
+      const nr = Math.min(Math.max(dr, 0), dataRows - 1)
+      const far = Math.hypot(dc - nc, dr - nr)
+      if (far === 0) {
+        value[r * cols + c] = measured[nr * dataCols + nc]
+        continue
+      }
+      // The air at the edge nearby, not of one point: a single point would be drawn on
+      // straight out as a stripe
+      let sum = 0
+      let n = 0
+      for (let er = nr - 2; er <= nr + 2; er++) {
+        for (let ec = nc - 2; ec <= nc + 2; ec++) {
+          if (er < 0 || ec < 0 || er >= dataRows || ec >= dataCols) continue
+          const v = measured[er * dataCols + ec]
+          if (!Number.isNaN(v)) { sum += v; n++ }
+        }
+      }
+      if (n === 0) {
+        value[r * cols + c] = NaN
+        continue
+      }
+      const near = sum / n
+      // The place on the earth, so the edge stays where it is from one moment to the next
+      const pc = Math.round(west / step) + c
+      const pr = Math.round(south / step) + r
+      // Dry within two to five steps, a different reach from place to place
+      const reach = 3.5 + 1.5 * noise(pc, pr, 1)
+      const k = ease(Math.min(far / reach, 1))
+      value[r * cols + c] = Math.max(near + (Math.min(near, DRY) - near) * k + 3 * noise(pc, pr, 2), 0)
+    }
+  }
+
   const clampC = (c: number) => Math.min(Math.max(c, 0), cols - 1)
   const clampR = (r: number) => Math.min(Math.max(r, 0), rows - 1)
   const at = (c: number, r: number) => value[clampR(r) * cols + clampC(c)]
@@ -101,9 +153,9 @@ export function humidityRaster(g: HumidityGrid, pixelsPerStep = 48): Raster | nu
     return Number.isNaN(v) ? NaN : Math.min(Math.max(v, 0), 100)
   }
 
-  // Out to nothing toward the end of the grid, the corners rounded off
+  // Out to nothing at the very end, past where the air has turned dry already
   const fade = (d: number, over: number) => ease(Math.min(Math.max(d / over, 0), 1))
-  const outAt = (gx: number, gy: number) => fade(Math.min(gx + 0.5, cols - 0.5 - gx), 2.2) * fade(Math.min(gy + 0.5, rows - 0.5 - gy), 1.6)
+  const outAt = (gx: number, gy: number) => fade(Math.min(gx + 0.5, cols - 0.5 - gx), 1.5) * fade(Math.min(gy + 0.5, rows - 0.5 - gy), 1.5)
 
   const w = cols * pixelsPerStep
   const h = rows * pixelsPerStep
