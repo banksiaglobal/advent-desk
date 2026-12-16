@@ -209,7 +209,7 @@ raw.githubusercontent.com. It
 - adds the humidity objects to the SCO data model and reads the weather forecast
   (when the server reaches api.open-meteo.com; without it the forecast is empty);
 - adds its services and operations to the SCO production, trains the late-delivery
-  model, builds the cubes and creates the ten Business KPIs.
+  model, builds the cubes and creates the eleven Business KPIs.
 
 The package does not carry the web interface (it is built by Docker Compose) and does
 not create a user. Call the API with any SCO user, or create the application account
@@ -224,6 +224,7 @@ of the Docker installation:
 
   ```
   [installer]   SupplierOnTimeDelivery = 59.6% (994 of 1667)
+  [installer]   SupplierOnTimeLast7Days = 34.6% (112 of 324)
   [installer]   PurchaseOrdersOnTime = 53.8% (672 of 1250)
   [installer]   InventoryExpiringSoon = 42.9% (51 of 119)
   [installer]   InventoryExpired = 8
@@ -438,7 +439,7 @@ forecast comes from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0, no key).
   made by the installer, because the object it stands on does not exist before.
 - **On the desk.** `GET /humidity` returns the seven days, the threshold and the
   stock of the goods that go stale first. The Today screen gets the coupon
-  "Dock humidity peak" and, when a damp day is ahead, the to-do "Clear the loading
+  "Dampest day ahead" and, when a damp day is ahead, the to-do "Clear the loading
   dock by ... evening". The advent calendar shows the forecast in its windows.
 
   ```bash
@@ -603,8 +604,9 @@ shipment on the road, and `short` when even that is not enough. On December 11 t
 baskets are short, four wait for trucks and two are covered: Dark Chocolate Santas
 are needed 4,247 times, 380 are on the shelf and 1,898 on eight trucks.
 
-The Today screen gets the coupon "Baskets at risk by Dec 24" and the to-do
-"Order 1,969 more Dark Chocolate Santas today". The short baskets are counted by
+The Today screen gets the coupon "Baskets short by Dec 24" (2 / 8: the two that
+stay short even if every truck arrives, with "4 more wait for trucks on the road"
+under the figure) and the to-do "Order 1,969 more Dark Chocolate Santas today". The short baskets are counted by
 the SCO Business KPI `BasketsShort` on the cube `AdventDeskBaskets`, so SCO raises
 an issue about each of them and the analysis process writes what to order, see
 [The issues](#the-issues).
@@ -2053,6 +2055,7 @@ values without Advent Desk.
 | KPI | What it says | Cube | On Dec 11 |
 | --- | --- | --- | --- |
 | `SupplierOnTimeDelivery` | share of deliveries that arrived on the committed day or earlier | `AdventDeskDeliveries` | 59.6% (994 of 1,667) |
+| `SupplierOnTimeLast7Days` | the same share over the deliveries of the last 7 days up to the application date: the headline of the coupon "Suppliers on time" | `AdventDeskDeliveries` | 34.6% (112 of 324) |
 | `PurchaseOrdersOnTime` | share of closed purchase orders whose every supply shipment arrived on the committed day or earlier | `AdventDeskPurchaseOrders` | 53.8% (672 of 1,250) |
 | `InventoryExpiringSoon` | share of the warehouse lots with stock that are too close to their expiration to ship | `AdventDeskLots` | 51 of 119 |
 | `InventoryExpired` | expired lots that still have stock; raises an issue per lot | `AdventDeskLots` | 8 |
@@ -2077,7 +2080,11 @@ real clock and Advent Desk lives on its application date, and because SCO ships 
 cube over purchase orders:
 
 - `AdventDeskDeliveries` holds the delivered supply shipments with a level that says
-  `On time` or `Late` by calendar day, the supplier and the week of arrival.
+  `On time` or `Late` by calendar day, the supplier and the week of arrival. Its
+  level `Window` says whether a delivery is in the `Last 7 days` up to the
+  application date or `Earlier`: the base of `SupplierOnTimeLast7Days`. That level
+  depends on the date, so the cube is built again when the date moves, as the lot
+  cube is, and a cube built for another day is not asked: SQL stands in.
 - `AdventDeskPurchaseOrders` holds the closed purchase orders with the same two
   members, decided by the supply shipments that carried the order, the supplier and
   the week the last shipment arrived, see
@@ -2180,11 +2187,11 @@ its cube, or the calculation of the desk and the tables it reads), the day it is
 
 | Coupon | `kind` | The numbers | On Dec 11 |
 | --- | --- | --- | --- |
-| `BSK` baskets at risk | `share` | baskets the shelf alone does not cover, out of all baskets; the terms split them into short and waiting for trucks | 6 of 8: 2 short, 4 waiting |
-| `SUP` suppliers on time | `share` | supply shipments that arrived by the committed day, out of all delivered | 994 of 1,667, 59.6% |
+| `BSK` baskets short | `share` | baskets that stay short even if every truck on the road arrives, out of all baskets; the note has the ones that wait for trucks | 2 of 8, and 4 more wait for trucks |
+| `SUP` suppliers on time | `share` | supply shipments delivered in the last 7 days that arrived by the committed day, out of all delivered in those days; the note has the share over all deliveries. With no delivery in those days, the share over all of them | 112 of 324, 34.6%; 59.6% of all since Nov 20 |
 | `LOT` lots expiring | `share` | lots that expire within the ship window, out of the lots of the warehouse with stock (the row of a lot that was packed out or written off is not counted) | 51 of 119, 42.9% |
 | `EXP` expired lots | `sum` | expired lots with stock, part by part | 8: 2 of Caramel Popcorn Tin, 1 of six other parts |
-| `HUM` humidity peak | `highest` | the average humidity of every day of the forecast | the highest of 7 days |
+| `HUM` dampest day ahead | `highest` | the average humidity of every day of the forecast | the highest of 7 days |
 | `STR` late store deliveries | `share` | store shipments that arrived late, out of all delivered | 1,054 of 3,934, 26.8% |
 | `ISS` open issues | `sum` | open issues of SCO by what raised them | 13: 8 expiry, 2 baskets, 2 humidity, 1 supplier KPI |
 
@@ -2193,14 +2200,15 @@ curl -u sam http://localhost:52773/api/advent-desk/v1/today
 ```
 
 ```json
-{"code": "SUP", "value": 59.6, "display": "59.6%", "source": "sco-kpi", "kpi": "SupplierOnTimeDelivery",
+{"code": "SUP", "value": 34.6, "display": "34.6%", "source": "sco-kpi", "kpi": "SupplierOnTimeLast7Days",
+ "note": "in Dec 5–11; 59.6% of all deliveries since Nov 20",
  "how": {"kind": "share",
-         "formula": "Delivered supply shipments that arrived on the committed day or earlier, as a share of all delivered supply shipments.",
-         "numerator": {"label": "arrived on the committed day or earlier", "value": 994},
-         "denominator": {"label": "delivered supply shipments", "value": 1667},
-         "pct": 59.6, "terms": [],
-         "source": "SCO Business KPI SupplierOnTimeDelivery (cube AdventDeskDeliveries)",
-         "asOf": "2026-12-11", "period": {"from": "2026-11-20", "to": "2026-12-11"}}}
+         "formula": "Supply shipments delivered in the last 7 days (Dec 5–11) that arrived on the committed day or earlier, as a share of all supply shipments delivered in those days. Over all deliveries since Nov 20 the share is 59.6% (994 of 1,667).",
+         "numerator": {"label": "arrived on the committed day or earlier", "value": 112},
+         "denominator": {"label": "supply shipments delivered in the last 7 days", "value": 324},
+         "pct": 34.6, "terms": [],
+         "source": "SCO Business KPI SupplierOnTimeLast7Days (cube AdventDeskDeliveries, level Window)",
+         "asOf": "2026-12-11", "period": {"from": "2026-12-05", "to": "2026-12-11"}}}
 ```
 
 The numbers of a block give the figure of its coupon exactly, and the server checks
@@ -2243,7 +2251,7 @@ The tiles:
 | Warehouse lots too close to ship | KPI `InventoryExpiringSoon` |
 | Late store deliveries | KPI `SalesOrdersLate` |
 | Baskets short by Christmas Eve | KPI `BasketsShort` |
-| Dock humidity peak in the days ahead | KPI `WarehouseHumidityHigh` |
+| The dampest day ahead on the dock | KPI `WarehouseHumidityHigh` |
 | Expired lots still on the shelves | KPI `InventoryExpired` |
 | Supply deliveries by supplier: on time and late | cube `AdventDeskDeliveries` |
 | On-time deliveries by week | KPI `SupplierOnTimeDelivery`, expanded |
@@ -2560,9 +2568,9 @@ curl -u sam http://localhost:52773/api/advent-desk/v1/summary
 leaves the server:
 
 > 13 days to Christmas Eve, and 6 of the 7 numbers on the desk need a look. Baskets
-> at risk by Dec 24: 6 / 8 (2 short even if every truck arrives); Expired, still on
-> shelves: 8 lots (5,091 units to write off); Dock humidity peak: 92% (Tue,
-> forecast). Start with: pull 8 expired lots off the shelves; then clear the loading
+> short by Dec 24: 2 / 8 (4 more wait for trucks on the road); Suppliers on time:
+> 34.6% (in Dec 5–11; 59.6% of all deliveries since Nov 20); Expired, still on
+> shelves: 8 lots (5,091 units to write off). Start with: pull 8 expired lots off the shelves; then clear the loading
 > dock by Sunday evening; then order 1,969 more Dark Chocolate Santas today (553
 > baskets, $31,609).
 

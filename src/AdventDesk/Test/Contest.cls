@@ -36,14 +36,22 @@ Method TestFiguresAreTheScreens()
     set body = ##class(AdventDesk.API.Contest).Body()
     set suppliers = body.tasks.%Get(0), lot = body.tasks.%Get(1), humidity = body.tasks.%Get(2), dashboard = body.tasks.%Get(3)
 
-    // Task 1: the coupon "Suppliers on time"
-    do $$$AssertEquals($piece(suppliers.value, " "), coupons("SUP").display, "the supplier figure is the coupon: "_suppliers.value)
+    // Task 1: the share over all deliveries, the KPI SupplierOnTimeDelivery. The coupon
+    // "Suppliers on time" has the last 7 days as its headline and this share in its note
+    set list = ##class(AdventDesk.API.Suppliers).ListBody()
+    set answered = ##class(AdventDesk.Analytics.Kpi).Value("SupplierOnTimeDelivery", .allPct)
+    if 'answered set allPct = list.totals.onTimePct
+    do $$$AssertEquals($piece(suppliers.value, " "), $fnumber(allPct, "", 1)_"%", "the supplier figure is the share over all deliveries: "_suppliers.value)
+    if list.totals.weekDeliveries > 0 {
+        do $$$AssertTrue(coupons("SUP").note [ ("; "_$piece(suppliers.value, " ")_" of all deliveries since "), "which the note of the coupon has: "_coupons("SUP").note)
+    } else {
+        do $$$AssertEquals(coupons("SUP").display, $piece(suppliers.value, " "), "and the coupon itself while nothing was delivered in the last 7 days")
+    }
     if suppliers.ok do $$$AssertTrue(suppliers.evidence [ "SCO Business KPI SupplierOnTimeDelivery", suppliers.evidence)
     // The statement speaks of purchase orders and supply shipments: a KPI for each,
     // and the figure of the orders is the one of the Suppliers screen
-    set list = ##class(AdventDesk.API.Suppliers).ListBody()
     if suppliers.ok do $$$AssertTrue(suppliers.evidence [ ("SCO Business KPI PurchaseOrdersOnTime on the cube AdventDeskPurchaseOrders: "_$fnumber(list.totals.ordersOnTime, ",")_" of "_$fnumber(list.totals.orders, ",")_" closed purchase orders"), "the purchase orders are a KPI too: "_suppliers.evidence)
-    do $$$AssertEquals(suppliers.ok, (coupons("SUP").source = "sco-kpi") && (list.orderKpi.source = "sco-kpi"), "ok needs SCO to answer for both")
+    do $$$AssertEquals(suppliers.ok, answered && (list.orderKpi.source = "sco-kpi"), "ok needs SCO to answer for both")
     if list.totals.orders > 0 do $$$AssertTrue(suppliers.value [ (", "_$fnumber(list.totals.ordersOnTimePct, "", 1)_"% of "_$fnumber(list.totals.orders, ",")_" purchase orders;"), "the orders of the Suppliers screen: "_suppliers.value)
 
     // Task 2: what GET /lots/next answers for the item the task leads to

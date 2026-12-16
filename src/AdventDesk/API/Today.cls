@@ -110,18 +110,34 @@ ClassMethod Coupon(code As %String, label As %String, value As %Numeric, unit As
     quit coupon
 }
 
+/// The headline is the share on time in the days the supplier numbers are
+/// reported on (the last 7 days, `week` of GET /suppliers): what the suppliers
+/// do now. The note has the share over all deliveries with the day they start
+/// from. With no delivery in those days the headline is the share over all
+/// deliveries. Each is an SCO Business KPI, the SQL figure standing in while SCO
+/// has no answer: SupplierOnTimeLast7Days on the level Window of the delivery
+/// cube, which is built for the application date, and SupplierOnTimeDelivery.
 ClassMethod SupplierCoupon(suppliers As %DynamicObject) As %DynamicObject
 {
     set totals = suppliers.totals
-    set note = $select(totals.weekDeliveries = 0: "no deliveries in "_suppliers.week.label, 1: "only "_..Percent(totals.weekOnTimePct)_" in "_suppliers.week.label)
-    if totals.weekOnTimePct >= totals.onTimePct set note = ..Percent(totals.weekOnTimePct)_" in "_suppliers.week.label
-    // The number is the SCO Business KPI; the SQL figure stands in while SCO has no answer
-    set pct = totals.onTimePct, onTime = totals.onTime, deliveries = totals.deliveries, kpi = ""
-    if ##class(AdventDesk.Analytics.Kpi).Value("SupplierOnTimeDelivery", .value, .raw, .base) set pct = value, onTime = raw, deliveries = base, kpi = "SupplierOnTimeDelivery"
+    set first = ..FirstDelivery("SC_Data.SupplyShipment"), last = ..LastDelivery("SC_Data.SupplyShipment")
+    // Over all deliveries
+    set allPct = totals.onTimePct, allOnTime = totals.onTime, allDeliveries = totals.deliveries, allKpi = ""
+    if ##class(AdventDesk.Analytics.Kpi).Value("SupplierOnTimeDelivery", .value, .raw, .base) set allPct = value, allOnTime = raw, allDeliveries = base, allKpi = "SupplierOnTimeDelivery"
+    if totals.weekDeliveries = 0 {
+        set pct = allPct, kpi = allKpi
+        set note = "no deliveries in "_suppliers.week.label
+        set how = ..How("share", "Delivered supply shipments that arrived on the committed day or earlier, as a share of all delivered supply shipments. No shipment was delivered "_suppliers.week.name_", so this is the share over all of them.", $select(kpi = "": "SQL over SC_Data.SupplyShipment (API/Suppliers)", 1: "SCO Business KPI "_kpi_" (cube AdventDeskDeliveries)"), first, last)
+        do ..Share(how, allOnTime, "arrived on the committed day or earlier", allDeliveries, "delivered supply shipments")
+    } else {
+        set pct = totals.weekOnTimePct, onTime = totals.weekOnTime, deliveries = totals.weekDeliveries, kpi = ""
+        if ##class(AdventDesk.Analytics.Kpi).Value(##class(AdventDesk.Analytics.Kpi).#WINDOWKPI, .value, .raw, .base) && (base > 0) set pct = value, onTime = raw, deliveries = base, kpi = ##class(AdventDesk.Analytics.Kpi).#WINDOWKPI
+        set note = "in "_suppliers.week.label_"; "_..Percent(allPct)_" of all deliveries"_$select(first = "": "", 1: " since "_##class(AdventDesk.Core.Dates).ShortLabel(first))
+        set how = ..How("share", "Supply shipments delivered "_suppliers.week.name_" ("_suppliers.week.label_") that arrived on the committed day or earlier, as a share of all supply shipments delivered in those days. Over all deliveries"_$select(first = "": "", 1: " since "_##class(AdventDesk.Core.Dates).ShortLabel(first))_" the share is "_..Percent(allPct)_" ("_..Count(allOnTime)_" of "_..Count(allDeliveries)_").", $select(kpi = "": "SQL over SC_Data.SupplyShipment (API/Suppliers)", 1: "SCO Business KPI "_kpi_" (cube AdventDeskDeliveries, level Window)"), ##class(AdventDesk.Core.Dates).ToH(suppliers.week.from), ##class(AdventDesk.Core.Dates).ToH(suppliers.week.to))
+        do ..Share(how, onTime, "arrived on the committed day or earlier", deliveries, "supply shipments delivered "_suppliers.week.name)
+    }
     set status = ##class(AdventDesk.Config).RateHigh(pct, suppliers.kpi.watchingThreshold, suppliers.kpi.warningThreshold)
     set coupon = ..Coupon("SUP", "Suppliers on time", pct, "percent", ..Percent(pct), note, status, "suppliers", kpi)
-    set how = ..How("share", "Delivered supply shipments that arrived on the committed day or earlier, as a share of all delivered supply shipments.", $select(kpi = "": "SQL over SC_Data.SupplyShipment (API/Suppliers)", 1: "SCO Business KPI "_kpi_" (cube AdventDeskDeliveries)"), ..FirstDelivery("SC_Data.SupplyShipment"), ..LastDelivery("SC_Data.SupplyShipment"))
-    do ..Share(how, onTime, "arrived on the committed day or earlier", deliveries, "delivered supply shipments")
     quit ..Explain(coupon, how)
 }
 
@@ -191,14 +207,18 @@ ClassMethod StoreCoupon(stores As %DynamicObject) As %DynamicObject
     set late = totals.late, delivered = totals.delivered, latePct = totals.latePct, kpi = ""
     if ##class(AdventDesk.Analytics.Kpi).Value("SalesOrdersLate", .value, .raw, .base) set late = raw, delivered = base, latePct = value, kpi = "SalesOrdersLate"
     set status = ##class(AdventDesk.Config).RateLow(latePct, ##class(AdventDesk.Analytics.Kpi).Threshold("SalesOrdersLate", "watching", 33.3), ##class(AdventDesk.Analytics.Kpi).Threshold("SalesOrdersLate", "warning", 50))
-    set coupon = ..Coupon("STR", "Late store deliveries", late, "count", ..Count(late), ..Percent(latePct)_" of "_..Count(delivered)_" delivered", status, "stores", kpi)
+    // The note names the days the figure covers: every delivery since the first one
+    set first = ..FirstDelivery("SC_Data.SalesShipment")
+    set coupon = ..Coupon("STR", "Late store deliveries", late, "count", ..Count(late), ..Percent(latePct)_" of "_..Count(delivered)_" delivered"_$select(first = "": "", 1: " since "_##class(AdventDesk.Core.Dates).ShortLabel(first)), status, "stores", kpi)
     do coupon.%Set("total", delivered, "number")
-    set how = ..How("share", "Delivered store shipments that arrived after the committed time, out of all delivered store shipments.", $select(kpi = "": "SQL over SC_Data.SalesShipment (API/Stores)", 1: "SCO Business KPI "_kpi_" (cube SalesShipmentCube of SCO)"), ..FirstDelivery("SC_Data.SalesShipment"), ..LastDelivery("SC_Data.SalesShipment"))
+    set how = ..How("share", "Delivered store shipments that arrived after the committed time, out of all delivered store shipments.", $select(kpi = "": "SQL over SC_Data.SalesShipment (API/Stores)", 1: "SCO Business KPI "_kpi_" (cube SalesShipmentCube of SCO)"), first, ..LastDelivery("SC_Data.SalesShipment"))
     do ..Share(how, late, "arrived after the committed time", delivered, "delivered store shipments")
     quit ..Explain(coupon, how)
 }
 
 /// The dampest day of the forecast: its average humidity. "" while there is no forecast.
+/// "Dampest day ahead" and not a "peak": the forecast also has peakPct, the
+/// dampest hour of a day, which is another number.
 ClassMethod HumidityCoupon(humidity As %DynamicObject) As %DynamicObject
 {
     if humidity.%GetTypeOf("peak") '= "object" quit ""
@@ -206,7 +226,7 @@ ClassMethod HumidityCoupon(humidity As %DynamicObject) As %DynamicObject
     if ##class(AdventDesk.Analytics.Kpi).Value(##class(AdventDesk.Analytics.Kpi).#HUMIDITYKPI, .value) set pct = value, kpi = ##class(AdventDesk.Analytics.Kpi).#HUMIDITYKPI
     set status = $select(pct > humidity.threshold: "warning", pct > humidity.kpi.watchingThreshold: "watching", 1: "ok")
     set note = $zdate(##class(AdventDesk.Core.Dates).ToH(humidity.peak.date), 11)_", "_$select(humidity.scenario = "storm": "storm scenario", 1: "forecast")
-    set coupon = ..Coupon("HUM", "Dock humidity peak", pct, "percent", pct_"%", note, status, "humidity", kpi)
+    set coupon = ..Coupon("HUM", "Dampest day ahead", pct, "percent", pct_"%", note, status, "humidity", kpi)
     set forecast = $case(humidity.source, ##class(AdventDesk.Weather.Forecast).#LIVESOURCE: "the forecast of Open-Meteo", ##class(AdventDesk.Weather.Forecast).#FILESOURCE: "the storm scenario file of the desk", : "the forecast ("_humidity.source_")")_$select(humidity.fetchedAt = "": "", 1: ", read "_humidity.fetchedAt)
     set days = humidity.forecast.%Size()
     set how = ..How("highest", "The highest daily average humidity among the days of the forecast for the warehouse, percent.", $select(kpi = "": "The days of "_forecast, 1: "SCO Business KPI "_kpi_" (cube AdventDeskHumidity); the days are "_forecast), ##class(AdventDesk.Core.Dates).ToH(humidity.forecast.%Get(0).date), ##class(AdventDesk.Core.Dates).ToH(humidity.forecast.%Get(days - 1).date))
@@ -247,21 +267,20 @@ ClassMethod HumidityTodo(humidity As %DynamicObject, ByRef cost, currency As %St
     quit {"rank": 0, "title": (title), "why": (why), "status": "warning", "target": "humidity", "params": {}, "impact": (##class(AdventDesk.API.Impact).Dock(humidity, .cost, currency))}
 }
 
-/// Baskets the shelf alone does not cover by the horizon, out of all baskets
+/// Baskets that stay short by the horizon even if every truck on the road
+/// arrives, out of all baskets: the ones only an order can save. The note says how
+/// many more wait for trucks on the road, or that the shelves cover the rest.
 ClassMethod BasketCoupon(ByRef baskets) As %DynamicObject
 {
     set short = baskets("count", "short"), trucks = baskets("count", "trucks")
     set total = short + trucks + baskets("count", "covered")
     if total = 0 quit ""
-    set note = $select(short > 0: short_" short even if every truck arrives", trucks > 0: trucks_" wait for trucks on the road", 1: "the shelves cover every one")
-    set label = "Baskets at risk by "_##class(AdventDesk.Core.Dates).ShortLabel(baskets("horizon"))
-    set coupon = ..Coupon("BSK", label, short + trucks, "count", (short + trucks)_" / "_total, note, $select(short > 0: "warning", trucks > 0: "watching", 1: "ok"), "baskets")
-    do coupon.%Set("total", total, "number")
+    set note = $select(trucks = 1: "1 more waits for trucks on the road", trucks > 1: trucks_" more wait for trucks on the road", short > 0: "the shelves cover the others", 1: "the shelves cover every one")
     set horizon = ##class(AdventDesk.Core.Dates).ShortLabel(baskets("horizon"))
-    set how = ..How("share", "Baskets whose store orders due by "_horizon_" the shelf alone cannot fill, out of all baskets. Some of them wait for trucks on the road, the others stay short even if every truck arrives.", "Core/Baskets (bills of materials, sales orders, lots and supply shipments of SC_Data)", baskets("today"), baskets("horizon"))
-    do ..Share(how, short + trucks, "baskets the shelf alone does not cover", total, "baskets")
-    do ..Term(how, "short even if every truck arrives", short)
-    do ..Term(how, "waiting for trucks on the road", trucks)
+    set coupon = ..Coupon("BSK", "Baskets short by "_horizon, short, "count", short_" / "_total, note, $select(short > 0: "warning", trucks > 0: "watching", 1: "ok"), "baskets")
+    do coupon.%Set("total", total, "number")
+    set how = ..How("share", "Baskets whose store orders due by "_horizon_" cannot be filled even if every truck on the road arrives, out of all baskets. "_$select(trucks = 0: "No other basket waits for a truck: the shelves cover the rest.", trucks = 1: "1 more basket is covered only when the trucks on the road arrive, and is not counted here.", 1: trucks_" more baskets are covered only when the trucks on the road arrive, and are not counted here."), "Core/Baskets (bills of materials, sales orders, lots and supply shipments of SC_Data)", baskets("today"), baskets("horizon"))
+    do ..Share(how, short, "baskets short even if every truck arrives", total, "baskets")
     quit ..Explain(coupon, how)
 }
 

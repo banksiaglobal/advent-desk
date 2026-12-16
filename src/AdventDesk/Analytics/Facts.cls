@@ -30,6 +30,19 @@ ClassMethod DeliveryWeek(status As %String, arrived As %String) As %String
     quit ##class(AdventDesk.Core.Dates).ToISO(##class(AdventDesk.Core.Dates).WeekStart(arrivedH))
 }
 
+/// Whether a delivery is inside the days the supplier numbers are reported on
+/// (AdventDesk.Core.Dates.ReportWeek(), the last 7 days up to the application
+/// date): "Last 7 days" or "Earlier". It depends on the application date, so the
+/// delivery cube is built again when the date moves, as the lot cube is.
+ClassMethod DeliveryWindow(status As %String, arrived As %String) As %String
+{
+    if $zconvert(status, "U") '= "DELIVERED" quit ""
+    set arrivedH = ##class(AdventDesk.Core.Dates).ToH(arrived)
+    if arrivedH = "" quit ""
+    do ##class(AdventDesk.Core.Dates).ReportWeek(##class(AdventDesk.Config).TodayH(), .from, .to)
+    quit $select((arrivedH >= from) && (arrivedH <= to): "Last 7 days", 1: "Earlier")
+}
+
 /// How a purchase order was delivered, by the supply shipments that carried it:
 /// "On time" when every one of them arrived on or before its committed day, "Late"
 /// when at least one arrived after it, "Not delivered" while a shipment of the order

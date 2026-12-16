@@ -5,8 +5,13 @@
 Class AdventDesk.Analytics.Kpi
 {
 
-/// Our cubes. The lot cube depends on the application date.
+/// Our cubes. The lot cube depends on the application date, and so does the level
+/// Window of the delivery cube.
 Parameter DELIVERYCUBE = "AdventDeskDeliveries";
+
+/// The KPI on the level Window of the delivery cube: the share on time in the
+/// days the supplier numbers are reported on, the headline of the coupon SUP
+Parameter WINDOWKPI = "SupplierOnTimeLast7Days";
 
 Parameter LOTCUBE = "AdventDeskLots";
 
@@ -76,6 +81,22 @@ XData Definitions [ MimeType = application/json ]
         {"name": "supplier", "label": "Supplier", "cubeDimension": "[Supplier].[H1].[Supplier]"},
         {"name": "supplierName", "label": "Supplier name", "cubeDimension": "[SupplierName].[H1].[Name]"},
         {"name": "week", "label": "Week of delivery", "cubeDimension": "[DeliveryWeek].[H1].[Week]"}
+      ]
+    }
+  },
+  {
+    "name": "SupplierOnTimeLast7Days",
+    "label": "Suppliers on time, last 7 days",
+    "description": "Share of the supply deliveries of the last 7 days, up to the application date, that arrived on or before the committed day. The headline of the Today screen; SupplierOnTimeDelivery is the same share over all deliveries.",
+    "type": "DeepSee", "baseObject": "SupplyShipment", "status": "Active",
+    "watchingThreshold": 75, "warningThreshold": 50, "issueKpi": false,
+    "deepseeKpiSpec": {
+      "namespace": "SC", "cube": "AdventDeskDeliveries", "kpiMeasure": "%COUNT", "valueType": "percentage",
+      "baseConditions": ["[Window].[H1].[Window].&[Last 7 days]"],
+      "kpiConditions": ["[Punctuality].[H1].[Punctuality].&[On time]"],
+      "kpiDimensions": [
+        {"name": "supplier", "label": "Supplier", "cubeDimension": "[Supplier].[H1].[Supplier]"},
+        {"name": "supplierName", "label": "Supplier name", "cubeDimension": "[SupplierName].[H1].[Name]"}
       ]
     }
   },
@@ -157,7 +178,7 @@ XData Definitions [ MimeType = application/json ]
   },
   {
     "name": "WarehouseHumidityHigh",
-    "label": "Dock humidity peak",
+    "label": "Dampest day ahead",
     "description": "Highest daily average of the relative humidity forecast for the warehouse over the next 7 days, percent. A day is damp when its average is above the warning threshold. PUT /humidity/threshold of the Advent Desk API changes that threshold.",
     "type": "DeepSee", "baseObject": "HumidityDay", "status": "Active",
     "watchingThreshold": 70, "warningThreshold": 80, "issueKpi": false,
@@ -253,7 +274,7 @@ ClassMethod Install(Output created As %Integer) As %Status
 /// of this moment, which is remembered so a reader can tell when it is out of date.
 ClassMethod Build() As %Status
 {
-    set sc = ..BuildCube(..#DELIVERYCUBE)
+    set sc = ..BuildDeliveries()
     if $$$ISERR(sc) quit sc
     set sc = ..BuildLots()
     if $$$ISERR(sc) quit sc
@@ -297,6 +318,22 @@ ClassMethod OrdersKey() As %String [ Private ]
     quit orders_"|"_deliveries
 }
 
+/// Builds the delivery cube for the application date of this moment: its level
+/// Window is the last 7 days up to that date
+ClassMethod BuildDeliveries() As %Status
+{
+    set today = ##class(AdventDesk.Config).Today()
+    set sc = ..BuildCube(..#DELIVERYCUBE)
+    if $$$ISOK(sc) do ##class(AdventDesk.Config).Set("deliveryCubeDate", today)
+    quit sc
+}
+
+/// True when the delivery cube was built for the application date of this moment
+ClassMethod DeliveriesAreCurrent() As %Boolean
+{
+    quit ##class(AdventDesk.Config).Get("deliveryCubeDate") = ##class(AdventDesk.Config).Today()
+}
+
 ClassMethod BuildLots() As %Status
 {
     set today = ##class(AdventDesk.Config).Today()
@@ -306,7 +343,8 @@ ClassMethod BuildLots() As %Status
 }
 
 /// Brings our cubes up to date with the records that changed since they were built.
-/// When the application date has moved on, the lot cube is built again instead.
+/// When the application date has moved on, the lot cube and the delivery cube are
+/// built again instead.
 /// The cube of the purchase orders cannot be synchronised (see ORDERCUBE): it is
 /// built again when an order was closed or a shipment delivered since its build.
 /// The supplier cube, the basket cube and the humidity cube are small and are always built again,
@@ -314,7 +352,7 @@ ClassMethod BuildLots() As %Status
 /// new date.
 ClassMethod Synchronize() As %Status
 {
-    set sc = ..SynchronizeCube(..#DELIVERYCUBE)
+    set sc = $select(..DeliveriesAreCurrent(): ..SynchronizeCube(..#DELIVERYCUBE), 1: ..BuildDeliveries())
     set sc = $system.Status.AppendStatus(sc, $select(..LotsAreCurrent(): ..SynchronizeCube(..#LOTCUBE), 1: ..BuildLots()))
     set sc = $system.Status.AppendStatus(sc, ..SynchronizeCube(..#STORECUBE))
     set sc = $system.Status.AppendStatus(sc, ..SynchronizeCube(..#REVENUECUBE))
@@ -657,8 +695,8 @@ ClassMethod Read(entry As %DynamicObject, Output value As %Numeric, Output raw A
     quit 1
 }
 
-/// True when the cube a KPI of ours stands on is up to date: the lot cube and the
-/// humidity cube are built for a date, and a number read from yesterday's cube
+/// True when the cube a KPI of ours stands on is up to date: the lot cube, the
+/// level Window of the delivery cube and the humidity cube are built for a date, and a number read from yesterday's cube
 /// would be yesterday's; the cube of the purchase orders is built for the orders
 /// that were closed by then
 ClassMethod IsCurrent(name As %String) As %Boolean
@@ -669,6 +707,8 @@ ClassMethod IsCurrent(name As %String) As %Boolean
         if definition.name = name set cube = definition.deepseeKpiSpec.cube quit
     }
     if cube = ..#LOTCUBE quit ..LotsAreCurrent()
+    // Of the delivery cube only the KPI of the last 7 days depends on the date
+    if name = ..#WINDOWKPI quit ..DeliveriesAreCurrent()
     if cube = ..#HUMIDITYCUBE quit ..HumidityIsCurrent()
     if cube = ..#ORDERCUBE quit ..OrdersAreCurrent()
     quit 1

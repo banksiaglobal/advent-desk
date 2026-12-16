@@ -598,13 +598,16 @@ how_on_every_coupon() {
   fi
 }
 how_on_every_coupon ""
-check "/today" 200 '"how":{"kind":"share","formula":"Delivered supply shipments that arrived on the committed day or earlier, as a share of all delivered supply shipments.","numerator":{"label":"arrived on the committed day or earlier","value":' '"source":"SCO Business KPI SupplierOnTimeDelivery (cube AdventDeskDeliveries)","asOf":"'"$TODAY"'","period":{"from":"20'
-check "/today" 200 '"terms":[{"label":"short even if every truck arrives","value":' '"source":"Core/Baskets (bills of materials, sales orders, lots and supply shipments of SC_Data)","asOf":"'"$TODAY"'","period":{"from":"'"$TODAY"'","to":"'
+check "/today" 200 '"how":{"kind":"share","formula":"Supply shipments delivered in the last 7 days (' ') that arrived on the committed day or earlier, as a share of all supply shipments delivered in those days. Over all deliveries since ' '"numerator":{"label":"arrived on the committed day or earlier","value":' '"source":"SCO Business KPI SupplierOnTimeLast7Days (cube AdventDeskDeliveries, level Window)","asOf":"'"$TODAY"'","period":{"from":"20'
+check "/today" 200 '"numerator":{"label":"baskets short even if every truck arrives","value":' '"source":"Core/Baskets (bills of materials, sales orders, lots and supply shipments of SC_Data)","asOf":"'"$TODAY"'","period":{"from":"'"$TODAY"'","to":"'
 check "/today" 200 '"how":{"kind":"sum","formula":"Issues in SCO Issue Management that are not closed, by what raised them.","numerator":null,"denominator":null,"pct":null,"terms":[' '"source":"SQL over SC_Data.Issue (API/Issues)","asOf":"'"$TODAY"'","period":null}'
 check "/today" 200 '"how":{"kind":"highest","formula":"The highest daily average humidity among the days of the forecast for the warehouse, percent."' '(cube AdventDeskHumidity); the days are the forecast of Open-Meteo, read 20'
 # The numbers of the Today screen are SCO Business KPIs, and SCO answers for them itself
-check "/today" 200 '"source":"sco-kpi"' '"kpi":"SupplierOnTimeDelivery"' '"kpi":"InventoryExpiringSoon"' '"kpi":"InventoryExpired"' '"kpi":"SalesOrdersLate"'
+check "/today" 200 '"source":"sco-kpi"' '"code":"SUP","label":"Suppliers on time","value":' '"kpi":"SupplierOnTimeLast7Days"' '"kpi":"InventoryExpiringSoon"' '"kpi":"InventoryExpired"' '"kpi":"SalesOrdersLate"'
 check "/api/SC/scbi/v1/kpi/definitions/SupplierOnTimeDelivery" 200 '"cube":"AdventDeskDeliveries"' '"valueType":"percentage"'
+# The headline of the coupon SUP: the same share in the last 7 days, on the level Window of that cube
+check "/api/SC/scbi/v1/kpi/definitions/SupplierOnTimeLast7Days" 200 '"cube":"AdventDeskDeliveries"' '"valueType":"percentage"' '[Window].[H1].[Window].&[Last 7 days]'
+check "/api/SC/scbi/v1/kpi/values/SupplierOnTimeLast7Days?expandDimension=supplier" 200 '"label":"SUP-0001"' '"baseValue":'
 check "/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier" 200 '"label":"SUP-0001"' '"baseValue":'
 check "/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=week" 200 '"label":"2026-11-23"' '"rawValue":448,"baseValue":648'
 check "/api/SC/scbi/v1/kpi/values/InventoryExpired" 200 '"kpiName":"InventoryExpired"' '"value":'
@@ -639,7 +642,7 @@ fi
 check "/baskets" 200 "\"today\":\"$TODAY\"" '"horizon":"' '"summary":{"total":8,"short":' '"baskets":[{"id":"PROD' '"canBuild":' '"withTrucks":' '"limitingItemShared":'
 check "/baskets/prod003" 200 '"id":"PROD003","name":"Chocolate Deluxe Basket","demand":' '"verdict":"' '"parts":[{"item":"PART' '"quantityPerBasket":' '"trucks":['
 check "/baskets/PROD999" 404 '"code":"not_found"'
-check "/today" 200 '"code":"BSK","label":"Baskets at risk by ' '"target":"baskets"'
+check "/today" 200 '"code":"BSK","label":"Baskets short by ' '"target":"baskets"' '"numerator":{"label":"baskets short even if every truck arrives","value":'
 check "/api/SC/scbi/v1/kpi/definitions/BasketsShort" 200 '"cube":"AdventDeskBaskets"' '"baseObject":"Product"' '"kpiConditions":["[Board].[H1].[Standing].&[Short]"]'
 check "/api/SC/scbi/v1/kpi/values/BasketsShort" 200 '"kpiName":"BasketsShort"' '"value":'
 # The advent calendar: 24 windows, December 1 of 2026 is a Tuesday
@@ -819,12 +822,12 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   # The contest dataset as it came
   check "/meta" 200 '"today":"2026-12-11"' '"lastDay":"2026-12-11"' '"daysGenerated":0'
   check "/lots/next?item=PART003" 200 '"lotCode":"LOT-003-006"' '"expirationDate":"2027-01-11"' '"tooCloseToShip":5'
-  check "/today" 200 '"display":"59.6%"' '"display":"51 / 119"' '"kpi":"InventoryExpiringSoon","total":119,"params":{"item":"PART003"}' '"display":"1,054"' '"note":"26.8% of 3,934 delivered"'
+  check "/today" 200 '"display":"34.6%","note":"in Dec 5–11; 59.6% of all deliveries since Nov 20","status":"warning","target":"suppliers","source":"sco-kpi","kpi":"SupplierOnTimeLast7Days"' '"numerator":{"label":"arrived on the committed day or earlier","value":112},"denominator":{"label":"supply shipments delivered in the last 7 days","value":324},"pct":34.6' '"period":{"from":"2026-12-05","to":"2026-12-11"}' '"code":"HUM","label":"Dampest day ahead"' '"display":"51 / 119"' '"kpi":"InventoryExpiringSoon","total":119,"params":{"item":"PART003"}' '"display":"1,054"' '"note":"26.8% of 3,934 delivered since Nov 20"'
   # How those were computed: the counts behind each figure
-  check "/today" 200 '"numerator":{"label":"arrived on the committed day or earlier","value":994},"denominator":{"label":"delivered supply shipments","value":1667},"pct":59.6,"terms":[]' '"period":{"from":"2026-11-20","to":"2026-12-11"}'
+  check "/today" 200 '"numerator":{"label":"arrived on the committed day or earlier","value":112},"denominator":{"label":"supply shipments delivered in the last 7 days","value":324},"pct":34.6,"terms":[]' '"period":{"from":"2026-12-05","to":"2026-12-11"}'
   check "/today" 200 '"numerator":{"label":"lots that expire within 21 days","value":51},"denominator":{"label":"lots of the warehouse with stock","value":119},"pct":42.9' '"period":{"from":"2026-12-11","to":"2027-01-01"}'
   check "/today" 200 '"numerator":{"label":"arrived after the committed time","value":1054},"denominator":{"label":"delivered store shipments","value":3934},"pct":26.8' '"period":{"from":"2026-11-20","to":"2026-12-09"}'
-  check "/today" 200 '"numerator":{"label":"baskets the shelf alone does not cover","value":6},"denominator":{"label":"baskets","value":8},"pct":75,"terms":[{"label":"short even if every truck arrives","value":2},{"label":"waiting for trucks on the road","value":4}]' '"period":{"from":"2026-12-11","to":"2026-12-24"}'
+  check "/today" 200 '"formula":"Baskets whose store orders due by Dec 24 cannot be filled even if every truck on the road arrives, out of all baskets. 4 more baskets are covered only when the trucks on the road arrive, and are not counted here.","numerator":{"label":"baskets short even if every truck arrives","value":2},"denominator":{"label":"baskets","value":8},"pct":25,"terms":[]' '"period":{"from":"2026-12-11","to":"2026-12-24"}'
   check "/api/SC/scbi/v1/kpi/values/SalesOrdersLate" 200 '"rawValue":1054,"baseValue":3934'
   check "/api/SC/scbi/v1/kpi/values/PurchaseOrdersOnTime" 200 '"rawValue":672,"baseValue":1250'
   check "/suppliers" 200 '"orders":1250,"ordersOnTime":672,"ordersOnTimePct":53.8' '"openOrders":22,"orders":236,"ordersOnTime":120,"ordersOnTimePct":50.8'
@@ -851,7 +854,7 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
     # The brief starts with the top of the to-do list: the expired lots are a safety
     # line, then, when the forecast is damp, the dock, then the lines by their revenue
     if [ "$BRIEF_BY" = "template" ]; then
-      check "/summary" 200 '"sentences":["13 days to Christmas Eve, and ' ' numbers on the desk need a look."' 'Baskets at risk by Dec 24: 6 / 8 (2 short even if every truck arrives); Expired, still on shelves: 8 lots (5,091 units to write off); ' 'Start with: pull 8 expired lots off the shelves; then ' 'order 1,969 more Dark Chocolate Santas today (553 baskets, $31,609)'
+      check "/summary" 200 '"sentences":["13 days to Christmas Eve, and ' ' numbers on the desk need a look."' 'Baskets short by Dec 24: 2 / 8 (4 more wait for trucks on the road); Suppliers on time: 34.6% (in Dec 5–11; 59.6% of all deliveries since Nov 20); Expired, still on shelves: 8 lots (5,091 units to write off)' 'Start with: pull 8 expired lots off the shelves; then ' 'order 1,969 more Dark Chocolate Santas today (553 baskets, $31,609)'
       if [ "$(curl -s -u "$AUTH" "$BASE/today" | grep -c '"title":"Clear the loading dock')" = "0" ]; then
         check "/summary" 200 'Start with: pull 8 expired lots off the shelves; then order 1,969 more Dark Chocolate Santas today (553 baskets, $31,609); then call North Pole Confections (96 baskets, $5,489).'
       else
@@ -869,7 +872,7 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   # The reported days are the last 7 with the day itself, Dec 5 to 11, and every supplier has enough deliveries in them to be judged by
   check "/suppliers" 200 '"deliveries":1667' '"onTime":994' '"onTimePct":59.6' '"week":{"from":"2026-12-05","to":"2026-12-11","label":"Dec 5–11","name":"in the last 7 days","days":7,"minDeliveries":3}' '"weekDeliveries":324,"weekOnTime":112,"weekOnTimePct":34.6' '"weekDeliveries":56,"weekOnTime":15,"weekOnTimePct":26.8,"weekJudged":true' '"verdict":"Coal in the stocking in the last 7 days."'
   [ "$(count_of "/suppliers" '"weekJudged":false')" = "0" ] || { echo "FAIL /suppliers: a supplier of the contest dataset is not judged by the last 7 days"; FAILED=1; }
-  check "/today" 200 '"title":"Call North Pole Confections","why":"15 of 56 deliveries on time in the last 7 days. 13 shipments on the road, 3 already past the committed date."' '"note":"only 34.6% in Dec 5–11"'
+  check "/today" 200 '"title":"Call North Pole Confections","why":"15 of 56 deliveries on time in the last 7 days. 13 shipments on the road, 3 already past the committed date."'
   check "/suppliers/SUP-0001" 200 '"weeks"' '"weekStart":"2026-12-07"' '"likelyLate":3'
   check "/shipments/inbound" 200 '"pastDue":true'
   check "/shipments/inbound?supplier=SUP-0005" 200 '"lateChancePct":63'
@@ -877,7 +880,7 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   # Baskets: 2 short, 4 wait for trucks, 2 covered; the Santas are shared by the two short ones
   check "/baskets" 200 '"horizon":"2026-12-24","summary":{"total":8,"short":2,"dependOnTrucks":4,"covered":2}' '{"id":"PROD003","name":"Chocolate Deluxe Basket","demand":517,"canBuild":46,"withTrucks":277,"short":240,"status":"short","limitingItem":"PART008","limitingItemName":"Dark Chocolate Santas","limitingItemShared":true}' '{"id":"PROD005","name":"Nutcracker Nut Sampler","demand":143,"canBuild":143,"withTrucks":143,"short":0,"status":"covered","limitingItem":null,"limitingItemName":null,"limitingItemShared":false}'
   check "/baskets/PROD003" 200 '"verdict":"Even if all 8 trucks with Dark Chocolate Santas arrive on time, the warehouse is 1,969 units short across every basket that uses them. Order more today."' '{"item":"PART008","itemName":"Dark Chocolate Santas","quantityPerBasket":3,"needed":4247,"onShelf":380,"onRoad":1898,"status":"short"}' '"supplierName":"Harvest Hollow Nut Co.","committedDeliveryDate":"2026-12-06","quantity":110,"pastDue":true,"lateChancePct":null'
-  check "/today" 200 '{"code":"BSK","label":"Baskets at risk by Dec 24","value":6,"unit":"count","display":"6 / 8","note":"2 short even if every truck arrives","status":"warning","target":"baskets","source":"sql","total":8,"how":{"kind":"share",' '"title":"Order 1,969 more Dark Chocolate Santas today","why":"Office Party Sharing Tray and Chocolate Deluxe need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278."'
+  check "/today" 200 '{"code":"BSK","label":"Baskets short by Dec 24","value":2,"unit":"count","display":"2 / 8","note":"4 more wait for trucks on the road","status":"warning","target":"baskets","source":"sql","total":8,"how":{"kind":"share",' '"title":"Order 1,969 more Dark Chocolate Santas today","why":"Office Party Sharing Tray and Chocolate Deluxe need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278."'
   # What the lines are worth on the contest dataset: the order of Santas, the call
   # to the supplier with two of the trucks that carry them, a lot no basket waits for
   check "/today" 200 '"params":{"basket":"PROD008"},"impact":{"kind":"revenue","baskets":553,"revenue":31609.47,"currency":"USD","display":"553 baskets, $31,609"' '{"id":"PROD008","name":"Office Party Sharing Tray","with":674,"without":361,"baskets":313,"price":54.99,"revenue":17211.87}' '{"item":"PART008","itemName":"Dark Chocolate Santas","needed":4247,"onShelf":380,"onRoad":1898,"units":1969,"baskets":553}'

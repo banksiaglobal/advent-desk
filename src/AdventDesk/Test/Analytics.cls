@@ -39,10 +39,11 @@ Method TestFacts()
     do $$$AssertEquals(##class(AdventDesk.Analytics.Facts).LotStatus(0, $zdate(today - 1, 3)), "Empty", "nothing left: written off or sold")
 }
 
-/// SCO has the ten KPIs, on the cubes they are meant for
+/// SCO has the eleven KPIs, on the cubes they are meant for
 Method TestKpisAreInSco()
 {
     set expected("SupplierOnTimeDelivery") = "AdventDeskDeliveries"
+    set expected("SupplierOnTimeLast7Days") = "AdventDeskDeliveries"
     set expected("PurchaseOrdersOnTime") = "AdventDeskPurchaseOrders"
     set expected("RevenueByBasket") = "SalesOrderLineCube"
     set expected("InventoryExpiringSoon") = "AdventDeskLots"
@@ -61,7 +62,7 @@ Method TestKpisAreInSco()
         do $$$AssertEquals(definition.deepseeKpiSpec.cube, cube, name_" stands on "_cube)
         do $$$AssertTrue(##class(%DeepSee.Utils).%CubeExists(cube), "the cube "_cube_" exists")
     }
-    do $$$AssertEquals(##class(AdventDesk.Analytics.Kpi).Definitions().%Size(), 10, "and these are all we define")
+    do $$$AssertEquals(##class(AdventDesk.Analytics.Kpi).Definitions().%Size(), 11, "and these are all we define")
     do $$$AssertEquals(##class(AdventDesk.Analytics.Kpi).Threshold("SupplierOnTimeDelivery", "watching", 1), ##class(AdventDesk.Analytics.Kpi).Definition("SupplierOnTimeDelivery").watchingThreshold, "thresholds are read from SCO")
     do $$$AssertEquals(##class(AdventDesk.Analytics.Kpi).Threshold("NoSuchKpi", "warning", 42), 42, "the default for a KPI SCO does not have")
     do $$$AssertEquals(##class(AdventDesk.Analytics.Kpi).Value("NoSuchKpi", .value), 0, "no value for it either")
@@ -365,7 +366,8 @@ Method TestKpiConditionsAreRewritten()
 /// The Today screen shows the KPI numbers and says where they come from
 Method TestTodayReadsTheKpis()
 {
-    set expected("SUP") = "SupplierOnTimeDelivery", expected("LOT") = "InventoryExpiringSoon"
+    // The headline of the suppliers is the KPI of the last 7 days, and the one over all deliveries while those days have none
+    set expected("SUP") = $select(##class(AdventDesk.API.Suppliers).ListBody().totals.weekDeliveries > 0: "SupplierOnTimeLast7Days", 1: "SupplierOnTimeDelivery"), expected("LOT") = "InventoryExpiringSoon"
     set expected("EXP") = "InventoryExpired", expected("STR") = "SalesOrdersLate"
     set body = ##class(AdventDesk.API.Today).Body()
     set iterator = body.coupons.%GetIterator()
@@ -375,6 +377,56 @@ Method TestTodayReadsTheKpis()
         kill expected(coupon.code)
     }
     do $$$AssertEquals($data(expected), 0, "all four coupons are on the screen")
+}
+
+/// The headline of the coupon SUP is the share on time in the last 7 days: the
+/// KPI SupplierOnTimeLast7Days on the level Window of the delivery cube, by the
+/// days GET /suppliers reports on. Its note has the share over all deliveries.
+/// A cube built for another day is not asked, and SQL stands in.
+Method TestSuppliersOfTheLast7Days()
+{
+    set kpi = "AdventDesk.Analytics.Kpi", facts = "AdventDesk.Analytics.Facts", name = $parameter(kpi, "WINDOWKPI")
+    set todayH = ##class(AdventDesk.Config).TodayH()
+    do $$$AssertEquals($classmethod(facts, "DeliveryWindow", "Delivered", $zdate(todayH, 3)_" 09:00:00")_"|"_$classmethod(facts, "DeliveryWindow", "Delivered", $zdate(todayH - 6, 3)_" 09:00:00")_"|"_$classmethod(facts, "DeliveryWindow", "Delivered", $zdate(todayH - 7, 3)_" 09:00:00"), "Last 7 days|Last 7 days|Earlier", "today and six days back are the last 7 days, the day before is not")
+    do $$$AssertEquals($classmethod(facts, "DeliveryWindow", "Shipped", $zdate(todayH, 3))_"|"_$classmethod(facts, "DeliveryWindow", "Delivered", ""), "|", "a truck on the road is in neither")
+
+    set suppliers = ##class(AdventDesk.API.Suppliers).ListBody()
+    set totals = suppliers.totals
+    do $$$AssertEquals($classmethod(kpi, "DeliveriesAreCurrent"), 1, "the delivery cube was built for the application date")
+    if totals.weekDeliveries > 0 {
+        if $$$AssertEquals($classmethod(kpi, "Value", name, .value, .raw, .base), 1, "SCO answers for "_name) {
+            do $$$AssertEquals(raw_" of "_base_", "_value_"%", totals.weekOnTime_" of "_totals.weekDeliveries_", "_totals.weekOnTimePct_"%", "and counts the days GET /suppliers reports on")
+        }
+        set coupon = ##class(AdventDesk.API.Today).SupplierCoupon(suppliers)
+        do $$$AssertEquals(coupon.value_"|"_coupon.source_"|"_coupon.kpi, totals.weekOnTimePct_"|sco-kpi|"_name, "the headline of the coupon is that share")
+        do $classmethod(kpi, "Value", "SupplierOnTimeDelivery", .allPct)
+        do $$$AssertEquals(coupon.note, "in "_suppliers.week.label_"; "_$fnumber(allPct, "", 1)_"% of all deliveries since "_##class(AdventDesk.Core.Dates).ShortLabel(##class(AdventDesk.API.Today).FirstDelivery("SC_Data.SupplyShipment")), "the note has the share over all deliveries and the day they start from")
+        do $$$AssertTrue($isobject(coupon.how) && ##class(AdventDesk.API.Today).Agrees(coupon, coupon.how), "how it was counted agrees with the figure")
+        do $$$AssertEquals(coupon.how.period.from_" "_coupon.how.period.to_" "_coupon.how.denominator.value, suppliers.week.from_" "_suppliers.week.to_" "_totals.weekDeliveries, "and is about those days")
+    }
+
+    // A cube that was built for another day would count another 7 days
+    set built = ##class(AdventDesk.Config).Get("deliveryCubeDate")
+    do ##class(AdventDesk.Config).Set("deliveryCubeDate", "2000-01-01")
+    try {
+        do $$$AssertEquals($classmethod(kpi, "Value", name, .value), 0, "no value from a cube of another day")
+        do $$$AssertEquals($classmethod(kpi, "Value", "SupplierOnTimeDelivery", .value), 1, "the share over all deliveries does not depend on the day and still answers")
+        if totals.weekDeliveries > 0 {
+            set coupon = ##class(AdventDesk.API.Today).SupplierCoupon(suppliers)
+            do $$$AssertEquals(coupon.value_"|"_coupon.source_"|"_coupon.%GetTypeOf("kpi"), totals.weekOnTimePct_"|sql|unassigned", "the coupon counts the days by SQL then, and says so")
+            do $$$AssertTrue($isobject(coupon.how) && (coupon.how.source [ "SQL over SC_Data.SupplyShipment"), "in how it was counted as well")
+        }
+    } catch ex {
+        do $$$AssertStatusOK(ex.AsStatus(), "no error on the way")
+    }
+    do ##class(AdventDesk.Config).Set("deliveryCubeDate", built)
+
+    // No delivery in the last 7 days: the headline is the share over all deliveries, as before
+    set totals.weekDeliveries = 0, totals.weekOnTime = 0
+    set coupon = ##class(AdventDesk.API.Today).SupplierCoupon(suppliers)
+    set answered = $classmethod(kpi, "Value", "SupplierOnTimeDelivery", .allPct)
+    do $$$AssertEquals(coupon.value_"|"_coupon.note_"|"_coupon.kpi, $select(answered: allPct, 1: totals.onTimePct)_"|no deliveries in "_suppliers.week.label_"|"_$select(answered: "SupplierOnTimeDelivery", 1: ""), "with no delivery in those days the coupon is the share over all of them")
+    do $$$AssertTrue($isobject(coupon.how) && ##class(AdventDesk.API.Today).Agrees(coupon, coupon.how), "and its explanation agrees")
 }
 
 /// While the lot cube was built for another day, its KPIs give no value and the
