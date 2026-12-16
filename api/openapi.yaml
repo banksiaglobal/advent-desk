@@ -2172,6 +2172,17 @@ paths:
     get:
       tags: [Suppliers]
       summary: Supply shipments on the road with the chance of being late
+      description: |
+        The trucks on the road, the soonest promised first: by
+        `committedDeliveryDate`, the day the warehouse plans with, so the trucks
+        that are past their date open the list and the ones due last close it. A
+        truck without a committed date comes after the others, by its estimate.
+
+        `eta` is the estimate of the carrier. It is `null` when that day is before
+        the application date: an estimate that has passed says nothing about a
+        truck that is not here, and `pastDue` and `lateChancePct` say how it
+        stands. The record of SCO keeps the estimate; `GET /shipments/map` and the
+        late-delivery model read it there.
       operationId: listInboundShipments
       parameters:
         - { name: supplier, in: query, required: false, schema: { type: string }, example: SUP-0001 }
@@ -2179,7 +2190,7 @@ paths:
         - { $ref: "#/components/parameters/Today" }
       responses:
         "200":
-          description: Shipments that have shipped but not arrived, soonest estimated arrival first
+          description: Shipments that have shipped but not arrived, soonest committed date first
           content:
             application/json:
               schema: { $ref: "#/components/schemas/InboundShipmentList" }
@@ -2187,7 +2198,7 @@ paths:
                 today: "2026-12-11"
                 model: { name: LateDelivery, provider: "IntegratedML, PMML import of a logistic regression fitted in Embedded Python (numpy)", trainedAt: "2026-12-11T06:00:00Z", trainedOn: 1667, integratedML: true, sqlModel: LateDelivery, trainedModel: LateDelivery_t1, holdout: { shipments: 334, accuracyPct: 79.3, baselineAccuracyPct: 57.5, auc: 0.887 } }
                 shipments:
-                  - { id: a9666c60-74c4-42e7-b14b-50ac26084815, supplierId: SUP-0002, supplierName: Golden Oven Bakery, carrier: DHL, shipDate: "2026-12-01", eta: "2026-12-04", committedDeliveryDate: "2026-12-07", pastDue: true, lateChancePct: null, likelyLate: true, scoredAt: "2026-12-11T06:00:04Z", lines: [ { item: PART005, itemName: Gingerbread House Kit, quantity: 300 } ] }
+                  - { id: a9666c60-74c4-42e7-b14b-50ac26084815, supplierId: SUP-0002, supplierName: Golden Oven Bakery, carrier: DHL, shipDate: "2026-12-01", eta: null, committedDeliveryDate: "2026-12-07", pastDue: true, lateChancePct: null, likelyLate: true, scoredAt: "2026-12-11T06:00:04Z", lines: [ { item: PART005, itemName: Gingerbread House Kit, quantity: 300 } ] }
                   - { id: 12071144-abe7-454d-af11-00c8880ed942, supplierId: SUP-0005, supplierName: Prairie Crunch Snacks, carrier: FedEx, shipDate: "2026-12-11", eta: "2026-12-12", committedDeliveryDate: "2026-12-14", pastDue: false, lateChancePct: 63, likelyLate: true, scoredAt: "2026-12-11T06:00:04Z", lines: [ { item: PART002, itemName: Peppermint Bark (8 oz), quantity: 340 } ] }
 
   /shipments/map:
@@ -7992,8 +8003,8 @@ components:
               supplierName: { type: string }
               carrier: { type: string, nullable: true }
               shipDate: { type: string, format: date, nullable: true }
-              eta: { type: string, format: date, nullable: true }
-              committedDeliveryDate: { type: string, format: date, nullable: true }
+              eta: { type: string, format: date, nullable: true, description: "The estimated day of arrival. Null when there is none, and when the estimate is before the application date: a day that has passed is not an estimate any more" }
+              committedDeliveryDate: { type: string, format: date, nullable: true, description: "The day the supplier committed to. The list is ordered by it, soonest first" }
               pastDue: { type: boolean, description: The committed date has already passed }
               lateChancePct: { type: integer, nullable: true, description: "Chance of arriving after the committed date, 0 to 100. Null when pastDue or when the model is not trained" }
               likelyLate: { type: boolean, nullable: true, description: "True when pastDue or when the chance is `thresholds.lateChancePct` of `GET /alerts/settings` or more (50 unless changed), null when the model is not trained" }

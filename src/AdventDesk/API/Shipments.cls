@@ -51,7 +51,9 @@ ClassMethod InboundBody(supplier As %String = "", item As %String = "") As %Dyna
         set shipment = {"id": (id), "supplierId": (rs.%Get("supplierId")), "supplierName": ($get(suppliers($zconvert(rs.%Get("supplierId"), "U")), rs.%Get("supplierId")))}
         do ..SetOrNull(shipment, "carrier", $get(carriers($zconvert(rs.%Get("carrierId"), "U")), rs.%Get("carrierId")))
         do ..SetOrNull(shipment, "shipDate", ##class(AdventDesk.Core.Dates).ToISO(shipH))
-        do ..SetOrNull(shipment, "eta", ##class(AdventDesk.Core.Dates).ToISO(etaH))
+        // An estimate that has passed says nothing any more: the truck is not here.
+        // The record of SCO keeps it (the map and the late-delivery model read it there)
+        do ..SetOrNull(shipment, "eta", $select((etaH '= "") && (etaH < todayH): "", 1: ##class(AdventDesk.Core.Dates).ToISO(etaH)))
         do ..SetOrNull(shipment, "committedDeliveryDate", ##class(AdventDesk.Core.Dates).ToISO(committedH))
         do shipment.%Set("pastDue", pastDue, "boolean")
 
@@ -72,8 +74,9 @@ ClassMethod InboundBody(supplier As %String = "", item As %String = "") As %Dyna
         }
         set shipment.lines = lines
 
-        // Soonest first: by the estimated arrival, or the committed date without one
-        set sorted(+$select(etaH '= "": etaH, 1: committedH), id) = shipment
+        // Soonest promised first: by the committed date, the day the warehouse plans
+        // with. A truck without one comes last, by its estimate.
+        set sorted(committedH = "", +$select(committedH '= "": committedH, 1: etaH), id) = shipment
     }
 
     set body = {"today": (##class(AdventDesk.Config).Today())}
@@ -90,15 +93,17 @@ ClassMethod InboundBody(supplier As %String = "", item As %String = "") As %Dyna
         do body.%Set("model", "", "null")
     }
     set body.shipments = []
-    set day = ""
-    for {
-        set day = $order(sorted(day))
-        quit:day=""
-        set id = ""
+    for last = 0, 1 {
+        set day = ""
         for {
-            set id = $order(sorted(day, id), 1, shipment)
-            quit:id=""
-            do body.shipments.%Push(shipment)
+            set day = $order(sorted(last, day))
+            quit:day=""
+            set id = ""
+            for {
+                set id = $order(sorted(last, day, id), 1, shipment)
+                quit:id=""
+                do body.shipments.%Push(shipment)
+            }
         }
     }
     quit body

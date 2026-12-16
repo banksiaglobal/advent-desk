@@ -220,6 +220,15 @@ check "/lots?item=PART003" 200 '"status":"pack-next"' '"usedInBaskets"'
 check "/suppliers/SUP-9999" 404 '"code":"not_found"'
 check "/shipments/inbound" 200 '"name":"LateDelivery"' '"integratedML":true' '"sqlModel":"LateDelivery"' '"scoredAt":"20'
 check "/shipments/inbound?supplier=SUP-9999" 200 '"shipments":[]'
+# Soonest promised first, and no estimate that has passed
+INBOUND="$(curl -s -u "$AUTH" "$BASE/shipments/inbound")"
+PROMISED="$(grep -o '"committedDeliveryDate":"[0-9-]*"' <<<"$INBOUND" | sed 's/.*:"\(.*\)"/\1/')"
+PASSED="$(grep -o '"eta":"[0-9-]*"' <<<"$INBOUND" | sed 's/.*:"\(.*\)"/\1/' | awk -v today="$TODAY" '$1 < today' | wc -l | tr -d ' ')"
+if [ -n "$PROMISED" ] && [ "$PROMISED" = "$(sort <<<"$PROMISED")" ] && [ "$PASSED" = "0" ]; then
+  echo "ok   /shipments/inbound: $(wc -l <<<"$PROMISED" | tr -d ' ') trucks by the committed date, soonest first, no estimate before $TODAY"
+else
+  echo "FAIL /shipments/inbound: not by the committed date, or $PASSED estimates before $TODAY"; FAILED=1
+fi
 check "/today" 200 '"code":"SUP"' '"code":"EXP"' '"todos"' '"revenueByBasket"'
 # The price of a decision: every to-do line says what depends on it, and the list is
 # ordered by that, safety lines first

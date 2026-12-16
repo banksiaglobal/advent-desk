@@ -2426,7 +2426,9 @@ Things to know:
 ### The late-delivery model
 
 `GET /shipments/inbound` gives every supply shipment on the road a chance of arriving
-after its committed delivery date. The answer comes from an IntegratedML model, read
+after its committed delivery date. The list is ordered by that date, the soonest
+promised truck first, and an estimate of the carrier that has already passed is
+left out (`eta: null`): the truck is not here, so the day says nothing. The answer comes from an IntegratedML model, read
 with plain SQL:
 
 ```sql

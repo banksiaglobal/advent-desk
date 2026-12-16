@@ -126,4 +126,48 @@ Method TestOneLineForLikelyLate()
     if accuracy.enough && (accuracy.deskLikelyLatePct = accuracy.likelyLatePct) do $$$AssertTrue(accuracy.summary '[ "Called means", "with the setting as the model has it the summary has nothing to add")
 }
 
+/// GET /shipments/inbound: the soonest promised truck first, and no estimate
+/// that has passed. The record of SCO keeps its estimate.
+Method TestInboundSoonestPromisedFirst()
+{
+    set todayH = ##class(AdventDesk.Config).TodayH(), today = ##class(AdventDesk.Config).Today()
+    set body = ##class(AdventDesk.API.Shipments).InboundBody()
+    set (previous, wrong, passed, without, afterNone, kept, dropped) = 0, previous = ""
+    set iterator = body.shipments.%GetIterator()
+    while iterator.%GetNext(.index, .truck) {
+        if truck.%GetTypeOf("committedDeliveryDate") = "null" {
+            set without = without + 1
+        } else {
+            // a truck with a committed date after one without is out of place
+            if without set afterNone = afterNone + 1
+            if (previous '= "") && (truck.committedDeliveryDate < previous) set wrong = wrong + 1
+            set previous = truck.committedDeliveryDate
+        }
+        if (truck.%GetTypeOf("eta") '= "null") && (truck.eta < today) set passed = passed + 1
+        set stored = ##class(AdventDesk.Core.Dates).ToH(..Stored(truck.id))
+        if (stored '= "") && (stored < todayH) {
+            if truck.%GetTypeOf("eta") = "null" set dropped = dropped + 1
+        } elseif stored '= "" {
+            if truck.eta = $zdate(stored, 3) set kept = kept + 1
+        }
+    }
+    do $$$AssertTrue(body.shipments.%Size() > 0, body.shipments.%Size()_" trucks on the road")
+    do $$$AssertEquals(wrong_"|"_afterNone, "0|0", "by the committed date, soonest first, a truck without one last")
+    do $$$AssertEquals(passed, 0, "no estimate before the application date")
+    set estimates = 0, old = 0
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT estimatedTimeOfArrival FROM SC_Data.SupplyShipment WHERE status = 'Shipped' AND estimatedTimeOfArrival IS NOT NULL")
+    while rs.%Next() {
+        set estimates = estimates + 1
+        if ##class(AdventDesk.Core.Dates).ToH(rs.%Get("estimatedTimeOfArrival")) < todayH set old = old + 1
+    }
+    do $$$AssertEquals(dropped_"|"_kept, old_"|"_(estimates - old), old_" estimates that have passed are null in the answer, the other "_(estimates - old)_" are given; SCO keeps every one")
+}
+
+/// The estimate SCO has for a truck
+ClassMethod Stored(id As %String) As %String
+{
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT estimatedTimeOfArrival FROM SC_Data.SupplyShipment WHERE uid = ?", id)
+    quit $select(rs.%Next(): rs.%Get("estimatedTimeOfArrival"), 1: "")
+}
+
 }
