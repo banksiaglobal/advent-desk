@@ -233,6 +233,12 @@
   cursor: pointer;
 }
 
+/* Not a link: a place of the desk the tour names */
+.tour__link-like {
+  font-weight: 600;
+  color: var(--coral-deep);
+}
+
 .tour__link:hover {
   text-decoration: underline;
 }

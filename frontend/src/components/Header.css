@@ -1,5 +1,5 @@
 .header {
-  /* The live mark, the contest, the bell and the days: one height, round ends */
+  /* The badges, the bell, the days and the menu: one height, round ends */
   --badge-h: var(--control-h);
   position: relative;
   /* Above the page, so the choice of day (DayPicker) opens over it */
@@ -260,7 +260,7 @@
   }
 }
 
-/* The narrowest phones: the contest, the bell and the days still on one line with the name */
+/* The narrowest phones: the bell, the days and the menu still on one line with the name */
 @media (max-width: 430px) {
   .header__inner {
     padding: var(--s3);

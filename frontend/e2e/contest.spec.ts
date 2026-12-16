@@ -6,10 +6,14 @@ import { expect, test } from '@playwright/test'
 test.describe('Contest checklist', () => {
   test('the header leads to the four tasks, each with its figure and where to look', async ({ page }) => {
     await page.goto('/#/')
-    await page.getByRole('link', { name: 'Contest', exact: true }).click()
+    await page.getByRole('button', { name: 'Menu' }).click()
+    await page.getByRole('link', { name: 'Contest checklist' }).click()
     await expect(page).toHaveURL(/#\/contest$/)
+    await expect(page.getByRole('navigation', { name: 'All pages' })).toBeHidden()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Contest checklist')
-    await expect(page.getByRole('link', { name: 'Contest', exact: true })).toHaveAttribute('aria-current', 'page')
+    await page.getByRole('button', { name: 'Menu' }).click()
+    await expect(page.getByRole('link', { name: 'Contest checklist' })).toHaveAttribute('aria-current', 'page')
+    await page.keyboard.press('Escape')
 
     await expect(page.getByRole('region', { name: 'Score' })).toContainText('4/4')
     await expect(page.getByRole('region', { name: 'Score' })).toContainText('Every task answers right now')

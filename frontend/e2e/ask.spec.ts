@@ -1,12 +1,13 @@
 import { expect, test } from '@playwright/test'
 
-// Ask the desk, on Today. The mock answers every question with the first example of
+// Ask the desk: the chat behind the button at the bottom left. The mock answers every question with the first example of
 // the contract: the model on "Who should I call first?".
 
 test.describe('Ask the desk', () => {
   test('the ready questions come from the server and one is asked as it is', async ({ page }) => {
     await page.goto('/#/')
-    const ask = page.getByRole('region', { name: 'Ask the desk' })
+    await page.getByRole('button', { name: 'Ask the desk' }).click()
+    const ask = page.getByRole('dialog', { name: 'Ask the desk' })
     const ready = ask.getByRole('group', { name: 'Ready questions' }).getByRole('button')
     await expect(ready).toHaveCount(4)
     await expect(ready.first()).toHaveText('Who should I call first?')
@@ -24,7 +25,8 @@ test.describe('Ask the desk', () => {
 
   test('a typed question: counted against the length, sent with Ask', async ({ page }) => {
     await page.goto('/#/')
-    const ask = page.getByRole('region', { name: 'Ask the desk' })
+    await page.getByRole('button', { name: 'Ask the desk' }).click()
+    const ask = page.getByRole('dialog', { name: 'Ask the desk' })
     const input = ask.getByLabel('Your question, in plain words')
     await expect(input).toHaveAttribute('maxlength', '500')
     await expect(ask.getByRole('button', { name: 'Ask', exact: true })).toBeDisabled()

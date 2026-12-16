@@ -1,16 +1,16 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { downloadReport } from '../api/client'
 import { Link } from 'react-router-dom'
-import { useSummary, useToday } from '../api/hooks'
+import { useToday } from '../api/hooks'
 import type { Today as TodayData } from '../api/types'
 import { Coupon } from '../components/Coupon'
 import { WhileAway } from '../components/Alerts'
-import { AskDesk } from '../components/Ask'
 import { ImpactExplain, ImpactFigure } from '../components/Impact'
 import { ReindeerRun } from '../components/ReindeerRun'
 import { ErrorState, Loading, SampleBadge, StatusDot } from '../components/ui'
 import { fmtLongDay, fmtMoney, plural } from '../lib/format'
 import { screenPath } from '../lib/routes'
+import { tourSeen, welcome, welcomed } from '../lib/tour'
 import './Today.css'
 
 export function TodayPage() {
@@ -31,9 +31,7 @@ export function TodayPage() {
           </p>
         </div>
         <div className="today__actions">
-          <Link to="/tour" className="btn btn-primary today__tour" title="Five decisions on their real screens. It plays by itself and only reads.">
-            <span aria-hidden>▶</span> Monday, 7:45 in 90 seconds
-          </Link>
+          <TourButton />
           <Link to="/pick" className="btn">On the floor →</Link>
           <ReportButton />
         </div>
@@ -44,8 +42,6 @@ export function TodayPage() {
 
       <ReindeerRun />
 
-      <Brief />
-
       <section className="today__coupons" aria-label="Key numbers">
         {data.coupons.map((c) => <Coupon key={c.code} coupon={c} sample={sample} />)}
       </section>
@@ -54,14 +50,50 @@ export function TodayPage() {
         <Huddle todos={data.todos} order={data.todoOrder} />
         <Revenue baskets={data.revenueByBasket} />
       </div>
-
-      {/* After the list of the morning: a question it does not answer */}
-      <div className="today__ask">
-        <AskDesk />
-      </div>
-
-      <MondayTest coupons={data.coupons.map((c) => c.code)} />
     </div>
+  )
+}
+
+/**
+ * The way into the tour. It glows until this browser has watched it once, and on the
+ * very first visit the rest of the screen dims around it, until a click elsewhere.
+ */
+function TourButton() {
+  const [spot, setSpot] = useState(() => !welcomed())
+  const link = useRef<HTMLAnchorElement>(null)
+  const done = () => {
+    welcome()
+    setSpot(false)
+  }
+  useEffect(() => {
+    if (!spot) return
+    link.current?.focus()
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && done()
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [spot])
+
+  return (
+    <>
+      {spot && <div className="today__spot" onClick={done} aria-hidden />}
+      <div className={`today__tour-box${spot ? ' today__tour-box--spot' : ''}`}>
+        <Link
+          ref={link}
+          to="/tour"
+          onClick={welcome}
+          className={`btn btn-primary today__tour${tourSeen() ? '' : ' today__tour--new'}`}
+          title="Monday, 7:45: the morning of the desk on its real screens. It plays by itself and only reads."
+        >
+          <span aria-hidden>▶</span> See how it works <span className="today__tour-time">90 s</span>
+        </Link>
+        {spot && (
+          <p className="today__spot-note">
+            New here? The desk shows itself in 90 seconds, on its real screens.{' '}
+            <button type="button" className="today__spot-skip" onClick={done}>Not now</button>
+          </p>
+        )}
+      </div>
+    </>
   )
 }
 
@@ -90,40 +122,6 @@ function ReportButton() {
       </button>
       {state instanceof Error && <span className="today__report-error" role="alert">{state.message}</span>}
     </div>
-  )
-}
-
-/**
- * The morning brief of GET /summary: three sentences on the numbers below. It is
- * asked for apart from the rest of the screen, because a language model may need a
- * few seconds for it, and it is left out when it fails: the desk works without it.
- */
-function Brief() {
-  const brief = useSummary()
-  if (brief.isError) return null
-  return (
-    <section className="brief" aria-label="Morning brief">
-      <h2 className="brief__label">Morning brief</h2>
-      {brief.isPending ? (
-        <p className="brief__text brief__text--pending">Reading the numbers…</p>
-      ) : (
-        <>
-          <p className="brief__text">{brief.data.data.sentences.join(' ')}</p>
-          <p className="brief__by">
-            {brief.data.data.source === 'llm'
-              ? 'Written by AI from the numbers below. Every number in it was checked against them.'
-              : 'Put together from the numbers below.'}
-            {brief.data.sample && <> <SampleBadge /></>}
-          </p>
-          {/* What the desk did while it was closed: its own line, not one of the sentences */}
-          {brief.data.data.night && (
-            <p className="brief__night">
-              <Link to="/night">{brief.data.data.night} <span aria-hidden>→</span></Link>
-            </p>
-          )}
-        </>
-      )}
-    </section>
   )
 }
 
@@ -196,65 +194,6 @@ function Revenue({ baskets }: { baskets: TodayData['revenueByBasket'] }) {
           </li>
         ))}
       </ul>
-    </section>
-  )
-}
-
-const SAM_SAYS = [
-  'Tell me which lot to pack and I will stop arguing with the label printer.',
-  'If North Pole Confections is late again, I am telling the reindeer.',
-  'Fewer spreadsheets, more cookies. That was the deal.',
-  'I read the coupons before my coffee. Then I read them again after.',
-  'A cookie that went soft on the dock is a cookie nobody buys.',
-  'Expired is expired. Pull it, log it, move on.',
-]
-
-// `so far` is a screen that already shows something before its coupon arrives
-const CHECKS: { code: string; text: string; soFar?: { to: string; text: string } }[] = [
-  { code: 'LOT', text: 'I know which lot to pack first' },
-  { code: 'SUP', text: 'I know which supplier to call' },
-  { code: 'EXP', text: 'I know what comes off the shelves' },
-  { code: 'HUM', text: 'I know if the dock gets damp this week', soFar: { to: '/humidity', text: 'the history so far →' } },
-  { code: 'STR', text: 'I know which stores got their boxes late' },
-  { code: 'BSK', text: 'I know which baskets we cannot build' },
-]
-
-function MondayTest({ coupons }: { coupons: string[] }) {
-  const [line, setLine] = useState(0)
-  const passed = CHECKS.filter((c) => coupons.includes(c.code)).length
-  return (
-    <section className="monday paper">
-      <div className="monday__text">
-        <h2>Monday-morning test</h2>
-        <p className="monday__sub">
-          Would Sam use this on Monday at 7:45? Sam's own checklist, or{' '}
-          <Link to="/tour" className="monday__tour">watch that Monday in 90 seconds →</Link>
-        </p>
-        <ul className="monday__checks">
-          {CHECKS.map((c) => {
-            const ok = coupons.includes(c.code)
-            return (
-              <li key={c.code} className={ok ? 'ok' : 'todo'}>
-                <span className="monday__box" aria-hidden>{ok ? '✓' : ''}</span>
-                {c.text}
-                {!ok && <span className="monday__soon">coming soon</span>}
-                {!ok && c.soFar && <Link to={c.soFar.to} className="monday__so-far">{c.soFar.text}</Link>}
-              </li>
-            )
-          })}
-          <li className="ok"><span className="monday__box" aria-hidden>✓</span>I did not open a single spreadsheet</li>
-        </ul>
-      </div>
-      <div className="monday__sam">
-        <div className={`monday__stamp ${passed >= 4 ? '' : 'monday__stamp--pending'}`}>
-          <span>Sam approved</span>
-          <small>after coffee #2</small>
-        </div>
-        <blockquote className="monday__quote">“{SAM_SAYS[line]}”</blockquote>
-        <button type="button" className="btn btn-small monday__ask" onClick={() => setLine((line + 1) % SAM_SAYS.length)}>
-          Ask Sam again
-        </button>
-      </div>
     </section>
   )
 }

@@ -2,23 +2,23 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboard
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { downloadReport } from '../api/client'
 import {
-  useBasket, useBaskets, useHumidity, useInbound, useIssues, useItems, useNextLot, useStormHumidity, useStormToday,
-  useSuppliers, useToday,
+  useBaskets, useHumidity, useInbound, useIssues, useItems, useNextLot, useNight, usePortfolio, useShipmentMap,
+  useStormHumidity, useSummary, useSuppliers, useToday,
 } from '../api/hooks'
 import { endTour, startTour, useTour } from '../lib/tour'
 import { TodayPage } from '../pages/Today'
-import { STEPS, buildStops, urgentBasket, urgentItem, urgentSupplier, type Stop } from './tourStops'
+import { STEPS, buildStops, urgentItem, urgentSupplier, type Stop } from './tourStops'
 import './Tour.css'
 
-// The tour "Monday, 7:45": about ninety seconds through the five decisions Sam makes
+// The tour "Monday, 7:45": about ninety seconds through the six decisions Sam makes
 // before the huddle. Each stop opens the real screen with the record that is most
 // urgent right now (tourStops.ts), puts a ring around the element that matters and
 // says in one or two sentences what Sam decides there. It plays by itself, and can
 // be paused, stepped and left: ← → Space Esc.
 //
-// The tour only reads. Where a stop needs a button of the screen pressed ("Seen
-// this before?", "Play the storm week"), it presses that button as Sam would, and
-// both only read as well.
+// The tour only reads. Where a stop needs a button of the screen pressed (the bell,
+// "Seen this before?", "Play the storm week"), it presses that button as Sam would,
+// and they only read as well.
 
 /** Room between the ring and the element, and between the element and the edges */
 const PAD = 8
@@ -52,20 +52,22 @@ function usePlan(): Stop[] | null {
   const humidity = useHumidity()
   const baskets = useBaskets()
   const issues = useIssues()
-  const first = [today, suppliers, items, humidity, baskets, issues]
+  const night = useNight()
+  const map = useShipmentMap()
+  const portfolio = usePortfolio(null)
+  const first = [today, suppliers, items, humidity, baskets, issues, night, map, portfolio]
   const known = first.every((q) => !q.isPending)
+  // The brief may take a language model a few seconds: the tour does not wait for it
+  const summary = useSummary()
 
   const supplier = urgentSupplier(today.data?.data, suppliers.data?.data)?.id
   const item = urgentItem(today.data?.data, items.data?.data)
-  const basketId = urgentBasket(today.data?.data, baskets.data?.data)?.id
   const inbound = useInbound(supplier)
   const nextLot = useNextLot(known ? item : undefined)
-  const basket = useBasket(known ? basketId : undefined)
   // The storm week is asked for unless the desk shows it already
   const canPlay = !!humidity.data && humidity.data.data.scenario !== 'storm'
   const storm = useStormHumidity(canPlay)
-  const stormToday = useStormToday(canPlay)
-  const settled = known && [inbound, nextLot, basket, storm, stormToday].every((q) => !q.isLoading)
+  const settled = known && [inbound, nextLot, storm].every((q) => !q.isLoading)
 
   // The plan is made once: a number that changes while the tour plays (an event of
   // the desk reads every screen again) moves no stop
@@ -73,6 +75,10 @@ function usePlan(): Stop[] | null {
   useEffect(() => {
     if (!settled || stops) return
     setStops(buildStops({
+      summary: summary.data?.data,
+      night: night.data?.data,
+      map: map.data?.data,
+      portfolio: portfolio.data?.data,
       today: today.data?.data,
       suppliers: suppliers.data?.data,
       inbound: inbound.data?.data,
@@ -80,12 +86,10 @@ function usePlan(): Stop[] | null {
       nextLot: nextLot.data?.data,
       humidity: humidity.data?.data,
       storm: storm.data?.data,
-      stormToday: stormToday.data?.data,
       baskets: baskets.data?.data,
-      basket: basket.data?.data,
       issues: issues.data?.data,
     }))
-  }, [settled, stops, today.data, suppliers.data, inbound.data, items.data, nextLot.data, humidity.data, storm.data, stormToday.data, baskets.data, basket.data, issues.data])
+  }, [settled, stops, summary.data, night.data, map.data, portfolio.data, today.data, suppliers.data, inbound.data, items.data, nextLot.data, humidity.data, storm.data, baskets.data, issues.data])
   return stops
 }
 
@@ -364,7 +368,7 @@ function bring(r: { top: number; height: number }, card: HTMLElement | null) {
   window.scrollTo({ top: window.scrollY + r.top - top, behavior: reducedMotion() ? 'auto' : 'smooth' })
 }
 
-/** After the fifth decision: where the rest of the desk is */
+/** After the last decision: where the rest of the desk is */
 function Closing({ titleId, onLeave }: { titleId: string; onLeave: () => void }) {
   const [report, setReport] = useState<'idle' | 'busy' | Error>('idle')
 
@@ -380,7 +384,7 @@ function Closing({ titleId, onLeave }: { titleId: string; onLeave: () => void })
 
   return (
     <>
-      <h2 id={titleId} className="tour__title">Five decisions, before the coffee is cold</h2>
+      <h2 id={titleId} className="tour__title">Six decisions, before the coffee is cold</h2>
       <p className="tour__text">That was Sam’s Monday at 7:45. The rest of the desk:</p>
       <ul className="tour__more">
         <li>
@@ -391,16 +395,20 @@ function Closing({ titleId, onLeave }: { titleId: string; onLeave: () => void })
           {report instanceof Error && <span className="tour__error" role="alert">{report.message}</span>}
         </li>
         <li>
-          <Link to="/advent" className="tour__link" onClick={onLeave}>The advent calendar →</Link>
-          <span>a window for every day of December</span>
+          <Link to="/requests" className="tour__link" onClick={onLeave}>Questions to suppliers →</Link>
+          <span>the desk asks by a link, and the answer comes back on its own</span>
         </li>
         <li>
           <Link to="/pick" className="tour__link" onClick={onLeave}>On the floor →</Link>
           <span>the lot to take, on a phone at the shelf, and its QR labels</span>
         </li>
         <li>
-          <a href="swagger.html" className="tour__link">The API contract →</a>
-          <span>every number of the desk, with “Try it out”</span>
+          <span className="tour__link-like">Ask the desk</span>
+          <span>the button at the bottom left: any question in plain words</span>
+        </li>
+        <li>
+          <span className="tour__link-like">Menu</span>
+          <span>in the top right corner: every screen of the desk, the advent calendar too</span>
         </li>
       </ul>
     </>

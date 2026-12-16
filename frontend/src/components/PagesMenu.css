@@ -1,0 +1,143 @@
+/* The menu of all pages, in the header (PagesMenu.tsx) */
+.pages {
+  position: relative;
+}
+
+.pages__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: var(--badge-h);
+  min-width: var(--badge-h);
+  padding: 0 16px 0 13px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pages__button:hover,
+.pages__button[aria-expanded='true'] {
+  color: var(--ink);
+  border-color: var(--mint);
+}
+
+.pages__button svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.pages__panel {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 60;
+  display: grid;
+  gap: var(--s4);
+  width: min(560px, calc(100vw - 24px));
+  max-height: calc(100vh - 120px);
+  overflow-y: auto;
+  padding: var(--s5);
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  background: var(--night-700);
+  box-shadow: var(--shadow-card);
+}
+
+.pages__groups {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--s4) var(--s5);
+}
+
+.pages__title {
+  margin: 0 0 var(--s1);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--peach);
+}
+
+.pages__group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pages__link {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding: 6px 10px;
+  margin: 0 -10px;
+  border-radius: var(--radius-s);
+  color: var(--ink-soft);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.pages__link:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.pages__link[aria-current='page'] {
+  color: var(--ink);
+  background: rgba(127, 224, 181, 0.1);
+}
+
+.pages__code {
+  font-size: 11px;
+  color: var(--ink-mute);
+}
+
+.pages__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--ink-mute);
+}
+
+/* Up to a small tablet: the icon only, so the name and the days still fit */
+@media (max-width: 760px) {
+  .pages__button {
+    padding: 0;
+  }
+  .pages__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
+
+@media (max-width: 560px) {
+  .pages__panel {
+    position: fixed;
+    top: 64px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
+  .pages__groups {
+    grid-template-columns: 1fr;
+  }
+}

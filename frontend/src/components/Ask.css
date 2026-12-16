@@ -1,28 +1,4 @@
-/* Ask the desk */
-.ask {
-  display: grid;
-  gap: var(--s3);
-}
-
-.ask .section-title {
-  margin-bottom: 0;
-}
-
-.ask__form {
-  display: grid;
-  gap: var(--s2);
-}
-
-.ask__label {
-  font-size: 13px;
-  color: var(--ink-soft);
-}
-
-.ask__row {
-  display: flex;
-  gap: var(--s2);
-}
-
+/* Ask the desk: the parts the chat is made of */
 .ask__input {
   flex: 1;
   min-width: 0;
@@ -50,12 +26,6 @@
   color: var(--ink-mute);
 }
 
-.ask__examples {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s2);
-}
-
 .ask__example {
   box-sizing: border-box;
   min-height: var(--control-h-small);
@@ -78,24 +48,6 @@
 .ask__example:disabled {
   opacity: 0.5;
   cursor: default;
-}
-
-.ask__note,
-.ask__wait,
-.ask__error {
-  margin: 0;
-  font-size: 14px;
-}
-
-.ask__note {
-  color: var(--ink-mute);
-}
-
-.ask__wait {
-  display: flex;
-  align-items: center;
-  gap: var(--s3);
-  color: var(--ink-soft);
 }
 
 .ask__dots {
@@ -123,14 +75,6 @@
   .ask__dots i {
     animation: none;
   }
-}
-
-.ask__error {
-  color: #ff8b96;
-}
-
-.ask__out:empty {
-  display: none;
 }
 
 /* The answer */
@@ -184,16 +128,6 @@
   font-size: 12px;
 }
 
-@media (max-width: 560px) {
-  .ask__row {
-    flex-direction: column;
-  }
-}
-
-.ask__row .btn {
-  justify-content: center;
-}
-
 /* The chat: a button at the bottom left, opposite Santa, and the talk above it */
 .chat-open {
   position: fixed;
@@ -202,11 +136,11 @@
   z-index: 45;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  /* As the badges of the header: 40 px high, round ends */
+  gap: 10px;
+  /* The one way to ask the desk: bigger than the badges of the header */
   box-sizing: border-box;
-  height: var(--control-h);
-  padding: 0 16px 0 12px;
+  height: 56px;
+  padding: 0 24px 0 18px;
   border: 0;
   border-radius: 999px;
   /* See-through coral as the days to Christmas Eve, on a blur of the page under it */
@@ -217,7 +151,7 @@
   color: var(--peach);
   font: inherit;
   font-weight: 600;
-  font-size: 14px;
+  font-size: 17px;
   cursor: pointer;
   animation: chat-in 0.9s 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   transition: background 0.15s, transform 0.15s;
@@ -240,8 +174,8 @@
 }
 
 .chat-open__icon {
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   flex: none;
   color: var(--coral);
 }
@@ -259,7 +193,7 @@
 .chat {
   position: fixed;
   left: var(--s6);
-  bottom: calc(var(--s6) + 52px);
+  bottom: calc(var(--s6) + 68px);
   z-index: 46;
   display: flex;
   flex-direction: column;
@@ -454,13 +388,13 @@
     left: var(--s4);
     bottom: var(--s4);
     justify-content: center;
-    width: 44px;
-    height: 44px;
+    width: 52px;
+    height: 52px;
     padding: 0;
   }
   .chat-open__icon {
-    width: 20px;
-    height: 20px;
+    width: 24px;
+    height: 24px;
   }
   .chat-open__label {
     position: absolute;
