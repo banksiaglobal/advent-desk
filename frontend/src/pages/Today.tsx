@@ -31,7 +31,6 @@ export function TodayPage() {
         </div>
         <div className="today__actions">
           <TourButton />
-          <Link to="/pick" className="btn">On the floor →</Link>
           <ReportButton />
         </div>
       </div>

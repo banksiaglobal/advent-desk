@@ -399,10 +399,6 @@ function Closing({ titleId, onLeave }: { titleId: string; onLeave: () => void })
           <span>the desk asks by a link, and the answer comes back on its own</span>
         </li>
         <li>
-          <Link to="/pick" className="tour__link" onClick={onLeave}>On the floor →</Link>
-          <span>the lot to take, on a phone at the shelf, and its QR labels</span>
-        </li>
-        <li>
           <span className="tour__link-like">Ask the desk</span>
           <span>the button at the bottom left: any question in plain words</span>
         </li>

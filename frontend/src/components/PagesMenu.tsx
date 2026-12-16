@@ -24,7 +24,6 @@ const GROUPS: { title: string; pages: Entry[] }[] = [
   {
     title: 'The warehouse',
     pages: [
-      { to: '/pick', label: 'On the floor' },
       { to: '/lots', label: 'Pick next lot', code: 'LOT' },
       { to: '/writeoff', label: 'Write-off list', code: 'EXP' },
       { to: '/humidity', label: 'Humidity', code: 'HUM' },

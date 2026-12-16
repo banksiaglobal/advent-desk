@@ -144,7 +144,7 @@ test.describe('Tour "Monday, 7:45"', () => {
     await expect(page.locator('.tour__count')).toHaveCount(0)
     const more = page.locator('.tour__more')
     await expect(more.getByRole('link', { name: 'Questions to suppliers' })).toHaveAttribute('href', '#/requests')
-    await expect(more.getByRole('link', { name: 'On the floor' })).toHaveAttribute('href', '#/pick')
+    await expect(more.getByRole('link', { name: /On the floor/ })).toHaveCount(0)
     await expect(more).toContainText('Ask the desk')
     await expect(more).toContainText('in the top right corner')
     await more.getByRole('button', { name: 'The morning report as a PDF' }).click()

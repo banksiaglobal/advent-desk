@@ -8,7 +8,13 @@ import './Pick.css'
 
 // The screens of the warehouse floor, made for a phone in one hand: which part, then
 // which lot to take. A QR label on the shelf opens the second one straight away
-// (#/labels prints them).
+// (#/labels prints them). Sam hands them over from Pick next lot; the storekeeper gets
+// here by the QR, so they are not in the menu.
+
+/** Above the floor screens: who they are for */
+function ForTheFloor({ text = 'This is what the storekeeper sees, by the QR on the shelf.' }: { text?: string }) {
+  return <p className="pick__for" role="note">{text}</p>
+}
 
 /** #/pick: every part as a big button */
 export function PickPage() {
@@ -16,6 +22,7 @@ export function PickPage() {
 
   return (
     <div className="page pick pick--parts">
+      <ForTheFloor />
       <div className="pick__head">
         <div>
           <h1>What are you picking?</h1>
@@ -59,6 +66,7 @@ export function PickItemPage() {
 
   return (
     <div className="page pick">
+      <ForTheFloor />
       <Link to="/pick" className="pick__back">← All parts</Link>
       {next.isPending ? <Loading what="Finding the lot" /> : next.isError ? <ErrorState error={next.error} /> : (
         <PickCard next={next.data.data} asked={item} sample={next.data.sample} />
@@ -122,6 +130,7 @@ export function LabelsPage() {
 
   return (
     <div className="page labels">
+      <ForTheFloor text="These go on the shelves: the storekeeper scans one and sees the lot to take." />
       <div className="labels__head">
         <div>
           <h1>Shelf labels</h1>
@@ -130,7 +139,7 @@ export function LabelsPage() {
           </p>
         </div>
         <div className="labels__actions">
-          <Link to="/pick" className="btn">← Pick</Link>
+          <Link to="/lots" className="btn">← Pick next lot</Link>
           <button type="button" className="btn btn-primary" onClick={() => window.print()}>Print</button>
         </div>
       </div>

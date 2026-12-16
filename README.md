@@ -1659,8 +1659,8 @@ number leads to the list it is made of. The screens are written for one person a
 | Basket card | [`#/baskets/PROD003`](http://localhost:52773/advent-desk/index.html#/baskets/PROD003) | One basket part by part, and the trucks it waits for |
 | Issues | [`#/issues`](http://localhost:52773/advent-desk/index.html#/issues) | The open issues of SCO, and what helped last time |
 | Advent calendar | [`#/advent`](http://localhost:52773/advent-desk/index.html#/advent) | A window for every day of December 1 to 24 |
-| On the floor | [`#/pick`](http://localhost:52773/advent-desk/index.html#/pick) | The lot to take, on a phone at the shelf |
-| Shelf labels | [`#/labels`](http://localhost:52773/advent-desk/index.html#/labels) | QR labels to print, one per part |
+| On the floor | [`#/pick`](http://localhost:52773/advent-desk/index.html#/pick) | The lot to take, on the storekeeper's phone at the shelf; opened by a QR, not from the menu |
+| Shelf labels | [`#/labels`](http://localhost:52773/advent-desk/index.html#/labels) | QR labels to print, one per part; opened from Pick next lot |
 | API contract | [`swagger.html`](http://localhost:52773/advent-desk/swagger.html) | `api/openapi.yaml` in Swagger UI, with "Try it out" |
 | API documentation | [`docs/index.html`](http://localhost:52773/advent-desk/docs/index.html) | What the API itself says it answers, built from its routes: [The API documents itself](#the-api-documents-itself) |
 
@@ -1668,22 +1668,24 @@ number leads to the list it is made of. The screens are written for one person a
 
 The first screen after signing in. From the top:
 
-- **Morning brief.** Three sentences on the numbers below, written by a Claude model
-  or by the template (see [The morning brief](#the-morning-brief)). It loads apart
-  from the rest, and the screen works without it.
+- **See how it works**: the tour of six decisions, about 90 seconds on the real
+  screens. On the very first visit the screen dims and only this button stays lit.
+- A small game: Dasher the reindeer runs past a gingerbread village and jumps for
+  sweets and gifts. The best score stays in the browser.
 - **Coupons.** Seven numbers: baskets at risk, suppliers on time, lots expiring soon,
   expired lots on the shelves, the humidity peak, late store deliveries, open issues.
   The colour of a coupon is its status, its foot says where the number comes from
   (SCO KPI, SQL, the model, Open-Meteo), and a click opens the screen behind it.
 - **Before the 9 a.m. huddle.** The to-do list, most urgent first. Every line opens
   its screen with the right item, supplier or basket already chosen.
-- **Revenue by basket** and the **Monday-morning test**: Sam's own checklist of what
-  the desk has to answer.
+- **Revenue by basket**.
 - **Download PDF** saves the morning report (see
-  [The morning report as PDF](#the-morning-report-as-pdf)). **On the floor** opens
-  the phone screens of the warehouse.
-- A small game over the coupons: Dasher the reindeer runs and jumps for gifts. The
-  best score stays in the browser.
+  [The morning report as PDF](#the-morning-report-as-pdf)).
+
+The **morning brief** opens with the bell in the header, above the alerts: three
+sentences on the numbers of Today, written by a Claude model or by the template (see
+[The morning brief](#the-morning-brief)). **Menu** in the top right corner leads to
+every screen, and **Ask the desk** at the bottom left takes a question in plain words.
 
 ![The coupons of Today and the to-do list](docs/img/today-coupons.png)
 
@@ -1691,7 +1693,9 @@ The first screen after signing in. From the top:
 
 - **Pick next lot** shows the lot to pack for the chosen item, the lots it skipped and
   why, and every lot of the item with its status. The right panel says how much stock
-  can still ship and which baskets the item goes into.
+  can still ship and which baskets the item goes into. **Hand to the floor** passes
+  the decision to the shelf: the QR of the part, or the sheet of shelf labels (see
+  [On the floor](#on-the-floor)).
 - **Write-off list** has the expired lots that still have stock. Sam ticks the ones
   to pull, confirms, and SCO sets them to zero.
 - **Suppliers** has the on-time share of every supplier, overall and for the week, its
@@ -1730,7 +1734,10 @@ leads here. See [The calendar](#the-calendar).
 
 ### On the floor
 
-The screens for the warehouse floor, made for a phone in one hand:
+The screens of the storekeeper, made for a phone in one hand. Sam decides on
+**Pick next lot** which lot goes first and hands it over with **Hand to the floor**;
+the storekeeper gets the screen by the QR on the shelf and only receives the decision.
+The screens are not in the menu, and a note on top says who they are for.
 
 - `#/pick` lists the parts as big buttons.
 - `#/pick/PART003` shows the lot to take, as big as the screen allows: its code, how

@@ -93,9 +93,12 @@ test.describe('Today', () => {
     await expect(page.getByRole('button', { name: 'Ask the desk' })).toBeVisible()
   })
 
-  test('On the floor, next to the PDF, opens the pick screen', async ({ page }) => {
-    await page.getByRole('link', { name: 'On the floor →' }).click()
-    await expect(page).toHaveURL(/#\/pick$/)
+  test('the floor screens are not on Today nor in the menu: they are handed over from Pick next lot', async ({ page }) => {
+    await expect(page.getByRole('link', { name: /On the floor/ })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Menu' }).click()
+    const menu = page.getByRole('navigation', { name: 'All pages' })
+    await expect(menu.getByRole('link', { name: 'Pick next lot' })).toBeVisible()
+    await expect(menu.getByRole('link', { name: /On the floor/ })).toHaveCount(0)
   })
 
   test('Download PDF says that mock mode has no report', async ({ page }) => {

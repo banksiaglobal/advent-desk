@@ -19,6 +19,16 @@
   font-size: 32px;
 }
 
+.pick__for {
+  width: fit-content;
+  margin: 0 0 var(--s4);
+  padding: 4px var(--s3);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-s);
+  font-size: 13px;
+  color: var(--ink-mute);
+}
+
 .pick__lead {
   margin: var(--s2) 0 var(--s5);
   color: var(--ink-soft);
@@ -271,7 +281,8 @@
   .live-events,
   .gift,
   .santa,
-  .labels__head {
+  .labels__head,
+  .pick__for {
     display: none !important;
   }
 
