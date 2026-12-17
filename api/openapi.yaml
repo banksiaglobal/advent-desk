@@ -122,6 +122,11 @@ info:
       whether it can be taken back. The defaults are cautious, and two kinds can
       never be `auto`: expired lots are never written off without a person, and a
       letter to a store never leaves without one.
+    - `/welcome` is what the sign-in screen asks before anybody has signed in: is
+      the account of this server a public one, and if so, which? It is the one
+      operation under "Sign-in screen", at another address
+      (`/api/advent-desk/public/v1`) that asks for no account. Everything else here
+      wants the account, and answers `401` without it.
 servers:
   - url: http://localhost:52773/api/advent-desk/v1
     description: Local docker compose
@@ -163,6 +168,11 @@ tags:
       Where a supplier answers a question of the desk. Another web application
       (`/api/advent-desk/supplier/v1`) that asks for no account: the token of the
       question opens it, and nothing else does.
+  - name: Sign-in screen
+    description: >-
+      What the sign-in screen asks before anybody has signed in. Another web
+      application (`/api/advent-desk/public/v1`) that asks for no account and has
+      one operation.
 
 paths:
   /meta:
@@ -4916,6 +4926,51 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: sco_unavailable, message: "The answer could not be taken in just now. Try again in a moment." } }
 
+  /welcome:
+    servers:
+      - url: http://localhost:52773/api/advent-desk/public/v1
+        description: What the sign-in screen asks, local docker compose
+    get:
+      tags: [Sign-in screen]
+      summary: Is the account of this server a public one, and which is it
+      description: |
+        No account: the sign-in screen asks this before anybody has signed in.
+        `demo` is the account the screen may offer ("Sign in as Sam"), or `null`
+        when the server shows none; the screen then asks for a name and a password
+        and offers nothing.
+
+        The server decides, by `ADVENT_DESK_SHOW_ACCOUNT`. Empty, the default: the
+        account is shown only while `ADVENT_DESK_USER` and `ADVENT_DESK_PASSWORD`
+        are the local demo defaults that `.env.example` publishes, so a password
+        that was changed is never given away. `1`: always shown, for a public demo
+        with a password of its own. `0`: never. A server without a password in its
+        environment has no account, and `demo` is `null` whatever the setting says.
+
+        The answer is always `200` and holds these two fields and no other: nothing
+        of the version, the namespace or the date of the server. No parameter
+        changes it and no body is read. It is never cached
+        (`Cache-Control: no-store`). The application has no other operation: any
+        other path is `404`, and `POST`, `PUT` and `DELETE` are `405`.
+      operationId: getWelcome
+      security: []
+      responses:
+        "200":
+          description: The account the sign-in screen may offer, or none
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Welcome" }
+              examples:
+                shown:
+                  summary: The account of the server is a public one
+                  value:
+                    app: advent-desk
+                    demo: { user: sam, password: cookies-before-coffee }
+                hidden:
+                  summary: The server shows no account
+                  value:
+                    app: advent-desk
+                    demo: null
+
   /stores:
     get:
       tags: [Stores]
@@ -9263,6 +9318,22 @@ components:
         requests:
           type: array
           items: { $ref: "#/components/schemas/SupplierRequest" }
+
+    Welcome:
+      type: object
+      required: [app, demo]
+      additionalProperties: false
+      properties:
+        app: { type: string, enum: [advent-desk], description: "Always `advent-desk`: the server behind this address is an Advent Desk" }
+        demo:
+          type: object
+          nullable: true
+          description: "The account the sign-in screen may offer, as the server has it. Null: the server shows no account"
+          required: [user, password]
+          additionalProperties: false
+          properties:
+            user: { type: string, description: "The name to sign in with, `ADVENT_DESK_USER` of the server" }
+            password: { type: string, description: "Its password, `ADVENT_DESK_PASSWORD` of the server" }
 
     SupplierReply:
       type: object

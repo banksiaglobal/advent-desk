@@ -87,6 +87,9 @@ expect 404 GET /api/advent-desk
 # for no account (the token of the question opens it), and neither does the proxy
 expect 200 GET /api/advent-desk/supplier/v1/reply/0123456789abcdef0123456789abcdef01234567
 expect 200 POST /api/advent-desk/supplier/v1/reply/0123456789abcdef0123456789abcdef01234567
+# What the sign-in screen asks before a sign-in: whether the account of the server
+# is a public one. No account there either
+expect 200 GET /api/advent-desk/public/v1/welcome
 
 # The WebSocket of the events: its two classes, and no other class of IRIS.
 # The sign-in page passes with Authorization and the socket with a cookie; without,
