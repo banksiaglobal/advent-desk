@@ -555,6 +555,53 @@ Verified while building `AdventDesk.API.Docs` (GET `/docs`, `/openapi.json`,
   type is given (`<ILLEGAL VALUE>`), and there is no `%SetNull`: a null is
   `%Set(key, "", "null")`.
 
+## Purchase orders through the SCO Data API
+
+What we learned about `SC.Core.API.Data.PurchaseOrderApiImpl` of SCO 1.7.3 while
+building [Order now](../README.md#order-now-the-decision-goes-back-into-sco). Every
+point was tried on the SCO image.
+
+- `CreatePurchaseOrder(body)` with `lineItems` in the body creates the order and its
+  lines (`SC_Data.PurchaseOrderLine`) in one call. `GetPurchaseOrderById(uid)` gives
+  the order back with its `lineItems`. `UpdatePurchaseOrder(uid, body)` changes only
+  the properties the body names. `DeletePurchaseOrder(uid)` deletes the lines too.
+  A line has its own `UpdatePurchaseOrderLine(uid, body)`
+  (`SC.Core.API.Data.PurchaseOrderLineApiImpl`): cancelling an order does not touch
+  the status of its lines.
+- SCO checks one thing on creation: that the `uid` is new. A supplier or a product
+  that SCO does not have is accepted. `AdventDesk.Orders.Sco.Check()` therefore looks
+  for the supplier, the products and the quantities itself before it calls SCO, and
+  counts the lines afterwards.
+- A timestamp has to be `YYYY-MM-DDTHH:MM:SSZ`. A day alone (`2026-12-15`) or a space
+  instead of the `T` is answered with "bad JSON body in request", as is a value with
+  three decimals. The desk sends days as `2026-12-15T00:00:00Z` and money with two
+  decimals.
+- SCO has no status of its own for "cancelled by the buyer": `orderStatus` is free
+  text. The dataset uses `Open`, `FullShip` and `Closed`; the desk adds `Cancelled`,
+  and sets `changeOrderDate`.
+- **The business user cannot write a purchase order.** `POST
+  /api/SC/scdata/v1/purchaseorders` as a user with `SC_SC_Business_User` is a 403: it
+  needs `SC_Data_API:W`, the role holds `:R`. In process, inside our own web
+  application, the same user cannot even read through the API class
+  (`GetPurchaseOrderById` answers "Failed to get object PurchaseOrder."): the SCO web
+  application gives the role `SC_SC_Dictionary_Select` to its requests (matching
+  roles), ours does not. The user can read `SC_Data.PurchaseOrder` by SQL.
+- So the write goes through the SCO production, which runs with the rights of the
+  instance: the adapterless service `Advent Desk order desk`
+  (`AdventDesk.Orders.Service`, called with `Ens.Director.CreateBusinessService` from
+  the REST handler) sends the request synchronously to the operation `Advent Desk
+  purchase order` (`AdventDesk.Orders.Operation`), which calls the Data API. The
+  business user may do that, and the press answers in under half a second. Every
+  press leaves its messages in the message store of the production, which is a
+  second journal of who ordered what.
+- An API class called outside a web request needs `%request` and `%response`
+  (`AdventDesk.Analytics.Kpi.Quietly()` provides both), as the KPI and issue APIs do.
+- `CloseIssue` of the issue API is refused while an analysis of the issue is in
+  progress, and one issue analysis runs every 30 seconds. An order that answers an
+  issue which is just being analysed leaves it open; `AdventDesk.Orders.Desk.Settle()`
+  closes it at the next look (the next press, `GET /orders`, the watch of the events,
+  the daily feed).
+
 ## SCO bug reports
 
 The problems below are written up with steps to reproduce in
