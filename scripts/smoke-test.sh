@@ -12,8 +12,10 @@
 # call, one stays silent until the desk gives the call to the warehouse manager),
 # moves the humidity threshold and back, writes one expired lot off for real, lowers
 # the threshold of the late-chance alerts and back and marks every alert as read,
-# looks for the events of all that, and at the end logs and closes one more issue the
-# way an AI assistant does it (the tools of POST /mcp). It changes the data for good,
+# looks for the events of all that, logs and closes one more issue the way an AI
+# assistant does it (the tools of POST /mcp), and at the end presses "order now" for a
+# basket at risk: a purchase order in SCO, which it then takes back, so the baskets
+# are as they were. It changes the data for good,
 # so it is meant for a stack that is thrown away afterwards (GitHub Actions).
 # MAILPIT_URL=http://localhost:8025 also sends a test e-mail and looks for it, and for
 # the e-mail of the alerts, in the Mailpit mailbox of `docker compose --profile mail`
@@ -655,6 +657,20 @@ fi
 check "/baskets" 200 "\"today\":\"$TODAY\"" '"horizon":"' '"summary":{"total":8,"short":' '"baskets":[{"id":"PROD' '"canBuild":' '"withTrucks":' '"limitingItemShared":'
 check "/baskets/prod003" 200 '"id":"PROD003","name":"Chocolate Deluxe Basket","demand":' '"verdict":"' '"parts":[{"item":"PART' '"quantityPerBasket":' '"trucks":['
 check "/baskets/PROD999" 404 '"code":"not_found"'
+# Order now: what the desk would order for a basket, and the journal of its orders.
+# A basket carries the open orders of the desk for its parts next to its figures.
+check "/baskets" 200 '"covered":' '"onOrder":' '"limitingItemOnOrder":' '"orders":['
+check "/baskets/prod003" 200 '"limitingItemOnOrder":' '"orders":[' '"onOrder":'
+check "/baskets/prod003/order" 200 "\"today\":\"$TODAY\"" '"basket":{"id":"PROD003","name":"Chocolate Deluxe Basket"' '"orderable":' '"reasonCode":' '"orders":[' '"onOrder":[' '"summary":"' '"limits":{"daily":' '"placedToday":' '"remaining":' '"assumptions":[{"name":"orderHandlingDays"' '"name":"noRushPremium"' '"fromData":["The units: '
+check "/baskets/PROD999/order" 404 '"code":"not_found"'
+check "/orders" 200 "\"today\":\"$TODAY\"" '"summary":{"total":' '"open":' '"shipped":' '"delivered":' '"cancelled":' '"limits":{"daily":' '"orders":['
+# Nothing is ordered on a day that has not come, for a basket that does not exist,
+# or with units of one's own; no order is taken back that the desk did not place
+send "/baskets/PROD003/order?today=$TODAY" '' 400 "'today' looks at a later day"
+send "/baskets/PROD999/order" '' 404 '"code":"not_found"'
+send "/baskets/PROD003/order" '{"units":5,"supplierId":"SUP-0001"}' 400 "Only a 'note' can go with the order"
+send "/baskets/PROD003/order" '[1]' 400 "The body must be a JSON object with a 'note', or empty."
+send "/orders/ADV-PO-NOTHING/cancel" '' 404 "The desk placed no purchase order 'ADV-PO-NOTHING'."
 check "/today" 200 '"code":"BSK","label":"Baskets short by ' '"target":"baskets"' '"numerator":{"label":"baskets short even if every truck arrives","value":'
 check "/api/SC/scbi/v1/kpi/definitions/BasketsShort" 200 '"cube":"AdventDeskBaskets"' '"baseObject":"Product"' '"kpiConditions":["[Board].[H1].[Standing].&[Short]"]'
 check "/api/SC/scbi/v1/kpi/values/BasketsShort" 200 '"kpiName":"BasketsShort"' '"value":'
@@ -1514,6 +1530,62 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
     mcp 2026-07-28 "{\"jsonrpc\":\"2.0\",\"id\":34,\"method\":\"tools/call\",\"params\":{\"name\":\"resolve_issue\",\"arguments\":{\"issue\":\"$BY_TOOL\"},$MCP_META}}" 200 "\"structuredContent\":{\"id\":\"$BY_TOOL\"" '"status":"closed"' '"isError":false' "{\"operation\":\"POST /issues/{id}/resolve\",\"params\":{\"id\":\"$BY_TOOL\"}}"
     check "/api/SC/scdata/v1/issues/$BY_TOOL" 200 '"status":"closed"'
     check "/issues?status=closed" 200 "\"id\":\"$BY_TOOL\""
+  fi
+fi
+
+if [ "${SMOKE_WRITE:-}" = "1" ]; then
+  echo "SMOKE_WRITE=1: ordering for a basket at risk and taking the order back at $BASE"
+  # The first basket that is short and that the desk can order for. It comes last:
+  # the order closes the issue about the basket and taking it back opens it again.
+  ORDER_FOR=""
+  for id in $(curl -s -u "$AUTH" "$BASE/baskets" | grep -o '{"id":"[^"]*","name":"[^"]*","demand":[0-9]*,"canBuild":[0-9]*,"withTrucks":[0-9]*,"short":[0-9]*,"status":"short"' | sed 's/{"id":"\([^"]*\)".*/\1/'); do
+    if curl -s -u "$AUTH" "$BASE/baskets/$id/order" | grep -q '"orderable":true'; then ORDER_FOR="$id"; break; fi
+  done
+  if [ -z "$ORDER_FOR" ]; then
+    echo "skip POST /baskets/{id}/order: no basket is short and can be ordered for right now"
+  else
+    PROPOSAL="$(curl -s -u "$AUTH" "$BASE/baskets/$ORDER_FOR/order")"
+    ORDER_UNITS="$(sed -n 's/.*"units":\([0-9]*\),"value":[0-9.]*,"currency":"[A-Z]*","onOrder":.*/\1/p' <<<"$PROPOSAL")"
+    ORDER_SUPPLIER="$(sed -n 's/.*"orders":\[{"supplierId":"\([^"]*\)".*/\1/p' <<<"$PROPOSAL")"
+    VERDICT_BEFORE="$(curl -s -u "$AUTH" "$BASE/baskets/$ORDER_FOR" | sed -n 's/.*"verdict":"\([^"]*\)".*/\1/p')"
+    ORDERS_BEFORE="$(curl -s -u "$AUTH" "$BASE/orders" | sed -n 's/.*"summary":{"total":\([0-9]*\).*/\1/p')"
+    LAST_EVENT="$(curl -s -u "$AUTH" "$BASE/events" | sed -n 's/^{"lastId":\([0-9]*\),"events":\[\]}$/\1/p')"
+    case "$VERDICT_BEFORE" in *"Order more today.") echo "ok   /baskets/$ORDER_FOR: the verdict is to order" ;; *) echo "FAIL /baskets/$ORDER_FOR: the verdict of a short basket without an order does not say to order: $VERDICT_BEFORE"; FAILED=1 ;; esac
+    PLACED="$(curl -s -u "$AUTH" -X POST -H 'Content-Type: application/json' --data-raw '{"note":"Smoke test of the order button"}' -w $'\n%{http_code}' "$BASE/baskets/$ORDER_FOR/order")"
+    ORDER_ID="$(sed -n 's/^{"orders":\[{"orderId":"\(ADV-PO-[0-9]*\)","state":"open","cancellable":true.*/\1/p' <<<"$PLACED")"
+    if [ "${PLACED##*$'\n'}" != "201" ] || [ -z "$ORDER_ID" ]; then
+      echo "FAIL POST /baskets/$ORDER_FOR/order: status ${PLACED##*$'\n'}, no open order came back: ${PLACED:0:300}"; FAILED=1
+    else
+      echo "ok   POST /baskets/$ORDER_FOR/order (201): purchase order $ORDER_ID, $ORDER_UNITS units from $ORDER_SUPPLIER"
+      # The answer has the order as SCO holds it, the issue it answered and the basket now
+      for text in "\"basketId\":\"$ORDER_FOR\"" "\"supplierId\":\"$ORDER_SUPPLIER\"" "\"units\":$ORDER_UNITS," '"note":"Smoke test of the order button"' "\"placedBy\":\"${AUTH%%:*}\"" "\"sco\":{\"uid\":\"$ORDER_ID\",\"orderStatus\":\"Open\",\"supplierId\":\"$ORDER_SUPPLIER\"" '"dataSource":"advent-desk"' "\"basket\":{\"id\":\"$ORDER_FOR\"" "\"orders\":[{\"orderId\":\"$ORDER_ID\"" " on order from "; do
+        if ! grep -qF -- "$text" <<<"$PLACED"; then echo "FAIL POST /baskets/$ORDER_FOR/order: body does not contain $text"; FAILED=1; fi
+      done
+      case "$PLACED" in
+        *'"issue":{"id":"'*'"state":"closed"'*) echo "ok   the order closed the issue about the basket" ;;
+        *'"issue":{"id":"'*'"state":"pending"'*) echo "ok   the issue about the basket is closed once SCO has finished analysing it" ;;
+        *'"issue":null'*) echo "ok   no issue was open about the basket" ;;
+        *) echo "FAIL POST /baskets/$ORDER_FOR/order: nothing about the issue of the basket"; FAILED=1 ;;
+      esac
+      # It is a purchase order of SCO: the SCO Data API gives it, lines included
+      check "/api/SC/scdata/v1/purchaseorders/$ORDER_ID" 200 "\"uid\":\"$ORDER_ID\"" '"orderStatus":"Open"' "\"supplierId\":\"$ORDER_SUPPLIER\"" '"dataSource":"advent-desk"' "\"uid\":\"$ORDER_ID-10\""
+      check "/orders" 200 "\"summary\":{\"total\":$((ORDERS_BEFORE + 1))," "\"orders\":[{\"orderId\":\"$ORDER_ID\",\"state\":\"open\",\"cancellable\":true,\"basketId\":\"$ORDER_FOR\""
+      # The baskets afterwards: the board as it was, the order next to it
+      check "/baskets/$ORDER_FOR" 200 '"status":"short"' "\"orders\":[{\"orderId\":\"$ORDER_ID\",\"supplierId\":\"$ORDER_SUPPLIER\"" " on order from " "($ORDER_ID), requested for "
+      check "/baskets/$ORDER_FOR/order" 200 '"orderable":false,"reasonCode":"onOrder"' "purchase order $ORDER_ID" '"orders":[]'
+      # The second press orders nothing and points at the first order
+      send "/baskets/$ORDER_FOR/order" '' 409 '"code":"conflict"' "purchase order $ORDER_ID"
+      check "/orders" 200 "\"summary\":{\"total\":$((ORDERS_BEFORE + 1)),"
+      check "/events?after=$LAST_EVENT&limit=200" 200 '"type":"order.placed","title":"Ordered ' "\"target\":\"baskets\",\"params\":{\"basket\":\"$ORDER_FOR\",\"order\":\"$ORDER_ID\"}"
+      # Taking it back: cancelled in SCO, and the basket is to be ordered for again
+      send "/orders/$ORDER_ID/cancel" '' 200 "{\"order\":{\"orderId\":\"$ORDER_ID\",\"state\":\"cancelled\",\"cancellable\":false" "\"cancelledBy\":\"${AUTH%%:*}\"" "\"sco\":{\"uid\":\"$ORDER_ID\",\"orderStatus\":\"Cancelled\"" '"limitingItemOnOrder":0,"orders":[]'
+      check "/api/SC/scdata/v1/purchaseorders/$ORDER_ID" 200 '"orderStatus":"Cancelled"'
+      send "/orders/$ORDER_ID/cancel" '' 409 '"code":"conflict"' "Purchase order $ORDER_ID was taken back already"
+      check "/orders" 200 "\"orders\":[{\"orderId\":\"$ORDER_ID\",\"state\":\"cancelled\",\"cancellable\":false"
+      check "/baskets/$ORDER_FOR" 200 '"limitingItemOnOrder":0,"orders":[]' 'Order more today.'
+      check "/baskets/$ORDER_FOR/order" 200 '"orderable":true' "\"units\":$ORDER_UNITS,"
+      check "/events?after=$LAST_EVENT&limit=200" 200 "\"type\":\"order.cancelled\",\"title\":\"Purchase order $ORDER_ID taken back by ${AUTH%%:*}"
+    fi
   fi
 fi
 
