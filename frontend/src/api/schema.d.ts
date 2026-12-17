@@ -1258,6 +1258,7 @@ export interface paths {
         /**
          * Baskets at risk before Christmas Eve
          * @description Every product with a recipe. `covered`: the shelf holds every part for the demand. `trucks`: only together with every shipment on the road. `short`: not even then. Worst first: the short ones by how many baskets are missing, then the ones that wait for trucks, then the covered ones.
+         *     A basket also carries the purchase orders the desk placed for its parts and that SCO still has open (`orders`, `limitingItemOnOrder`; `POST /baskets/{id}/order`). The board does not count an order that has not shipped: every figure and status is what it would be without it.
          */
         get: operations["listBaskets"];
         put?: never;
@@ -1278,10 +1279,150 @@ export interface paths {
         /**
          * One basket, its parts and the trucks it waits for
          * @description The row of `GET /baskets` with a verdict in words, every part of the recipe and the shipments on the road that bring the limiting part, soonest first. A covered basket has no limiting part and no trucks.
+         *     When the limiting part of a short basket is on an open purchase order of the desk (`POST /baskets/{id}/order`), the verdict names the order, the supplier and the requested day, and says whether that is before the horizon, instead of "Order more today.": "Even if all 4 trucks with Dark Chocolate Santas arrive on time, the warehouse is 264 units short across every basket that uses them. 264 units are on order from Ribbon & Box Packaging (ADV-PO-1001), requested for Dec 18, before the end of Dec 24." Every part says how many of its units are on such orders (`onOrder`).
          */
         get: operations["getBasket"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/baskets/{id}/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the desk would order for a basket at risk
+         * @description The proposal behind the "order now" button of a basket that stays short even
+         *     if every truck on the road arrives. It changes nothing. `POST` on the same
+         *     address orders exactly what this answer proposes.
+         *
+         *     Everything in it is counted, nothing is typed in:
+         *
+         *     - **units**: for every part of the basket that is short, what the demand plan
+         *       needs less the shelf and the trucks on the road, over every basket that uses
+         *       the part. It is the figure of the verdict of `GET /baskets/{id}` and of the
+         *       "Order N more" line of `GET /today`.
+         *     - **supplier**: of the suppliers that have delivered the part, one that can
+         *       have it here by the horizon, and of those the one with the best record: by
+         *       the reported days when it has enough deliveries in them, else by all its
+         *       deliveries (`GET /suppliers`). `why` says it with the figures.
+         *     - **price**: what a unit of the part costs in the purchase orders of SCO.
+         *     - **days**: the order leaves the supplier the day after it is placed (an
+         *       assumption) and is on the road for as long as the trucks of that supplier
+         *       were: the median of its deliveries.
+         *     - **saves**: the baskets the ordered units add, by the one rule of the
+         *       `Impact` of `GET /today`, when the order is here by the horizon.
+         *
+         *     One purchase order per supplier, one line per part. `orderable` is `false`,
+         *     with a `reason` in words and a `reasonCode`, when there is nothing to press:
+         *
+         *     | `reasonCode` | When |
+         *     | --- | --- |
+         *     | `nothing` | the basket is covered or waits for trucks only: `orders` is empty |
+         *     | `onOrder` | its short parts are on an open order of the desk already (`onOrder` names it): `orders` is empty |
+         *     | `noSupplier`, `noPrice` | nobody has delivered the part, or no purchase order prices it |
+         *     | `limit` | the desk has placed its purchase orders of the day (`limits`); the proposal is still given |
+         *     | `off` | ordering is switched off on this server (a daily limit of 0); the proposal is still given |
+         *
+         *     `assumptions` and `fromData` say what is an assumption and what is data.
+         */
+        get: operations["getBasketOrder"];
+        put?: never;
+        /**
+         * Order now: place the proposed purchase order in SCO
+         * @description The press of the button. The desk orders exactly what `GET` on the same
+         *     address proposes at that moment: one purchase order per supplier in SCO
+         *     (`SC_Data.PurchaseOrder` with its lines, status `Open`, `dataSource`
+         *     `advent-desk`, ids `ADV-PO-1001`, `ADV-PO-1002`, ...), written by the SCO Data
+         *     API in the SCO production. All of them or none.
+         *
+         *     The body is empty, or `{"note": "..."}` with a few words of the person (200
+         *     characters at most). Units, supplier and days cannot be sent: anything but
+         *     `note` is a 400.
+         *
+         *     The answer has every order as the desk keeps it and as SCO holds it (`sco`,
+         *     read back from SCO), the issue about the basket that the order answered, and
+         *     the basket as `GET /baskets/{id}` gives it now. The open issue of SCO about
+         *     the basket is closed with what was ordered as its resolution; while SCO is
+         *     analysing that issue it closes none, the order stands, `issue.state` is
+         *     `pending`, and the desk closes the issue as soon as SCO lets it.
+         *
+         *     The board does not count a purchase order that has not shipped, so the
+         *     figures and the status of the basket stay what they were; the order stands
+         *     next to them in `orders`, and the verdict names it instead of "Order more
+         *     today.". The daily feed ships the order on its requested ship day, and from
+         *     then on its units are a truck on the road like any other.
+         *
+         *     An `order.placed` event follows for every order.
+         */
+        post: operations["placeBasketOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The purchase orders the desk placed, and where each stands in SCO
+         * @description The journal of the "order now" button, newest first. What the desk remembers
+         *     of an order (who, for which basket, why this supplier, what it was to save,
+         *     the issue it answered, who took it back) comes from its journal; where the
+         *     order stands is read from SCO at the moment of the request:
+         *
+         *     | `state` | In SCO |
+         *     | --- | --- |
+         *     | `open` | the purchase order is `Open`: the supplier has not shipped it, and it can be taken back |
+         *     | `shipped` | a supply shipment carries it and is on the road (`shipment`) |
+         *     | `delivered` | every shipment that carried it has arrived |
+         *     | `cancelled` | it was taken back: `Cancelled` in SCO |
+         *     | `missing` | SCO no longer has the order |
+         */
+        get: operations["listOrders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take an order back while SCO still has it open
+         * @description Gives the purchase order and its lines the status `Cancelled` in SCO, with the
+         *     SCO Data API, while SCO has the order as `Open`. The journal keeps who took it
+         *     back and when. The issue about the basket that the order had closed is opened
+         *     again and gets a fresh analysis, unless somebody has closed it since in words
+         *     of their own. The basket can be ordered for again.
+         *
+         *     An order that has shipped is on a truck and cannot be taken back: 409, and
+         *     the message names the truck and the day it is due. No body.
+         *
+         *     An `order.cancelled` event follows.
+         */
+        post: operations["cancelOrder"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4234,9 +4375,17 @@ export interface components {
              *     /night`), one event per such run, as `{ type: night.report, title:
              *     "Night shift: the desk did 1 thing itself, 7 things wait for a signature.",
              *     target: today, params: { night: "2026-12-14" } }`.
+             *     `order.placed`: the desk placed a purchase order in SCO for a basket at
+             *     risk (`POST /baskets/{id}/order`), one event per order, as `{ type:
+             *     order.placed, title: "Ordered 264 Dark Chocolate Santas from Ribbon & Box
+             *     Packaging for Office Party Sharing Tray: purchase order ADV-PO-1001,
+             *     requested for Dec 18", target: baskets, params: { basket: PROD008, order:
+             *     ADV-PO-1001 } }`. Read the baskets, the to-do list and the issues again.
+             *     `order.cancelled`: an order of the desk was taken back (`POST
+             *     /orders/{id}/cancel`), with the same target and params.
              * @enum {string}
              */
-            type: "issue.opened" | "issue.closed" | "lots.writtenOff" | "delivery.late" | "task.opened" | "task.done" | "request.sent" | "request.answered" | "request.escalated" | "request.noCall" | "promise.kept" | "promise.broken" | "alert.raised" | "alert.noLongerTrue" | "night.report";
+            type: "issue.opened" | "issue.closed" | "lots.writtenOff" | "delivery.late" | "task.opened" | "task.done" | "request.sent" | "request.answered" | "request.escalated" | "request.noCall" | "promise.kept" | "promise.broken" | "alert.raised" | "alert.noLongerTrue" | "night.report" | "order.placed" | "order.cancelled";
             /** @description One line for the person at the desk */
             title: string;
             target: components["schemas"]["Screen"];
@@ -4259,6 +4408,8 @@ export interface components {
                  * @description With `night.report`: the night, as in `GET /night?night=`
                  */
                 night?: string;
+                /** @description With the `order.` events: the id of the purchase order in `GET /orders` */
+                order?: string;
             };
         };
         AlertList: {
@@ -4925,6 +5076,289 @@ export interface components {
             limitingItemName?: string | null;
             /** @description Another basket needs the limiting item too */
             limitingItemShared?: boolean;
+            /** @description Units of the limiting item on purchase orders the desk placed and SCO still has open (`POST /baskets/{id}/order`). 0 when there is none. They are not in `withTrucks` or `short`: the board counts an order from the day it ships. */
+            limitingItemOnOrder?: number;
+            /** @description The open purchase orders of the desk that carry a part of this basket, oldest first, whichever basket they were placed for. Empty when there is none. An order that has shipped is no longer here: it is a truck on the road. */
+            orders?: components["schemas"]["BasketOrder"][];
+        };
+        /** @description An open purchase order of the desk, as far as it concerns one basket */
+        BasketOrder: {
+            /** @description uid of the purchase order in SCO, as in `GET /orders` */
+            orderId: string;
+            supplierId: string;
+            supplierName: string;
+            /** Format: date */
+            requestedShipDate: string;
+            /** Format: date */
+            requestedDeliveryDate: string;
+            /** @description The requested delivery day is not after the horizon of the board */
+            arrivesByHorizon: boolean;
+            /** @description Units of the parts of this basket on the order */
+            units: number;
+            /** @description The lines of the order with a part of this basket */
+            lines: components["schemas"]["OrderLine"][];
+            /** @description The basket whose button was pressed */
+            placedFor: string;
+            placedForName: string;
+            /**
+             * Format: date
+             * @description The application date of the order
+             */
+            placedOn: string;
+            placedBy: string;
+        };
+        OrderLine: {
+            item: string;
+            itemName: string;
+            units: number;
+            /** @description What a unit of the part costs in the purchase orders of SCO: the value of its lines divided by their units */
+            unitPrice: number;
+            /** @description `units` at `unitPrice` */
+            value: number;
+            /** @description In a proposal: needed across all baskets that use the part */
+            needed?: number;
+            /** @description In a proposal: on the shelf in lots that can still ship */
+            onShelf?: number;
+            /** @description In a proposal: on the trucks on the road */
+            onRoad?: number;
+        };
+        /** @description The guardrail of the day, counted by the day of the server (UTC) */
+        OrderLimits: {
+            /** @description The most purchase orders the desk places in a day. 0: ordering is switched off. */
+            daily: number;
+            /** @description Purchase orders placed today, taken back or not */
+            placedToday: number;
+            remaining: number;
+        };
+        OrderProposal: {
+            /** Format: date */
+            today: string;
+            /** Format: date */
+            horizon: string;
+            basket: components["schemas"]["Basket"];
+            /** @description The button can be pressed: `POST` would place `orders` */
+            orderable: boolean;
+            /**
+             * @description Why not, `null` when `orderable`
+             * @enum {string|null}
+             */
+            reasonCode: "nothing" | "onOrder" | "noSupplier" | "noPrice" | "limit" | "off" | null;
+            /** @description The same in a sentence for the person, `null` when `orderable` */
+            reason: string | null;
+            /** @description One purchase order per supplier. Empty when there is nothing to order; still given when only the limit of the day stands in the way. */
+            orders: {
+                supplierId: string;
+                supplierName: string;
+                /** @description Why this supplier, with the figures: its record, how many suppliers deliver the part, its days on the road */
+                why: string;
+                /**
+                 * Format: date
+                 * @description The day after the order is placed
+                 */
+                requestedShipDate: string;
+                /**
+                 * Format: date
+                 * @description `requestedShipDate` plus `transitDays`
+                 */
+                requestedDeliveryDate: string;
+                /** @description Days on the road */
+                transitDays: number;
+                /** @description `true`: the median of the delivered trucks of the supplier. `false`: an assumption, the data holds no truck of it */
+                transitFromHistory: boolean;
+                /** @description The requested delivery day is not after `horizon`. `false`: the order comes too late for this plan and saves no basket of it */
+                arrivesByHorizon: boolean;
+                lines: components["schemas"]["OrderLine"][];
+                units: number;
+                value: number;
+                currency: string;
+            }[];
+            /** @description Units over all orders */
+            units: number;
+            /** @description Value over all orders, at the price of the parts in the purchase orders of SCO. No rush premium is added. */
+            value: number;
+            currency: string;
+            /** @description The short parts of the basket that are on an open order of the desk already and are not ordered again */
+            onOrder: {
+                item: string;
+                itemName: string;
+                /** @description The oldest open order with the part */
+                orderId: string;
+                /** @description Units of the part on open orders of the desk */
+                units: number;
+            }[];
+            /** @description The proposal in one sentence, or the reason when there is nothing to order */
+            summary: string;
+            /** @description What the ordered units are worth, by the one rule of the to-do list. `null` when there is nothing to order. */
+            saves: components["schemas"]["Impact"] | null;
+            limits: components["schemas"]["OrderLimits"];
+            /** @description What the order leans on that the data does not hold */
+            assumptions: {
+                name: string;
+                value: number;
+                unit: string;
+                about: string;
+            }[];
+            /** @description What is counted from the data of SCO, in sentences */
+            fromData: string[];
+        };
+        /** @description A purchase order the desk placed: what its journal remembers, and where the order stands in SCO now */
+        DeskOrder: {
+            /** @description uid of the purchase order in SCO (`SC_Data.PurchaseOrder`): ADV-PO-1001 */
+            orderId: string;
+            /**
+             * @description Read from SCO at the moment of the request. `open`: not shipped yet. `shipped`: on a truck on the road. `delivered`: every truck that carried it has arrived. `cancelled`: taken back. `missing`: SCO no longer has the order.
+             * @enum {string}
+             */
+            state: "open" | "shipped" | "delivered" | "cancelled" | "missing";
+            /** @description `POST /orders/{id}/cancel` would take it back: only while `state` is `open` */
+            cancellable: boolean;
+            /** @description The basket whose button was pressed */
+            basketId: string;
+            basketName: string;
+            supplierId: string;
+            supplierName: string;
+            /** @description Why this supplier, as the proposal said it */
+            why: string;
+            lines: components["schemas"]["OrderLine"][];
+            units: number;
+            value: number;
+            currency: string;
+            /** Format: date */
+            requestedShipDate: string;
+            /** Format: date */
+            requestedDeliveryDate: string;
+            /** @description The requested delivery day was not after the horizon when the order was placed */
+            arrivesByHorizon: boolean;
+            /**
+             * Format: date
+             * @description The horizon of the board when the order was placed
+             */
+            horizon: string;
+            /** @description What the press of the button was to save, as counted then. With several orders of one press, the figure of them all. */
+            saves: {
+                /** @description For example `74 baskets, $4,214`, or `Arrives after the horizon` */
+                display: string;
+                currency: string;
+                baskets: number;
+                revenue: number;
+            };
+            /** @description What the person wrote with the order */
+            note: string | null;
+            /**
+             * Format: date
+             * @description The application date of the order
+             */
+            placedOn: string;
+            /**
+             * Format: date-time
+             * @description Server time, UTC
+             */
+            placedAt: string;
+            placedBy: string;
+            cancelledBy: string | null;
+            /** Format: date-time */
+            cancelledAt: string | null;
+            /** @description The issue of SCO about the basket that the order answered. `null` when none was open. */
+            issue: {
+                /** @description As in `GET /issues` */
+                id: string;
+                /**
+                 * @description `closed`: the order closed it. `pending`: SCO was analysing the issue and closes none meanwhile; the desk closes it as soon as SCO lets it. `reopened`: the order was taken back and the issue is open again. `open`: the order was taken back before the issue was closed.
+                 * @enum {string}
+                 */
+                state: "closed" | "pending" | "reopened" | "open";
+                /** @description The resolution the issue was closed with: what was ordered */
+                note: string;
+                /**
+                 * @description The issue in SCO now; empty when SCO no longer has it
+                 * @enum {string}
+                 */
+                status: "open" | "closed" | "";
+            } | null;
+            /** @description The first supply shipment that carries the order. `null` until it ships. */
+            shipment: {
+                /** @description As in `GET /shipments/inbound` */
+                shipmentId: string;
+                /** @enum {string} */
+                status: "on the road" | "delivered";
+                /** Format: date */
+                committedDeliveryDate: string | null;
+                /** Format: date */
+                arrivalDate: string | null;
+            } | null;
+            /** @description The purchase order as SCO holds it now, read from `SC_Data.PurchaseOrder` and `SC_Data.PurchaseOrderLine`. `null` when SCO no longer has it. */
+            sco: {
+                uid: string;
+                /** @description `Open`, `FullShip` once shipped, `Closed` once delivered, `Cancelled` */
+                orderStatus: string;
+                supplierId: string;
+                /** Format: date */
+                orderPlacedDate: string | null;
+                /** Format: date */
+                requestedShipDate: string | null;
+                /** Format: date */
+                requestedDeliveryDate: string | null;
+                /**
+                 * Format: date
+                 * @description The application date it was cancelled on
+                 */
+                changeOrderDate: string | null;
+                orderValue: number;
+                orderCurrency: string;
+                shipToLocationId: string;
+                /** @description `advent-desk`: placed by the desk */
+                dataSource: string;
+                lines: {
+                    uid: string;
+                    lineNumber: string;
+                    productId: string;
+                    quantity: number;
+                    unitOfMeasure: string;
+                    value: number;
+                    valueCurrency: string;
+                    /** @description `Active`, or `Cancelled` with its order */
+                    status: string;
+                }[];
+            } | null;
+            /** @description The order in one line: what, from whom, for which basket, where it stands */
+            summary: string;
+        };
+        OrderList: {
+            /** Format: date */
+            today: string;
+            /** @description Orders by state */
+            summary: {
+                total: number;
+                open: number;
+                shipped: number;
+                delivered: number;
+                cancelled: number;
+                missing: number;
+            };
+            limits: components["schemas"]["OrderLimits"];
+            /** @description Newest first */
+            orders: components["schemas"]["DeskOrder"][];
+        };
+        /** @description The issue about the basket, as in `DeskOrder.issue`. `null` when the order answered none. */
+        OrderIssue: {
+            id: string;
+            /** @enum {string} */
+            state: "closed" | "pending" | "reopened" | "open";
+            note: string;
+            /** @enum {string} */
+            status: "open" | "closed" | "";
+        } | null;
+        OrderPlaced: {
+            /** @description The purchase orders of this press, each read back from SCO in `sco` */
+            orders: components["schemas"]["DeskOrder"][];
+            issue: components["schemas"]["OrderIssue"];
+            basket: components["schemas"]["BasketDetail"];
+        };
+        OrderCancelled: {
+            order: components["schemas"]["DeskOrder"];
+            issue: components["schemas"]["OrderIssue"];
+            /** @description The basket now, as `GET /baskets/{id}` gives it. `null` when the data no longer has the basket. */
+            basket: components["schemas"]["BasketDetail"] | null;
         };
         BasketList: {
             /** Format: date */
@@ -4937,6 +5371,8 @@ export interface components {
                 short: number;
                 dependOnTrucks: number;
                 covered: number;
+                /** @description Of the short ones: baskets whose limiting part is on an open purchase order of the desk */
+                onOrder?: number;
             };
             baskets: components["schemas"]["Basket"][];
         };
@@ -4953,6 +5389,8 @@ export interface components {
                 onShelf: number;
                 /** @description On supply shipments that are shipped and not delivered */
                 onRoad: number;
+                /** @description On purchase orders the desk placed and SCO still has open. Not counted in `status`. */
+                onOrder?: number;
                 status: components["schemas"]["BasketStatus"];
             }[];
             /** @description Shipments bringing the limiting item */
@@ -9072,65 +9510,607 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "id": "PROD003",
-                     *       "name": "Chocolate Deluxe Basket",
-                     *       "demand": 517,
-                     *       "canBuild": 46,
-                     *       "withTrucks": 277,
-                     *       "short": 240,
-                     *       "status": "short",
-                     *       "limitingItem": "PART008",
-                     *       "limitingItemName": "Dark Chocolate Santas",
-                     *       "limitingItemShared": true,
-                     *       "verdict": "Even if all 8 trucks with Dark Chocolate Santas arrive on time, the warehouse is 1,969 units short across every basket that uses them. Order more today.",
-                     *       "parts": [
-                     *         {
-                     *           "item": "PART007",
-                     *           "itemName": "Milk Chocolate Truffles (12 ct)",
-                     *           "quantityPerBasket": 2,
-                     *           "needed": 1197,
-                     *           "onShelf": 14468,
-                     *           "onRoad": 2695,
-                     *           "status": "covered"
-                     *         },
-                     *         {
-                     *           "item": "PART008",
-                     *           "itemName": "Dark Chocolate Santas",
-                     *           "quantityPerBasket": 3,
-                     *           "needed": 4247,
-                     *           "onShelf": 380,
-                     *           "onRoad": 1898,
-                     *           "status": "short"
-                     *         }
-                     *       ],
-                     *       "trucks": [
-                     *         {
-                     *           "shipmentId": "311be9a4-af9e-48b9-bca2-cd1cd3b9449c",
-                     *           "supplierId": "SUP-0004",
-                     *           "supplierName": "Harvest Hollow Nut Co.",
-                     *           "committedDeliveryDate": "2026-12-06",
-                     *           "quantity": 110,
-                     *           "pastDue": true,
-                     *           "lateChancePct": null
-                     *         },
-                     *         {
-                     *           "shipmentId": "7fb4a071-7102-4b65-8403-5f6a0772981a",
-                     *           "supplierId": "SUP-0005",
-                     *           "supplierName": "Prairie Crunch Snacks",
-                     *           "committedDeliveryDate": "2026-12-12",
-                     *           "quantity": 60,
-                     *           "pastDue": false,
-                     *           "lateChancePct": 93
-                     *         }
-                     *       ]
-                     *     }
-                     */
                     "application/json": components["schemas"]["BasketDetail"];
                 };
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    getBasketOrder: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Look ahead: answer for this day instead of the application date, with the
+                 *     data as it is now. From `applicationDate` to `previewUntil` of `/meta`;
+                 *     anything else is a 400. Nothing is stored.
+                 * @example 2026-12-18
+                 */
+                today?: components["parameters"]["Today"];
+            };
+            header?: never;
+            path: {
+                /** @example PROD008 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The proposal, or why there is none */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderProposal"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    placeBasketOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example PROD008 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                /**
+                 * @example {
+                 *       "note": "Agreed with purchasing by phone."
+                 *     }
+                 */
+                "application/json": {
+                    /** @description A few words of the person who orders. They go into the journal and into the resolution of the issue. */
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The purchase orders are in SCO */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "orders": [
+                     *         {
+                     *           "orderId": "ADV-PO-1001",
+                     *           "state": "open",
+                     *           "cancellable": true,
+                     *           "basketId": "PROD008",
+                     *           "basketName": "Office Party Sharing Tray",
+                     *           "supplierId": "SUP-0006",
+                     *           "supplierName": "Ribbon & Box Packaging",
+                     *           "why": "Ribbon & Box Packaging has the best record of the 6 suppliers that deliver Dark Chocolate Santas: 17 of 29 trucks on time in the last 7 days. Its trucks are 3 days on the road, the median of its 285 deliveries.",
+                     *           "lines": [
+                     *             {
+                     *               "item": "PART008",
+                     *               "itemName": "Dark Chocolate Santas",
+                     *               "units": 264,
+                     *               "unitPrice": 3.25,
+                     *               "value": 858
+                     *             }
+                     *           ],
+                     *           "units": 264,
+                     *           "value": 858,
+                     *           "currency": "USD",
+                     *           "requestedShipDate": "2026-12-15",
+                     *           "requestedDeliveryDate": "2026-12-18",
+                     *           "arrivesByHorizon": true,
+                     *           "horizon": "2026-12-24",
+                     *           "saves": {
+                     *             "display": "74 baskets, $4,214",
+                     *             "currency": "USD",
+                     *             "baskets": 74,
+                     *             "revenue": 4214.26
+                     *           },
+                     *           "note": "Agreed with purchasing by phone.",
+                     *           "placedOn": "2026-12-14",
+                     *           "placedAt": "2026-12-17T13:53:57Z",
+                     *           "placedBy": "sam",
+                     *           "cancelledBy": null,
+                     *           "cancelledAt": null,
+                     *           "issue": {
+                     *             "id": "DAD1384B-F953-11F1-BEA5-064185AD4C34",
+                     *             "state": "closed",
+                     *             "note": "Ordered 264 Dark Chocolate Santas from Ribbon & Box Packaging: purchase order ADV-PO-1001, requested for Dec 18. Agreed with purchasing by phone.",
+                     *             "status": "closed"
+                     *           },
+                     *           "shipment": null,
+                     *           "sco": {
+                     *             "uid": "ADV-PO-1001",
+                     *             "orderStatus": "Open",
+                     *             "supplierId": "SUP-0006",
+                     *             "orderPlacedDate": "2026-12-14",
+                     *             "requestedShipDate": "2026-12-15",
+                     *             "requestedDeliveryDate": "2026-12-18",
+                     *             "changeOrderDate": null,
+                     *             "orderValue": 858,
+                     *             "orderCurrency": "USD",
+                     *             "shipToLocationId": "LOC-WARE-001",
+                     *             "dataSource": "advent-desk",
+                     *             "lines": [
+                     *               {
+                     *                 "uid": "ADV-PO-1001-10",
+                     *                 "lineNumber": "10",
+                     *                 "productId": "PART008",
+                     *                 "quantity": 264,
+                     *                 "unitOfMeasure": "Each",
+                     *                 "value": 858,
+                     *                 "valueCurrency": "USD",
+                     *                 "status": "Active"
+                     *               }
+                     *             ]
+                     *           },
+                     *           "summary": "264 Dark Chocolate Santas from Ribbon & Box Packaging for Office Party Sharing Tray: open in SCO, requested for Dec 18."
+                     *         }
+                     *       ],
+                     *       "issue": {
+                     *         "id": "DAD1384B-F953-11F1-BEA5-064185AD4C34",
+                     *         "state": "closed",
+                     *         "note": "Ordered 264 Dark Chocolate Santas from Ribbon & Box Packaging: purchase order ADV-PO-1001, requested for Dec 18. Agreed with purchasing by phone.",
+                     *         "status": "closed"
+                     *       },
+                     *       "basket": {
+                     *         "id": "PROD008",
+                     *         "name": "Office Party Sharing Tray",
+                     *         "demand": 541,
+                     *         "canBuild": 297,
+                     *         "withTrucks": 496,
+                     *         "short": 45,
+                     *         "status": "short",
+                     *         "limitingItem": "PART008",
+                     *         "limitingItemName": "Dark Chocolate Santas",
+                     *         "limitingItemShared": true,
+                     *         "limitingItemOnOrder": 264,
+                     *         "orders": [
+                     *           {
+                     *             "orderId": "ADV-PO-1001",
+                     *             "supplierId": "SUP-0006",
+                     *             "supplierName": "Ribbon & Box Packaging",
+                     *             "requestedShipDate": "2026-12-15",
+                     *             "requestedDeliveryDate": "2026-12-18",
+                     *             "arrivesByHorizon": true,
+                     *             "units": 264,
+                     *             "lines": [
+                     *               {
+                     *                 "item": "PART008",
+                     *                 "itemName": "Dark Chocolate Santas",
+                     *                 "units": 264,
+                     *                 "unitPrice": 3.25,
+                     *                 "value": 858
+                     *               }
+                     *             ],
+                     *             "placedFor": "PROD008",
+                     *             "placedForName": "Office Party Sharing Tray",
+                     *             "placedOn": "2026-12-14",
+                     *             "placedBy": "sam"
+                     *           }
+                     *         ],
+                     *         "verdict": "Even if all 4 trucks with Dark Chocolate Santas arrive on time, the warehouse is 264 units short across every basket that uses them. 264 units are on order from Ribbon & Box Packaging (ADV-PO-1001), requested for Dec 18, before the end of Dec 24.",
+                     *         "parts": [
+                     *           {
+                     *             "item": "PART003",
+                     *             "itemName": "Butter Sugar Cookies (12 ct)",
+                     *             "quantityPerBasket": 3,
+                     *             "needed": 1939,
+                     *             "onShelf": 13767,
+                     *             "onRoad": 2360,
+                     *             "onOrder": 0,
+                     *             "status": "covered"
+                     *           },
+                     *           {
+                     *             "item": "PART008",
+                     *             "itemName": "Dark Chocolate Santas",
+                     *             "quantityPerBasket": 4,
+                     *             "needed": 3202,
+                     *             "onShelf": 1758,
+                     *             "onRoad": 1180,
+                     *             "onOrder": 264,
+                     *             "status": "short"
+                     *           }
+                     *         ],
+                     *         "trucks": [
+                     *           {
+                     *             "shipmentId": "feed-20261212-ss-026",
+                     *             "supplierId": "SUP-0001",
+                     *             "supplierName": "North Pole Confections",
+                     *             "committedDeliveryDate": "2026-12-15",
+                     *             "quantity": 320,
+                     *             "pastDue": false,
+                     *             "lateChancePct": 75
+                     *           }
+                     *         ]
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["OrderPlaced"];
+                };
+            };
+            /** @description The body is not a JSON object, has anything but a `note`, or the note is too long; or `today` or `scenario` was sent, which go with GET only */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "bad_request",
+                     *         "message": "The desk orders what GET /baskets/{id}/order proposes: the units, the supplier and the days are counted, not sent. Only a 'note' can go with the order, not 'units'."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description Nothing to order: the basket is not short, or its short parts are on an open order of the desk already (the message names that order), or nobody delivers or prices the part. Also when another press is being served at this moment. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "conflict",
+                     *         "message": "Dark Chocolate Santas are on order already: purchase order ADV-PO-1001 from Ribbon & Box Packaging, 264 units requested for Dec 18. The desk keeps one open order for a part: take it back to order again."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The desk has placed its purchase orders of the day (`limits` of the proposal; 10 unless `ADVENT_DESK_ORDERS_DAILY` says otherwise, counted by the day of the server, UTC), or ordering is switched off (a limit of 0) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "rate_limited",
+                     *         "message": "The desk places at most 10 purchase orders a day and has placed 10 today. It can order again tomorrow."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description SCO or its production did not take the order. Nothing was ordered. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "sco_unavailable",
+                     *         "message": "SCO did not take the order: ErrProductionNotRunning: Production not running. Nothing was ordered."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listOrders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The orders, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "today": "2026-12-14",
+                     *       "summary": {
+                     *         "total": 1,
+                     *         "open": 0,
+                     *         "shipped": 0,
+                     *         "delivered": 0,
+                     *         "cancelled": 1,
+                     *         "missing": 0
+                     *       },
+                     *       "limits": {
+                     *         "daily": 10,
+                     *         "placedToday": 1,
+                     *         "remaining": 9
+                     *       },
+                     *       "orders": [
+                     *         {
+                     *           "orderId": "ADV-PO-1001",
+                     *           "state": "cancelled",
+                     *           "cancellable": false,
+                     *           "basketId": "PROD008",
+                     *           "basketName": "Office Party Sharing Tray",
+                     *           "supplierId": "SUP-0006",
+                     *           "supplierName": "Ribbon & Box Packaging",
+                     *           "why": "Ribbon & Box Packaging has the best record of the 6 suppliers that deliver Dark Chocolate Santas: 17 of 29 trucks on time in the last 7 days. Its trucks are 3 days on the road, the median of its 285 deliveries.",
+                     *           "lines": [
+                     *             {
+                     *               "item": "PART008",
+                     *               "itemName": "Dark Chocolate Santas",
+                     *               "units": 264,
+                     *               "unitPrice": 3.25,
+                     *               "value": 858
+                     *             }
+                     *           ],
+                     *           "units": 264,
+                     *           "value": 858,
+                     *           "currency": "USD",
+                     *           "requestedShipDate": "2026-12-15",
+                     *           "requestedDeliveryDate": "2026-12-18",
+                     *           "arrivesByHorizon": true,
+                     *           "horizon": "2026-12-24",
+                     *           "saves": {
+                     *             "display": "74 baskets, $4,214",
+                     *             "currency": "USD",
+                     *             "baskets": 74,
+                     *             "revenue": 4214.26
+                     *           },
+                     *           "note": "Agreed with purchasing by phone.",
+                     *           "placedOn": "2026-12-14",
+                     *           "placedAt": "2026-12-17T13:53:57Z",
+                     *           "placedBy": "sam",
+                     *           "cancelledBy": "sam",
+                     *           "cancelledAt": "2026-12-17T13:54:43Z",
+                     *           "issue": {
+                     *             "id": "DAD1384B-F953-11F1-BEA5-064185AD4C34",
+                     *             "state": "reopened",
+                     *             "note": "Ordered 264 Dark Chocolate Santas from Ribbon & Box Packaging: purchase order ADV-PO-1001, requested for Dec 18. Agreed with purchasing by phone.",
+                     *             "status": "open"
+                     *           },
+                     *           "shipment": null,
+                     *           "sco": {
+                     *             "uid": "ADV-PO-1001",
+                     *             "orderStatus": "Cancelled",
+                     *             "supplierId": "SUP-0006",
+                     *             "orderPlacedDate": "2026-12-14",
+                     *             "requestedShipDate": "2026-12-15",
+                     *             "requestedDeliveryDate": "2026-12-18",
+                     *             "changeOrderDate": "2026-12-14",
+                     *             "orderValue": 858,
+                     *             "orderCurrency": "USD",
+                     *             "shipToLocationId": "LOC-WARE-001",
+                     *             "dataSource": "advent-desk",
+                     *             "lines": [
+                     *               {
+                     *                 "uid": "ADV-PO-1001-10",
+                     *                 "lineNumber": "10",
+                     *                 "productId": "PART008",
+                     *                 "quantity": 264,
+                     *                 "unitOfMeasure": "Each",
+                     *                 "value": 858,
+                     *                 "valueCurrency": "USD",
+                     *                 "status": "Cancelled"
+                     *               }
+                     *             ]
+                     *           },
+                     *           "summary": "264 Dark Chocolate Santas from Ribbon & Box Packaging for Office Party Sharing Tray: taken back by sam."
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["OrderList"];
+                };
+            };
+        };
+    };
+    cancelOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id of the purchase order, `orderId` of `GET /orders`
+                 * @example ADV-PO-1001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The order is cancelled in SCO */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "order": {
+                     *         "orderId": "ADV-PO-1001",
+                     *         "state": "cancelled",
+                     *         "cancellable": false,
+                     *         "basketId": "PROD008",
+                     *         "basketName": "Office Party Sharing Tray",
+                     *         "supplierId": "SUP-0006",
+                     *         "supplierName": "Ribbon & Box Packaging",
+                     *         "why": "Ribbon & Box Packaging has the best record of the 6 suppliers that deliver Dark Chocolate Santas: 17 of 29 trucks on time in the last 7 days. Its trucks are 3 days on the road, the median of its 285 deliveries.",
+                     *         "lines": [
+                     *           {
+                     *             "item": "PART008",
+                     *             "itemName": "Dark Chocolate Santas",
+                     *             "units": 264,
+                     *             "unitPrice": 3.25,
+                     *             "value": 858
+                     *           }
+                     *         ],
+                     *         "units": 264,
+                     *         "value": 858,
+                     *         "currency": "USD",
+                     *         "requestedShipDate": "2026-12-15",
+                     *         "requestedDeliveryDate": "2026-12-18",
+                     *         "arrivesByHorizon": true,
+                     *         "horizon": "2026-12-24",
+                     *         "saves": {
+                     *           "display": "74 baskets, $4,214",
+                     *           "currency": "USD",
+                     *           "baskets": 74,
+                     *           "revenue": 4214.26
+                     *         },
+                     *         "note": "Agreed with purchasing by phone.",
+                     *         "placedOn": "2026-12-14",
+                     *         "placedAt": "2026-12-17T13:53:57Z",
+                     *         "placedBy": "sam",
+                     *         "cancelledBy": "sam",
+                     *         "cancelledAt": "2026-12-17T13:54:43Z",
+                     *         "issue": {
+                     *           "id": "DAD1384B-F953-11F1-BEA5-064185AD4C34",
+                     *           "state": "reopened",
+                     *           "note": "Ordered 264 Dark Chocolate Santas from Ribbon & Box Packaging: purchase order ADV-PO-1001, requested for Dec 18. Agreed with purchasing by phone.",
+                     *           "status": "open"
+                     *         },
+                     *         "shipment": null,
+                     *         "sco": {
+                     *           "uid": "ADV-PO-1001",
+                     *           "orderStatus": "Cancelled",
+                     *           "supplierId": "SUP-0006",
+                     *           "orderPlacedDate": "2026-12-14",
+                     *           "requestedShipDate": "2026-12-15",
+                     *           "requestedDeliveryDate": "2026-12-18",
+                     *           "changeOrderDate": "2026-12-14",
+                     *           "orderValue": 858,
+                     *           "orderCurrency": "USD",
+                     *           "shipToLocationId": "LOC-WARE-001",
+                     *           "dataSource": "advent-desk",
+                     *           "lines": [
+                     *             {
+                     *               "uid": "ADV-PO-1001-10",
+                     *               "lineNumber": "10",
+                     *               "productId": "PART008",
+                     *               "quantity": 264,
+                     *               "unitOfMeasure": "Each",
+                     *               "value": 858,
+                     *               "valueCurrency": "USD",
+                     *               "status": "Cancelled"
+                     *             }
+                     *           ]
+                     *         },
+                     *         "summary": "264 Dark Chocolate Santas from Ribbon & Box Packaging for Office Party Sharing Tray: taken back by sam."
+                     *       },
+                     *       "issue": {
+                     *         "id": "DAD1384B-F953-11F1-BEA5-064185AD4C34",
+                     *         "state": "reopened",
+                     *         "note": "Ordered 264 Dark Chocolate Santas from Ribbon & Box Packaging: purchase order ADV-PO-1001, requested for Dec 18. Agreed with purchasing by phone.",
+                     *         "status": "open"
+                     *       },
+                     *       "basket": {
+                     *         "id": "PROD008",
+                     *         "name": "Office Party Sharing Tray",
+                     *         "demand": 541,
+                     *         "canBuild": 297,
+                     *         "withTrucks": 496,
+                     *         "short": 45,
+                     *         "status": "short",
+                     *         "limitingItem": "PART008",
+                     *         "limitingItemName": "Dark Chocolate Santas",
+                     *         "limitingItemShared": true,
+                     *         "limitingItemOnOrder": 0,
+                     *         "orders": [],
+                     *         "verdict": "Even if all 4 trucks with Dark Chocolate Santas arrive on time, the warehouse is 264 units short across every basket that uses them. Order more today.",
+                     *         "parts": [
+                     *           {
+                     *             "item": "PART008",
+                     *             "itemName": "Dark Chocolate Santas",
+                     *             "quantityPerBasket": 4,
+                     *             "needed": 3202,
+                     *             "onShelf": 1758,
+                     *             "onRoad": 1180,
+                     *             "onOrder": 0,
+                     *             "status": "short"
+                     *           }
+                     *         ],
+                     *         "trucks": []
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["OrderCancelled"];
+                };
+            };
+            /** @description `today` or `scenario` was sent, which go with GET only */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "bad_request",
+                     *         "message": "'today' looks at a later day and changes nothing: it goes with GET only."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The desk placed no purchase order with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "The desk placed no purchase order 'ADV-PO-9999'."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The order can no longer be taken back: it has shipped (the message names the truck), was delivered, was taken back already, or SCO no longer has it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description SCO or its production did not cancel the order. It stands as it was. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "sco_unavailable",
+                     *         "message": "SCO did not cancel the order: ErrProductionNotRunning: Production not running. It stands as it was."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     getReportPdf: {

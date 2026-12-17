@@ -368,15 +368,18 @@ ClassMethod BasketCoupon(ByRef baskets) As %DynamicObject
 }
 
 /// "Order N more X today" for the part that is the most units short even with
-/// every truck on the road
+/// every truck on the road. A part the desk has on an open purchase order
+/// already (AdventDesk.Orders.Desk) is not to be ordered again.
 ClassMethod BasketTodo(ByRef baskets, ByRef context) As %DynamicObject
 {
     set worst = "", missing = 0
+    do ##class(AdventDesk.Orders.Desk).OpenOrders(.open)
     set item = ""
     for {
         set item = $order(baskets("part", item))
         quit:item=""
         continue:(baskets("part", item, "status") '= "short")
+        continue:$data(open("part", item))
         set gap = baskets("part", item, "needed") - baskets("part", item, "onShelf") - baskets("part", item, "onRoad")
         if gap > missing set worst = item, missing = gap
     }

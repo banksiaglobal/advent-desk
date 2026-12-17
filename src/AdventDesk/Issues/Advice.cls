@@ -122,7 +122,16 @@ ClassMethod Basket(productId As %String, Output advice) As %Boolean
     if status = "short" {
         set short = board("basket", productId, "short"), gap = needed - onShelf - onRoad
         set advice("title") = name_": "_..Count(short)_" of "_..Count(demand)_" short by "_by
-        set advice("recommendation") = ..Fit("Order "_..Count(gap)_" more "_part_" today.", "Shelf and "_truckText_" on the road give "_..Count(onShelf + onRoad)_" of "_..Count(needed)_".")
+        // On order already: the advice is no longer to order (AdventDesk.Orders.Desk)
+        do ##class(AdventDesk.Orders.Desk).OpenOrders(.open)
+        if $data(open("part", item), order) {
+            set row = ##class(AdventDesk.Data.Order).%OpenId(+$get(open("order", order)))
+            set first = ..Count(+$get(open("part", item, "units")))_" "_part_" are on order"_$select($isobject(row): " from "_row.supplierName, 1: "")_" ("_order_")"
+            if $get(open("order", order, "delivery")) '= "" set first = first_", requested for "_##class(AdventDesk.Core.Dates).ShortLabel(open("order", order, "delivery"))
+            set advice("recommendation") = ..Fit(first_".", "Watch that it ships.")
+        } else {
+            set advice("recommendation") = ..Fit("Order "_..Count(gap)_" more "_part_" today.", "Shelf and "_truckText_" on the road give "_..Count(onShelf + onRoad)_" of "_..Count(needed)_".")
+        }
         set advice("impact") = ..Cut(..Count(short)_" of the "_..Count(demand)_" "_name_" the demand plan asks for in "_days_" cannot be built, even if every truck arrives on time. The shelf alone covers "_..Count(canBuild)_".")
         quit 1
     }

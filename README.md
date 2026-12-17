@@ -56,6 +56,7 @@ Issue Management and checks the next day whether the truck came:
   - [The issues](#the-issues)
   - [Similar past cases](#similar-past-cases)
   - [Baskets at risk](#baskets-at-risk)
+  - [Order now: the decision goes back into SCO](#order-now-the-decision-goes-back-into-sco)
   - [The price of a decision](#the-price-of-a-decision)
   - [The portfolio of decisions](#the-portfolio-of-decisions)
   - [Following a call through](#following-a-call-through)
@@ -276,6 +277,10 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Supplier/*.cls          "the supplier answers himself": the BPL process that asks, waits and
                           weighs the answer, the door a supplier answers at without an account,
                           the reader of the Telegram chat, the simulator, who keeps their word
+  Data/Order.cls          the journal of "order now": the purchase orders the desk placed in SCO
+  Orders/*.cls            "order now": what to order for a short basket and from whom, the
+                          service and operation of the SCO production that write the purchase
+                          order with the SCO Data API, taking an order back
   Data/RoadRoute.cls      the roads a routing service gave, one per pair of places, deleted before they are 30 days old
   Data/NightAction.cls    the journal of the night shift: what the desk did itself and what it prepared
   Night/*.cls             the night shift: the run, the policy of what the desk may do by itself,
@@ -610,6 +615,131 @@ under the figure) and the to-do "Order 1,969 more Dark Chocolate Santas today". 
 the SCO Business KPI `BasketsShort` on the cube `AdventDeskBaskets`, so SCO raises
 an issue about each of them and the analysis process writes what to order, see
 [The issues](#the-issues).
+
+### Order now: the decision goes back into SCO
+
+The desk does not stop at "Order more today." For a basket that stays short even if
+every truck arrives it says what to order, from whom and for which day, and one
+press writes that decision into SCO as a purchase order.
+
+```bash
+# What the desk would order. Changes nothing.
+curl -u sam http://localhost:52773/api/advent-desk/v1/baskets/PROD008/order
+# The press of the button: the purchase order is in SCO
+curl -u sam -X POST -H 'Content-Type: application/json' \
+  -d '{"note":"Agreed with purchasing by phone."}' \
+  http://localhost:52773/api/advent-desk/v1/baskets/PROD008/order
+# The orders the desk placed, and where each stands in SCO now
+curl -u sam http://localhost:52773/api/advent-desk/v1/orders
+# Take one back while the supplier has not shipped it
+curl -u sam -X POST http://localhost:52773/api/advent-desk/v1/orders/ADV-PO-1001/cancel
+# The same order, asked of SCO itself
+curl -u sam http://localhost:52773/api/SC/scdata/v1/purchaseorders/ADV-PO-1001
+```
+
+On December 14 the proposal for the Office Party Sharing Tray reads (shortened):
+
+```json
+{
+  "basket": { "id": "PROD008", "name": "Office Party Sharing Tray", "short": 45, "status": "short" },
+  "orderable": true,
+  "orders": [{
+    "supplierId": "SUP-0006", "supplierName": "Ribbon & Box Packaging",
+    "why": "Ribbon & Box Packaging has the best record of the 6 suppliers that deliver Dark Chocolate Santas: 17 of 29 trucks on time in the last 7 days. Its trucks are 3 days on the road, the median of its 285 deliveries.",
+    "requestedShipDate": "2026-12-15", "requestedDeliveryDate": "2026-12-18", "arrivesByHorizon": true,
+    "lines": [{ "item": "PART008", "itemName": "Dark Chocolate Santas", "units": 264, "unitPrice": 3.25, "value": 858,
+                "needed": 3202, "onShelf": 1758, "onRoad": 1180 }]
+  }],
+  "summary": "Order 264 Dark Chocolate Santas from Ribbon & Box Packaging for $858.00, requested for Dec 18, before the end of Dec 24.",
+  "saves": { "baskets": 74, "revenue": 4214.26, "display": "74 baskets, $4,214" },
+  "limits": { "daily": 10, "placedToday": 0, "remaining": 10 }
+}
+```
+
+`POST` orders exactly that and nothing else: the body takes a note and no figures.
+It answers `201` with the order as the desk keeps it and as SCO holds it, read back
+from SCO:
+
+```json
+{
+  "orderId": "ADV-PO-1001", "state": "open", "cancellable": true,
+  "placedBy": "sam", "placedOn": "2026-12-14", "note": "Agreed with purchasing by phone.",
+  "issue": { "id": "DAD1384B-F953-11F1-BEA5-064185AD4C34", "state": "closed",
+             "note": "Ordered 264 Dark Chocolate Santas from Ribbon & Box Packaging: purchase order ADV-PO-1001, requested for Dec 18. Agreed with purchasing by phone." },
+  "sco": { "uid": "ADV-PO-1001", "orderStatus": "Open", "supplierId": "SUP-0006", "orderValue": 858,
+           "requestedShipDate": "2026-12-15", "requestedDeliveryDate": "2026-12-18", "dataSource": "advent-desk",
+           "lines": [{ "uid": "ADV-PO-1001-10", "productId": "PART008", "quantity": 264, "value": 858, "status": "Active" }] }
+}
+```
+
+What happens with one press:
+
+1. **A purchase order in SCO.** One `SC_Data.PurchaseOrder` per supplier with a
+   line per part, status `Open`, `dataSource` `advent-desk`, ids `ADV-PO-1001`,
+   `ADV-PO-1002`, ... It is written by SCO's own Data API
+   (`SC.Core.API.Data.PurchaseOrderApiImpl.CreatePurchaseOrder`), called by an
+   operation of the SCO production: the business user of the desk may read purchase
+   orders and not write them, the production may
+   ([docs/sco-notes.md](docs/sco-notes.md#purchase-orders-through-the-sco-data-api)).
+   All orders of a press are written or none.
+2. **The issue is answered.** The open issue of SCO Issue Management about the basket
+   is closed with what was ordered as its resolution. SCO closes no issue while it
+   analyses it; then the order stands, the answer says `"state": "pending"`, and the
+   desk closes the issue as soon as SCO lets it. The issue of another basket that
+   waits for the same part stays open, and its recommendation now names the order:
+   "264 Dark Chocolate Santas are on order from Ribbon & Box Packaging (ADV-PO-1001),
+   requested for Dec 18. Watch that it ships."
+3. **The screens hear of it.** An `order.placed` event goes to every open screen
+   ([Alerts in real time](#alerts-in-real-time)). `GET /baskets` and
+   `GET /baskets/{id}` carry the order next to the basket (`orders`,
+   `limitingItemOnOrder`, `parts[].onOrder`), the verdict says "264 units are on
+   order from Ribbon & Box Packaging (ADV-PO-1001), requested for Dec 18, before the
+   end of Dec 24." instead of "Order more today.", and the "Order ... more" line
+   leaves the to-do list of `GET /today`.
+4. **The supplier ships it.** The daily feed ships a desk order on its requested
+   ship day, whatever else is due that day, as the truck
+   `feed-<day>-ss-<order id>`. From then on the units are on the road: the board
+   counts them, the late-delivery model gives the truck its chance of arriving late,
+   and the order reads `shipped`, then `delivered`, in `GET /orders`.
+
+The board does not count an order that has not shipped. A basket with an order
+stays `short` with the same figures, and the order stands next to them: a purchase
+order is a request, a truck on the road is a fact.
+
+**Taking it back.** `POST /orders/{id}/cancel` gives the order and its lines the
+status `Cancelled` in SCO (`UpdatePurchaseOrder` and `UpdatePurchaseOrderLine` of
+the Data API) while SCO has the order as `Open`. The journal keeps who took it back
+and when, the issue about the basket is opened again and analysed afresh, and the
+basket can be ordered for again. Once the order has shipped the answer is `409`
+with the truck and the day it is due.
+
+**Guardrails.** A button that spends money is fenced:
+
+- The quantities are counted, never sent. A body with anything but `note` is a `400`.
+- One open order of the desk per part. The second press, for the same basket or for
+  another one that waits for the same part, is a `409` that names the first order.
+- At most 10 purchase orders a day, by the day of the server (UTC). Then `429`
+  until tomorrow. `ADVENT_DESK_ORDERS_DAILY` in `.env` sets another limit, and `0`
+  switches ordering off; the proposal still answers and says so in `limits`.
+- `?today=` and `?scenario=` look at another day and change nothing, so they go
+  with `GET` only: an order for a day that has not come is a `400`.
+- Presses are served one at a time, and every one is in the journal
+  (`AdventDesk_Data.DeskOrder`) with the person, the moment, the reason for the
+  supplier and what the order was to save.
+
+What is data and what is an assumption. The proposal says it itself, in `fromData`
+and `assumptions`:
+
+| | Where it comes from |
+|---|---|
+| Units | Data: what the demand plan to the horizon needs of the part, less the shelf and the trucks on the road, over every basket that uses it. The figure of the verdict and of the to-do line. |
+| Supplier | Data: among the suppliers that have delivered the part (`SC_Data.SupplyShipment`), one that can have it here by the horizon, and of those the best record: by the reported days when it has enough deliveries in them, else by all its deliveries, as `GET /suppliers` counts them. |
+| Price | Data: the value of the lines of the part in the purchase orders of SCO divided by their units. |
+| Days on the road | Data: the median of the delivered trucks of that supplier. An assumption (3 days) only for a supplier with no delivered truck. |
+| Baskets and revenue saved | Data, by the one rule of [The price of a decision](#the-price-of-a-decision). Counted only when the order is here by the horizon; otherwise the proposal says "too late for this plan". |
+| The order leaves the next day | Assumption: one day to handle a rush order, as in [The portfolio of decisions](#the-portfolio-of-decisions). |
+| No rush premium | Assumption: the order is valued at the usual price of the part. The data has no price for "at once". |
+| The supplier accepts | Assumption: a purchase order is a request. In the demo the daily feed ships it on the requested day; the committed day of the truck is then the supplier's own, drawn from its history like any other truck of the feed. |
 
 ### The price of a decision
 
@@ -1702,6 +1832,11 @@ What the feed guarantees:
   never on the clock or on `$random`, so two installations show the same December 15.
 - Its records are easy to tell apart: their ids start with `feed-`, new lots carry a
   storage date and a lot number such as `FEED-20261212-001`.
+- A purchase order the desk placed
+  ([Order now](#order-now-the-decision-goes-back-into-sco)) ships on its requested
+  ship day on a truck of its own, on top of the 40 trucks a day the feed ships at
+  most and outside their numbering, so the other trucks of the day are the same
+  with and without it.
 
 To freeze the date, set `ADVENT_DESK_TODAY` in `.env` and restart:
 
@@ -1866,7 +2001,8 @@ The API also describes itself, from its own routes: `GET /docs`, see
   `/humidity` (GET), `/humidity/threshold` (PUT), `/humidity/history`, `/humidity/grid`,
   `/advent`,
   `/issues` (GET and POST), `/issues/{id}/resolve`, `/issues/{id}/similar`, `/baskets`,
-  `/baskets/{id}`, `/report.pdf`, `/events`, `/alerts`, `/alerts/read` (POST),
+  `/baskets/{id}`, `/baskets/{id}/order` (GET and POST), `/orders`, `/orders/{id}/cancel` (POST),
+  `/report.pdf`, `/events`, `/alerts`, `/alerts/read` (POST),
   `/alerts/settings` (GET and PUT), `/alerts/test` (POST), `/ask` (POST), `/ask/examples`,
   `/mcp` (POST), `/model/late-delivery/accuracy`, `/contest`
 - Apart from these, with no account: `/api/advent-desk/supplier/v1/reply/{token}` (GET

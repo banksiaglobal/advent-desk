@@ -81,13 +81,32 @@ ClassMethod Reopen(definition As %DynamicObject, Output reopened As %Integer) As
             set id = $order(closed(id), 1, uid)
             quit:id=""
             continue:'$data(record(id))
-            set issue = ##class(SC.Core.Util.ScObjectUtil).getObjectByUid("Issue", uid)
-            continue:'$isobject(issue)
-            set issue.status = issue.#STATUSOPEN, issue.resolutionType = "", issue.resolutionUser = "", issue.resolutionNote = "", issue.closeTime = ""
-            $$$ThrowOnError(issue.%Save())
+            continue:'..Exists(uid)
+            $$$ThrowOnError(..OpenAgain(uid))
             set reopened = reopened + 1
             do ..Analyse(uid)
         }
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    quit sc
+}
+
+/// Opens a closed issue again: SCO has no call for that. Its resolution goes,
+/// its history stays. For an issue whose record meets the conditions of its KPI
+/// again (Reopen), and for one that an order had answered when the order is
+/// taken back (AdventDesk.Orders.Desk).
+ClassMethod OpenAgain(uid As %String) As %Status
+{
+    set sc = $$$OK
+    try {
+        set issue = ##class(SC.Core.Util.ScObjectUtil).getObjectByUid("Issue", uid)
+        if '$isobject(issue) {
+            set sc = $$$ERROR($$$GeneralError, "SCO has no issue "_uid)
+            quit
+        }
+        set issue.status = issue.#STATUSOPEN, issue.resolutionType = "", issue.resolutionUser = "", issue.resolutionNote = "", issue.closeTime = ""
+        set sc = issue.%Save()
     } catch ex {
         set sc = ex.AsStatus()
     }
