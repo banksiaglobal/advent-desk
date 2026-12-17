@@ -51,7 +51,7 @@ ClassMethod Settings() As %DynamicObject
     do settings.%Set("waitMinutes", +$fnumber(##class(AdventDesk.Supplier.Desk).WaitSeconds() / 60, "", 1), "number")
     do settings.%Set("linkHours", ##class(AdventDesk.Supplier.Desk).#TOKENHOURS, "number")
     do settings.%Set("remainingToday", ##class(AdventDesk.Supplier.Desk).Remaining(), "number")
-    set settings.note = $select(##class(AdventDesk.Supplier.Desk).Simulated(): "The answers come from a simulator, not from suppliers: the operator of this server switched it on.", ways = "": "No way to reach a supplier is configured: a question can only be answered by whoever holds its link (POST /supplier-requests/demo).", 1: "Questions leave over the channels of the alerts.")
+    set settings.note = $select(##class(AdventDesk.Supplier.Desk).Simulated(): "The answers come from a simulator, not from suppliers: the operator of this server switched it on.", ways = "": "No way to reach a supplier is configured: a question can only be answered by whoever holds its link.", 1: "Questions leave over the channels of the alerts.")
     // A server that keeps its channels for the alerts says so: no question goes there
     do settings.%Set("alertsOnly", ##class(AdventDesk.Supplier.Desk).AlertsOnly(), "boolean")
     if settings.alertsOnly set settings.note = settings.note_" A channel of the alerts is kept for the alerts here (the operator of the server keeps its channels, or the Telegram channel is public): no question, and no link to answer one, goes there."

@@ -59,6 +59,11 @@ services:
       # These are local demo defaults. Set your own in .env for anything public.
       ADVENT_DESK_USER: ${ADVENT_DESK_USER:-sam}
       ADVENT_DESK_PASSWORD: ${ADVENT_DESK_PASSWORD:-cookies-before-coffee}
+      # May the sign-in screen show this account (GET /welcome, asked with no
+      # account)? Empty: only while the name and the password are the two defaults
+      # above, which are published. 1: always, for a public demo with a password of
+      # its own. 0: never.
+      ADVENT_DESK_SHOW_ACCOUNT: ${ADVENT_DESK_SHOW_ACCOUNT:-}
       # The morning brief (GET /summary). With a key it is written by a Claude model,
       # without one by a template over the same numbers. See README, "Morning brief".
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}

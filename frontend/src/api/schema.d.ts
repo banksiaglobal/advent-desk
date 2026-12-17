@@ -54,9 +54,14 @@ export interface paths {
          *     worst week and `params` carry only `supplier`. The example `callFromTask`
          *     shows the line with two tasks open.
          *
-         *     The examples `live` and `storm` show the list as it was before it had a price
-         *     (no `impact`, the earlier order): the tests of the web interface read the first
-         *     one. `ranked` is the answer of the server with the price of every line.
+         *     The examples `live` and `storm` are answers of the server with every field it
+         *     sends (`impact`, `key`, `kind` and `done` on a line, `how` on a coupon, `calls`,
+         *     `revenueSource`), so the mock mode of the web interface, which serves the first
+         *     example, has them all. One thing in them is not the server's: the lines of
+         *     `todos` stand in the order the list had before it had a price, with `rank`
+         *     counting that order and no `todoOrder`, because the tests of the web interface
+         *     read the lines of the first example by their place. `ranked` is the answer of
+         *     the server in its own order, with the price of every line.
          *
          *     The headlines of four coupons say what they are about. `BSK` is the baskets
          *     that stay short even if every truck on the road arrives, out of all baskets
@@ -1011,6 +1016,42 @@ export interface paths {
          *     know".
          */
         post: operations["postSupplierReply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/welcome": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Is the account of this server a public one, and which is it
+         * @description No account: the sign-in screen asks this before anybody has signed in.
+         *     `demo` is the account the screen may offer ("Sign in as Sam"), or `null`
+         *     when the server shows none; the screen then asks for a name and a password
+         *     and offers nothing.
+         *
+         *     The server decides, by `ADVENT_DESK_SHOW_ACCOUNT`. Empty, the default: the
+         *     account is shown only while `ADVENT_DESK_USER` and `ADVENT_DESK_PASSWORD`
+         *     are the local demo defaults that `.env.example` publishes, so a password
+         *     that was changed is never given away. `1`: always shown, for a public demo
+         *     with a password of its own. `0`: never. A server without a password in its
+         *     environment has no account, and `demo` is `null` whatever the setting says.
+         *
+         *     The answer is always `200` and holds these two fields and no other: nothing
+         *     of the version, the namespace or the date of the server. No parameter
+         *     changes it and no body is read. It is never cached
+         *     (`Cache-Control: no-store`). The application has no other operation: any
+         *     other path is `404`, and `POST`, `PUT` and `DELETE` are `405`.
+         */
+        get: operations["getWelcome"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2256,7 +2297,7 @@ export interface components {
             kpi?: string;
             /** @description Only with `LOT`, when a lot is too close to ship: what the units of those lots cost to buy, with the parts behind the value. The `note` and the `formula` of `how` say the same in words. */
             stock?: components["schemas"]["StockValue"];
-            /** @description How the figure was computed. The server sends it with every coupon whose figure it can break down so that the numbers add up to the figure, which is all seven on the contest data; it is not in `required` because a coupon comes without it when its sources disagree, and because the examples `live`, `storm` and `ranked` of `/today` were taken before it. */
+            /** @description How the figure was computed. The server sends it with every coupon whose figure it can break down so that the numbers add up to the figure, which is all seven on the contest data; it is not in `required` because a coupon comes without it when its sources disagree, and because the example `ranked` of `/today` was taken before it. */
             how?: components["schemas"]["CouponHow"];
         };
         /** @description What goods cost to buy: the units of every part times the purchase price of a unit, which is the value of the lines of the part in the purchase orders divided by their units (`SC_Data.PurchaseOrderLine`), the same price the portfolio of `GET /portfolio` gives an order. A figure of its own: never revenue of baskets and never added to it. A part that no purchase order prices adds no value: its units are in `unpricedUnits`, its row in `parts` has no `unitCost` and no `value`, and `summary` says so. */
@@ -2367,7 +2408,7 @@ export interface components {
                 task?: number;
             };
             /**
-             * @description What the line is: pack a part from its next lot, order a part that is short, pull the expired lots, call a supplier, clear the loading dock. The server sends it with every line; it is not in `required` only because the examples `live` and `storm` of `/today` are older
+             * @description What the line is: pack a part from its next lot, order a part that is short, pull the expired lots, call a supplier, clear the loading dock. The server sends it with every line; it is not in `required` only because the list had lines before it had kinds
              * @enum {string}
              */
             kind?: "pack" | "order" | "writeoff" | "call" | "dock";
@@ -2389,7 +2430,7 @@ export interface components {
                  */
                 by: string;
             } | null;
-            /** @description The price of the decision. The server sends it with every line; it is not in `required` only because the examples `live` and `storm` of `/today` show the list as it was before. */
+            /** @description The price of the decision. The server sends it with every line; it is not in `required` only because the list had lines before it had a price. */
             impact?: components["schemas"]["Impact"];
         };
         /** @description What depends on a to-do line, or what a late truck costs: gift baskets of the plan to the horizon and their revenue, counted from the demand plan, the recipes, the shelf and the trucks on the road. `display`, `summary`, `how` and `explain` say it in words and show the rows behind the figure. A line that is about goods themselves (expired lots, soft goods in damp air, lots that can no longer ship) has a second figure in `stock`: what those goods cost to buy. It is never part of `revenue`. */
@@ -3491,6 +3532,20 @@ export interface components {
                 noCall?: number;
             };
             requests: components["schemas"]["SupplierRequest"][];
+        };
+        Welcome: {
+            /**
+             * @description Always `advent-desk`: the server behind this address is an Advent Desk
+             * @enum {string}
+             */
+            app: "advent-desk";
+            /** @description The account the sign-in screen may offer, as the server has it. Null: the server shows no account */
+            demo: {
+                /** @description The name to sign in with, `ADVENT_DESK_USER` of the server */
+                user: string;
+                /** @description Its password, `ADVENT_DESK_PASSWORD` of the server */
+                password: string;
+            } | null;
         };
         SupplierReply: {
             answer: components["schemas"]["SupplierAnswer"];
@@ -7008,7 +7063,7 @@ export interface operations {
                      *         "waitMinutes": 120,
                      *         "linkHours": 48,
                      *         "remainingToday": 198,
-                     *         "note": "No way to reach a supplier is configured: a question can only be answered by whoever holds its link (POST /supplier-requests/demo)."
+                     *         "note": "No way to reach a supplier is configured: a question can only be answered by whoever holds its link."
                      *       },
                      *       "counts": {
                      *         "waiting": 0,
@@ -8129,6 +8184,26 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getWelcome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account the sign-in screen may offer, or none */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Welcome"];
                 };
             };
         };

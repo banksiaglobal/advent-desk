@@ -23,6 +23,7 @@
 # recipient in ADVENT_DESK_ALERT_TO).
 # Credentials come from ADVENT_DESK_USER / ADVENT_DESK_PASSWORD, or from .env,
 # or, for what .env does not set, from the local demo defaults in .env.example.
+# ADVENT_DESK_SHOW_ACCOUNT is taken the same way: give it as the stack has it.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -134,6 +135,26 @@ mcp() {
     fi
   done
   echo "ok   POST /mcp $shown ($status)"
+}
+
+# welcome <method> <path> <expected status> [text the body must contain]...
+# What the sign-in screen asks before a sign-in (/api/advent-desk/public/v1), asked
+# without an account
+welcome() {
+  local method="$1" path="$2" expected="$3"; shift 3
+  local body status url="${BASE%/v1}/public/v1$path"
+  body="$(curl -s -X "$method" -w $'\n%{http_code}' "$url")"
+  status="${body##*$'\n'}"
+  body="${body%$'\n'*}"
+  if [ "$status" != "$expected" ]; then
+    echo "FAIL $method public$path: status $status, expected $expected"; FAILED=1; return
+  fi
+  for text in "$@"; do
+    if ! grep -qF -- "$text" <<<"$body"; then
+      echo "FAIL $method public$path: body does not contain $text"; FAILED=1; return
+    fi
+  done
+  echo "ok   $method public$path ($status, no account)"
 }
 
 # count_of <path> <text>: how many times the body has the text
@@ -346,6 +367,33 @@ door "/" 404 ""
 door "/docs" 404 ""
 door "/supplier-requests" 404 ""
 door "/reply/0000000000000000000000000000000000000000" 404 '{"answer":"on-time"}' '"code":"not_found"'
+# What the sign-in screen asks before anybody has signed in: is the account of this
+# server a public one? With no setting only the published account is
+# (.env.example); with ADVENT_DESK_SHOW_ACCOUNT=1 any is, with 0 none.
+PUBLISHED="$(sed -n 's/^ADVENT_DESK_USER=//p' "$ROOT/.env.example"):$(sed -n 's/^ADVENT_DESK_PASSWORD=//p' "$ROOT/.env.example")"
+SHOWN="{\"app\":\"advent-desk\",\"demo\":{\"user\":\"${AUTH%%:*}\",\"password\":\"${AUTH#*:}\"}}"
+HIDDEN='{"app":"advent-desk","demo":null}'
+case "${ADVENT_DESK_SHOW_ACCOUNT:-}" in
+  0) WELCOME="$HIDDEN" ;;
+  1) WELCOME="$SHOWN" ;;
+  *) if [ "$AUTH" = "$PUBLISHED" ]; then WELCOME="$SHOWN"; else WELCOME="$HIDDEN"; fi ;;
+esac
+welcome GET "/welcome" 200 "$WELCOME"
+# No parameter changes the answer, and no proxy or browser keeps it
+welcome GET "/welcome?today=2026-12-24&scenario=storm&demo=1" 200 "$WELCOME"
+kept="$(curl -s -D - -o /dev/null "${BASE%/v1}/public/v1/welcome" | tr -d '\r' | sed -n 's/^[Cc][Aa][Cc][Hh][Ee]-[Cc][Oo][Nn][Tt][Rr][Oo][Ll]: *//p')"
+[ "$kept" = "no-store" ] && echo "ok   GET public/welcome: Cache-Control: no-store" || { echo "FAIL GET public/welcome: Cache-Control is '$kept', expected no-store"; FAILED=1; }
+# Nothing else is served there, and nothing but a GET
+welcome GET "/" 404
+welcome GET "/meta" 404
+welcome GET "/docs" 404
+welcome GET "/welcome/${AUTH%%:*}" 404
+welcome POST "/welcome" 405
+welcome PUT "/welcome" 405
+welcome DELETE "/welcome" 405
+# The API itself still wants the account
+status="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/meta")"
+[ "$status" = "401" ] && echo "ok   /meta without an account (401)" || { echo "FAIL /meta without an account: status $status, expected 401"; FAILED=1; }
 # The Workflow tasks of the warehouse manager, from the scenario analyses of SCO
 check "/tasks" 200 "{\"today\":\"$TODAY\",\"role\":\"Warehouse manager\",\"counts\":{\"open\":" '"tasks":['
 check "/tasks?status=all" 200 '"counts":{"open":'

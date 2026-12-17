@@ -26,6 +26,11 @@ Parameter MAXLETTERS = 5;
 /// How often POST /night/run may be called in a day (UTC)
 Parameter DAILYRUNS = 20;
 
+/// How the result of a truck.issue action begins when the desk logged nothing,
+/// because an issue about the truck was open already or the truck was here. The
+/// issue such an action names is somebody else's: see Logged()
+Parameter NOTLOGGED = "Nothing logged";
+
 ClassMethod Now() As %String [ CodeMode = expression ]
 {
 $zdatetime($ztimestamp, 3, 1)
@@ -285,12 +290,14 @@ ClassMethod Execute(action As AdventDesk.Data.NightAction, by As %String) As %Bo
     try {
         if action.kind = "truck.issue" {
             if '##class(AdventDesk.Core.Promises).Shipment(action.shipmentId, .info) || 'info("onTheRoad") {
-                set action.result = "Nothing logged: the truck is not on the road any more."
+                set action.result = ..#NOTLOGGED_": the truck is not on the road any more."
                 quit
             }
             set open = ##class(AdventDesk.Issues.Sco).OpenAbout("SupplyShipment", info("id"))
             if open '= "" {
-                set action.issueId = open, action.result = "Nothing logged: issue "_open_" about the truck is open already.", ok = 1
+                // The action names the issue it found, so that the journal leads to it: it
+                // stays the issue of whoever logged it (Logged)
+                set action.issueId = open, action.result = ..#NOTLOGGED_": issue "_open_" about the truck is open already.", ok = 1
                 quit
             }
             set title = ##class(AdventDesk.Core.Promises).SupplierName(info("supplier"))_": "_##class(AdventDesk.Scenario.Desk).TruckLabel(info("committedH"))_" is at risk, "_action.display_" wait for it"
@@ -351,14 +358,23 @@ ClassMethod Execute(action As AdventDesk.Data.NightAction, by As %String) As %Bo
     quit ok
 }
 
+/// Did the desk log the issue of a truck.issue action itself? An action that was
+/// approved when somebody had logged an issue about the truck already names that
+/// issue and logged none: that one is not the desk's to close or to take back.
+ClassMethod Logged(action As AdventDesk.Data.NightAction) As %Boolean [ CodeMode = expression ]
+{
+(action.kind = "truck.issue") && (action.issueId '= "") && ($extract(action.result, 1, $length(..#NOTLOGGED)) '= ..#NOTLOGGED)
+}
+
 /// Closes the issues the night shift logged for trucks that have arrived since:
-/// the desk tidies up what it opened
+/// the desk tidies up what it opened, and nothing else. An issue a person or SCO
+/// logged about the same truck stays open for whoever logged it.
 ClassMethod Tidy(report As %DynamicObject)
 {
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT %ID AS id FROM AdventDesk_Data.NightAction WHERE kind = 'truck.issue' AND status IN ('done', 'approved') AND issueId IS NOT NULL")
     while (rs.%SQLCODE = 0) && rs.%Next() {
         set action = ##class(AdventDesk.Data.NightAction).%OpenId(rs.%Get("id"))
-        continue:'$isobject(action)||(action.result [ "The truck arrived")
+        continue:'$isobject(action)||'..Logged(action)||(action.result [ "The truck arrived")
         continue:##class(AdventDesk.Issues.Sco).Status(action.issueId)'="open"
         continue:'##class(AdventDesk.Core.Promises).Shipment(action.shipmentId, .info)||info("onTheRoad")
         set arrived = $select($get(info("arrivedH")) = "": "", 1: " on "_##class(AdventDesk.Core.Dates).ShortLabel(info("arrivedH")))
@@ -474,7 +490,7 @@ ClassMethod CanUndo(action As AdventDesk.Data.NightAction) As %String
         if action.issueId = "" quit "Nothing was logged, so there is nothing to take back."
         if ##class(AdventDesk.Issues.Sco).Status(action.issueId) '= "open" quit "Issue "_action.issueId_" is closed already: there is nothing to take back."
         // The issue may be one that was open before the night: that one is not the desk's to close
-        if action.result [ "Nothing logged" quit "The desk logged nothing here: issue "_action.issueId_" was open before, and is not the desk's to close."
+        if '..Logged(action) quit "The desk logged nothing here: issue "_action.issueId_" was open before, and is not the desk's to close."
         quit ""
     }
     if (action.kind = "store.letter") && 'action.sent quit ""
