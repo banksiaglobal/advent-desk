@@ -69,6 +69,9 @@ services:
       # whole desk: 50 and 10 unless set. A daily limit of 0 switches it off.
       ADVENT_DESK_ASK_DAILY_LIMIT: ${ADVENT_DESK_ASK_DAILY_LIMIT:-}
       ADVENT_DESK_ASK_PER_MINUTE: ${ADVENT_DESK_ASK_PER_MINUTE:-}
+      # "Order now" (POST /baskets/{id}/order): the most purchase orders the desk
+      # places in SCO in a day, 10 unless set. 0 switches ordering off.
+      ADVENT_DESK_ORDERS_DAILY: ${ADVENT_DESK_ORDERS_DAILY:-}
       # The desk for AI assistants (POST /mcp, see README). 1: the tools that write
       # into SCO are left out, an assistant only reads. And more origins a browser
       # may call the endpoint from, with commas between them (the desk's own
