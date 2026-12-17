@@ -65,6 +65,8 @@ ClassMethod Run() As %Status
     if $$$ISERR(sc) quit sc
     if generated > 0 set sc = ##class(AdventDesk.ML.LateDelivery).Refresh(1)
     set sc = $system.Status.AppendStatus(sc, ##class(AdventDesk.Core.Promises).Check())
+    // An issue that an order of the desk answered while SCO was analysing it
+    do ##class(AdventDesk.Orders.Desk).Settle()
     // What the new day is worth an alert for, and out over the channels that are on
     quit $system.Status.AppendStatus(sc, ##class(AdventDesk.Alerts.Rules).Run())
 }
@@ -150,40 +152,59 @@ ClassMethod ReceiveSupply(day As %Integer, ByRef history, summary As %DynamicObj
     do summary.%Set("unitsReceived", units, "number")
 }
 
-/// 2. Purchase orders whose requested ship date has come are shipped by the supplier
+/// 2. Purchase orders whose requested ship date has come are shipped by the supplier.
+/// A purchase order the desk placed ("order now", AdventDesk.Orders.Desk) ships
+/// on its day whatever else is waiting: it is outside the day's limit and has a
+/// truck id of its own, so the trucks of the other orders are the same with or
+/// without it.
 ClassMethod ShipPurchaseOrders(day As %Integer, ByRef history, summary As %DynamicObject)
 {
+    set desk = ##class(AdventDesk.Orders.Desk).#SOURCE, fromDesk = 0
+    set rs = ..Query("SELECT uid, supplierId, requestedDeliveryDate FROM SC_Data.PurchaseOrder WHERE orderStatus IN ('Open', 'PartialShip') AND requestedShipDate <= ? AND dataSource = ? ORDER BY uid", ..Stamp(day, "23:59:59"), desk)
+    while rs.%Next() {
+        set id = "feed-"_$zdate(day, 8)_"-ss-"_$zconvert(rs.%Get("uid"), "L")
+        if ..ShipPurchaseOrder(day, .history, rs.%Get("uid"), rs.%Get("supplierId"), rs.%Get("requestedDeliveryDate"), id) set fromDesk = fromDesk + 1
+    }
+
     set shipped = 0
-    set rs = ..Query("SELECT uid, supplierId, requestedDeliveryDate FROM SC_Data.PurchaseOrder WHERE orderStatus IN ('Open', 'PartialShip') AND requestedShipDate <= ? ORDER BY requestedShipDate, uid", ..Stamp(day, "23:59:59"))
+    set rs = ..Query("SELECT uid, supplierId, requestedDeliveryDate FROM SC_Data.PurchaseOrder WHERE orderStatus IN ('Open', 'PartialShip') AND requestedShipDate <= ? AND (dataSource IS NULL OR dataSource <> ?) ORDER BY requestedShipDate, uid", ..Stamp(day, "23:59:59"), desk)
     while rs.%Next() {
         quit:shipped>=..#MAXSUPPLYSHIPMENTS
-        set order = rs.%Get("uid"), supplier = rs.%Get("supplierId")
-        kill lines
-        do ..Unshipped("purchase", order, .lines)
-        if '$data(lines) {
-            do ..Execute("UPDATE SC_Data.PurchaseOrder SET orderStatus = 'FullShip' WHERE uid = ?", order)
-            continue
-        }
-
-        // Carrier and promised dates follow a shipment of the same supplier from the diary
-        set random = ##class(AdventDesk.Feed.Random).%New("ship-purchase-"_order)
-        set shape = $get(history("supplyShape", $zconvert(supplier, "U"), random.Int(+$get(history("supplyShape", $zconvert(supplier, "U")))) + 1), $listbuild(4, 3, 4, "CAR001"))
-        set committed = day + ..AtLeast($list(shape, 1), 0), eta = day + ..AtLeast($list(shape, 2), 1)
-        set requested = ..H(rs.%Get("requestedDeliveryDate"))
-        if requested = "" set requested = day + ..AtLeast($list(shape, 3), 0)
-
-        set shipped = shipped + 1
-        set id = "feed-"_$zdate(day, 8)_"-ss-"_$translate($justify(shipped, 3), " ", "0")
-        do ..Execute("INSERT INTO SC_Data.SupplyShipment (uid, supplierId, carrierId, status, actualShipDate, committedTimeOfArrival, estimatedTimeOfArrival, requestedTimeOfArrival, originLocationId, destinationLocationId, orderCreatedSource) VALUES (?,?,?,?,?,?,?,?,?,?,?)", id, supplier, $list(shape, 4), "Shipped", ..Stamp(day, "09:00:00"), ..Stamp(committed, "09:00:00"), ..Stamp(eta, "09:00:00"), ..Stamp(requested, "09:00:00"), supplier, history("warehouse"), ..#SOURCE)
-        set number = ""
-        for {
-            set number = $order(lines(number), 1, line)
-            quit:number=""
-            do ..Execute("INSERT INTO SC_Data.SupplyShipmentLine (uid, supplyShipmentId, lineNumber, productId, quantityShipped, unitOfMeasure, purchaseOrderId, purchaseOrderLineId, purchaseOrderLineNumber) VALUES (?,?,?,?,?,?,?,?,?)", id_"-"_number, id, number, $list(line, 2), $list(line, 3), "Each", order, $list(line, 1), number)
-        }
-        do ..Execute("UPDATE SC_Data.PurchaseOrder SET orderStatus = 'FullShip' WHERE uid = ?", order)
+        set id = "feed-"_$zdate(day, 8)_"-ss-"_$translate($justify(shipped + 1, 3), " ", "0")
+        if ..ShipPurchaseOrder(day, .history, rs.%Get("uid"), rs.%Get("supplierId"), rs.%Get("requestedDeliveryDate"), id) set shipped = shipped + 1
     }
     do summary.%Set("supplyShipped", shipped, "number")
+    // Named only on a day that has one: the summary of every other day is what it was
+    if fromDesk > 0 do summary.%Set("deskOrdersShipped", fromDesk, "number")
+}
+
+/// Ships what is left of one purchase order on a truck with the given id. 0 when
+/// nothing was left to ship: the order is then marked as shipped in full.
+ClassMethod ShipPurchaseOrder(day As %Integer, ByRef history, order As %String, supplier As %String, requestedDelivery As %String, id As %String) As %Boolean
+{
+    kill lines
+    do ..Unshipped("purchase", order, .lines)
+    if '$data(lines) {
+        do ..Execute("UPDATE SC_Data.PurchaseOrder SET orderStatus = 'FullShip' WHERE uid = ?", order)
+        quit 0
+    }
+
+    // Carrier and promised dates follow a shipment of the same supplier from the diary
+    set random = ##class(AdventDesk.Feed.Random).%New("ship-purchase-"_order)
+    set shape = $get(history("supplyShape", $zconvert(supplier, "U"), random.Int(+$get(history("supplyShape", $zconvert(supplier, "U")))) + 1), $listbuild(4, 3, 4, "CAR001"))
+    set committed = day + ..AtLeast($list(shape, 1), 0), eta = day + ..AtLeast($list(shape, 2), 1)
+    set requested = ..H(requestedDelivery)
+    if requested = "" set requested = day + ..AtLeast($list(shape, 3), 0)
+
+    do ..Execute("INSERT INTO SC_Data.SupplyShipment (uid, supplierId, carrierId, status, actualShipDate, committedTimeOfArrival, estimatedTimeOfArrival, requestedTimeOfArrival, originLocationId, destinationLocationId, orderCreatedSource) VALUES (?,?,?,?,?,?,?,?,?,?,?)", id, supplier, $list(shape, 4), "Shipped", ..Stamp(day, "09:00:00"), ..Stamp(committed, "09:00:00"), ..Stamp(eta, "09:00:00"), ..Stamp(requested, "09:00:00"), supplier, history("warehouse"), ..#SOURCE)
+    set number = ""
+    for {
+        set number = $order(lines(number), 1, line)
+        quit:number=""
+        do ..Execute("INSERT INTO SC_Data.SupplyShipmentLine (uid, supplyShipmentId, lineNumber, productId, quantityShipped, unitOfMeasure, purchaseOrderId, purchaseOrderLineId, purchaseOrderLineNumber) VALUES (?,?,?,?,?,?,?,?,?)", id_"-"_number, id, number, $list(line, 2), $list(line, 3), "Each", order, $list(line, 1), number)
+    }
+    do ..Execute("UPDATE SC_Data.PurchaseOrder SET orderStatus = 'FullShip' WHERE uid = ?", order)
+    quit 1
 }
 
 /// 3. New purchase orders, to be shipped within two weeks. They are smaller than the
