@@ -113,22 +113,6 @@ ClassMethod ForNight(date As %String, Output ids)
     &sql(CLOSE night)
 }
 
-/// How many actions of a kind were made on a night
-ClassMethod CountOf(kind As %String, date As %String) As %Integer
-{
-    set count = 0
-    &sql(SELECT COUNT(*) INTO :count FROM AdventDesk_Data.NightAction WHERE kind = :kind AND nightOf = :date)
-    quit +count
-}
-
-/// The newest night that has an action, "" when none has
-ClassMethod LastNight() As %String
-{
-    set date = ""
-    &sql(SELECT MAX(nightOf) INTO :date FROM AdventDesk_Data.NightAction)
-    quit date
-}
-
 /// Takes an action away. For the tests, which clean up after themselves: the
 /// desk itself never deletes one.
 ClassMethod Forget(id As %Integer) As %Status
