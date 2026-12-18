@@ -32,9 +32,9 @@
   place-items: center;
   width: 44px;
   height: 44px;
-  border-radius: 12px;
-  background: rgba(255, 122, 92, 0.12);
-  box-shadow: inset 0 0 0 1px rgba(255, 122, 92, 0.35);
+  border-radius: 10px;
+  /* A thin edge, so the dark square of the logo stands off the dark header */
+  box-shadow: 0 0 0 1px rgba(255, 122, 92, 0.35);
 }
 
 .header__name {
