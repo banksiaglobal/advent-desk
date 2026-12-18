@@ -11,7 +11,7 @@
 .today__actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--s2);
 }
 
@@ -56,17 +56,24 @@
 
 /* After the first visit: a quiet link next to the buttons */
 .today__tour-quiet {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 14px;
-  font-weight: 600;
-  text-decoration: none;
+  border-color: transparent;
+  background: transparent;
   color: var(--ink-soft);
 }
 
 .today__tour-quiet:hover {
+  border-color: var(--line, rgba(255, 255, 255, 0.18));
   color: var(--peach);
+}
+
+.today__tour-quiet > span[aria-hidden] {
+  font-size: 0.75em;
+}
+
+.today__tour-quiet .today__tour-time {
+  font-family: inherit;
+  font-weight: 400;
+  opacity: 0.7;
 }
 
 .today__tour-box {
