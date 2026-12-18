@@ -38,7 +38,7 @@ test('every to-do carries its price, in the order and with the rule of the serve
   ])
   // Safety lines say so instead of a zero; an honest zero looks quieter than a sum
   await expect(lines.locator('.impact-figure')).toHaveText([
-    'Safety first', 'Safety first', '553 baskets, $31,609', '96 baskets, $5,489', 'No baskets at stake',
+    'Safety first, $24,601 of stock', 'Safety first, $164,965 of stock', '553 baskets, $31,609', '96 baskets, $5,489', 'No baskets at stake; $80,300 of stock',
   ])
   await expect(lines.nth(0).locator('.impact-figure')).toHaveClass(/impact-figure--safety/)
   await expect(lines.nth(2).locator('.impact-figure')).toHaveClass(/impact-figure--revenue/)
@@ -52,7 +52,10 @@ test('a safety line opens to what it protects, a call to the baskets, parts and 
   const safety = lines.nth(0)
   await safety.getByText('What depends on it').click()
   await expect(safety.locator('.impact__protects')).toHaveText(RANKED.todos[0].impact.protects)
-  await expect(safety.locator('.impact__table')).toHaveCount(0)
+  // A safety line has no baskets, parts or trucks: at most the stock it touches, priced
+  const stock = (RANKED.todos[0].impact as { stock?: { display: string } }).stock
+  await expect(safety.locator('.impact__table')).toHaveCount(stock ? 1 : 0)
+  if (stock) await expect(safety.locator('.impact__table caption')).toHaveText(`Stock at purchase price: ${stock.display}`)
 
   const call = lines.nth(3)
   await expect(call.locator('.impact')).toBeHidden()

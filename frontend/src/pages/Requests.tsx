@@ -51,16 +51,18 @@ export function RequestsPage() {
   return (
     <div className="page requests">
       <PageHeader code="ASK" title="Questions to suppliers" sample={sample}>
-        When a truck the baskets wait for is late or likely late, the desk asks its supplier when it comes.
-        A named day becomes a promise and SCO counts what it costs; no answer, or no good one, leaves a call for the warehouse manager.
+        When a truck is late or likely late, the desk asks its supplier when it comes. A named day becomes a
+        promise and SCO counts what it costs. No answer, or no good one, leaves a call for the warehouse
+        manager, but only when baskets wait for the truck: otherwise no call is needed.
       </PageHeader>
 
       <Settings list={l} />
 
-      <section className="stat-strip stat-strip--4">
+      <section className="stat-strip stat-strip--4 stat-strip--5">
         <Stat label="Waiting" value={String(c.waiting)} sub="for the answer" status={c.waiting ? 'watching' : 'ok'} />
         <Stat label="Answered" value={String(c.answered)} sub="a day named or on time" status="ok" />
         <Stat label="Need a call" value={String(c.needCall)} sub="silent or no good answer" status={c.needCall ? 'warning' : 'ok'} />
+        <Stat label="No call needed" value={String(c.noCall ?? 0)} sub="no basket waits for the truck" status="ok" />
         <Stat label="Left today" value={String(l.settings.remainingToday)} sub="questions the desk may still ask" status="ok" />
       </section>
 
@@ -148,7 +150,7 @@ function RequestCard({ request: r }: { request: SupplierRequest }) {
     <article className={`req-card req-card--${r.status}`}>
       <header className="req-card__head">
         <Link to={`/suppliers/${encodeURIComponent(r.supplierId)}`} className="req-card__who">{r.supplierName}</Link>
-        <span className={`req-card__status req-card__status--${r.status}`}>{STATUS_LABEL[r.status]}</span>
+        <span className={`req-card__status req-card__status--${r.noCall ? 'nocall' : r.status}`}>{r.noCall ? 'No call needed' : STATUS_LABEL[r.status]}</span>
         {r.price && <span className="req-card__price">{r.price.display}</span>}
       </header>
       <p className="req-card__summary">{r.summary}</p>
@@ -167,7 +169,10 @@ function RequestCard({ request: r }: { request: SupplierRequest }) {
         </p>
       )}
       <footer className="req-card__foot">
-        <span className="muted">Asked {fmtMoment(r.askedAt)}{r.askedBy && ` by ${r.askedBy}`}</span>
+        <span className="muted">
+          Asked {fmtMoment(r.askedAt)}{r.askedBy && ` by ${r.askedBy}`}
+          {r.status === 'waiting' && r.waitUntil && <> · waits until {fmtMoment(r.waitUntil)}</>}
+        </span>
         {token && <a href={replyPage(token)} target="_blank" rel="noopener noreferrer">Answer as the supplier ↗</a>}
         {r.needsCall && <Link to={`/suppliers/${encodeURIComponent(r.supplierId)}/call`}>Call sheet →</Link>}
         <Link to={screenPath(r.target as Screen, r.params)}>The truck →</Link>

@@ -8,6 +8,7 @@ test.describe('Humidity', () => {
   test('shows the damp days of the own dataset and the conclusion', async ({ page }) => {
     await expect(page.getByRole('heading', { name: 'Humidity', exact: true })).toBeVisible()
     await expect(page.locator('.hum-total__value')).toHaveText('17')
+    await expect(page.locator('.hum-past__period')).toContainText('The history of the own dataset:')
     await expect(page.locator('.hum-total')).toContainText('of 66 days above 80%')
     await expect(page.locator('.hum-total')).toContainText('Oct 1–Dec 5, average 72.7%')
     await expect(page.getByRole('heading', { name: 'The dampest stretch is the latest one.' })).toBeVisible()

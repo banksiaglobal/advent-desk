@@ -20,6 +20,13 @@
 .sup-table__week-pct--warning { color: #ff8b96; }
 .sup-table__week-pct--watching { color: var(--amber); }
 .sup-table__week-pct--ok { color: var(--mint); }
+.sup-table__week-pct--unjudged { color: var(--ink-mute); }
+
+/* On the supplier card: a share of too few deliveries, quieter */
+.verdict__unjudged dd {
+  color: var(--paper-ink-soft);
+  opacity: 0.6;
+}
 
 .sup-table__likely {
   color: var(--amber);

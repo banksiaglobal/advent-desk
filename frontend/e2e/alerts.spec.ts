@@ -52,6 +52,7 @@ test.describe('Alerts', () => {
     // A threshold moved: the answer says how many alerts the rules raised again
     const late = page.getByLabel('A truck on the road is likely late from')
     await expect(late).toHaveValue('50')
+    await expect(page.locator('.thresholds__also')).toHaveText('The same line marks a truck likely late on every screen of the desk, not only in the alerts.')
     await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled()
     await late.fill('40')
     await page.getByRole('button', { name: 'Save' }).click()
@@ -66,7 +67,7 @@ test.describe('Alerts', () => {
 
     const telegram = page.locator('.channel').filter({ hasText: 'Telegram' })
     await expect(telegram.locator('.channel__state')).toHaveText('Not configured')
-    await expect(telegram.locator('.channel__hint')).toContainText('ADVENT_DESK_TELEGRAM_TOKEN')
+    await expect(telegram.locator('.channel__hint')).toContainText('Telegram is not configured')
     await expect(telegram.getByRole('button')).toHaveCount(0)
   })
 })

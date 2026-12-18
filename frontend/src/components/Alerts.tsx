@@ -19,6 +19,7 @@ const KIND_LABEL: Record<string, string> = {
   'lot.tooClose': 'Lot cannot ship',
   'humidity.high': 'Damp air',
   'promise.broken': 'Promise broken',
+  'request.unanswered': 'Supplier to call',
 }
 
 /** Opens the screen of an alert and marks it read */
@@ -36,13 +37,20 @@ export function useOpenAlert() {
 /** One alert: what happened, its price, and the way to its screen */
 export function AlertCard({ alert: a, onOpen, full = false }: { alert: Alert; onOpen: (a: Alert) => void; full?: boolean }) {
   return (
-    <article className={`alert alert--${a.severity} ${a.read ? 'alert--read' : ''}`}>
+    <article className={`alert alert--${a.severity} ${a.read ? 'alert--read' : ''} ${a.noLongerTrue ? 'alert--gone' : ''}`}>
       <div className="alert__head">
         <span className="alert__kind">{KIND_LABEL[a.kind] ?? a.kind}</span>
         <span className="alert__when">{fmtMoment(a.at)}</span>
-        {!a.read && <span className="alert__new">new</span>}
+        {!a.read && !a.noLongerTrue && <span className="alert__new">new</span>}
+        {a.noLongerTrue && <span className="alert__gone-tag">No longer true</span>}
       </div>
       <button type="button" className="alert__title" onClick={() => onOpen(a)}>{a.title}</button>
+      {/* Taken back by the desk: the title and text stay as raised, the reason says why */}
+      {a.noLongerTrue && (
+        <p className="alert__gone">
+          {a.noLongerTrue.reason} <span className="alert__gone-at">Found {fmtMoment(a.noLongerTrue.at)}.</span>
+        </p>
+      )}
       {full && <p className="alert__text">{a.text}</p>}
       <div className="alert__foot">
         {a.impact && <ImpactFigure impact={a.impact} />}

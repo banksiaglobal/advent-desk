@@ -6,7 +6,7 @@ test('the Swagger page shows the API contract', async ({ page }) => {
   await expect(page.getByRole('heading', { name: /Advent Desk API/ })).toBeVisible()
   // An implemented endpoint and one that is in the contract but not built yet
   await expect(page.locator('.opblock-summary-path', { hasText: '/lots/next' })).toBeVisible()
-  await expect(page.locator('.opblock-summary-path', { hasText: '/baskets/{id}' })).toBeVisible()
+  await expect(page.locator('.opblock-summary-path', { hasText: /^\/baskets\/\{id\}$/ })).toBeVisible()
 })
 
 test('"Try it out" calls the server the page came from, with the application account', async ({ page }) => {

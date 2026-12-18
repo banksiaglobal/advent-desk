@@ -21,7 +21,8 @@ export function SupplierPage() {
   const [params] = useSearchParams()
   const shipment = params.get('shipment') ?? undefined
 
-  if (supplier.isPending) return <div className="page"><Loading /></div>
+  // The list names the reported days: wait for it, so no stale "this week" shows first
+  if (supplier.isPending || list.isPending) return <div className="page"><Loading /></div>
   if (supplier.isError) return <div className="page"><ErrorState error={supplier.error} /></div>
 
   const { data: s, sample } = supplier.data
@@ -39,7 +40,7 @@ export function SupplierPage() {
       </PageHeader>
 
       <div className="card-layout">
-        <Verdict s={s} weekLabel={week ? `${week.name}, ${week.label}` : 'this week'} weekShort={week?.label ?? 'this week'} />
+        <Verdict s={s} weekLabel={week ? `${week.name}, ${week.label}` : 'the reported days'} weekShort={week ? `${week.name} (${week.label})` : 'in the reported days'} />
 
         <section className="panel sup-chart">
           <div className="section-title">
@@ -65,7 +66,7 @@ export function SupplierPage() {
       <section className="panel sup-inbound">
         <div className="section-title">
           <h2>On the road from {s.name}</h2>
-          <span className="hint">{s.inbound} shipments, {s.overdue} past due</span>
+          <span className="hint">{s.inbound} shipments, {s.overdue} past due · By the day they were promised for, soonest first</span>
         </div>
         {inbound.isPending ? <Loading /> : inbound.isError ? <ErrorState error={inbound.error} /> : (
           <>
@@ -95,7 +96,11 @@ function Verdict({ s, weekLabel, weekShort }: { s: SupplierDetail; weekLabel: st
       <p className="verdict__text">{s.verdict}</p>
       <dl className="verdict__facts">
         <div><dt>On time, all</dt><dd className="num">{fmtPct(s.onTimePct)}</dd><small>{fmtInt(s.onTime)} of {fmtInt(s.deliveries)}</small></div>
-        <div><dt>On time, {weekLabel}</dt><dd className="num">{fmtPct(s.weekOnTimePct)}</dd><small>{s.weekOnTime} of {s.weekDeliveries}</small></div>
+        <div className={s.weekJudged === false ? 'verdict__unjudged' : undefined}>
+          <dt>On time, {weekLabel}</dt>
+          <dd className="num">{fmtPct(s.weekOnTimePct)}</dd>
+          <small>{s.weekOnTime} of {s.weekDeliveries}{s.weekJudged === false && ', too few to judge'}</small>
+        </div>
         <div><dt>When late</dt><dd className="num">{s.avgDaysLate.toFixed(1)}</dd><small>days on average</small></div>
         <div><dt>Open orders</dt><dd className="num">{fmtInt(s.openOrders)}</dd><small>purchase orders</small></div>
         <div><dt>On the road</dt><dd className="num">{fmtInt(s.inbound)}</dd><small>{s.overdue} past due</small></div>

@@ -10,6 +10,7 @@ test.describe('Stores', () => {
     await expect(page.locator('.str-total')).toContainText('26.8% of 3,934 delivered')
     await expect(page.getByRole('heading', { name: 'It is not one store.' })).toBeVisible()
     await expect(page.locator('.str-name')).toHaveCount(2)
+    await expect(page.locator('.str-total__orders')).toContainText(/^By order, not by delivery: [\d,]+ store orders late or still open past their date$/)
   })
 
   test('the conclusion links to suppliers', async ({ page }) => {

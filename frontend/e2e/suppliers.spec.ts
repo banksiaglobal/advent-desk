@@ -14,7 +14,7 @@ test.describe('Suppliers', () => {
     await page.goto('/#/suppliers')
     await page.getByRole('link', { name: 'North Pole Confections', exact: true }).click()
     await expect(page).toHaveURL(/#\/suppliers\/SUP-0001$/)
-    await expect(page.locator('.verdict__text')).toHaveText('Naughty list this week.')
+    await expect(page.locator('.verdict__text')).toHaveText('Coal in the stocking in the last 7 days.')
     await expect(page.locator('.lollipops__item')).toHaveCount(4)
     await expect(page.locator('.lollipops__label')).toHaveText(['Nov 16', 'Nov 23', 'Nov 30', 'Dec 7'])
 
@@ -64,14 +64,14 @@ test.describe('Suppliers', () => {
     // The example list has an open issue about this supplier
     await expect(page.locator('.sup-verdict__open')).toContainText('Already open: an issue, North Pole Confections')
     await page.getByRole('button', { name: 'Log a late-delivery issue' }).click()
-    await expect(page.getByLabel('What went wrong')).toHaveValue('North Pole Confections: 1 of 20 deliveries on time, Dec 7–11')
+    await expect(page.getByLabel('What went wrong')).toHaveValue('North Pole Confections: 15 of 56 deliveries on time, in the last 7 days (Dec 5–11)')
     // A supplier on the warning list is a high-severity issue by default
     await expect(page.getByRole('radio', { name: 'High' })).toBeChecked()
     await page.getByRole('button', { name: 'Log to SCO' }).click()
     await expect(page.getByRole('status')).toContainText('Logged as ISS-1002')
     await page.getByRole('link', { name: 'Open issues →' }).click()
     await expect(page).toHaveURL(/#\/issues$/)
-    await expect(page.locator('.issue').first()).toContainText('North Pole Confections: 1 of 20 deliveries on time')
+    await expect(page.locator('.issue').first()).toContainText('North Pole Confections: 15 of 56 deliveries on time')
   })
 
   test('cancel closes the issue form without logging', async ({ page }) => {

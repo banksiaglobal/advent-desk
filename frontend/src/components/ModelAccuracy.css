@@ -236,3 +236,8 @@
     width: 40%;
   }
 }
+
+.acc__lines {
+  margin: 0;
+  font-size: 13px;
+}

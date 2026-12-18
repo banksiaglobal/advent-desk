@@ -49,6 +49,26 @@
   animation: spot-in 0.4s ease-out both;
 }
 
+/* The header stays above the dimmed screen of the first visit */
+.spot-on .header {
+  z-index: 95;
+}
+
+/* After the first visit: a quiet link next to the buttons */
+.today__tour-quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--ink-soft);
+}
+
+.today__tour-quiet:hover {
+  color: var(--peach);
+}
+
 .today__tour-box {
   position: relative;
 }
@@ -128,6 +148,11 @@
   margin-top: var(--s8);
 }
 
+/* The game waits below the list, with room for its garland */
+.today__columns + .rr {
+  margin-top: var(--s8);
+}
+
 @media (max-width: 960px) {
   .today__columns {
     grid-template-columns: 1fr;
@@ -143,7 +168,77 @@
   gap: var(--s2);
 }
 
+.huddle__line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--s3);
+}
+
+.huddle__line > .huddle__more {
+  grid-column: 1 / -1;
+}
+
+/* Done for today: still in its place, quieter */
+.huddle__line--done .huddle__item {
+  opacity: 0.5;
+}
+
+.huddle__line--done .huddle__title {
+  text-decoration: line-through;
+  text-decoration-color: rgba(244, 241, 255, 0.5);
+}
+
+.huddle__done-at {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mint);
+}
+
+.huddle__check {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 2px solid var(--line-strong);
+  border-radius: 8px;
+  background: transparent;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--paper-ink);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.huddle__check:hover:not(:disabled) {
+  border-color: var(--mint);
+}
+
+.huddle__check--on {
+  border-color: var(--mint);
+  background: var(--mint);
+}
+
+.huddle__check:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.huddle__calls {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--coral);
+}
+
+.huddle__calls:hover {
+  color: var(--peach);
+}
+
 .huddle__item {
+  min-width: 0;
   display: grid;
   grid-template-columns: 34px 1fr auto;
   align-items: center;
@@ -177,6 +272,9 @@
 .huddle__text {
   display: grid;
   gap: 2px;
+  /* Long words (a lot code) wrap instead of pushing the line past the card */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .huddle__title {
@@ -247,6 +345,32 @@
 
   .huddle__end {
     grid-column: 2;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  /* A long price wraps on a narrow phone, and never runs under the done box */
+  .huddle__end .impact-figure {
+    white-space: normal;
+  }
+
+  /* On a phone the done box sits in the top right corner of the card, so the words
+     and the price keep the whole width; only the title steps aside for it */
+  .huddle__line {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .huddle__check {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 26px;
+    height: 26px;
+  }
+
+  .huddle__title {
+    padding-right: 30px;
   }
 }
 

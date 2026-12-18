@@ -4,6 +4,7 @@
 // that sentence is shown as it is. Too few deliveries: no percentages, only why.
 
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useLateAccuracy } from '../api/hooks'
 import type { ModelAccuracy as Accuracy, ModelAccuracyBand, ModelAccuracyShare } from '../api/types'
 import { fmtDay, fmtInt, fmtMoment, fmtPct } from '../lib/format'
@@ -53,6 +54,12 @@ function Comparison({ a, sample, stale }: { a: Accuracy; sample: boolean; stale:
         {a.summary}
         {sample && <> <SampleBadge /></>}
       </p>
+      {/* The model is measured by its own line; the screens may use another one */}
+      {a.deskLikelyLatePct != null && a.deskLikelyLatePct !== a.likelyLatePct && (
+        <p className="acc__lines muted">
+          Measured at the line of the model, {a.likelyLatePct}%. The screens and the alerts call a truck likely late from {a.deskLikelyLatePct}%, as set in <Link to="/alerts">Alerts</Link>.
+        </p>
+      )}
 
       {a.enough && a.called && a.notCalled && a.overall ? (
         <>

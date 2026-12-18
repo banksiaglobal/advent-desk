@@ -158,9 +158,12 @@
 
 /* Four numbers: two rows of two below a wide screen */
 .stat-strip--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* Five on a wide screen; below it they behave as four, two by two */
+.stat-strip--4.stat-strip--5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 
 @media (max-width: 1180px) {
-  .stat-strip--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat-strip--4,
+  .stat-strip--4.stat-strip--5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 860px) {
@@ -171,7 +174,8 @@
 
 /* Four numbers stay two by two on a phone, a little smaller */
 @media (max-width: 860px) {
-  .stat-strip--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
+  .stat-strip--4,
+  .stat-strip--4.stat-strip--5 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
 }
 @media (max-width: 480px) {
   .stat-strip--4 .stat { padding: var(--s4); }

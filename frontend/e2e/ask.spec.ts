@@ -18,6 +18,8 @@ test.describe('Ask the desk', () => {
     await expect(answer.locator('.ask-answer__text')).toContainText('Call North Pole Confections first.')
     await expect(answer.locator('.ask-answer__by')).toContainText('Answered by the model claude-opus-5-5.')
     await expect(answer.locator('.ask-answer__by')).toContainText('From GET /today, GET /suppliers.')
+    // Every number of the model's answer was found in what the desk read: "checked", never "verified"
+    await expect(answer.locator('.ask-answer__figures')).toHaveText(/^✓ \d+ figures checked against the data of the desk$/)
 
     await answer.getByRole('link', { name: 'North Pole Confections →' }).click()
     await expect(page).toHaveURL(/#\/suppliers\/SUP-0001$/)

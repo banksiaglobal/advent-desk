@@ -26,7 +26,8 @@ export function StoresPage() {
           <span className="str-total__eyebrow">Late deliveries</span>
           <span className="str-total__value num">{fmtInt(data.totals.late)}</span>
           <span>{fmtPct(data.totals.latePct)} of {fmtInt(data.totals.delivered)} delivered</span>
-          <span className="str-total__orders">{fmtInt(data.totals.lateOrders)} store orders late or still open past their date</span>
+          {/* Another count than the share above: orders, not deliveries */}
+          <span className="str-total__orders">By order, not by delivery: {fmtInt(data.totals.lateOrders)} store orders late or still open past their date</span>
         </div>
         <Conclusion list={data} />
       </section>

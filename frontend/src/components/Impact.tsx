@@ -4,7 +4,7 @@
 // basket figure: it says what it protects instead, never a zero it does not mean.
 
 import { Link } from 'react-router-dom'
-import type { Impact } from '../api/types'
+import type { Impact, StockValue } from '../api/types'
 import { fmtDay, fmtInt, fmtMoney } from '../lib/format'
 import './Impact.css'
 
@@ -17,6 +17,35 @@ export function ImpactFigure({ impact }: { impact: Impact }) {
     </span>
   )
 }
+
+/**
+ * What goods cost to buy (`stock` of an impact or of the LOT coupon): the parts
+ * behind the value, the largest first. A figure of its own, never basket revenue.
+ */
+export function StockTable({ stock, className = 'impact__table' }: { stock: StockValue; className?: string }) {
+  if (stock.parts.length === 0) return null
+  return (
+    <table className={className}>
+      <caption>Stock at purchase price: {stock.display}</caption>
+      <thead>
+        <tr><th>Part</th><th className="num">Units</th><th className="num">A unit</th><th className="num">Value</th></tr>
+      </thead>
+      <tbody>
+        {stock.parts.map((p) => (
+          <tr key={p.item}>
+            <td><Link to={`/lots?item=${encodeURIComponent(p.item)}`}>{p.itemName}</Link></td>
+            <td className="num">{fmtInt(p.units)}</td>
+            <td className="num">{p.unitCost == null ? 'no price' : unitCost(p.unitCost, stock.currency)}</td>
+            <td className="num"><strong>{p.value == null ? '–' : fmtMoney(p.value, stock.currency)}</strong></td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+const unitCost = (n: number, currency: string) =>
+  new Intl.NumberFormat('en-US', { style: 'currency', currency, minimumFractionDigits: 2 }).format(n)
 
 /** What the figure means and how it is counted, with the baskets, parts and trucks behind it */
 export function ImpactExplain({ impact }: { impact: Impact }) {
@@ -77,6 +106,8 @@ export function ImpactExplain({ impact }: { impact: Impact }) {
           </tbody>
         </table>
       )}
+
+      {impact.stock && <StockTable stock={impact.stock} />}
 
       {trucks.length > 0 && (
         <table className="impact__table">

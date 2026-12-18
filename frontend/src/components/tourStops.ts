@@ -145,7 +145,7 @@ export function buildStops(d: TourData): Stop[] {
     text: !supplier
       ? 'Every supplier with its share of deliveries on time. The lowest one gets the first call.'
       : supplier.weekDeliveries > 0
-        ? `${supplier.name} delivered ${fmtInt(supplier.weekOnTime)} of ${fmtInt(supplier.weekDeliveries)} on time ${week?.name ?? 'this week'}. That is the first call of the morning.`
+        ? `${supplier.name} delivered ${fmtInt(supplier.weekOnTime)} of ${fmtInt(supplier.weekDeliveries)} on time${week ? ` ${week.name}` : ''}. That is the first call of the morning.`
         : `${supplier.name} is on time with ${fmtPct(supplier.onTimePct)} of its deliveries. That is the first call of the morning.`,
     behind: supplierKpi
       ? `SCO Business KPI ${supplierKpi}, on a cube over the SCO data model`

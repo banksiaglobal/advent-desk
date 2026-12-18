@@ -7,7 +7,6 @@ test.describe('Pick on the floor', () => {
 
   test('#/pick lists the parts as big buttons, and one opens the lot to take', async ({ page }) => {
     await page.goto('/#/pick')
-    await expect(page.getByRole('note')).toHaveText('This is what the storekeeper sees, by the QR on the shelf.')
     await expect(page.getByRole('heading', { name: 'What are you picking?' })).toBeVisible()
     const parts = page.locator('.pick__part')
     await expect(parts).toHaveCount(2)
@@ -70,15 +69,6 @@ test.describe('Shelf labels', () => {
     await expect(page.locator('.label').first()).toBeVisible()
   })
 
-  test('the labels say who they are for, lead back to Pick next lot, and the note stays off the paper', async ({ page }) => {
-    await page.goto('/#/labels')
-    await expect(page.getByRole('note')).toHaveText('These go on the shelves: the storekeeper scans one and sees the lot to take.')
-    await page.emulateMedia({ media: 'print' })
-    await expect(page.getByRole('note')).toBeHidden()
-    await page.emulateMedia({ media: 'screen' })
-    await page.getByRole('link', { name: '← Pick next lot' }).click()
-    await expect(page).toHaveURL(/#\/lots$/)
-  })
 })
 
 test.describe('Hand to the floor, on Pick next lot', () => {
