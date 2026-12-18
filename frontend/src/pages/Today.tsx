@@ -79,7 +79,7 @@ function TourButton() {
 
   if (quiet && !spot) {
     return (
-      <Link to="/tour" className="today__tour-quiet" title="Monday, 7:45: the morning of the desk on its real screens. It plays by itself and only reads.">
+      <Link to="/tour" className="btn today__tour-quiet" title="Monday, 7:45: the morning of the desk on its real screens. It plays by itself and only reads.">
         <span aria-hidden>▶</span> See how it works <span className="today__tour-time">90 s</span>
       </Link>
     )
