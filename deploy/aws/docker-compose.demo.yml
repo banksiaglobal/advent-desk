@@ -8,6 +8,8 @@
 # - the Web Gateway and the IRIS superserver answer on the server itself only
 #   (localhost:52773 and localhost:1972), which is where an administrator reaches
 #   them through an AWS Systems Manager port forward
+# - the alerts by e-mail go to a mailbox of the demo itself, which the proxy shows
+#   at /mailbox/ to the account of the demo, read only
 
 services:
   sco:
@@ -27,3 +29,21 @@ services:
     volumes:
       - ./deploy/aws/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     restart: unless-stopped
+
+  # The mailbox of docker-compose.yml (profile mail, which the .env of the server
+  # switches on). It serves its pages under /mailbox/, where the proxy passes them
+  # on, and keeps the messages in a volume: a deploy or a restart loses none. Its
+  # own port answers on the server itself only, as on a laptop. It has nothing to
+  # ask GitHub (the version check), and its button "Delete all" is hidden: the
+  # proxy would refuse it anyway.
+  mailpit:
+    environment:
+      MP_WEBROOT: mailbox
+      MP_DATABASE: /data/mailpit.db
+      MP_HIDE_DELETE_ALL_BUTTON: "true"
+      MP_DISABLE_VERSION_CHECK: "true"
+    volumes:
+      - mailbox:/data
+
+volumes:
+  mailbox:
