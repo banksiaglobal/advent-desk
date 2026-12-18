@@ -1,7 +1,9 @@
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useItems, useLots, useNextLot } from '../api/hooks'
 import type { LotList, NextLot } from '../api/types'
 import { Garland } from '../components/charts'
+import { pickUrl, Qr } from '../components/Qr'
 import { ErrorState, Loading, LotTag, PageHeader } from '../components/ui'
 import { fmtDay, fmtDayYear, fmtInt, plural } from '../lib/format'
 import './Lots.css'
@@ -33,8 +35,7 @@ export function LotsPage() {
     <div className="page">
       <PageHeader code="LOT" title="Pick next lot" sample={sample}>
         The lot to pack next is the one that expires first among lots that can still reach a store:
-        expired lots and lots too close to their date are skipped.{' '}
-        <Link to="/pick" className="back-link">On the floor: the phone screen and its shelf labels →</Link>
+        expired lots and lots too close to their date are skipped.
       </PageHeader>
 
       <div className="lots__picker">
@@ -96,6 +97,7 @@ function NextLotCard({ next }: { next: NextLot }) {
                 skipped.empty && `${skipped.empty} empty`,
               ].filter(Boolean).join(', ')}.`}
         </p>
+        <HandToFloor next={next} />
       </section>
     )
   }
@@ -117,7 +119,78 @@ function NextLotCard({ next }: { next: NextLot }) {
               skipped.empty && `${skipped.empty} empty`,
             ].filter(Boolean).join(', ')}.`}
       </p>
+      <HandToFloor next={next} />
     </section>
+  )
+}
+
+/**
+ * The decision, handed to the shelf: the QR of this part, which the storekeeper scans
+ * to see the lot to take on a phone, or the sheet of labels for every shelf. The floor
+ * screens open from here only: the storekeeper gets them by the QR, not by the menu.
+ */
+function HandToFloor({ next }: { next: NextLot }) {
+  const [open, setOpen] = useState(false)
+  const [qr, setQr] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const id = useId()
+
+  // The list closes on Escape and on a click anywhere else
+  useEffect(() => {
+    if (!open) return
+    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false)
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    document.addEventListener('pointerdown', away)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('pointerdown', away)
+      document.removeEventListener('keydown', esc)
+    }
+  }, [open])
+  // Another item: another QR
+  useEffect(() => setQr(false), [next.item])
+
+  return (
+    <div className="floor" ref={box}>
+      <button
+        type="button"
+        className="btn btn-primary floor__button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen((o) => !o)}
+      >
+        Hand to the floor <span aria-hidden>▾</span>
+      </button>
+      {open && (
+        <ul className="floor__menu" id={id}>
+          <li>
+            <button type="button" onClick={() => { setQr(true); setOpen(false) }}>
+              Show the QR of this part
+              <small>The storekeeper scans it and sees the lot to take</small>
+            </button>
+          </li>
+          <li>
+            <Link to="/labels">
+              Print the shelf labels
+              <small>One QR per part, to stick on the shelves</small>
+            </Link>
+          </li>
+        </ul>
+      )}
+      {qr && (
+        <section className="floor__qr" aria-label={`QR of ${next.itemName}`}>
+          <Qr text={pickUrl(next.item)} label={`QR code: the pick screen of ${next.itemName}`} size={148} />
+          <div className="floor__qr-text">
+            <strong>{next.itemName} <span className="mono">{next.item}</span></strong>
+            <span>
+              A phone that scans it opens {next.lot ? <>the lot to take, <span className="mono">{next.lot.lotCode}</span></> : 'this part: nothing to take today'}.
+            </span>
+            <Link to={`/pick/${encodeURIComponent(next.item)}`}>See it as the storekeeper does →</Link>
+            <button type="button" className="floor__close" onClick={() => setQr(false)}>Hide the QR</button>
+          </div>
+        </section>
+      )}
+    </div>
   )
 }
 

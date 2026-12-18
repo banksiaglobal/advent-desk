@@ -95,6 +95,101 @@
   color: var(--paper-ink-soft);
 }
 
+/* Hand to the floor: the decision goes to the shelf, as a QR or as labels */
+.floor {
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: var(--s4);
+  margin-top: var(--s2);
+}
+
+.floor__menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  display: grid;
+  min-width: 300px;
+  margin: 0;
+  padding: var(--s2);
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--night-700);
+  box-shadow: var(--shadow-card);
+}
+
+.floor__menu a,
+.floor__menu button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: var(--s2) var(--s3);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.floor__menu a:hover,
+.floor__menu button:hover,
+.floor__menu a:focus-visible,
+.floor__menu button:focus-visible {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.floor__menu small {
+  font-weight: 400;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+
+.floor__qr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s5);
+}
+
+.floor__qr .qr {
+  border-radius: var(--radius-s);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+
+.floor__qr-text {
+  display: grid;
+  gap: var(--s2);
+  max-width: 320px;
+  color: var(--paper-ink-soft);
+}
+
+.floor__qr-text strong {
+  color: var(--paper-ink);
+}
+
+.floor__qr-text a {
+  font-weight: 600;
+  color: var(--coral-deep);
+}
+
+.floor__close {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  color: var(--paper-ink-soft);
+  cursor: pointer;
+}
+
 .next-lot--none {
   border-top-color: var(--red);
 }

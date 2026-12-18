@@ -3,6 +3,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
+import { API_BASE } from '../api/client'
 import { useEventsLink } from '../api/events'
 import { EventsLinkBadge } from './LiveEvents'
 import './PagesMenu.css'
@@ -116,6 +117,7 @@ export function PagesMenu() {
               </section>
             ))}
           </div>
+          <AiAssistant />
           {events !== 'off' && (
             <div className="pages__foot">
               <span>Events reach this screen</span>
@@ -125,5 +127,42 @@ export function PagesMenu() {
         </nav>
       )}
     </div>
+  )
+}
+
+/**
+ * Connect an AI assistant: the MCP address of this desk (POST /mcp) to copy, and the
+ * line for Claude Code. The account is the one of the desk; its password is not shown,
+ * the person puts their own in.
+ */
+function AiAssistant() {
+  const url = `${location.origin}${API_BASE}/mcp`
+  const [copied, setCopied] = useState<'url' | 'cmd' | null>(null)
+  const cmd = `claude mcp add --transport http advent-desk ${url} \\\n  --header "Authorization: Basic $(printf 'user:password' | base64)"`
+  const copy = async (what: 'url' | 'cmd', text: string) => {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(what)
+      setTimeout(() => setCopied(null), 1500)
+    } catch {
+      // No clipboard (an old browser, or no permission): the text is there to select
+    }
+  }
+  return (
+    <section className="pages__ai" aria-label="Connect an AI assistant">
+      <h2 className="pages__title">Connect an AI assistant</h2>
+      <p className="pages__ai-note">
+        Claude, an IDE or an agent of your own reads what Sam reads over MCP, with the same account as the desk.
+      </p>
+      <div className="pages__ai-row">
+        <code className="pages__ai-url">{url}</code>
+        <button type="button" className="btn btn-small" onClick={() => copy('url', url)}>{copied === 'url' ? 'Copied' : 'Copy'}</button>
+      </div>
+      <details className="pages__ai-more">
+        <summary>For Claude Code</summary>
+        <pre className="pages__ai-cmd">{cmd}</pre>
+        <button type="button" className="btn btn-small" onClick={() => copy('cmd', cmd)}>{copied === 'cmd' ? 'Copied' : 'Copy the command'}</button>
+      </details>
+    </section>
   )
 }

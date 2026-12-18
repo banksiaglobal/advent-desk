@@ -324,6 +324,31 @@
   border-bottom: 0;
 }
 
+/* The stock behind the figure: narrow, so the name wraps and the price of a unit stays out */
+.coupon-how__stock {
+  margin-top: var(--s3);
+  font-size: 12.5px;
+}
+
+.coupon-how__stock th {
+  color: var(--ink-mute);
+}
+
+.coupon-how__stock th.num {
+  text-align: right;
+}
+
+.coupon-how__stock td:first-child {
+  text-align: left;
+  white-space: normal;
+  padding-left: 0;
+}
+
+.coupon-how__stock th:nth-child(3),
+.coupon-how__stock td:nth-child(3) {
+  display: none;
+}
+
 .coupon-how__note {
   font-size: 12.5px;
   color: var(--ink-mute);

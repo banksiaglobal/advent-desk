@@ -100,6 +100,7 @@ function Thresholds({ thresholds: t }: { thresholds: AlertSettings['thresholds']
         <label>
           <span>A truck on the road is likely late from</span>
           <span className="thresholds__input"><input type="number" min={1} max={100} required value={late} onChange={(e) => setLate(e.target.value)} />% chance</span>
+          <small className="thresholds__also">The same line marks a truck likely late on every screen of the desk, not only in the alerts.</small>
         </label>
         <label>
           <span>The air at the dock is damp above</span>
@@ -114,7 +115,8 @@ function Thresholds({ thresholds: t }: { thresholds: AlertSettings['thresholds']
           </button>
           {save.isSuccess && (
             <span className="thresholds__done" role="status">
-              Saved.{save.data.data.raised != null && <> The rules looked again: {save.data.data.raised === 0 ? 'no new alert' : `${save.data.data.raised} new ${save.data.data.raised === 1 ? 'alert' : 'alerts'}`}.</>}
+              Saved.{save.data.data.raised != null && <> The rules looked again: {save.data.data.raised === 0 ? 'no new alert' : `${save.data.data.raised} new ${save.data.data.raised === 1 ? 'alert' : 'alerts'}`}
+                {(save.data.data.noLongerTrue ?? 0) > 0 && <>, {save.data.data.noLongerTrue} no longer true</>}.</>}
             </span>
           )}
           {save.isError && <span className="thresholds__error" role="alert">{(save.error as Error).message}</span>}

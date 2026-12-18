@@ -29,12 +29,12 @@ test.describe('How it is counted', () => {
     await info.click()
     await expect(info).toHaveAttribute('aria-expanded', 'true')
     const how = page.getByRole('region', { name: 'How “Suppliers on time” is counted' })
-    await expect(how).toContainText('Delivered supply shipments that arrived on the committed day or earlier')
-    await expect(how.locator('.coupon-how__part').first()).toHaveText('994 arrived on the committed day or earlier')
-    await expect(how.locator('.coupon-how__part').nth(1)).toHaveText('1,667 delivered supply shipments')
-    await expect(how.locator('.coupon-how__pct')).toHaveText('= 59.6%')
-    await expect(how).toContainText('From SCO Business KPI SupplierOnTimeDelivery (cube AdventDeskDeliveries).')
-    await expect(how).toContainText('For Dec 11, Nov 20 to Dec 11.')
+    await expect(how).toContainText('Supply shipments delivered in the last 7 days (Dec 5–11) that arrived on the committed day or earlier')
+    await expect(how.locator('.coupon-how__part').first()).toHaveText('112 arrived on the committed day or earlier')
+    await expect(how.locator('.coupon-how__part').nth(1)).toHaveText('324 supply shipments delivered in the last 7 days')
+    await expect(how.locator('.coupon-how__pct')).toHaveText('= 34.6%')
+    await expect(how).toContainText('From SCO Business KPI SupplierOnTimeLast7Days (cube AdventDeskDeliveries, level Window).')
+    await expect(how).toContainText('For Dec 11, Dec 5 to Dec 11.')
 
     // Escape closes it and gives the focus back; the coupon still leads to its screen
     await page.keyboard.press('Escape')

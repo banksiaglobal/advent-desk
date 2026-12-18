@@ -2,7 +2,7 @@ import { useHumidityHistory } from '../api/hooks'
 import type { HumidityHistory } from '../api/types'
 import { Forecast } from '../components/Forecast'
 import { ErrorState, Loading, PageHeader } from '../components/ui'
-import { fmtInt, fmtPct, parseDay, plural } from '../lib/format'
+import { fmtInt, fmtPct, parseDay, plural, fmtDay } from '../lib/format'
 import './Humidity.css'
 
 type Day = HumidityHistory['days'][number]
@@ -28,6 +28,11 @@ export function HumidityPage() {
       <Forecast />
 
       <h2 className="hum-past">How damp it has been</h2>
+      {data.days.length > 0 && (
+        <p className="hum-past__period muted">
+          The history of the own dataset: {data.rangeLabel}, {plural(data.days.length, 'day')} up to {fmtDay(data.to)}.
+        </p>
+      )}
 
       {data.days.length === 0 ? (
         <section className="panel">

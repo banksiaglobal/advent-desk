@@ -39,8 +39,8 @@ export function SuppliersPage() {
     <div className="page">
       <PageHeader code="SUP" title="Suppliers" sample={sample}>
         On time means delivered on the committed day or earlier.
-        {kpi && <> Below {kpi.watchingThreshold ?? 75}% is worth watching, below {kpi.warningThreshold ?? 50}% is a problem (thresholds of the SCO Business KPI <span className="mono">{kpi.name}</span>).</>}
-        {data.orderKpi && totals.ordersOnTimePct != null && <> An order is on time when every shipment that carried it was (SCO Business KPI <span className="mono">{data.orderKpi.name}</span>{data.orderKpi.source === 'sql' && ', counted by SQL while SCO has no answer'}).</>}
+        {kpi && <> Below {kpi.watchingThreshold ?? 75}% is worth watching, below {kpi.warningThreshold ?? 50}% is a problem, by the thresholds of SCO.</>}
+        {data.orderKpi && totals.ordersOnTimePct != null && <> An order is on time when every shipment that carried it was{data.orderKpi.source === 'sql' && ', counted by SQL while SCO has no answer'}.</>}
       </PageHeader>
 
       <section className={`stat-strip${totals.ordersOnTimePct != null ? ' stat-strip--4' : ''}`}>
@@ -77,7 +77,7 @@ export function SuppliersPage() {
       <section className="panel sup-inbound">
         <div className="section-title">
           <h2>On the road</h2>
-          <span className="hint">Soonest arrival first · <Link to="/requests">Questions to suppliers →</Link></span>
+          <span className="hint">By the day they were promised for, soonest first · <Link to="/requests">Questions to suppliers →</Link></span>
         </div>
         {inbound.isPending ? <Loading /> : inbound.isError ? <ErrorState error={inbound.error} /> : (
           <>
@@ -140,9 +140,10 @@ function SupplierTable({ list }: { list: SupplierList }) {
               <span className="muted">{s.ordersOnTime ?? 0} of {s.orders ?? 0}</span>
             </span>
           )}
-          <span className="sup-table__week">
-            <span className={`num mono sup-table__week-pct sup-table__week-pct--${onTimeStatus(s.weekOnTimePct, list.kpi)}`}>{fmtPct(s.weekOnTimePct)}</span>
-            <span className="muted">{s.weekOnTime} of {s.weekDeliveries}</span>
+          {/* Too few deliveries in the reported days: the share says nothing, so it is not coloured */}
+          <span className={`sup-table__week${s.weekJudged === false ? ' sup-table__week--unjudged' : ''}`}>
+            <span className={`num mono sup-table__week-pct sup-table__week-pct--${s.weekJudged === false ? 'unjudged' : onTimeStatus(s.weekOnTimePct, list.kpi)}`}>{fmtPct(s.weekOnTimePct)}</span>
+            <span className="muted">{s.weekOnTime} of {s.weekDeliveries}{s.weekJudged === false && ', too few to judge'}</span>
           </span>
           <span className="right num">{s.avgDaysLate.toFixed(1)} d</span>
           <span className="right num">{fmtInt(s.openOrders)}</span>

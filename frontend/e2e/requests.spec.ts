@@ -6,13 +6,17 @@ test('the questions say what came of them, and a demo gives the link of the supp
   await page.goto('/#/requests')
   await expect(page.getByRole('heading', { name: 'Questions to suppliers' })).toBeVisible()
   const cards = page.locator('.req-card')
-  await expect(cards).toHaveCount(2)
+  await expect(cards).toHaveCount(3)
+  // Silent, and no basket waits for the truck: no call needed
+  await expect(cards.nth(0).locator('.req-card__status')).toHaveText('No call needed')
+  await expect(cards.nth(0).getByRole('link', { name: 'Call sheet →' })).toHaveCount(0)
+  await expect(page.locator('.stat', { hasText: 'No call needed' })).toContainText('1')
   // Silent: the warehouse manager calls
-  await expect(cards.nth(0)).toContainText('did not answer')
-  await expect(cards.nth(0).getByRole('link', { name: 'Call sheet →' })).toBeVisible()
+  await expect(cards.nth(1)).toContainText('did not answer')
+  await expect(cards.nth(1).getByRole('link', { name: 'Call sheet →' })).toBeVisible()
   // Answered with a day: the price by the desk and by SCO
-  await expect(cards.nth(1)).toContainText('Another day')
-  await expect(cards.nth(1)).toContainText('SCO scenario analysis (ISS-1013): No baskets lost')
+  await expect(cards.nth(2)).toContainText('Another day')
+  await expect(cards.nth(2)).toContainText('SCO scenario analysis (ISS-1013): No baskets lost')
 
   await expect(page.getByRole('region', { name: 'Who keeps their word' }).locator('li').first()).toContainText('Harvest Hollow Nut Co.')
 

@@ -9,7 +9,7 @@ import { Link } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { useAsk, useAskExamples } from '../api/hooks'
 import type { AskAnswer, AskRefused } from '../api/types'
-import { fmtMoment } from '../lib/format'
+import { fmtMoment, plural } from '../lib/format'
 import { usePreviewDay } from '../lib/preview'
 import { screenPath } from '../lib/routes'
 import { SampleBadge } from './ui'
@@ -268,6 +268,14 @@ function Answer({ answer: a, sample }: { answer: AskAnswer; sample: boolean }) {
             <Link key={i} to={screenPath(l.target, l.params)} className="ask-answer__link">{l.label} →</Link>
           ))}
         </div>
+      )}
+      {/* The numbers of a model's answer were looked up in what the desk read: the
+          figures, not the sentence around them, so it says "checked", never "verified" */}
+      {a.figures && a.figures.checked > 0 && (
+        <p className="ask-answer__figures" title="Every number in the answer was found in the data the desk read for this question">
+          <span aria-hidden>✓</span> {plural(a.figures.checked, 'figure')} checked against the data of the desk
+          {a.figures.corrected && <span className="ask-answer__corrected">, corrected once</span>}
+        </p>
       )}
       <p className="ask-answer__by">
         {a.mode === 'model' ? <>Answered by the model {a.model && <span className="mono">{a.model}</span>}.</> : a.reason ? REASON[a.reason] : 'The rules of the desk answered.'}

@@ -4,6 +4,7 @@ import type { Coupon as CouponData } from '../api/types'
 import { fmtDay, fmtInt, fmtPct } from '../lib/format'
 import { screenPath } from '../lib/routes'
 import { SampleBadge } from './ui'
+import { StockTable } from './Impact'
 import './Coupon.css'
 
 /** Bars of a barcode, derived from the code so every coupon has its own */
@@ -104,7 +105,7 @@ export function Coupon({ coupon, sample }: { coupon: CouponData; sample?: boolea
 
   return (
     <div className={`coupon-wrap${open ? ' coupon-wrap--open' : ''}`} ref={box}>
-      <Link to={screenPath(coupon.target)} className={`coupon coupon--${coupon.status}`}>
+      <Link to={screenPath(coupon.target, coupon.params)} className={`coupon coupon--${coupon.status}`}>
         <span className="coupon__stub">
           <Barcode code={coupon.code} />
           <span className="coupon__code mono">{coupon.code}</span>
@@ -135,6 +136,8 @@ export function Coupon({ coupon, sample }: { coupon: CouponData; sample?: boolea
           </button>
           <section ref={panel} id={panelId} className={`coupon-how ${place.split(' ').map((p) => `coupon-how--${p}`).join(' ')}`} hidden={!open} aria-label={`How “${coupon.label}” is counted`}>
             <HowCounted how={coupon.how} unit={coupon.unit} />
+            {/* LOT: what the units that can no longer ship cost to buy, part by part */}
+            {coupon.stock && <StockTable stock={coupon.stock} className="coupon-how__terms coupon-how__stock" />}
           </section>
         </>
       )}

@@ -1,6 +1,7 @@
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useBasket, useBaskets } from '../api/hooks'
 import type { BasketDetail, BasketList, Status } from '../api/types'
+import { BasketOrders, DeskOrders, OrderNow } from '../components/BasketOrder'
 import { ErrorState, Loading, PageHeader, Stat, StatusDot } from '../components/ui'
 import { fmtDay, fmtInt, plural } from '../lib/format'
 import '../components/Inbound.css'
@@ -27,6 +28,9 @@ function BasketTag({ status }: { status: BasketStatus }) {
 function holdsBack(b: BasketList['baskets'][number]) {
   if (b.status === 'covered' || !b.limitingItemName) return 'Every part is on the shelf.'
   const shared = b.limitingItemShared ? ', which other baskets need too' : ''
+  if (b.status === 'short' && (b.limitingItemOnOrder ?? 0) > 0) {
+    return `Not enough ${b.limitingItemName} even with every truck; ${fmtInt(b.limitingItemOnOrder ?? 0)} on order.`
+  }
   return b.status === 'short'
     ? `Not enough ${b.limitingItemName} even with every truck${shared}.`
     : `Needs the trucks with ${b.limitingItemName}${shared}.`
@@ -87,7 +91,12 @@ export function BasketsPage() {
       </PageHeader>
 
       <section className="stat-strip">
-        <Stat status={STATUS_OF.short} label={STATUS_LABEL.short} value={fmtInt(summary.short)} sub="short even if every truck arrives" />
+        <Stat
+          status={STATUS_OF.short}
+          label={STATUS_LABEL.short}
+          value={fmtInt(summary.short)}
+          sub={summary.onOrder ? `short even if every truck arrives; ${fmtInt(summary.onOrder)} with the part on order` : 'short even if every truck arrives'}
+        />
         <Stat status={STATUS_OF.trucks} label={STATUS_LABEL.trucks} value={fmtInt(summary.dependOnTrucks)} sub="can be built only if the trucks arrive" />
         <Stat status={STATUS_OF.covered} label={STATUS_LABEL.covered} value={fmtInt(summary.covered)} sub="covered by the shelf alone" />
       </section>
@@ -108,6 +117,8 @@ export function BasketsPage() {
         </div>
         <BasketTable list={data} />
       </section>
+
+      <DeskOrders />
     </div>
   )
 }
@@ -179,6 +190,7 @@ export function BasketPage() {
             <div><dt>With the trucks</dt><dd className="num">{fmtInt(b.withTrucks)}</dd><small>if every truck arrives</small></div>
             <div><dt>Short</dt><dd className="num">{fmtInt(b.short)}</dd><small>even then</small></div>
           </dl>
+          <OrderNow key={b.id} basket={b} />
         </section>
 
         <section className="panel">
@@ -189,6 +201,8 @@ export function BasketPage() {
           <PartTable parts={b.parts} />
         </section>
       </div>
+
+      <BasketOrders basket={b} />
 
       {b.limitingItemName && (
         <section className="panel bsk-trucks">
@@ -204,7 +218,9 @@ export function BasketPage() {
 }
 
 function PartTable({ parts }: { parts: BasketDetail['parts'] }) {
-  const cols = { ['--cols' as string]: '2fr 0.5fr 0.8fr 0.8fr 0.8fr 1.1fr' }
+  // A column for the units on open orders of the desk, only when there are some
+  const ordered = parts.some((p) => (p.onOrder ?? 0) > 0)
+  const cols = { ['--cols' as string]: `2fr 0.5fr 0.8fr 0.8fr 0.8fr${ordered ? ' 0.8fr' : ''} 1.1fr` }
   return (
     <div className="grid-table bsk-parts">
       <div className="grid-table__row grid-table__row--head" style={cols}>
@@ -213,6 +229,7 @@ function PartTable({ parts }: { parts: BasketDetail['parts'] }) {
         <span className="right">Needed</span>
         <span className="right">Shelf</span>
         <span className="right">Road</span>
+        {ordered && <span className="right">On order</span>}
         <span />
       </div>
       {parts.map((p) => (
@@ -222,6 +239,7 @@ function PartTable({ parts }: { parts: BasketDetail['parts'] }) {
           <span className="right num">{fmtInt(p.needed)}</span>
           <span className="right num">{fmtInt(p.onShelf)}</span>
           <span className="right num">{fmtInt(p.onRoad)}</span>
+          {ordered && <span className={`right num ${p.onOrder ? '' : 'muted'}`}>{p.onOrder ? fmtInt(p.onOrder) : '–'}</span>}
           <span className="right"><BasketTag status={p.status} /></span>
         </div>
       ))}

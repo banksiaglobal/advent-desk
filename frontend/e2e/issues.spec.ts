@@ -7,7 +7,7 @@ test.describe('Issues', () => {
 
   const TITLES = [
     'Dock door 3 sticks – call maintenance',
-    'North Pole Confections: 1 of 20 deliveries on time, Dec 7–11',
+    'North Pole Confections: 1 of 20 deliveries on time, Dec 7–13',
     'Chocolate Covered Pretzels (8 oz): lot expired Nov 21, 230 units still on the shelf',
   ]
 

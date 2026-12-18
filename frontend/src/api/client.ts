@@ -22,10 +22,10 @@ import { contractExample } from './contract'
 import type { Meta } from './types'
 import { PREVIEW_LOCKED, daysBetween, getPreviewDay } from '../lib/preview'
 
-const API_BASE = '/api/advent-desk/v1'
+export const API_BASE = '/api/advent-desk/v1'
 export const API_MODE: 'live' | 'mock' = import.meta.env.VITE_API_MODE === 'mock' ? 'mock' : 'live'
 
-export type HttpMethod = 'GET' | 'POST' | 'PUT'
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE'
 
 /** An answer and whether it is a sample from the contract rather than real data */
 export interface Loaded<T> {

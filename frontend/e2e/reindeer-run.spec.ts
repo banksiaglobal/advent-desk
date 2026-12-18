@@ -7,7 +7,7 @@ test.describe('Reindeer Run on Today', () => {
     await page.reload()
   })
 
-  test('sits above the coupons, waits for a start and shows empty scores', async ({ page }) => {
+  test('sits below the to-do list, waits for a start and shows empty scores', async ({ page }) => {
     const game = page.getByRole('application', { name: /Help Dasher deliver the gifts/ })
     await expect(game).toBeVisible()
     await expect(game).toHaveAttribute('data-state', 'idle')
@@ -18,8 +18,8 @@ test.describe('Reindeer Run on Today', () => {
     await expect(page.locator('.santa__deer')).toBeVisible()
 
     const gameBox = await game.boundingBox()
-    const couponBox = await page.locator('a.coupon').first().boundingBox()
-    expect(gameBox!.y + gameBox!.height).toBeLessThan(couponBox!.y)
+    const listBox = await page.locator('.today__columns').boundingBox()
+    expect(gameBox!.y).toBeGreaterThan(listBox!.y + listBox!.height)
   })
 
   test('a garland hangs along the top of the game, as wide as the game', async ({ page }) => {

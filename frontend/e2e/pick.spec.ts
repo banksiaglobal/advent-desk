@@ -69,9 +69,34 @@ test.describe('Shelf labels', () => {
     await expect(page.locator('.label').first()).toBeVisible()
   })
 
-  test('Lots leads to the floor screens', async ({ page }) => {
-    await page.goto('/#/lots')
-    await page.getByRole('link', { name: /On the floor/ }).click()
-    await expect(page).toHaveURL(/#\/pick$/)
+})
+
+test.describe('Hand to the floor, on Pick next lot', () => {
+  test('the QR of the part: what the storekeeper scans, and the screen it opens', async ({ page }) => {
+    await page.goto('/#/lots?item=PART003')
+    await expect(page.getByRole('link', { name: /On the floor/ })).toHaveCount(0)
+    const hand = page.getByRole('button', { name: 'Hand to the floor' })
+    await hand.click()
+    await expect(hand).toHaveAttribute('aria-expanded', 'true')
+    await page.getByRole('button', { name: /Show the QR of this part/ }).click()
+    await expect(hand).toHaveAttribute('aria-expanded', 'false')
+    const qr = page.getByRole('region', { name: 'QR of Butter Sugar Cookies (12 ct)' })
+    await expect(qr.getByRole('img', { name: 'QR code: the pick screen of Butter Sugar Cookies (12 ct)' })).toBeVisible()
+    await expect(qr).toContainText('the lot to take, LOT-003-006')
+    await qr.getByRole('link', { name: 'See it as the storekeeper does →' }).click()
+    await expect(page).toHaveURL(/#\/pick\/PART003$/)
+    await expect(page.locator('.pick-lot__code')).toHaveText('LOT-003-006')
+  })
+
+  test('the shelf labels, and the list closes on Escape', async ({ page }) => {
+    await page.goto('/#/lots?item=PART003')
+    const hand = page.getByRole('button', { name: 'Hand to the floor' })
+    await hand.click()
+    await page.keyboard.press('Escape')
+    await expect(hand).toHaveAttribute('aria-expanded', 'false')
+    await hand.click()
+    await page.getByRole('link', { name: /Print the shelf labels/ }).click()
+    await expect(page).toHaveURL(/#\/labels$/)
+    await expect(page.locator('.label svg')).toHaveCount(2)
   })
 })

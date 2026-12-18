@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useIssues } from '../api/hooks'
 import type { Issue } from '../api/types'
 import { IssueCard, IssueForm } from '../components/Issues'
@@ -34,19 +34,56 @@ function watchWidth(change: () => void) {
 }
 
 /**
+ * The open issues of expired lots are many and alike, one per lot: with two or more
+ * they stand as one card, folded, where the first of them would stand.
+ */
+type Entry = { issue: Issue } | { expired: Issue[] }
+
+function withExpiredFolded(issues: Issue[]): Entry[] {
+  const expired = issues.filter((i) => i.source === 'expiry' && i.status === 'open')
+  if (expired.length < 2) return issues.map((issue) => ({ issue }))
+  const entries: Entry[] = []
+  for (const issue of issues) {
+    if (issue === expired[0]) entries.push({ expired })
+    else if (!expired.includes(issue)) entries.push({ issue })
+  }
+  return entries
+}
+
+function ExpiredGroup({ issues, focus }: { issues: Issue[]; focus: string | null }) {
+  const count = issues.length
+  return (
+    <details className="panel iss-expired" open={issues.some((i) => i.id === focus)}>
+      <summary>
+        <span className="iss-expired__title">{count} expired lots still on the shelves</span>
+        <span className="iss-expired__hint">One issue per lot, raised by the expiry rule. Open to see them, or write them off at once.</span>
+      </summary>
+      <p className="iss-expired__go"><Link to="/writeoff">Write-off list →</Link></p>
+      <div className="iss-expired__list">
+        {issues.map((issue) => <IssueCard key={issue.id} issue={issue} marked={issue.id === focus} />)}
+      </div>
+    </details>
+  )
+}
+
+/**
  * The cards in two columns that grow each on its own, so opening the past cases of
  * one card moves nothing in the other. The first card goes left, the second right,
  * and so on: the most urgent stay at the top. A narrow screen has one column.
  */
 function IssueColumns({ issues, focus }: { issues: Issue[]; focus: string | null }) {
   const two = useSyncExternalStore(watchWidth, wide)
-  const card = (issue: Issue) => <IssueCard key={issue.id} issue={issue} marked={issue.id === focus} />
-  if (!two) return <div className="iss-list">{issues.map(card)}</div>
+  const entries = withExpiredFolded(issues)
+  const card = (e: Entry) =>
+    'issue' in e
+      ? <IssueCard key={e.issue.id} issue={e.issue} marked={e.issue.id === focus} />
+      : <ExpiredGroup key="expired" issues={e.expired} focus={focus} />
+  if (!two) return <div className="iss-list">{entries.map(card)}</div>
   return (
     <div className="iss-list iss-list--two">
       {[0, 1].map((side) => (
         <div key={side} className="iss-list__column">
-          {issues.filter((_, i) => i % 2 === side).map(card)}
+          {entries.filter((_, i) => i % 2 === side).map(card)}
         </div>
       ))}
     </div>

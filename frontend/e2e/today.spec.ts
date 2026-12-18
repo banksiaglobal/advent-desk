@@ -26,9 +26,9 @@ test.describe('Today', () => {
     const coupons = page.locator('a.coupon')
     await expect(coupons).toHaveCount(7)
     await expect(coupons.locator('.coupon__code')).toHaveText(['BSK', 'SUP', 'LOT', 'EXP', 'HUM', 'STR', 'ISS'])
-    await expect(coupon(page, 'SUP').locator('.coupon__value')).toHaveText('59.6%')
-    await expect(coupon(page, 'LOT').locator('.coupon__value')).toHaveText('51 / 120')
-    await expect(coupon(page, 'BSK').locator('.coupon__value')).toHaveText('6 / 8')
+    await expect(coupon(page, 'SUP').locator('.coupon__value')).toHaveText('34.6%')
+    await expect(coupon(page, 'LOT').locator('.coupon__value')).toHaveText('51 / 119')
+    await expect(coupon(page, 'BSK').locator('.coupon__value')).toHaveText('2 / 8')
     await expect(coupon(page, 'STR').locator('.coupon__value')).toHaveText('1,054')
   })
 
@@ -51,7 +51,8 @@ test.describe('Today', () => {
   for (const [code, hash] of [
     ['SUP', '#/suppliers'],
     ['EXP', '#/writeoff'],
-    ['LOT', '#/lots'],
+    // The coupon of lots too close to ship opens the part its figure is about
+    ['LOT', '#/lots\\?item=PART003'],
     ['STR', '#/stores'],
     ['HUM', '#/humidity'],
     ['ISS', '#/issues'],
@@ -93,9 +94,36 @@ test.describe('Today', () => {
     await expect(page.getByRole('button', { name: 'Ask the desk' })).toBeVisible()
   })
 
-  test('On the floor, next to the PDF, opens the pick screen', async ({ page }) => {
-    await page.getByRole('link', { name: 'On the floor →' }).click()
-    await expect(page).toHaveURL(/#\/pick$/)
+  test('On the floor is not on Today: it is in the menu, with the warehouse', async ({ page }) => {
+    await expect(page.getByRole('link', { name: /On the floor/ })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Menu' }).click()
+    const menu = page.getByRole('navigation', { name: 'All pages' })
+    await expect(menu.getByRole('link', { name: 'On the floor' })).toHaveAttribute('href', '#/pick')
+  })
+
+  test('the menu gives the address of the MCP server for an AI assistant', async ({ page }) => {
+    await page.getByRole('button', { name: 'Menu' }).click()
+    const ai = page.getByRole('region', { name: 'Connect an AI assistant' })
+    await expect(ai.locator('.pages__ai-url')).toHaveText(/\/api\/advent-desk\/v1\/mcp$/)
+    await ai.getByText('For Claude Code').click()
+    await expect(ai.locator('.pages__ai-cmd')).toContainText('claude mcp add --transport http advent-desk')
+    await expect(ai.locator('.pages__ai-cmd')).not.toContainText('cookies')
+  })
+
+  test('Lots expiring: the how panel prices the stock, part by part', async ({ page }) => {
+    const info = page.getByRole('button', { name: 'How “Lots expiring in 3 weeks” is counted' })
+    await info.click()
+    const how = page.getByRole('region', { name: 'How “Lots expiring in 3 weeks” is counted' })
+    const stock = how.locator('.coupon-how__stock')
+    await expect(stock).toContainText('$317,034 of stock')
+    await expect(stock.locator('tbody tr')).toHaveCount(15)
+    await expect(stock.locator('tbody tr').first()).toContainText('Butter Sugar Cookies (12 ct)')
+  })
+
+  test('the game waits below the to-do list', async ({ page }) => {
+    const list = (await page.locator('.today__columns').boundingBox())!
+    const game = (await page.locator('.rr').first().boundingBox())!
+    expect(game.y).toBeGreaterThanOrEqual(list.y + list.height)
   })
 
   test('Download PDF says that mock mode has no report', async ({ page }) => {
@@ -106,5 +134,29 @@ test.describe('Today', () => {
   test('revenue by basket lists 8 baskets', async ({ page }) => {
     await expect(page.locator('.revenue__list li')).toHaveCount(8)
     await expect(page.locator('.revenue__list li').first()).toContainText('$79,641')
+  })
+
+  test('a line of the list is marked done for today and stays in its place, dimmed; a second click takes it back', async ({ page }) => {
+    const lines = page.locator('.huddle__line')
+    const first = lines.first()
+    const title = await first.locator('.huddle__title').textContent()
+    const check = first.getByRole('checkbox', { name: `Done: ${title}` })
+    await expect(check).toHaveAttribute('aria-checked', 'false')
+    await check.click()
+    await expect(check).toHaveAttribute('aria-checked', 'true')
+    await expect(first).toHaveClass(/huddle__line--done/)
+    await expect(first.locator('.huddle__done-at')).toHaveText(/^Done \d\d:\d\d, sam$/)
+    await expect(lines.first().locator('.huddle__title')).toHaveText(title!)
+    await expect(page.locator('.huddle .hint')).toContainText(`left`)
+    await check.click()
+    await expect(check).toHaveAttribute('aria-checked', 'false')
+    await expect(first.locator('.huddle__done-at')).toHaveCount(0)
+  })
+
+  test('the calls to make: no link while none is open, and the Call line keeps its call sheet', async ({ page }) => {
+    // The example has calls.open 0
+    await expect(page.locator('.huddle').getByRole('link', { name: /to make →/ })).toHaveCount(0)
+    const call = page.locator('.huddle__line', { hasText: 'Call North Pole Confections' })
+    await expect(call.getByRole('link', { name: '☎ Call sheet' })).toHaveAttribute('href', '#/suppliers/SUP-0001/call')
   })
 })

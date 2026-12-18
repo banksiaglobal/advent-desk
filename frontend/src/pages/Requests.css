@@ -72,6 +72,7 @@
   font-size: 12px;
   color: var(--ink-soft);
 }
+.req-card__status--nocall { border-color: var(--line-strong); color: var(--ink-soft); }
 .req-card__status--answered { border-color: var(--status-ok); color: var(--status-ok); }
 .req-card__status--waiting { border-color: var(--status-watching); color: var(--status-watching); }
 .req-card__status--escalated,

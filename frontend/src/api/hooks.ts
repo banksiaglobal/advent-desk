@@ -5,7 +5,7 @@ import { request, type Loaded, type Query } from './client'
 import { usePreviewDay } from '../lib/preview'
 import type {
   Advent, AlertList, AlertSettings, AskAnswer, AskExamples, BasketDetail, CallSheet, NewPromise, SupplierPromise, BasketList, Humidity, HumidityGrid, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, ModelAccuracy, ContestChecklist, NewIssue, NextLot, StoreList, SupplierDetail,
-  NightAction, NightPolicy, ShipmentScenario, Task, TaskAnswer, TaskList, SupplierRequestList, SupplierRequestStarted, SupplierWordList, NightPolicyChange, NightReport, NightRun, PortfolioChoice, PortfolioCurve, ShipmentDelay, SimilarCase, Summary, SupplierList, InboundShipmentList, Today, TruckMap, Writeoff, WriteoffResult,
+  NightAction, NightPolicy, TodoMark, OrderProposal, OrderPlaced, OrderCancelled, OrderList, ShipmentScenario, Task, TaskAnswer, TaskList, SupplierRequestList, SupplierRequestStarted, SupplierWordList, NightPolicyChange, NightReport, NightRun, PortfolioChoice, PortfolioCurve, ShipmentDelay, SimilarCase, Summary, SupplierList, InboundShipmentList, Today, TruckMap, Writeoff, WriteoffResult,
 } from './types'
 
 function useGet<T>(path: string, query?: Query, enabled = true) {
@@ -21,6 +21,36 @@ function useGet<T>(path: string, query?: Query, enabled = true) {
 
 export const useMeta = () => useGet<Meta>('/meta')
 export const useToday = () => useGet<Today>('/today')
+/**
+ * A line of the to-do list marked done for today, or the mark taken back. The line
+ * stays in the list: the answer is the line as /today has it now and is put in its
+ * place at once. A sample answer (mock mode) is one example whatever was sent, so
+ * there only the mark Sam made is applied, and nothing is read again.
+ */
+export function useMarkTodo() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ key, done }: { key: string; done: boolean }) =>
+      request<TodoMark>(done ? 'PUT' : 'DELETE', `/today/todos/${encodeURIComponent(key)}/done`),
+    onSuccess: ({ data, sample }, { key, done }) => {
+      client.setQueriesData<Loaded<Today>>({ queryKey: ['/today'] }, (old) =>
+        old
+          ? {
+              ...old,
+              data: {
+                ...old.data,
+                todos: old.data.todos.map((t) =>
+                  t.key !== key ? t : sample ? { ...t, done: done ? { at: new Date().toISOString(), by: 'sam' } : null } : data.todo,
+                ),
+              },
+            }
+          : old,
+      )
+      // The brief and the report name the lines that are done
+      if (!sample) client.invalidateQueries({ predicate: (q) => ['/today', '/summary'].includes(String(q.queryKey[0])) })
+    },
+  })
+}
 // The morning brief. Apart from /today: a language model may need a few seconds for it
 export const useSummary = () => useGet<Summary>('/summary')
 export const useItems = () => useGet<ItemList>('/items')
@@ -150,6 +180,40 @@ export const useSimilarIssues = (id: string, enabled: boolean) =>
 // Can the warehouse build what the demand plan asks for before the horizon
 export const useBaskets = () => useGet<BasketList>('/baskets')
 export const useBasket = (id?: string) => useGet<BasketDetail>(`/baskets/${encodeURIComponent(id ?? '')}`, undefined, !!id)
+
+/** What the desk would order for a short basket. Asked when Sam opens "Order now", never before */
+export const useOrderProposal = (id: string, enabled: boolean) =>
+  useGet<OrderProposal>(`/baskets/${encodeURIComponent(id)}/order`, undefined, enabled)
+
+/** The purchase orders the desk placed, and where each stands in SCO */
+export const useOrders = () => useGet<OrderList>('/orders')
+
+// After an order the baskets, Today, the issues and the orders all change: read them again
+const afterOrder = (client: ReturnType<typeof useQueryClient>, sample: boolean) => {
+  if (!sample) client.invalidateQueries()
+}
+
+/**
+ * Order now: the desk places exactly what GET /baskets/{id}/order proposes. Nothing is
+ * counted here: the only thing sent is Sam's note.
+ */
+export function usePlaceOrder(id: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (note: string) =>
+      request<OrderPlaced>('POST', `/baskets/${encodeURIComponent(id)}/order`, { body: note.trim() ? { note: note.trim() } : {} }),
+    onSuccess: ({ sample }) => afterOrder(client, sample),
+  })
+}
+
+/** Take an order back while SCO still has it open */
+export function useCancelOrder() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (orderId: string) => request<OrderCancelled>('POST', `/orders/${encodeURIComponent(orderId)}/cancel`),
+    onSuccess: ({ sample }) => afterOrder(client, sample),
+  })
+}
 
 /**
  * POST /writeoff with the lots Sam ticked. The screen never sends the form without
@@ -286,7 +350,7 @@ export function useSetAlertSettings() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (body: { thresholds?: Partial<AlertSettings['thresholds']>; channels?: Partial<Record<AlertChannelName, { enabled: boolean }>> }) =>
-      request<AlertSettings & { raised?: number }>('PUT', '/alerts/settings', { body }),
+      request<AlertSettings & { raised?: number; noLongerTrue?: number }>('PUT', '/alerts/settings', { body }),
     onSuccess: ({ sample }) => {
       if (!sample) client.invalidateQueries()
     },

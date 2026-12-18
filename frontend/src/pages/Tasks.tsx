@@ -76,7 +76,7 @@ function TaskCard({ task: t }: { task: Task }) {
       <h2 className="task__subject">{t.subject}</h2>
       <p className="task__message">{t.message}</p>
       <p className="task__meta muted">
-        Made {fmtMoment(t.createdAt)} · <Link to={`/suppliers/${encodeURIComponent(t.supplierId)}/call`}>Call sheet of {t.supplierName} →</Link>
+        {t.askedAt ? <>Asked the supplier {fmtMoment(t.askedAt)}, made {fmtMoment(t.createdAt)}</> : <>Made {fmtMoment(t.createdAt)}</>} · <Link to={`/suppliers/${encodeURIComponent(t.supplierId)}/call`}>Call sheet of {t.supplierName} →</Link>
         {' '}· <Link to={screenPath(t.target as Screen, t.params)}>The truck →</Link>
       </p>
 

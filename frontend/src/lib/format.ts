@@ -32,6 +32,10 @@ export const fmtLongDay = (day: string) =>
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${fmtInt(n)} ${n === 1 ? one : many}`
 
+/** "09:15": the clock time of a moment, in the browser's time zone */
+export const fmtClock = (iso: string) =>
+  new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
 /** "Dec 11, 08:12": a moment from the API (ISO date-time), in the browser's time zone */
 export const fmtMoment = (iso: string | null | undefined) =>
   iso

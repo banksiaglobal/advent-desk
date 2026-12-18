@@ -48,16 +48,13 @@ test.describe('Tour "Monday, 7:45"', () => {
     await expect(page.locator('.bell__panel')).toBeVisible()
   })
 
-  test('the way in glows on the first visit only: once watched, it is a plain button', async ({ page }) => {
+  test('after the first visit the way in is a quiet link, not a big button', async ({ page }) => {
     await page.goto('/#/')
     const way = page.getByRole('link', { name: 'See how it works 90 s' })
-    await expect(way).toHaveClass(/today__tour--new/)
+    await expect(way).toHaveClass(/today__tour-quiet/)
+    await expect(way).not.toHaveClass(/btn-primary/)
     await way.click()
     await expect(title(page)).toHaveText('What happened overnight')
-    await page.goto('/#/suppliers')
-    await page.goto('/#/')
-    await page.reload()
-    await expect(page.getByRole('link', { name: 'See how it works 90 s' })).not.toHaveClass(/today__tour--new/)
   })
 
   test('six decisions, each on its real screen with the record of the API', async ({ page }) => {
@@ -75,7 +72,7 @@ test.describe('Tour "Monday, 7:45"', () => {
     await expect(page).toHaveURL(/#\/suppliers\/SUP-0001$/)
     await expect(page.locator('.tour__count')).toHaveText('· decision 2 of 6')
     await expect(title(page)).toHaveText('Whom to call')
-    await expect(text(page)).toHaveText('North Pole Confections delivered 1 of 20 on time this week. That is the first call of the morning.')
+    await expect(text(page)).toHaveText('North Pole Confections delivered 15 of 56 on time in the last 7 days. That is the first call of the morning.')
     await expect(page.locator('.tour__behind')).toContainText('SCO Business KPI SupplierOnTimeDelivery')
     await ringed(page, '.verdict')
 
@@ -144,7 +141,7 @@ test.describe('Tour "Monday, 7:45"', () => {
     await expect(page.locator('.tour__count')).toHaveCount(0)
     const more = page.locator('.tour__more')
     await expect(more.getByRole('link', { name: 'Questions to suppliers' })).toHaveAttribute('href', '#/requests')
-    await expect(more.getByRole('link', { name: 'On the floor' })).toHaveAttribute('href', '#/pick')
+    await expect(more.getByRole('link', { name: /On the floor/ })).toHaveCount(0)
     await expect(more).toContainText('Ask the desk')
     await expect(more).toContainText('in the top right corner')
     await more.getByRole('button', { name: 'The morning report as a PDF' }).click()
@@ -304,6 +301,14 @@ test.describe('The very first visit', () => {
     await expect(page.locator('.today__spot')).toBeVisible()
     await expect(way).toBeFocused()
     await expect(page.getByText('New here? The desk shows itself in 90 seconds')).toBeVisible()
+    await expect(way).toHaveClass(/btn-primary/)
+    // The header stays lit above the shade
+    const lit = await page.locator('.header').evaluate((h) => {
+      const r = h.getBoundingClientRect()
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+      return !!top && h.contains(top)
+    })
+    expect(lit).toBe(true)
     // The way in is above the shade, everything else under it
     await page.mouse.click(30, 600)
     await expect(page.locator('.today__spot')).toHaveCount(0)
@@ -312,6 +317,7 @@ test.describe('The very first visit', () => {
     await page.reload()
     await expect(page.getByRole('heading', { name: 'Good morning, Sam.' })).toBeVisible()
     await expect(page.locator('.today__spot')).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'See how it works 90 s' })).toHaveClass(/today__tour-quiet/)
   })
 
   test('Not now, or Esc, closes it too, and the way in starts the tour', async ({ page }) => {
@@ -346,7 +352,7 @@ test.describe('Humidity: the storm week, played', () => {
     await expect(page.locator('.fc-play')).toContainText('Nothing is stored, and SCO raises no issue.')
     const would = page.getByRole('region', { name: 'What the desk would do' })
     await expect(would.locator('li')).toHaveCount(3)
-    await expect(would).toContainText('Dock humidity peak: 93% Thu, storm scenario')
+    await expect(would).toContainText('Dampest day ahead: 93% Thu, storm scenario')
     await expect(would).toContainText('Clear the loading dock by Sunday evening')
     await expect(would).toContainText('4 issues, one for each damp day')
     // The threshold is not moved in a week that is only played
