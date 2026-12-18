@@ -65,6 +65,29 @@ export function authHeaders(): Record<string, string> {
   return token ? { Authorization: `Basic ${token}` } : {}
 }
 
+/** The name this tab signed in with on the sign-in screen, or null (mock mode, or the dev proxy signs in) */
+export function signedInUser(): string | null {
+  const token = sessionStorage.getItem(AUTH_KEY)
+  if (!token) return null
+  try {
+    const text = new TextDecoder().decode(Uint8Array.from(atob(token), (c) => c.charCodeAt(0)))
+    return text.slice(0, text.indexOf(':')) || null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Forgets the account of this tab and loads the page again: every request is then a
+ * 401 and the sign-in screen comes. The reload also closes the socket of the events,
+ * and the session IRIS opened for it lapses on its own.
+ */
+export function signOut() {
+  sessionStorage.removeItem(AUTH_KEY)
+  location.hash = '#/'
+  location.reload()
+}
+
 /** Checks the account against the API and keeps it for this tab when it works */
 export async function signIn(user: string, password: string): Promise<'ok' | 'wrong' | 'error'> {
   const token = basic(user, password)
