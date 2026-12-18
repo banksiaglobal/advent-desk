@@ -28,6 +28,7 @@
       <Resource Name="AdventDesk.ML.PKG"/>
       <Resource Name="AdventDesk.Maps.PKG"/>
       <Resource Name="AdventDesk.Mcp.PKG"/>
+      <Resource Name="AdventDesk.Orders.PKG"/>
       <Resource Name="AdventDesk.Portfolio.PKG"/>
       <Resource Name="AdventDesk.RealTimeML.PKG"/>
       <Resource Name="AdventDesk.Report.PKG"/>

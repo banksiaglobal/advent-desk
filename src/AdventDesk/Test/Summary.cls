@@ -9,16 +9,16 @@ ClassMethod Today() As %DynamicObject
 {
     set today = {"today": "2026-12-11", "daysToChristmasEve": 13}
     set today.coupons = [
-        {"code": "SUP", "label": "Suppliers on time", "display": "59.6%", "note": ("only 20.3% in Dec 7"_$char(8211)_"11"), "status": "watching"},
-        {"code": "LOT", "label": "Lots expiring in 3 weeks", "display": "51 / 120", "note": "61,189 units can't ship", "status": "watching"},
+        {"code": "SUP", "label": "Suppliers on time", "display": "34.6%", "note": ("in Dec 5"_$char(8211)_"11; 59.6% of all deliveries since Nov 20"), "status": "warning"},
+        {"code": "LOT", "label": "Lots expiring in 3 weeks", "display": "51 / 119", "note": "61,189 units can't ship", "status": "watching"},
         {"code": "EXP", "label": "Expired, still on shelves", "display": "8 lots", "note": "5,091 units to write off", "status": "warning"},
-        {"code": "STR", "label": "Late store deliveries", "display": "1,054", "note": "26.8% of 3,934 delivered", "status": "ok"},
+        {"code": "STR", "label": "Late store deliveries", "display": "1,054", "note": "26.8% of 3,934 delivered since Nov 20", "status": "ok"},
         {"code": "ISS", "label": "Open issues", "display": "0", "note": "in Supply Chain Orchestrator", "status": "ok"}
     ]
     set today.todos = [
         {"title": "Pack Butter Sugar Cookies from LOT-003-006", "why": "Good until Jan 11, 2027. 5 older lots (18,894 units) expire before they could reach a store.", "status": "watching"},
         {"title": "Pull 8 expired lots off the shelves", "why": "5,091 units, oldest is Chocolate Covered Pretzels from Nov 21.", "status": "warning"},
-        {"title": "Call North Pole Confections", "why": "1 of 20 deliveries on time last week. 13 shipments on the road, 3 already past the committed date.", "status": "watching"}
+        {"title": "Call North Pole Confections", "why": "15 of 56 deliveries on time in the last 7 days. 13 shipments on the road, 3 already past the committed date.", "status": "watching"}
     ]
     quit today
 }
@@ -51,7 +51,7 @@ Method TestFacts()
     do $$$AssertEquals(facts.%GetTypeOf("daysToChristmasEve")_" "_facts.daysToChristmasEve, "number 13", "days to Christmas Eve")
     do $$$AssertEquals(facts.numbers.%Size()_" "_facts.todo.%Size(), "5 3", "every coupon and every to-do")
     set first = facts.numbers.%Get(0)
-    do $$$AssertEquals(first.label_"|"_first.value_"|"_first.status, "Suppliers on time|59.6%|watching", "a coupon as the screen shows it")
+    do $$$AssertEquals(first.label_"|"_first.value_"|"_first.status, "Suppliers on time|34.6%|warning", "a coupon as the screen shows it")
     do $$$AssertEquals(facts.todo.%Get(2).title, "Call North Pole Confections", "a to-do")
 }
 
@@ -60,7 +60,7 @@ Method TestTemplate()
     set sentences = ##class(AdventDesk.Summary.Brief).Template(##class(AdventDesk.Summary.Brief).Facts(..Today()))
     do $$$AssertEquals(sentences.%Size(), 3, "three sentences")
     do $$$AssertEquals(sentences.%Get(0), "13 days to Christmas Eve, and 3 of the 5 numbers on the desk need a look.", "how the day looks")
-    do $$$AssertEquals(sentences.%Get(1), "Expired, still on shelves: 8 lots (5,091 units to write off); Suppliers on time: 59.6% (only 20.3% in Dec 7"_$char(8211)_"11); Lots expiring in 3 weeks: 51 / 120 (61,189 units can't ship).", "warnings first, then what is worth watching")
+    do $$$AssertEquals(sentences.%Get(1), "Suppliers on time: 34.6% (in Dec 5"_$char(8211)_"11; 59.6% of all deliveries since Nov 20); Expired, still on shelves: 8 lots (5,091 units to write off); Lots expiring in 3 weeks: 51 / 119 (61,189 units can't ship).", "warnings first, then what is worth watching")
     do $$$AssertEquals(sentences.%Get(2), "Start with: pack Butter Sugar Cookies from LOT-003-006; then pull 8 expired lots off the shelves; then call North Pole Confections.", "the to-do list in its order")
 
     // The template passes the check a model has to pass

@@ -7,12 +7,15 @@
 # EXPECT_TODAY=YYYY-MM-DD also checks that the application date is the given one.
 # SMOKE_WRITE=1 also logs and closes two issues, has SCO analyse what a late truck
 # costs and answers the Workflow task that comes of it, writes a promise of a supplier down,
-# asks two suppliers about their trucks (one answers through the door of the
-# suppliers, one stays silent until the desk gives the call to the warehouse manager),
+# asks three suppliers about their trucks (one answers through the door of the
+# suppliers, one stays silent about a truck no basket waits for and nobody has to
+# call, one stays silent until the desk gives the call to the warehouse manager),
 # moves the humidity threshold and back, writes one expired lot off for real, lowers
 # the threshold of the late-chance alerts and back and marks every alert as read,
-# looks for the events of all that, and at the end logs and closes one more issue the
-# way an AI assistant does it (the tools of POST /mcp). It changes the data for good,
+# looks for the events of all that, logs and closes one more issue the way an AI
+# assistant does it (the tools of POST /mcp), and at the end presses "order now" for a
+# basket at risk: a purchase order in SCO, which it then takes back, so the baskets
+# are as they were. It changes the data for good,
 # so it is meant for a stack that is thrown away afterwards (GitHub Actions).
 # MAILPIT_URL=http://localhost:8025 also sends a test e-mail and looks for it, and for
 # the e-mail of the alerts, in the Mailpit mailbox of `docker compose --profile mail`
@@ -20,6 +23,7 @@
 # recipient in ADVENT_DESK_ALERT_TO).
 # Credentials come from ADVENT_DESK_USER / ADVENT_DESK_PASSWORD, or from .env,
 # or, for what .env does not set, from the local demo defaults in .env.example.
+# ADVENT_DESK_SHOW_ACCOUNT is taken the same way: give it as the stack has it.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -133,6 +137,26 @@ mcp() {
   echo "ok   POST /mcp $shown ($status)"
 }
 
+# welcome <method> <path> <expected status> [text the body must contain]...
+# What the sign-in screen asks before a sign-in (/api/advent-desk/public/v1), asked
+# without an account
+welcome() {
+  local method="$1" path="$2" expected="$3"; shift 3
+  local body status url="${BASE%/v1}/public/v1$path"
+  body="$(curl -s -X "$method" -w $'\n%{http_code}' "$url")"
+  status="${body##*$'\n'}"
+  body="${body%$'\n'*}"
+  if [ "$status" != "$expected" ]; then
+    echo "FAIL $method public$path: status $status, expected $expected"; FAILED=1; return
+  fi
+  for text in "$@"; do
+    if ! grep -qF -- "$text" <<<"$body"; then
+      echo "FAIL $method public$path: body does not contain $text"; FAILED=1; return
+    fi
+  done
+  echo "ok   $method public$path ($status, no account)"
+}
+
 # count_of <path> <text>: how many times the body has the text
 count_of() {
   local url="$BASE$1"
@@ -219,10 +243,25 @@ check "/lots?item=PART003" 200 '"status":"pack-next"' '"usedInBaskets"'
 check "/suppliers/SUP-9999" 404 '"code":"not_found"'
 check "/shipments/inbound" 200 '"name":"LateDelivery"' '"integratedML":true' '"sqlModel":"LateDelivery"' '"scoredAt":"20'
 check "/shipments/inbound?supplier=SUP-9999" 200 '"shipments":[]'
+# Soonest promised first, and no estimate that has passed
+INBOUND="$(curl -s -u "$AUTH" "$BASE/shipments/inbound")"
+PROMISED="$(grep -o '"committedDeliveryDate":"[0-9-]*"' <<<"$INBOUND" | sed 's/.*:"\(.*\)"/\1/')"
+PASSED="$(grep -o '"eta":"[0-9-]*"' <<<"$INBOUND" | sed 's/.*:"\(.*\)"/\1/' | awk -v today="$TODAY" '$1 < today' | wc -l | tr -d ' ')"
+if [ -n "$PROMISED" ] && [ "$PROMISED" = "$(sort <<<"$PROMISED")" ] && [ "$PASSED" = "0" ]; then
+  echo "ok   /shipments/inbound: $(wc -l <<<"$PROMISED" | tr -d ' ') trucks by the committed date, soonest first, no estimate before $TODAY"
+else
+  echo "FAIL /shipments/inbound: not by the committed date, or $PASSED estimates before $TODAY"; FAILED=1
+fi
 check "/today" 200 '"code":"SUP"' '"code":"EXP"' '"todos"' '"revenueByBasket"'
 # The price of a decision: every to-do line says what depends on it, and the list is
 # ordered by that, safety lines first
-check "/today" 200 '"impact":{"kind":"' '"display":"' '"explain":{"steps":[' '"todoOrder":"Safety lines first '
+check "/today" 200 '"impact":{"kind":"' '"display":"' '"explain":{"steps":[' '"todoOrder":"Safety lines first ' 'carry the value of that stock at purchase price, not revenue'
+# And how many calls the warehouse manager is asked to make: the open tasks of GET /tasks
+check "/today" 200 '"calls":{"open":'
+# A line of the list is known by its kind and what it is about, and says whether it
+# is done today. A key that is no line of today marks nothing.
+check "/today" 200 '"kind":"' '"key":"' '"done":'
+METHOD=PUT send "/today/todos/no-such-line/done" '' 404 "The to-do list of $TODAY has no line 'no-such-line'."
 # What if a truck is late: the same count for one shipment on the road. It only reads.
 SHIPMENT="$(curl -s -u "$AUTH" "$BASE/shipments/inbound" | sed -n 's/.*"shipments":\[{"id":"\([^"]*\)".*/\1/p')"
 if [ -n "$SHIPMENT" ]; then
@@ -328,6 +367,33 @@ door "/" 404 ""
 door "/docs" 404 ""
 door "/supplier-requests" 404 ""
 door "/reply/0000000000000000000000000000000000000000" 404 '{"answer":"on-time"}' '"code":"not_found"'
+# What the sign-in screen asks before anybody has signed in: is the account of this
+# server a public one? With no setting only the published account is
+# (.env.example); with ADVENT_DESK_SHOW_ACCOUNT=1 any is, with 0 none.
+PUBLISHED="$(sed -n 's/^ADVENT_DESK_USER=//p' "$ROOT/.env.example"):$(sed -n 's/^ADVENT_DESK_PASSWORD=//p' "$ROOT/.env.example")"
+SHOWN="{\"app\":\"advent-desk\",\"demo\":{\"user\":\"${AUTH%%:*}\",\"password\":\"${AUTH#*:}\"}}"
+HIDDEN='{"app":"advent-desk","demo":null}'
+case "${ADVENT_DESK_SHOW_ACCOUNT:-}" in
+  0) WELCOME="$HIDDEN" ;;
+  1) WELCOME="$SHOWN" ;;
+  *) if [ "$AUTH" = "$PUBLISHED" ]; then WELCOME="$SHOWN"; else WELCOME="$HIDDEN"; fi ;;
+esac
+welcome GET "/welcome" 200 "$WELCOME"
+# No parameter changes the answer, and no proxy or browser keeps it
+welcome GET "/welcome?today=2026-12-24&scenario=storm&demo=1" 200 "$WELCOME"
+kept="$(curl -s -D - -o /dev/null "${BASE%/v1}/public/v1/welcome" | tr -d '\r' | sed -n 's/^[Cc][Aa][Cc][Hh][Ee]-[Cc][Oo][Nn][Tt][Rr][Oo][Ll]: *//p')"
+[ "$kept" = "no-store" ] && echo "ok   GET public/welcome: Cache-Control: no-store" || { echo "FAIL GET public/welcome: Cache-Control is '$kept', expected no-store"; FAILED=1; }
+# Nothing else is served there, and nothing but a GET
+welcome GET "/" 404
+welcome GET "/meta" 404
+welcome GET "/docs" 404
+welcome GET "/welcome/${AUTH%%:*}" 404
+welcome POST "/welcome" 405
+welcome PUT "/welcome" 405
+welcome DELETE "/welcome" 405
+# The API itself still wants the account
+status="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/meta")"
+[ "$status" = "401" ] && echo "ok   /meta without an account (401)" || { echo "FAIL /meta without an account: status $status, expected 401"; FAILED=1; }
 # The Workflow tasks of the warehouse manager, from the scenario analyses of SCO
 check "/tasks" 200 "{\"today\":\"$TODAY\",\"role\":\"Warehouse manager\",\"counts\":{\"open\":" '"tasks":['
 check "/tasks?status=all" 200 '"counts":{"open":'
@@ -375,12 +441,13 @@ fi
 check "/alerts" 200 "\"today\":\"$TODAY\"" '"unread":' '"total":' '"alerts":['
 ALERTS="$(curl -s -u "$AUTH" "$BASE/alerts?limit=1" | sed -n 's/.*"total":\([0-9]*\).*/\1/p')"
 if [ "${ALERTS:-0}" != "0" ]; then
-  check "/alerts?limit=1" 200 '"alerts":[{"id":' '"at":"20' '"raisedOn":"20' '"kind":"' '"severity":"' '"title":"' '"text":"' '"target":"' '"params":{' '"read":' '"delivery":{"email":"'
+  check "/alerts?limit=1" 200 '"alerts":[{"id":' '"at":"20' '"raisedOn":"20' '"kind":"' '"severity":"' '"title":"' '"text":"' '"target":"' '"params":{' '"read":' '"noLongerTrue":' '"delivery":{"email":"'
   [ "$(count_of "/alerts?limit=1" '"raisedOn":"')" = "1" ] || { echo "FAIL /alerts?limit=1: more than one alert"; FAILED=1; }
 fi
 if [ "$TODAY" = "$SNAPSHOT" ]; then
   check "/alerts" 200 '"kind":"shipment.likelyLate","severity":"' '"target":"suppliers","params":{"supplier":"SUP-' ' is likely late, ' '% chance' 'the desk warns from '
-  # Every truck the delay endpoint calls likely late has its alert, unless somebody moved the threshold
+  # Every truck the list calls likely late has its alert. The list and the alerts read one
+  # line; a line that was moved up takes no alert back, so this is counted at the line of the model
   if [ "$(count_of "/alerts/settings" '"lateChancePct":50,')" = "1" ]; then
     LIKELY="$(count_of "/shipments/inbound" '"pastDue":false,"lateChancePct":')"
     LATE="$(curl -s -u "$AUTH" "$BASE/shipments/inbound" | grep -oE '"pastDue":false,"lateChancePct":[0-9]+,"likelyLate":true' | wc -l | tr -d ' ')"
@@ -421,8 +488,8 @@ send "/alerts/test" '{"channel":"sms"}' 400 'The body is {'
 # A channel without its variables says so, cannot be switched on and sends no test
 for CHANNEL in email telegram; do
   if grep -qF "\"$CHANNEL\":{\"configured\":false,\"enabled\":false,\"state\":\"not configured\",\"to\":null" <<<"$SETTINGS"; then
-    send "/alerts/test" "{\"channel\":\"$CHANNEL\"}" 400 ' is not configured: set ADVENT_DESK_'
-    METHOD=PUT send "/alerts/settings" "{\"channels\":{\"$CHANNEL\":{\"enabled\":true}}}" 400 ' is not configured: set ADVENT_DESK_'
+    send "/alerts/test" "{\"channel\":\"$CHANNEL\"}" 400 ' is not configured: the operator of the server gives it '
+    METHOD=PUT send "/alerts/settings" "{\"channels\":{\"$CHANNEL\":{\"enabled\":true}}}" 400 ' is not configured: the operator of the server gives it '
   else
     echo "ok   /alerts/settings: $CHANNEL is configured"
   fi
@@ -514,7 +581,7 @@ status="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: appli
 [ "$status" = "401" ] && echo "ok   POST /mcp wants the account (401 without)" || { echo "FAIL POST /mcp without an account: status $status, expected 401"; FAILED=1; }
 # The late-delivery model against what happened. Whatever the sample, the answer
 # says which one it is, and a bad number of weeks is refused.
-check "/model/late-delivery/accuracy" 200 "\"today\":\"$TODAY\",\"weeks\":1,\"period\":{\"from\":\"" "\"to\":\"$TODAY\"}" '"likelyLatePct":50' '"enough":true,"reason":null,"basis":{"kind":"' '"minRows":30' '"overall":{"shipments":' '"bands":[{"fromPct":0,"toPct":24,' '{"fromPct":75,"toPct":100,' '"summary":"' ' likely late, and ' '"model":{"name":"LateDelivery","trainedAt":"20'
+check "/model/late-delivery/accuracy" 200 "\"today\":\"$TODAY\",\"weeks\":1,\"period\":{\"from\":\"" "\"to\":\"$TODAY\"}" '"likelyLatePct":50,"deskLikelyLatePct":' '"enough":true,"reason":null,"basis":{"kind":"' '"minRows":30' '"overall":{"shipments":' '"bands":[{"fromPct":0,"toPct":24,' '{"fromPct":75,"toPct":100,' '"summary":"' ' likely late, and ' '"model":{"name":"LateDelivery","trainedAt":"20'
 check "/model/late-delivery/accuracy?weeks=3" 200 '"weeks":3' '"basis":{"kind":"'
 check "/model/late-delivery/accuracy?weeks=0" 400 'weeks is a whole number from 1 to 12.'
 check "/model/late-delivery/accuracy?weeks=13" 400 'weeks is a whole number from 1 to 12.'
@@ -594,13 +661,16 @@ how_on_every_coupon() {
   fi
 }
 how_on_every_coupon ""
-check "/today" 200 '"how":{"kind":"share","formula":"Delivered supply shipments that arrived on the committed day or earlier, as a share of all delivered supply shipments.","numerator":{"label":"arrived on the committed day or earlier","value":' '"source":"SCO Business KPI SupplierOnTimeDelivery (cube AdventDeskDeliveries)","asOf":"'"$TODAY"'","period":{"from":"20'
-check "/today" 200 '"terms":[{"label":"short even if every truck arrives","value":' '"source":"Core/Baskets (bills of materials, sales orders, lots and supply shipments of SC_Data)","asOf":"'"$TODAY"'","period":{"from":"'"$TODAY"'","to":"'
-check "/today" 200 '"how":{"kind":"sum","formula":"Issues in SCO Issue Management that are not closed, by what raised them.","numerator":null,"denominator":null,"pct":null,"terms":[' '"source":"SQL over SC_Data.Issue (API/Issues)","asOf":"'"$TODAY"'","period":null}'
+check "/today" 200 '"how":{"kind":"share","formula":"Supply shipments delivered in the last 7 days (' ') that arrived on the committed day or earlier, as a share of all supply shipments delivered in those days. Over all deliveries since ' '"numerator":{"label":"arrived on the committed day or earlier","value":' '"source":"SCO Business KPI SupplierOnTimeLast7Days (cube AdventDeskDeliveries, level Window)","asOf":"'"$TODAY"'","period":{"from":"20'
+check "/today" 200 '"numerator":{"label":"baskets short even if every truck arrives","value":' '"source":"Core/Baskets (bills of materials, sales orders, lots and supply shipments of SC_Data)","asOf":"'"$TODAY"'","period":{"from":"'"$TODAY"'","to":"'
+check "/today" 200 '"how":{"kind":"sum","formula":"Issues in SCO Issue Management that are not closed, by what raised them.' '","numerator":null,"denominator":null,"pct":null,"terms":[' '"source":"SQL over SC_Data.Issue (API/Issues)","asOf":"'"$TODAY"'","period":null}'
 check "/today" 200 '"how":{"kind":"highest","formula":"The highest daily average humidity among the days of the forecast for the warehouse, percent."' '(cube AdventDeskHumidity); the days are the forecast of Open-Meteo, read 20'
 # The numbers of the Today screen are SCO Business KPIs, and SCO answers for them itself
-check "/today" 200 '"source":"sco-kpi"' '"kpi":"SupplierOnTimeDelivery"' '"kpi":"InventoryExpiringSoon"' '"kpi":"InventoryExpired"' '"kpi":"SalesOrdersLate"'
+check "/today" 200 '"source":"sco-kpi"' '"code":"SUP","label":"Suppliers on time","value":' '"kpi":"SupplierOnTimeLast7Days"' '"kpi":"InventoryExpiringSoon"' '"kpi":"InventoryExpired"' '"kpi":"SalesOrdersLate"'
 check "/api/SC/scbi/v1/kpi/definitions/SupplierOnTimeDelivery" 200 '"cube":"AdventDeskDeliveries"' '"valueType":"percentage"'
+# The headline of the coupon SUP: the same share in the last 7 days, on the level Window of that cube
+check "/api/SC/scbi/v1/kpi/definitions/SupplierOnTimeLast7Days" 200 '"cube":"AdventDeskDeliveries"' '"valueType":"percentage"' '[Window].[H1].[Window].&[Last 7 days]'
+check "/api/SC/scbi/v1/kpi/values/SupplierOnTimeLast7Days?expandDimension=supplier" 200 '"label":"SUP-0001"' '"baseValue":'
 check "/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier" 200 '"label":"SUP-0001"' '"baseValue":'
 check "/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=week" 200 '"label":"2026-11-23"' '"rawValue":448,"baseValue":648'
 check "/api/SC/scbi/v1/kpi/values/InventoryExpired" 200 '"kpiName":"InventoryExpired"' '"value":'
@@ -635,7 +705,21 @@ fi
 check "/baskets" 200 "\"today\":\"$TODAY\"" '"horizon":"' '"summary":{"total":8,"short":' '"baskets":[{"id":"PROD' '"canBuild":' '"withTrucks":' '"limitingItemShared":'
 check "/baskets/prod003" 200 '"id":"PROD003","name":"Chocolate Deluxe Basket","demand":' '"verdict":"' '"parts":[{"item":"PART' '"quantityPerBasket":' '"trucks":['
 check "/baskets/PROD999" 404 '"code":"not_found"'
-check "/today" 200 '"code":"BSK","label":"Baskets at risk by ' '"target":"baskets"'
+# Order now: what the desk would order for a basket, and the journal of its orders.
+# A basket carries the open orders of the desk for its parts next to its figures.
+check "/baskets" 200 '"covered":' '"onOrder":' '"limitingItemOnOrder":' '"orders":['
+check "/baskets/prod003" 200 '"limitingItemOnOrder":' '"orders":[' '"onOrder":'
+check "/baskets/prod003/order" 200 "\"today\":\"$TODAY\"" '"basket":{"id":"PROD003","name":"Chocolate Deluxe Basket"' '"orderable":' '"reasonCode":' '"orders":[' '"onOrder":[' '"summary":"' '"limits":{"daily":' '"placedToday":' '"remaining":' '"assumptions":[{"name":"orderHandlingDays"' '"name":"noRushPremium"' '"fromData":["The units: '
+check "/baskets/PROD999/order" 404 '"code":"not_found"'
+check "/orders" 200 "\"today\":\"$TODAY\"" '"summary":{"total":' '"open":' '"shipped":' '"delivered":' '"cancelled":' '"limits":{"daily":' '"orders":['
+# Nothing is ordered on a day that has not come, for a basket that does not exist,
+# or with units of one's own; no order is taken back that the desk did not place
+send "/baskets/PROD003/order?today=$TODAY" '' 400 "'today' looks at a later day"
+send "/baskets/PROD999/order" '' 404 '"code":"not_found"'
+send "/baskets/PROD003/order" '{"units":5,"supplierId":"SUP-0001"}' 400 "Only a 'note' can go with the order"
+send "/baskets/PROD003/order" '[1]' 400 "The body must be a JSON object with a 'note', or empty."
+send "/orders/ADV-PO-NOTHING/cancel" '' 404 "The desk placed no purchase order 'ADV-PO-NOTHING'."
+check "/today" 200 '"code":"BSK","label":"Baskets short by ' '"target":"baskets"' '"numerator":{"label":"baskets short even if every truck arrives","value":'
 check "/api/SC/scbi/v1/kpi/definitions/BasketsShort" 200 '"cube":"AdventDeskBaskets"' '"baseObject":"Product"' '"kpiConditions":["[Board].[H1].[Standing].&[Short]"]'
 check "/api/SC/scbi/v1/kpi/values/BasketsShort" 200 '"kpiName":"BasketsShort"' '"value":'
 # The advent calendar: 24 windows, December 1 of 2026 is a Tuesday
@@ -743,6 +827,8 @@ check "/today?today=tomorrow" 400 '"code":"bad_request"'
 # Not with a request that changes something
 send "/writeoff?today=$AHEAD" '{"lotIds":["no-such-lot"]}' 400 'it goes with GET only'
 send "/issues?today=$AHEAD" '{"title":"Smoke test: an issue of a day that has not come","source":"manual","severity":"low"}' 400 'it goes with GET only'
+METHOD=PUT send "/today/todos/writeoff/done?today=$AHEAD" '' 400 'it goes with GET only'
+METHOD=DELETE send "/today/todos/writeoff/done?today=$AHEAD" '' 400 'it goes with GET only'
 send "/suppliers/SUP-0001/promises?today=$AHEAD" "{\"shipmentId\":\"no-such-shipment\",\"promisedDate\":\"$AHEAD\"}" 400 'it goes with GET only'
 # A GET can play the storm week of the own dataset: ?scenario=storm answers as in
 # the storm, switches nothing and raises no issue
@@ -815,12 +901,15 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   # The contest dataset as it came
   check "/meta" 200 '"today":"2026-12-11"' '"lastDay":"2026-12-11"' '"daysGenerated":0'
   check "/lots/next?item=PART003" 200 '"lotCode":"LOT-003-006"' '"expirationDate":"2027-01-11"' '"tooCloseToShip":5'
-  check "/today" 200 '"display":"59.6%"' '"display":"51 / 120"' '"display":"1,054"' '"note":"26.8% of 3,934 delivered"'
+  check "/today" 200 '"display":"34.6%","note":"in Dec 5–11; 59.6% of all deliveries since Nov 20","status":"warning","target":"suppliers","source":"sco-kpi","kpi":"SupplierOnTimeLast7Days"' '"numerator":{"label":"arrived on the committed day or earlier","value":112},"denominator":{"label":"supply shipments delivered in the last 7 days","value":324},"pct":34.6' '"period":{"from":"2026-12-05","to":"2026-12-11"}' '"code":"HUM","label":"Dampest day ahead"' '"display":"51 / 119"' '"kpi":"InventoryExpiringSoon","total":119,"params":{"item":"PART003"}' '"display":"1,054"' '"note":"26.8% of 3,934 delivered since Nov 20"'
   # How those were computed: the counts behind each figure
-  check "/today" 200 '"numerator":{"label":"arrived on the committed day or earlier","value":994},"denominator":{"label":"delivered supply shipments","value":1667},"pct":59.6,"terms":[]' '"period":{"from":"2026-11-20","to":"2026-12-11"}'
-  check "/today" 200 '"numerator":{"label":"lots that expire within 21 days","value":51},"denominator":{"label":"lots of the warehouse, whatever their state","value":120},"pct":42.5' '"period":{"from":"2026-12-11","to":"2027-01-01"}'
+  check "/today" 200 '"numerator":{"label":"arrived on the committed day or earlier","value":112},"denominator":{"label":"supply shipments delivered in the last 7 days","value":324},"pct":34.6,"terms":[]' '"period":{"from":"2026-12-05","to":"2026-12-11"}'
+  # The open issues of the snapshot: the expired lots and the baskets at risk are of
+  # high severity, which makes the coupon a warning
+  check "/today" 200 '"code":"ISS","label":"Open issues"' '"note":"10 of high severity","status":"warning","target":"issues"' ' 10 of them have high severity, which makes the coupon a warning.' '{"label":"Basket at risk","value":2}' '{"label":"Expiry rule","value":8}'
+  check "/today" 200 '"numerator":{"label":"lots that expire within 21 days","value":51},"denominator":{"label":"lots of the warehouse with stock","value":119},"pct":42.9' '"period":{"from":"2026-12-11","to":"2027-01-01"}'
   check "/today" 200 '"numerator":{"label":"arrived after the committed time","value":1054},"denominator":{"label":"delivered store shipments","value":3934},"pct":26.8' '"period":{"from":"2026-11-20","to":"2026-12-09"}'
-  check "/today" 200 '"numerator":{"label":"baskets the shelf alone does not cover","value":6},"denominator":{"label":"baskets","value":8},"pct":75,"terms":[{"label":"short even if every truck arrives","value":2},{"label":"waiting for trucks on the road","value":4}]' '"period":{"from":"2026-12-11","to":"2026-12-24"}'
+  check "/today" 200 '"formula":"Baskets whose store orders due by Dec 24 cannot be filled even if every truck on the road arrives, out of all baskets. 4 more baskets are covered only when the trucks on the road arrive, and are not counted here.","numerator":{"label":"baskets short even if every truck arrives","value":2},"denominator":{"label":"baskets","value":8},"pct":25,"terms":[]' '"period":{"from":"2026-12-11","to":"2026-12-24"}'
   check "/api/SC/scbi/v1/kpi/values/SalesOrdersLate" 200 '"rawValue":1054,"baseValue":3934'
   check "/api/SC/scbi/v1/kpi/values/PurchaseOrdersOnTime" 200 '"rawValue":672,"baseValue":1250'
   check "/suppliers" 200 '"orders":1250,"ordersOnTime":672,"ordersOnTimePct":53.8' '"openOrders":22,"orders":236,"ordersOnTime":120,"ordersOnTimePct":50.8'
@@ -836,16 +925,18 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
     # The checklist of the contest on the figures of the snapshot
     check "/contest" 200 '"value":"59.6% of 1,667 deliveries on time, 53.8% of 1,250 purchase orders; late most often: North Pole Confections, 55.6% on time"' '994 of 1,667 delivered supply shipments arrived by the committed day.' '672 of 1,250 closed purchase orders had every supply shipment arrive by its committed day.' 'SCO expands both by supplier (6 of them) and by week.' \
       '"value":"Butter Sugar Cookies: pack LOT-003-006, good until Jan 11; 5 older lots skipped"' 'Today 16 of 16 parts have a lot to pack; 8 expired and 51 too-close lots are skipped.' '"params":{"item":"PART003"}' \
-      '"value":"51 of 120 lots expiring (42.5%), 1,054 late store deliveries, $361,967 revenue over 8 baskets"'
+      '"value":"51 of 119 lots expiring (42.9%), 1,054 late store deliveries, $361,967 revenue over 8 baskets"'
     # A week later, with nothing written off meanwhile
     check "/writeoff?today=2026-12-18" 200 '"today":"2026-12-18","lotCount":23,"totalQuantity":25622'
     check "/today?today=2026-12-18" 200 '"daysToChristmasEve":6' '"display":"23 lots","note":"25,622 units to write off","status":"warning","target":"writeoff","source":"sql"'
-    check "/today" 200 '"display":"8 lots"' '"todos":[{"rank":1,"title":"Pull 8 expired lots off the shelves"' '"impact":{"kind":"safety","currency":"USD","display":"Safety first"' '"protects":"It keeps 5,091 expired units in 8 lots out of the boxes that go to the stores."'
+    check "/today" 200 '"display":"8 lots"' '"todos":[{"rank":1,"title":"Pull 8 expired lots off the shelves"' '"impact":{"kind":"safety","currency":"USD","display":"Safety first, $24,601 of stock","summary":"$24,601 of stock at purchase price: 5,091 expired units in 8 lots still on the shelves. No basket figure: ' '"protects":"It keeps 5,091 expired units in 8 lots out of the boxes that go to the stores.","stock":{"value":24600.5,"currency":"USD","units":5091,"unpricedUnits":0,"display":"$24,601 of stock"' '"parts":[{"item":"PART013","itemName":"Caramel Popcorn Tin","units":1815,"unitCost":6.5,"value":11797.5}'
+    # The lots that can no longer ship have their price too: on the coupon and on the line that packs around them
+    check "/today" 200 '"code":"LOT"' "\"note\":\"61,189 units can't ship, \$317,034 of stock\"" '"display":"No baskets at stake; $80,300 of stock"' '$80,300 of stock at purchase price: the 18,894 units of Butter Sugar Cookies in 5 older lots that expire before they could reach a store.'
     # How many numbers need a look depends on the weather: the humidity coupon is one of them
     # The brief starts with the top of the to-do list: the expired lots are a safety
     # line, then, when the forecast is damp, the dock, then the lines by their revenue
     if [ "$BRIEF_BY" = "template" ]; then
-      check "/summary" 200 '"sentences":["13 days to Christmas Eve, and ' ' numbers on the desk need a look."' 'Baskets at risk by Dec 24: 6 / 8 (2 short even if every truck arrives); Expired, still on shelves: 8 lots (5,091 units to write off); ' 'Start with: pull 8 expired lots off the shelves; then ' 'order 1,969 more Dark Chocolate Santas today (553 baskets, $31,609)'
+      check "/summary" 200 '"sentences":["13 days to Christmas Eve, and ' ' numbers on the desk need a look."' 'Baskets short by Dec 24: 2 / 8 (4 more wait for trucks on the road); Suppliers on time: 34.6% (in Dec 5–11; 59.6% of all deliveries since Nov 20); Expired, still on shelves: 8 lots (5,091 units to write off)' 'Start with: pull 8 expired lots off the shelves; then ' 'order 1,969 more Dark Chocolate Santas today (553 baskets, $31,609)'
       if [ "$(curl -s -u "$AUTH" "$BASE/today" | grep -c '"title":"Clear the loading dock')" = "0" ]; then
         check "/summary" 200 'Start with: pull 8 expired lots off the shelves; then order 1,969 more Dark Chocolate Santas today (553 baskets, $31,609); then call North Pole Confections (96 baskets, $5,489).'
       else
@@ -860,19 +951,22 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   else
     echo "skip /writeoff numbers: $WRITTEN_OFF lot(s) were written off on this stack"
   fi
-  check "/suppliers" 200 '"deliveries":1667' '"onTime":994' '"onTimePct":59.6' '"weekOnTime":28' '"name":"this week"'
+  # The reported days are the last 7 with the day itself, Dec 5 to 11, and every supplier has enough deliveries in them to be judged by
+  check "/suppliers" 200 '"deliveries":1667' '"onTime":994' '"onTimePct":59.6' '"week":{"from":"2026-12-05","to":"2026-12-11","label":"Dec 5–11","name":"in the last 7 days","days":7,"minDeliveries":3}' '"weekDeliveries":324,"weekOnTime":112,"weekOnTimePct":34.6' '"weekDeliveries":56,"weekOnTime":15,"weekOnTimePct":26.8,"weekJudged":true' '"verdict":"Coal in the stocking in the last 7 days."'
+  [ "$(count_of "/suppliers" '"weekJudged":false')" = "0" ] || { echo "FAIL /suppliers: a supplier of the contest dataset is not judged by the last 7 days"; FAILED=1; }
+  check "/today" 200 '"title":"Call North Pole Confections","why":"15 of 56 deliveries on time in the last 7 days. 13 shipments on the road, 3 already past the committed date."'
   check "/suppliers/SUP-0001" 200 '"weeks"' '"weekStart":"2026-12-07"' '"likelyLate":3'
   check "/shipments/inbound" 200 '"pastDue":true'
   check "/shipments/inbound?supplier=SUP-0005" 200 '"lateChancePct":63'
   check "/stores" 200 '"delivered":3934' '"late":1054'
   # Baskets: 2 short, 4 wait for trucks, 2 covered; the Santas are shared by the two short ones
-  check "/baskets" 200 '"horizon":"2026-12-24","summary":{"total":8,"short":2,"dependOnTrucks":4,"covered":2}' '{"id":"PROD003","name":"Chocolate Deluxe Basket","demand":517,"canBuild":46,"withTrucks":277,"short":240,"status":"short","limitingItem":"PART008","limitingItemName":"Dark Chocolate Santas","limitingItemShared":true}' '{"id":"PROD005","name":"Nutcracker Nut Sampler","demand":143,"canBuild":143,"withTrucks":143,"short":0,"status":"covered","limitingItem":null,"limitingItemName":null,"limitingItemShared":false}'
-  check "/baskets/PROD003" 200 '"verdict":"Even if all 8 trucks with Dark Chocolate Santas arrive on time, the warehouse is 1,969 units short across every basket that uses them. Order more today."' '{"item":"PART008","itemName":"Dark Chocolate Santas","quantityPerBasket":3,"needed":4247,"onShelf":380,"onRoad":1898,"status":"short"}' '"supplierName":"Harvest Hollow Nut Co.","committedDeliveryDate":"2026-12-06","quantity":110,"pastDue":true,"lateChancePct":null'
-  check "/today" 200 '{"code":"BSK","label":"Baskets at risk by Dec 24","value":6,"unit":"count","display":"6 / 8","note":"2 short even if every truck arrives","status":"warning","target":"baskets","source":"sql","total":8,"how":{"kind":"share",' '"title":"Order 1,969 more Dark Chocolate Santas today","why":"Office Party Sharing Tray and Chocolate Deluxe need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278."'
+  check "/baskets" 200 '"horizon":"2026-12-24","summary":{"total":8,"short":2,"dependOnTrucks":4,"covered":2,"onOrder":0}' '{"id":"PROD003","name":"Chocolate Deluxe Basket","demand":517,"canBuild":46,"withTrucks":277,"short":240,"status":"short","limitingItem":"PART008","limitingItemName":"Dark Chocolate Santas","limitingItemShared":true,"limitingItemOnOrder":0,"orders":[]}' '{"id":"PROD005","name":"Nutcracker Nut Sampler","demand":143,"canBuild":143,"withTrucks":143,"short":0,"status":"covered","limitingItem":null,"limitingItemName":null,"limitingItemShared":false,"limitingItemOnOrder":0,"orders":[]}'
+  check "/baskets/PROD003" 200 '"verdict":"Even if all 8 trucks with Dark Chocolate Santas arrive on time, the warehouse is 1,969 units short across every basket that uses them. Order more today."' '{"item":"PART008","itemName":"Dark Chocolate Santas","quantityPerBasket":3,"needed":4247,"onShelf":380,"onRoad":1898,"onOrder":0,"status":"short"}' '"supplierName":"Harvest Hollow Nut Co.","committedDeliveryDate":"2026-12-06","quantity":110,"pastDue":true,"lateChancePct":null'
+  check "/today" 200 '{"code":"BSK","label":"Baskets short by Dec 24","value":2,"unit":"count","display":"2 / 8","note":"4 more wait for trucks on the road","status":"warning","target":"baskets","source":"sql","total":8,"how":{"kind":"share",' '"title":"Order 1,969 more Dark Chocolate Santas today","why":"Office Party Sharing Tray and Chocolate Deluxe need 4,247 by Dec 24. Shelf plus every truck on the road gives 2,278."'
   # What the lines are worth on the contest dataset: the order of Santas, the call
   # to the supplier with two of the trucks that carry them, a lot no basket waits for
   check "/today" 200 '"params":{"basket":"PROD008"},"impact":{"kind":"revenue","baskets":553,"revenue":31609.47,"currency":"USD","display":"553 baskets, $31,609"' '{"id":"PROD008","name":"Office Party Sharing Tray","with":674,"without":361,"baskets":313,"price":54.99,"revenue":17211.87}' '{"item":"PART008","itemName":"Dark Chocolate Santas","needed":4247,"onShelf":380,"onRoad":1898,"units":1969,"baskets":553}'
-  check "/today" 200 '"params":{"supplier":"SUP-0001"},"impact":{"kind":"revenue","baskets":96,"revenue":5489.04,"currency":"USD","display":"96 baskets, $5,489"' '"late":{"baskets":0,"revenue":0}' '"params":{"item":"PART003"},"impact":{"kind":"revenue","baskets":0,"revenue":0,"currency":"USD","display":"No baskets at stake"'
+  check "/today" 200 '"params":{"supplier":"SUP-0001"},"impact":{"kind":"revenue","baskets":96,"revenue":5489.04,"currency":"USD","display":"96 baskets, $5,489"' '"late":{"baskets":0,"revenue":0}' '"params":{"item":"PART003"},"impact":{"kind":"revenue","baskets":0,"revenue":0,"currency":"USD","display":"No baskets at stake; $80,300 of stock"'
   # A truck with 290 Santas promised for Dec 15: nine days in hand, the tenth costs 81 baskets
   check "/shipments/1a2c5e98-262c-4ae9-b0a0-178b0b37234e/delay" 200 '"slackDays":9,"slack":"Promised for Dec 15: it can be 9 days late and still be here by Dec 24."' '"options":[{"days":1,"arrival":"2026-12-16","arrivesInTime":true,"label":"1 day late","impact":{"kind":"revenue","baskets":0,"revenue":0,"currency":"USD","display":"No baskets lost"' '"label":"Not here by Dec 24","impact":{"kind":"revenue","baskets":81,"revenue":4629.19,"currency":"USD","display":"81 baskets, $4,629"'
   check "/shipments/1a2c5e98-262c-4ae9-b0a0-178b0b37234e/delay?days=9" 200 '"options":[{"days":9,"arrival":"2026-12-24","arrivesInTime":true,"label":"9 days late","impact":{"kind":"revenue","baskets":0,"revenue":0'
@@ -882,18 +976,43 @@ if [ "$TODAY" = "$SNAPSHOT" ]; then
   check "/suppliers/SUP-0001/call-sheet" 200 '"headline":"13 trucks on the road, 3 past the committed date. 96 baskets of the plan to Dec 24 can be built only if the trucks of North Pole Confections that are on the road arrive."' '"impact":{"kind":"revenue","baskets":96,"revenue":5489.04,"currency":"USD","display":"96 baskets, $5,489"' '"trucks":[{"id":"1a2c5e98-262c-4ae9-b0a0-178b0b37234e","supplierId":"SUP-0001","supplierName":"North Pole Confections","committedDeliveryDate":"2026-12-15","pastDue":false' '"daysOverdue":0,"carrier":"UPS","shipDate":"2026-12-11","purchaseOrders":["DD0445C2-1F20-4B14-976D-A12B0E377E30"],"slackDays":9,"slack":"Promised for Dec 15: it can be 9 days late and still be here by Dec 24.","notHere":{"days":null,"arrival":null,"arrivesInTime":false,"label":"Not here by Dec 24","impact":{"kind":"revenue","baskets":81,"revenue":4629.19' '"committedDeliveryDate":"2026-12-04","pastDue":true,"lateChancePct":null,"likelyLate":true' '"daysOverdue":7,'
   check "/api/SC/scbi/v1/kpi/values/BasketsShort" 200 '"value":2'
   check "/issues" 200 '"title":"Chocolate Deluxe Basket: 240 of 517 short by Dec 24","source":"basket","sourceLabel":"Basket at risk","severity":"high"' '"impactedObjectType":"Product","impactedObjectId":"PROD003","kpi":"BasketsShort"'
-  # One issue per expired lot still on the shelves, and one for the supplier of the week
+  # One issue per expired lot still on the shelves. No supplier is on the naughty
+  # list: the worst of the last 7 days has 15 of 56 deliveries on time, not under 10%
   [ "$WRITTEN_OFF" = "0" ] && settle "/issues?status=open" '"source":"expiry"' 8 30
-  check "/issues" 200 '"title":"North Pole Confections: 1 of 20 deliveries on time, Dec 7–11","source":"supplier","sourceLabel":"Supplier KPI","severity":"high"' '"impactedObjectType":"Supplier","impactedObjectId":"SUP-0001","kpi":"SuppliersOnNaughtyList"'
+  check "/api/SC/scbi/v1/kpi/values/SuppliersOnNaughtyList" 200 '"value":0'
+  [ "$(count_of "/issues" '"kpi":"SuppliersOnNaughtyList"')" = "0" ] || { echo "FAIL /issues: an issue about a supplier on the naughty list, and the list has none"; FAILED=1; }
   check "/advent" 200 '"date":"2026-12-11","day":11,"weekday":"Fri","state":"today"' '"supply":{"due":153,"onTime":84,"late":68,"missing":1,"topSupplier":"North Pole Confections","likelyLate":null}' '"storeOrders":{"shipping":250,"value":25409.93,"currency":"USD"}'
 else
   # Days written by the daily feed: the numbers move, the diary of the dataset stays
   check "/meta" 200 "\"lastDay\":\"$TODAY\""
   check "/lots/next?item=PART003" 200 '"lotCode":"LOT-003-' '"expirationDate":"' '"skipped"'
   check "/writeoff" 200 '"lotCount":' '"totalQuantity":' '"writtenOff":{"lotCount":'
-  check "/suppliers" 200 '"deliveries":' '"weekDeliveries":' '"name":"'
+  check "/suppliers" 200 '"deliveries":' '"weekDeliveries":' '"weekJudged":' '"name":"in the last 7 days","days":7,"minDeliveries":3}'
   check "/suppliers/SUP-0001" 200 '"weeks"' '"weekStart":"2026-12-07"' '"likelyLate":'
   check "/stores" 200 '"delivered":' '"late":'
+fi
+
+if [ "${SMOKE_WRITE:-}" = "1" ]; then
+  echo "SMOKE_WRITE=1: marking a line of the to-do list done and taking the mark back at $BASE"
+  # The first line of the list, by its key. The mark says when and by whom, the line
+  # stays in the list, a look ahead has no mark, and the brief of the template names
+  # the line as done.
+  DONE_KEY="$(curl -s -u "$AUTH" "$BASE/today" | grep -o '"key":"[^"]*","done":' | head -n 1 | sed 's/"key":"\([^"]*\)".*/\1/' || true)"
+  if [ -n "$DONE_KEY" ]; then
+    METHOD=PUT send "/today/todos/$DONE_KEY/done" '' 200 "\"today\":\"$TODAY\"" "\"key\":\"$DONE_KEY\",\"done\":{\"at\":\"" "\"by\":\"${AUTH%%:*}\"}"
+    check "/today" 200 "\"key\":\"$DONE_KEY\",\"done\":{\"at\":\""
+    check "/today?today=$AHEAD" 200 '"done":null'
+    if curl -s -u "$AUTH" "$BASE/today?today=$AHEAD" | grep -q '"done":{'; then
+      echo "FAIL /today?today=$AHEAD: a line is done on a day that has not come"; FAILED=1
+    fi
+    if [ "$BRIEF_BY" = "template" ]; then
+      check "/summary" 200 'one today: '
+    fi
+    METHOD=DELETE send "/today/todos/$DONE_KEY/done" '' 200 "\"key\":\"$DONE_KEY\",\"done\":null"
+    check "/today" 200 "\"key\":\"$DONE_KEY\",\"done\":null"
+  else
+    echo "skip the done mark of a to-do line: the list of today is empty"
+  fi
 fi
 
 if [ "${SMOKE_WRITE:-}" = "1" ]; then
@@ -959,27 +1078,40 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
   echo "SMOKE_WRITE=1: writing a promise of a supplier down at $BASE"
   # Sam calls North Pole Confections about its first truck and is promised it for today.
   # The promise is written into an issue of SCO: the one SCO raised about the supplier
-  # when it is open, a new one otherwise
+  # when it is open, a new one otherwise. A promise for the committed day of the
+  # truck or an earlier one opens no new issue: it is written down and checked,
+  # and has an issue only when one was open about the supplier already
   if [ -z "$TRUCK" ]; then
     echo "skip POST /suppliers/SUP-0001/promises: no truck on the road"
   elif [ "$(count_of "/suppliers/SUP-0001/call-sheet" "\"shipmentId\":\"$TRUCK\",\"promisedDate\":\"$TODAY\"")" != "0" ]; then
     echo "skip POST /suppliers/SUP-0001/promises: this stack has the promise of an earlier run"
   else
     OPEN_PROMISES="$(curl -s -u "$AUTH" "$BASE/suppliers/SUP-0001/promises" | sed -n 's/.*"counts":{"open":\([0-9]*\),.*/\1/p')"
+    SUPPLIER_ISSUES="$(count_of "/issues?status=open" '"impactedObjectId":"SUP-0001"')"
     PROMISE="$(curl -s -u "$AUTH" -X POST -H 'Content-Type: application/json' --data-raw "{\"shipmentId\":\"$TRUCK\",\"promisedDate\":\"$TODAY\",\"note\":\"Smoke test: the driver says this afternoon\"}" "$BASE/suppliers/SUP-0001/promises")"
     PROMISE_ID="$(sed -n 's/^{"id":\([0-9]*\),"supplierId":"SUP-0001".*/\1/p' <<<"$PROMISE")"
     PROMISE_ISSUE="$(sed -n 's/.*"issueId":"\([^"]*\)".*/\1/p' <<<"$PROMISE")"
-    if [ -z "$PROMISE_ID" ] || [ -z "$PROMISE_ISSUE" ]; then
-      echo "FAIL POST /suppliers/SUP-0001/promises: no promise with an issue came back: $PROMISE"; FAILED=1
+    TRUCK_DUE="$(sed -n 's/.*"committedDeliveryDate":"\([0-9-]*\)".*/\1/p' <<<"$PROMISE")"
+    ON_TIME=0; [ -n "$TRUCK_DUE" ] && [ ! "$TODAY" \> "$TRUCK_DUE" ] && ON_TIME=1
+    if [ -z "$PROMISE_ID" ]; then
+      echo "FAIL POST /suppliers/SUP-0001/promises: no promise came back: $PROMISE"; FAILED=1
+    elif [ -z "$PROMISE_ISSUE" ] && { [ "$ON_TIME" = "0" ] || [ "$SUPPLIER_ISSUES" != "0" ]; }; then
+      echo "FAIL POST /suppliers/SUP-0001/promises: a promise for $TODAY about a truck due $TRUCK_DUE came back without an issue ($SUPPLIER_ISSUES open about the supplier before it): $PROMISE"; FAILED=1
+    elif [ -n "$PROMISE_ISSUE" ] && [ "$ON_TIME" = "1" ] && [ "$SUPPLIER_ISSUES" = "0" ] && [ "$(count_of "/issues?status=open" "\"id\":\"$PROMISE_ISSUE\",\"title\":\"North Pole Confections promised ")" != "0" ]; then
+      echo "FAIL POST /suppliers/SUP-0001/promises: a promise for $TODAY about a truck due $TRUCK_DUE, on time, opened the issue $PROMISE_ISSUE"; FAILED=1
     else
-      echo "ok   POST /suppliers/SUP-0001/promises: promise $PROMISE_ID, written into issue $PROMISE_ISSUE"
-      check "/suppliers/SUP-0001/promises" 200 "\"counts\":{\"open\":$((OPEN_PROMISES + 1))," "\"promises\":[{\"id\":$PROMISE_ID,\"supplierId\":\"SUP-0001\",\"supplierName\":\"North Pole Confections\",\"shipmentId\":\"$TRUCK\",\"promisedDate\":\"$TODAY\"" '"note":"Smoke test: the driver says this afternoon","status":"open","verdict":"Promised for today. The desk checks it on ' "\"madeOn\":\"$TODAY\"" "\"arrivalDate\":null,\"daysLate\":null,\"checkedOn\":null,\"issueId\":\"$PROMISE_ISSUE\",\"lines\":[{\"item\":\""
+      echo "ok   POST /suppliers/SUP-0001/promises: promise $PROMISE_ID, $([ -n "$PROMISE_ISSUE" ] && echo "written into issue $PROMISE_ISSUE" || echo "on time for the truck due $TRUCK_DUE: no issue is opened for it")"
+      check "/suppliers/SUP-0001/promises" 200 "\"counts\":{\"open\":$((OPEN_PROMISES + 1))," "\"promises\":[{\"id\":$PROMISE_ID,\"supplierId\":\"SUP-0001\",\"supplierName\":\"North Pole Confections\",\"shipmentId\":\"$TRUCK\",\"promisedDate\":\"$TODAY\"" '"note":"Smoke test: the driver says this afternoon","status":"open","verdict":"Promised for today. The desk checks it on ' "\"madeOn\":\"$TODAY\"" "\"arrivalDate\":null,\"daysLate\":null,\"checkedOn\":null,\"issueId\":$([ -n "$PROMISE_ISSUE" ] && echo "\"$PROMISE_ISSUE\"" || echo null),\"lines\":[{\"item\":\""
       check "/suppliers/SUP-0001/promises?status=open" 200 "\"id\":$PROMISE_ID,"
       check "/suppliers/SUP-0001/call-sheet" 200 "\"promise\":{\"id\":$PROMISE_ID," "\"openPromises\":[{\"id\":$PROMISE_ID,"
-      # The issue is one of SCO Issue Management, open and about the supplier
-      check "/issues?status=open" 200 "\"id\":\"$PROMISE_ISSUE\"" '"impactedObjectType":"Supplier","impactedObjectId":"SUP-0001"'
-      # with an analysis by our process on its way: that is what renews its recommendation
-      check "/api/SC/scdata/v1/issues/$PROMISE_ISSUE" 200 '"status":"open"' '"impactedObjectId":"SUP-0001"' '"latestAnalysis":{' '"processName":"Advent Desk issue analysis"'
+      if [ -n "$PROMISE_ISSUE" ]; then
+        # The issue is one of SCO Issue Management, open and about the supplier
+        check "/issues?status=open" 200 "\"id\":\"$PROMISE_ISSUE\"" '"impactedObjectType":"Supplier","impactedObjectId":"SUP-0001"'
+        # with an analysis by our process on its way: that is what renews its recommendation
+        check "/api/SC/scdata/v1/issues/$PROMISE_ISSUE" 200 '"status":"open"' '"impactedObjectId":"SUP-0001"' '"latestAnalysis":{' '"processName":"Advent Desk issue analysis"'
+      else
+        [ "$(count_of "/issues?status=open" '"title":"North Pole Confections promised ')" = "0" ] || { echo "FAIL /issues: an issue about a promise to be on time"; FAILED=1; }
+      fi
       # One open promise per truck
       send "/suppliers/SUP-0001/promises" "{\"shipmentId\":\"$TRUCK\",\"promisedDate\":\"$TODAY\"}" 400 'This truck has an open promise already, for '
       # A look ahead, in which no truck arrives: the promise for today would be broken,
@@ -993,7 +1125,15 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
   # At 100% no day is damp. SCO has the threshold in its KPI definition; then it is put back.
   DAMP="$(count_of "/issues?status=open" '"kpi":"HumidityDampDays"')"
   CLOSED="$(count_of "/events?after=$LAST_EVENT&limit=200" '"type":"issue.closed"')"
+  DAMP_UNREAD="$(count_of "/alerts?unread=true&limit=500" '"kind":"humidity.high"')"
   METHOD=PUT send "/humidity/threshold" '{"threshold":100}' 200 '{"threshold":100}'
+  # An alert about damp air is no longer true at once: it says why, leaves the
+  # unread ones, and the open screens hear of it
+  [ "$(count_of "/alerts?unread=true&limit=500" '"kind":"humidity.high"')" = "0" ] || { echo "FAIL /alerts?unread=true: an alert about damp air is unread at a threshold of 100%"; FAILED=1; }
+  if [ "$DAMP_UNREAD" != "0" ]; then
+    check "/alerts?limit=500" 200 '"read":true,"readAt":null,"noLongerTrue":{"at":"20' ', not above the 100% threshold."}'
+    check "/events?after=$LAST_EVENT&limit=200" 200 '"type":"alert.noLongerTrue","title":"No longer true: Damp air ' '"target":"humidity","params":{"alert":'
+  fi
   check "/humidity" 200 '"threshold":100' '"watchingThreshold":90,"warningThreshold":100' '"daysAbove":0'
   check "/api/SC/scbi/v1/kpi/definitions/WarehouseHumidityHigh" 200 '"watchingThreshold":90,"warningThreshold":100'
   # SCO closes the issues of the days that are not damp any more, and they are open
@@ -1057,6 +1197,15 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
     else
       echo "FAIL PUT /alerts/settings lateChancePct $LOWER: ${RAISED:-no} alerts raised, $ABOUT about trucks, $ABOVE trucks at $LOWER% or more: $(cut -c1-200 <<<"$ANSWER")"; FAILED=1
     fi
+    # One line for "likely late": with the setting moved the screens mark the same
+    # trucks the alerts are about, and the model is still measured at its own line
+    MARKED="$(curl -s -u "$AUTH" "$BASE/shipments/inbound" | grep -oE '"pastDue":false,"lateChancePct":[0-9]+,"likelyLate":true' | wc -l | tr -d ' ')"
+    if [ "$MARKED" = "$ABOVE" ]; then
+      echo "ok   /shipments/inbound: with the line at $LOWER% the $MARKED trucks at $LOWER% or more are likely late"
+    else
+      echo "FAIL /shipments/inbound: with the line at $LOWER% $MARKED trucks are likely late, $ABOVE are at $LOWER% or more"; FAILED=1
+    fi
+    check "/model/late-delivery/accuracy" 200 "\"likelyLatePct\":50,\"deskLikelyLatePct\":$LOWER," 'Called means 50% or more, the line of the model; the screens and the alerts are set to '
     check "/alerts?limit=1" 200 "\"total\":$((TOTAL + ${RAISED:-0}))"
     if [ "${RAISED:-0}" != "0" ]; then
       check "/events?after=$LAST_EVENT&limit=200" 200 '"type":"alert.raised","title":"' ' is likely late, ' '"alert":'
@@ -1087,9 +1236,12 @@ fi
 SCENARIO_DONE=""
 if [ -n "${SCENARIO_ISSUE:-}" ]; then
   SCENARIO_COMPLETE="\"status\":\"complete\",\"message\":null,\"source\":\"sco-scenario-analysis\",\"template\":\"ShipmentDelay\",\"issueId\":\"$SCENARIO_ISSUE\""
+  # One answer is read for both looks: a run that completes between two answers is
+  # complete, not "neither queued nor complete"
   for attempt in $(seq 1 $(( ${SCO_WAIT:-600} / 3 ))); do
-    if [ "$(count_of "/shipments/$RISK/delay" "$SCENARIO_COMPLETE")" = "1" ]; then SCENARIO_DONE=1; break; fi
-    [ "$(count_of "/shipments/$RISK/delay" "\"status\":\"queued\"")" = "0" ] && break
+    RUN_NOW="$(curl -s -u "$AUTH" "$BASE/shipments/$RISK/delay")"
+    if grep -qF -- "$SCENARIO_COMPLETE" <<<"$RUN_NOW"; then SCENARIO_DONE=1; break; fi
+    grep -qF -- '"status":"queued"' <<<"$RUN_NOW" || break
     sleep 3
   done
   if [ -n "$SCENARIO_DONE" ]; then
@@ -1115,8 +1267,12 @@ if [ -n "$SCENARIO_DONE" ]; then
       echo "FAIL /tasks: no open task about $RISK"; FAILED=1
     else
       SUPPLIER_OF_RISK="$(curl -s -u "$AUTH" "$BASE/tasks" | grep -o "\"shipmentId\":\"$RISK\",\"supplierId\":\"[^\"]*\"" | sed 's/.*"supplierId":"\([^"]*\)"/\1/')"
-      check "/tasks" 200 "{\"id\":$TASK,\"status\":\"open\",\"role\":\"Warehouse manager\",\"subject\":\"Call " " at stake\",\"message\":\"SCO counted what a late arrival of shipment $RISK costs the plan to " "\"issueId\":\"$SCENARIO_ISSUE\"" "\"baskets\":$RISK_BASKETS," '"outcomes":["on-time","new-date","not-coming","no-answer"],"outcome":null'
+      check "/tasks" 200 "{\"id\":$TASK,\"status\":\"open\",\"role\":\"Warehouse manager\",\"subject\":\"Call " " at stake\",\"message\":\"SCO counted what a late arrival of the truck due " " costs the plan to " "\"issueId\":\"$SCENARIO_ISSUE\"" "\"baskets\":$RISK_BASKETS," '"outcomes":["on-time","new-date","not-coming","no-answer"],"outcome":null'
       check "/shipments/$RISK/delay" 200 "\"followUp\":\"task\",\"task\":{\"id\":$TASK,"
+      # With a task open the "Call" line of the to-do list is the call of a task: it
+      # names the truck and the task, not the supplier with the worst week
+      check "/today" 200 '"title":"Call ' '"target":"suppliers","params":{"supplier":"' '","task":'
+      [ "$(count_of "/today" '"calls":{"open":0}')" = "0" ] || { echo "FAIL /today: a task to call is open and calls.open is 0"; FAILED=1; }
       check "/suppliers/$SUPPLIER_OF_RISK/call-sheet" 200 "\"task\":{\"id\":$TASK,\"status\":\"open\""
       # SCO has the issue wait for the call action of the template, and the task is in its Workflow
       check "/api/SC/scdata/v1/issues/$SCENARIO_ISSUE" 200 '"status":"workflow action triggered"' '"resolutionNote":"Advent Desk plans for option '
@@ -1243,24 +1399,52 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
     door "/reply/$TOKEN" 200 "" '"status":"answered","canAnswer":false'
     # The process of the production weighs the answer: a promise of the supplier himself, and no call
     settle "/supplier-requests?status=answered" "{\"id\":$REQUEST,\"shipmentId\":\"$ASKED_TRUCK\"" 1 60
-    check "/supplier-requests?status=answered" 200 '"status":"answered","needsCall":false,"summary":"' "\"answer\":\"new-date\",\"promisedDate\":\"$TODAY\",\"note\":\"Smoke test: the driver is an hour away\",\"via\":\"link\"" '"price":{"currency":"USD","source":"desk","baskets":' '"replyUrl":null,"replyCode":null'
+    check "/supplier-requests?status=answered" 200 '"status":"answered","needsCall":false,"noCall":false,"summary":"' "\"answer\":\"new-date\",\"promisedDate\":\"$TODAY\",\"note\":\"Smoke test: the driver is an hour away\",\"via\":\"link\"" '"price":{"currency":"USD","source":"desk","baskets":' '"replyUrl":null,"replyCode":null'
     check "/suppliers/$ASKED_SUPPLIER/promises" 200 "\"shipmentId\":\"$ASKED_TRUCK\"" '"source":"supplier"' 'Smoke test: the driver is an hour away'
     check "/suppliers/$ASKED_SUPPLIER/call-sheet" 200 "\"request\":{\"id\":$REQUEST,\"shipmentId\":\"$ASKED_TRUCK\",\"supplierId\":\"$ASKED_SUPPLIER\",\"supplierName\":\"" '"status":"answered","needsCall":false'
     check "/events?after=$LAST_EVENT&limit=200" 200 '"type":"request.sent","title":"Asked ' '"type":"request.answered","title":"'
     check "/suppliers/word" 200 '"bySupplier":1'
   fi
 
-  # A question nobody answers: after its wait the call is a Workflow task of the
-  # warehouse manager and an alert, and his answer closes the question
-  SILENT=""
+  # A question nobody answers. The call goes to the warehouse manager only when
+  # baskets wait for the truck by the count of the desk: one truck of each kind.
+  SILENT="" QUIET=""
   for id in $(curl -s -u "$AUTH" "$BASE/shipments/inbound" | grep -o '{"id":"[^"]*"' | sed 's/{"id":"\(.*\)"/\1/'); do
+    [ -n "$SILENT" ] && [ -n "$QUIET" ] && break
     [ "$id" = "${ASKED_TRUCK:-}" ] && continue
     [ "$(count_of "/tasks?status=all" "\"shipmentId\":\"$id\"")" = "0" ] || continue
     [ "$(count_of "/supplier-requests" "\"shipmentId\":\"$id\"")" = "0" ] || continue
-    SILENT="$id"; break
+    WAITING="$(curl -s -u "$AUTH" "$BASE/shipments/$id/delay" | grep -o '"label":"Not here by [^"]*","impact":{"kind":"revenue","baskets":[0-9]*' | sed 's/.*://')"
+    [ -n "$WAITING" ] || continue
+    if [ "$WAITING" = "0" ]; then [ -n "$QUIET" ] || QUIET="$id"; else [ -n "$SILENT" ] || SILENT="$id"; fi
   done
-  if [ -z "$SILENT" ]; then
+  if [ -z "$SILENT$QUIET" ]; then
     echo "FAIL /shipments/inbound: no truck without a task and a question to ask about"; FAILED=1
+  fi
+  # No basket waits for the truck: the question is closed and says that no call is
+  # needed. No task, no alert.
+  if [ -z "$QUIET" ]; then
+    echo "skip the question without a call: baskets wait for every truck that can be asked about"
+  else
+    ANSWER="$(curl -s -u "$AUTH" -X POST -H 'Content-Type: application/json' --data-raw '{"waitSeconds":5,"hold":true}' "$BASE/shipments/$QUIET/request")"
+    read -r REQUEST QUIET_TRUCK QUIET_SUPPLIER <<<"$(sed -n 's/^{"id":\([0-9]*\),"shipmentId":"\([^"]*\)","supplierId":"\([^"]*\)".*/\1 \2 \3/p' <<<"$ANSWER")"
+    if [ -z "${REQUEST:-}" ]; then
+      echo "FAIL POST /shipments/$QUIET/request: $(cut -c1-300 <<<"$ANSWER")"; FAILED=1
+    else
+      echo "ok   POST /shipments/$QUIET/request {\"waitSeconds\":5,\"hold\":true}: question $REQUEST to $QUIET_SUPPLIER, no basket waits for the truck"
+      settle "/supplier-requests?status=closed" "{\"id\":$REQUEST,\"shipmentId\":\"$QUIET\"" 1 60
+      check "/supplier-requests?status=closed" 200 "{\"id\":$REQUEST,\"shipmentId\":\"$QUIET\",\"supplierId\":\"$QUIET_SUPPLIER\"" '"status":"closed","needsCall":false,"noCall":true,"summary":"' '. No call needed: no basket waits for the truck."' '"reason":"silent","price":{"currency":"USD","source":"desk","baskets":0,"revenue":0,' '"taskId":null'
+      check "/supplier-requests" 200 '"needCall":0,"noCall":1'
+      [ "$(count_of "/tasks?status=all" "\"shipmentId\":\"$QUIET\"")" = "0" ] || { echo "FAIL /tasks: a task to call about a truck no basket waits for"; FAILED=1; }
+      if curl -s -u "$AUTH" "$BASE/alerts" | grep -qE "\"request\":$REQUEST[,}]"; then echo "FAIL /alerts: an alert about a question that needs no call"; FAILED=1; else echo "ok   /alerts: no alert about question $REQUEST"; fi
+      check "/suppliers/$QUIET_SUPPLIER/call-sheet" 200 "\"request\":{\"id\":$REQUEST,\"shipmentId\":\"$QUIET\"" '"status":"closed","needsCall":false,"noCall":true'
+      check "/events?after=$LAST_EVENT&limit=200" 200 '"type":"request.noCall","title":"' ', no basket waits for it. No call needed."'
+    fi
+  fi
+  # Baskets wait for the truck: after its wait the call is a Workflow task of the
+  # warehouse manager and an alert, and his answer closes the question
+  if [ -z "$SILENT" ]; then
+    echo "skip the question that ends in a call: no basket waits for a truck that can be asked about"
   else
     ANSWER="$(curl -s -u "$AUTH" -X POST -H 'Content-Type: application/json' --data-raw '{"waitSeconds":5,"hold":true}' "$BASE/shipments/$SILENT/request")"
     read -r REQUEST ASKED_TRUCK SILENT_SUPPLIER <<<"$(sed -n 's/^{"id":\([0-9]*\),"shipmentId":"\([^"]*\)","supplierId":"\([^"]*\)".*/\1 \2 \3/p' <<<"$ANSWER")"
@@ -1270,12 +1454,12 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
     else
       echo "ok   POST /shipments/$SILENT/request {\"waitSeconds\":5,\"hold\":true}: question $REQUEST to $SILENT_SUPPLIER"
       settle "/supplier-requests?status=escalated" "{\"id\":$REQUEST,\"shipmentId\":\"$SILENT\"" 1 60
-      check "/supplier-requests?status=escalated" 200 '"status":"escalated","needsCall":true,"summary":"' ' did not answer about ' '"reason":"silent","price":{"currency":"USD","source":"desk","baskets":' '"taskId":'
+      check "/supplier-requests?status=escalated" 200 '"status":"escalated","needsCall":true,"noCall":false,"summary":"' ' did not answer about ' '"reason":"silent","price":{"currency":"USD","source":"desk","baskets":' '"taskId":'
       check "/supplier-requests" 200 '"needCall":1'
       settle "/tasks" "\"shipmentId\":\"$SILENT\"" 1 30
       TASK="$(curl -s -u "$AUTH" "$BASE/tasks" | grep -o "{\"id\":[0-9]*,\"status\":\"open\",\"role\":\"Warehouse manager\",\"subject\":\"[^\"]*\",\"message\":\"[^\"]*\",\"shipmentId\":\"$SILENT\"" | sed 's/{"id":\([0-9]*\),.*/\1/')"
-      check "/tasks" 200 "{\"id\":$TASK,\"status\":\"open\",\"role\":\"Warehouse manager\",\"subject\":\"Call " ': no answer to the question of the desk about ' "\"kind\":\"supplier-request\",\"issueId\":null,\"scenarioAnalysisId\":null,\"source\":\"desk\",\"requestId\":$REQUEST"
-      check "/alerts?unread=true" 200 '"kind":"request.unanswered","severity":"' "\"request\":$REQUEST"
+      check "/tasks" 200 "{\"id\":$TASK,\"status\":\"open\",\"role\":\"Warehouse manager\",\"subject\":\"Call " ': no answer to the question of the desk about ' ' at stake' "\"kind\":\"supplier-request\",\"issueId\":null,\"scenarioAnalysisId\":null,\"source\":\"desk\",\"requestId\":$REQUEST"
+      check "/alerts?unread=true" 200 '"kind":"request.unanswered","severity":"high"' "\"request\":$REQUEST"
       check "/suppliers/$SILENT_SUPPLIER/call-sheet" 200 '"status":"escalated","needsCall":true' "\"task\":{\"id\":$TASK,"
       check "/events?after=$LAST_EVENT&limit=200" 200 '"type":"request.escalated","title":"' '"type":"task.opened","title":"New task: Call '
       # The supplier may still say that he does not know: the call stays to be made
@@ -1284,7 +1468,10 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
       send "/tasks/$TASK/complete" '{"outcome":"no-answer","note":"Smoke test: nobody picked up"}' 200 "{\"id\":$TASK,\"status\":\"done\"" '"kind":"supplier-request"' '"outcome":"no-answer"'
       settle "/supplier-requests?status=closed" "{\"id\":$REQUEST,\"shipmentId\":\"$SILENT\"" 1 30
       check "/supplier-requests" 200 '"needCall":0'
-      check "/suppliers/word" 200 '"silent":1'
+      # Silent once, or twice when the question that needed no call went to the same supplier
+      SILENT_TIMES=1
+      if [ -n "${QUIET_SUPPLIER:-}" ] && [ "$QUIET_SUPPLIER" = "$SILENT_SUPPLIER" ]; then SILENT_TIMES=2; fi
+      check "/suppliers/word" 200 "\"silent\":$SILENT_TIMES"
       send "/alerts/read" '{"all":true}' 200 '"unread":0'
     fi
   fi
@@ -1319,7 +1506,7 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
     action_of() { grep -o "{\"id\":[0-9]*,\"kind\":\"$1\",\"level\":\"sign\",\"status\":\"awaiting\"" <<<"$NIGHT" | sed -n '1s/{"id":\([0-9]*\),.*/\1/p'; }
     LETTER="$(action_of store.letter)"; ISSUE="$(action_of truck.issue)"; LOTS="$(action_of lot.writeoff)"
     if [ -n "$LOTS" ]; then
-      check "/night" 200 "{\"id\":$LOTS,\"kind\":\"lot.writeoff\",\"level\":\"sign\",\"status\":\"awaiting\"" '"what":"Write off ' 'Expired lots are never written off without a person.' '"impact":{"currency":"USD","display":"Safety first","baskets":null,"revenue":null}' '"lots":["'
+      check "/night" 200 "{\"id\":$LOTS,\"kind\":\"lot.writeoff\",\"level\":\"sign\",\"status\":\"awaiting\"" '"what":"Write off ' 'Expired lots are never written off without a person.' '"impact":{"currency":"USD","display":"Safety first' '"baskets":null,"revenue":null}' '"lots":["'
       send "/night/actions/$LOTS/cancel" '' 409 'Nothing was done yet, so there is nothing to take back: reject it instead.'
     else
       echo "ok   /night: no expired lot on the shelves, nothing to write off"
@@ -1391,6 +1578,62 @@ if [ "${SMOKE_WRITE:-}" = "1" ]; then
     mcp 2026-07-28 "{\"jsonrpc\":\"2.0\",\"id\":34,\"method\":\"tools/call\",\"params\":{\"name\":\"resolve_issue\",\"arguments\":{\"issue\":\"$BY_TOOL\"},$MCP_META}}" 200 "\"structuredContent\":{\"id\":\"$BY_TOOL\"" '"status":"closed"' '"isError":false' "{\"operation\":\"POST /issues/{id}/resolve\",\"params\":{\"id\":\"$BY_TOOL\"}}"
     check "/api/SC/scdata/v1/issues/$BY_TOOL" 200 '"status":"closed"'
     check "/issues?status=closed" 200 "\"id\":\"$BY_TOOL\""
+  fi
+fi
+
+if [ "${SMOKE_WRITE:-}" = "1" ]; then
+  echo "SMOKE_WRITE=1: ordering for a basket at risk and taking the order back at $BASE"
+  # The first basket that is short and that the desk can order for. It comes last:
+  # the order closes the issue about the basket and taking it back opens it again.
+  ORDER_FOR=""
+  for id in $(curl -s -u "$AUTH" "$BASE/baskets" | grep -o '{"id":"[^"]*","name":"[^"]*","demand":[0-9]*,"canBuild":[0-9]*,"withTrucks":[0-9]*,"short":[0-9]*,"status":"short"' | sed 's/{"id":"\([^"]*\)".*/\1/'); do
+    if curl -s -u "$AUTH" "$BASE/baskets/$id/order" | grep -q '"orderable":true'; then ORDER_FOR="$id"; break; fi
+  done
+  if [ -z "$ORDER_FOR" ]; then
+    echo "skip POST /baskets/{id}/order: no basket is short and can be ordered for right now"
+  else
+    PROPOSAL="$(curl -s -u "$AUTH" "$BASE/baskets/$ORDER_FOR/order")"
+    ORDER_UNITS="$(sed -n 's/.*"units":\([0-9]*\),"value":[0-9.]*,"currency":"[A-Z]*","onOrder":.*/\1/p' <<<"$PROPOSAL")"
+    ORDER_SUPPLIER="$(sed -n 's/.*"orders":\[{"supplierId":"\([^"]*\)".*/\1/p' <<<"$PROPOSAL")"
+    VERDICT_BEFORE="$(curl -s -u "$AUTH" "$BASE/baskets/$ORDER_FOR" | sed -n 's/.*"verdict":"\([^"]*\)".*/\1/p')"
+    ORDERS_BEFORE="$(curl -s -u "$AUTH" "$BASE/orders" | sed -n 's/.*"summary":{"total":\([0-9]*\).*/\1/p')"
+    LAST_EVENT="$(curl -s -u "$AUTH" "$BASE/events" | sed -n 's/^{"lastId":\([0-9]*\),"events":\[\]}$/\1/p')"
+    case "$VERDICT_BEFORE" in *"Order more today.") echo "ok   /baskets/$ORDER_FOR: the verdict is to order" ;; *) echo "FAIL /baskets/$ORDER_FOR: the verdict of a short basket without an order does not say to order: $VERDICT_BEFORE"; FAILED=1 ;; esac
+    PLACED="$(curl -s -u "$AUTH" -X POST -H 'Content-Type: application/json' --data-raw '{"note":"Smoke test of the order button"}' -w $'\n%{http_code}' "$BASE/baskets/$ORDER_FOR/order")"
+    ORDER_ID="$(sed -n 's/^{"orders":\[{"orderId":"\(ADV-PO-[0-9]*\)","state":"open","cancellable":true.*/\1/p' <<<"$PLACED")"
+    if [ "${PLACED##*$'\n'}" != "201" ] || [ -z "$ORDER_ID" ]; then
+      echo "FAIL POST /baskets/$ORDER_FOR/order: status ${PLACED##*$'\n'}, no open order came back: ${PLACED:0:300}"; FAILED=1
+    else
+      echo "ok   POST /baskets/$ORDER_FOR/order (201): purchase order $ORDER_ID, $ORDER_UNITS units from $ORDER_SUPPLIER"
+      # The answer has the order as SCO holds it, the issue it answered and the basket now
+      for text in "\"basketId\":\"$ORDER_FOR\"" "\"supplierId\":\"$ORDER_SUPPLIER\"" "\"units\":$ORDER_UNITS," '"note":"Smoke test of the order button"' "\"placedBy\":\"${AUTH%%:*}\"" "\"sco\":{\"uid\":\"$ORDER_ID\",\"orderStatus\":\"Open\",\"supplierId\":\"$ORDER_SUPPLIER\"" '"dataSource":"advent-desk"' "\"basket\":{\"id\":\"$ORDER_FOR\"" "\"orders\":[{\"orderId\":\"$ORDER_ID\"" " on order from "; do
+        if ! grep -qF -- "$text" <<<"$PLACED"; then echo "FAIL POST /baskets/$ORDER_FOR/order: body does not contain $text"; FAILED=1; fi
+      done
+      case "$PLACED" in
+        *'"issue":{"id":"'*'"state":"closed"'*) echo "ok   the order closed the issue about the basket" ;;
+        *'"issue":{"id":"'*'"state":"pending"'*) echo "ok   the issue about the basket is closed once SCO has finished analysing it" ;;
+        *'"issue":null'*) echo "ok   no issue was open about the basket" ;;
+        *) echo "FAIL POST /baskets/$ORDER_FOR/order: nothing about the issue of the basket"; FAILED=1 ;;
+      esac
+      # It is a purchase order of SCO: the SCO Data API gives it, lines included
+      check "/api/SC/scdata/v1/purchaseorders/$ORDER_ID" 200 "\"uid\":\"$ORDER_ID\"" '"orderStatus":"Open"' "\"supplierId\":\"$ORDER_SUPPLIER\"" '"dataSource":"advent-desk"' "\"uid\":\"$ORDER_ID-10\""
+      check "/orders" 200 "\"summary\":{\"total\":$((ORDERS_BEFORE + 1))," "\"orders\":[{\"orderId\":\"$ORDER_ID\",\"state\":\"open\",\"cancellable\":true,\"basketId\":\"$ORDER_FOR\""
+      # The baskets afterwards: the board as it was, the order next to it
+      check "/baskets/$ORDER_FOR" 200 '"status":"short"' "\"orders\":[{\"orderId\":\"$ORDER_ID\",\"supplierId\":\"$ORDER_SUPPLIER\"" " on order from " "($ORDER_ID), requested for "
+      check "/baskets/$ORDER_FOR/order" 200 '"orderable":false,"reasonCode":"onOrder"' "purchase order $ORDER_ID" '"orders":[]'
+      # The second press orders nothing and points at the first order
+      send "/baskets/$ORDER_FOR/order" '' 409 '"code":"conflict"' "purchase order $ORDER_ID"
+      check "/orders" 200 "\"summary\":{\"total\":$((ORDERS_BEFORE + 1)),"
+      check "/events?after=$LAST_EVENT&limit=200" 200 '"type":"order.placed","title":"Ordered ' "\"target\":\"baskets\",\"params\":{\"basket\":\"$ORDER_FOR\",\"order\":\"$ORDER_ID\"}"
+      # Taking it back: cancelled in SCO, and the basket is to be ordered for again
+      send "/orders/$ORDER_ID/cancel" '' 200 "{\"order\":{\"orderId\":\"$ORDER_ID\",\"state\":\"cancelled\",\"cancellable\":false" "\"cancelledBy\":\"${AUTH%%:*}\"" "\"sco\":{\"uid\":\"$ORDER_ID\",\"orderStatus\":\"Cancelled\"" '"limitingItemOnOrder":0,"orders":[]'
+      check "/api/SC/scdata/v1/purchaseorders/$ORDER_ID" 200 '"orderStatus":"Cancelled"'
+      send "/orders/$ORDER_ID/cancel" '' 409 '"code":"conflict"' "Purchase order $ORDER_ID was taken back already"
+      check "/orders" 200 "\"orders\":[{\"orderId\":\"$ORDER_ID\",\"state\":\"cancelled\",\"cancellable\":false"
+      check "/baskets/$ORDER_FOR" 200 '"limitingItemOnOrder":0,"orders":[]' 'Order more today.'
+      check "/baskets/$ORDER_FOR/order" 200 '"orderable":true' "\"units\":$ORDER_UNITS,"
+      check "/events?after=$LAST_EVENT&limit=200" 200 "\"type\":\"order.cancelled\",\"title\":\"Purchase order $ORDER_ID taken back by ${AUTH%%:*}"
+    fi
   fi
 fi
 

@@ -192,8 +192,18 @@ Method TestTemplate()
     do $$$AssertTrue(body.answer [ supplier.name, "the answer names the supplier: "_body.answer)
     do $$$AssertEquals(body.links.%Get(0).target_"|"_body.links.%Get(0).params.supplier, "suppliers|"_supplier.id, "the first link opens its screen")
     do $$$AssertEquals(body.sources.%Get(0).operation_"|"_body.sources.%Get(0).params.id, "GET /suppliers/{id}/call-sheet|"_supplier.id, "the call sheet is its source")
+    // The price is there while baskets wait for a truck of the supplier. On a day when
+    // none does the answer says that the plan holds, and names no price
     set sheet = ##class(AdventDesk.API.Promises).CallSheetBody(supplier.id)
-    do $$$AssertTrue(body.answer [ sheet.impact.display, "with the price the call sheet shows: "_sheet.impact.display)
+    set waited = 0, iterator = sheet.trucks.%GetIterator()
+    while iterator.%GetNext(, .truck) {
+        if truck.notHere.impact.baskets > 0 set waited = waited + 1
+    }
+    if waited > 0 {
+        do $$$AssertTrue(body.answer [ sheet.impact.display, "with the price the call sheet shows: "_sheet.impact.display)
+    } else {
+        do $$$AssertTrue(body.answer [ "late or not, the plan holds.", "no basket waits for a truck of it, and the answer says so: "_body.answer)
+    }
 
     set body = ##class(AdventDesk.Ask.Desk).Answer("Why is "_basket.id_" at risk?", .refusal)
     set detail = ##class(AdventDesk.API.Baskets).DetailBody(basket.id)

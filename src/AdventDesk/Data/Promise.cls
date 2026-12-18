@@ -149,6 +149,16 @@ ClassMethod SetIssue(id As %Integer, issueId As %String, opened As %Boolean) As 
     quit promise.%Save()
 }
 
+/// Was an issue opened for a promise? 0 for an issue that was open before a
+/// promise was written into it, and for one no promise knows
+ClassMethod Opened(issueId As %String) As %Boolean
+{
+    if issueId = "" quit 0
+    set found = 0
+    &sql(SELECT COUNT(*) INTO :found FROM AdventDesk_Data.Promise WHERE issueId = :issueId AND issueOpened = 1)
+    quit (SQLCODE = 0) && (found > 0)
+}
+
 /// Writes down who said it: desk or supplier
 ClassMethod SetSource(id As %Integer, source As %String) As %Status
 {

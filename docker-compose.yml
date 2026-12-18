@@ -59,6 +59,11 @@ services:
       # These are local demo defaults. Set your own in .env for anything public.
       ADVENT_DESK_USER: ${ADVENT_DESK_USER:-sam}
       ADVENT_DESK_PASSWORD: ${ADVENT_DESK_PASSWORD:-cookies-before-coffee}
+      # May the sign-in screen show this account (GET /welcome, asked with no
+      # account)? Empty: only while the name and the password are the two defaults
+      # above, which are published. 1: always, for a public demo with a password of
+      # its own. 0: never.
+      ADVENT_DESK_SHOW_ACCOUNT: ${ADVENT_DESK_SHOW_ACCOUNT:-}
       # The morning brief (GET /summary). With a key it is written by a Claude model,
       # without one by a template over the same numbers. See README, "Morning brief".
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
@@ -69,6 +74,9 @@ services:
       # whole desk: 50 and 10 unless set. A daily limit of 0 switches it off.
       ADVENT_DESK_ASK_DAILY_LIMIT: ${ADVENT_DESK_ASK_DAILY_LIMIT:-}
       ADVENT_DESK_ASK_PER_MINUTE: ${ADVENT_DESK_ASK_PER_MINUTE:-}
+      # "Order now" (POST /baskets/{id}/order): the most purchase orders the desk
+      # places in SCO in a day, 10 unless set. 0 switches ordering off.
+      ADVENT_DESK_ORDERS_DAILY: ${ADVENT_DESK_ORDERS_DAILY:-}
       # The desk for AI assistants (POST /mcp, see README). 1: the tools that write
       # into SCO are left out, an assistant only reads. And more origins a browser
       # may call the endpoint from, with commas between them (the desk's own

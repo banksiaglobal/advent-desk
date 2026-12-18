@@ -19,6 +19,11 @@ XData Cube [ XMLNamespace = "http://www.intersystems.com/deepsee" ]
       <level name="Status" displayName="Lot status" description="Empty, Expired, Too close to ship, Shippable" sourceExpression="##class(AdventDesk.Analytics.Facts).LotStatus(%source.quantity,%source.expirationDate)"/>
     </hierarchy>
   </dimension>
+  <dimension name="Stock" displayName="Stock" hasAll="false" type="data">
+    <hierarchy name="H1">
+      <level name="Stock" displayName="Stock" description="In stock, or Empty for the row of a lot that was packed out or written off" sourceExpression="##class(AdventDesk.Analytics.Facts).LotStock(%source.quantity)"/>
+    </hierarchy>
+  </dimension>
   <dimension name="Product" displayName="Part" hasAll="false" type="data">
     <hierarchy name="H1">
       <level name="Product" displayName="Part id" sourceProperty="productId" nullReplacement="Unknown"/>

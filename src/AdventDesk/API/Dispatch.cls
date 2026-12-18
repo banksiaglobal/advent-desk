@@ -27,6 +27,8 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 
   <!-- Stage 1: data API -->
   <Route Url="/today" Method="GET" Call="AdventDesk.API.Today:Get"/>
+  <Route Url="/today/todos/:key/done" Method="PUT" Call="AdventDesk.API.Today:SetDone"/>
+  <Route Url="/today/todos/:key/done" Method="DELETE" Call="AdventDesk.API.Today:ClearDone"/>
   <Route Url="/summary" Method="GET" Call="AdventDesk.API.Summary:Get"/>
 
   <!-- The night shift: what the desk did and prepared while nobody was there -->
@@ -80,6 +82,12 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <!-- Stage 4, by Dec 17 -->
   <Route Url="/baskets" Method="GET" Call="AdventDesk.API.Baskets:List"/>
   <Route Url="/baskets/:id" Method="GET" Call="AdventDesk.API.Baskets:Get"/>
+
+  <!-- Order now: the decision of the Baskets screen as a purchase order in SCO -->
+  <Route Url="/baskets/:id/order" Method="GET" Call="AdventDesk.API.Orders:Proposal"/>
+  <Route Url="/baskets/:id/order" Method="POST" Call="AdventDesk.API.Orders:Place"/>
+  <Route Url="/orders" Method="GET" Call="AdventDesk.API.Orders:List"/>
+  <Route Url="/orders/:id/cancel" Method="POST" Call="AdventDesk.API.Orders:Cancel"/>
 
   <!-- Alerts: what the desk tells before it is opened, and how it sends it out -->
   <Route Url="/alerts" Method="GET" Call="AdventDesk.API.Alerts:List"/>

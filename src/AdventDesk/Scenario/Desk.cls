@@ -136,6 +136,32 @@ ClassMethod TruckLabel(committedH As %String) As %String
     quit "the truck "_$select(committedH = "": "without a committed date", 1: "due "_##class(AdventDesk.Core.Dates).ShortLabel(committedH))
 }
 
+/// A truck as a sentence for the warehouse manager names it: by its committed day
+/// and what it carries, next to the name of its supplier, and never by its id:
+/// "the truck due Dec 12 with 290 Dark Chocolate Santas"
+ClassMethod TruckWords(shipmentId As %String, committedH As %String) As %String
+{
+    set cargo = ..Carries(shipmentId)
+    quit ..TruckLabel(committedH)_$select(cargo = "": "", 1: " with "_cargo)
+}
+
+/// What a truck carries, in words: "290 Dark Chocolate Santas", "300 Gingerbread
+/// House Kit and 120 Peppermint Bark"; of more than two parts the two with the
+/// most units "and N more parts". "" when SCO has no line of it.
+ClassMethod Carries(shipmentId As %String) As %String
+{
+    set count = 0
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT l.productId, l.quantityShipped, p.name FROM SC_Data.SupplyShipmentLine l LEFT JOIN SC_Data.Product p ON p.uid = l.productId WHERE l.supplyShipmentId = ? ORDER BY l.quantityShipped DESC, l.lineNumber", shipmentId)
+    while (rs.%SQLCODE = 0) && rs.%Next() {
+        set count = count + 1
+        if count <= 2 set part(count) = $fnumber(+rs.%Get("quantityShipped"), ",")_" "_##class(AdventDesk.API.Today).PlainName($select(rs.%Get("name") = "": rs.%Get("productId"), 1: rs.%Get("name")))
+    }
+    if count = 0 quit ""
+    if count = 1 quit part(1)
+    if count = 2 quit part(1)_" and "_part(2)
+    quit part(1)_", "_part(2)_" and "_(count - 2)_" more part"_$select(count = 3: "", 1: "s")
+}
+
 /// The look of the production at the runs that wait: has SCO answered, and is
 /// the Workflow task of a run there? AdventDesk.Scenario.WatchService calls it
 /// every few seconds. report is {"looked", "completed", "failed", "tasks", "closed"}.
@@ -274,7 +300,7 @@ ClassMethod TaskText(analysisId As %String, Output subject As %String, Output me
         set label = $select(option.days = "": "Not here by "_by, pastDue: option.days_" more day"_$select(option.days = 1: "", 1: "s"), 1: option.days_" day"_$select(option.days = 1: "", 1: "s")_" late")
         set lines = lines_label_": "_$select(option.baskets > 0: ..Stake(option.baskets, option.revenue)_" lost", 1: "no baskets lost")_". "
     }
-    set message = "SCO counted what a late arrival of shipment "_run.shipmentId_" costs the plan to "_by_" (issue "_run.issueId_"). "_lines
+    set message = "SCO counted what a late arrival of "_..TruckWords(run.shipmentId, committedH)_" of "_name_" costs the plan to "_by_" (issue "_run.issueId_"). "_lines
     set message = message_"Ask "_name_" when the truck arrives and answer here: On time, New date (with the day they name, YYYY-MM-DD), Not coming or No answer."
     set message = $extract(message, 1, 2000)
 }

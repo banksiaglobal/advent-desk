@@ -183,7 +183,12 @@ This demo went through these steps on December 11, 2026.
 The Web Gateway serves everything IRIS has. The proxy in front of it
 ([nginx.conf](nginx.conf)) lets through:
 
-- `/advent-desk/` the web interface, and `/api/advent-desk/` its API
+- `/advent-desk/` the web interface, and `/api/advent-desk/` its API. Two addresses
+  under it ask for no account: the door of the suppliers
+  (`/api/advent-desk/supplier/v1/reply/{token}`) and what the sign-in screen asks
+  (`/api/advent-desk/public/v1/welcome`), which shows the account of the demo only
+  while it is the published one of `.env.example`
+  ([`AdventDesk.API.Public`](../../src/AdventDesk/API/Public.cls))
 - under `/advent-desk/` two classes of IRIS and no other: the sign-in page and the
   WebSocket of the events (`AdventDesk.Events.Session.cls`,
   `AdventDesk.Events.Socket.cls`). CloudFront passes a WebSocket on as it is.

@@ -31,6 +31,8 @@ ClassMethod Collect(force As %Boolean = 0, Output published As %Integer) As %Sta
     try {
         set ^AdventDesk.Events("collected") = ..Seconds()
         set first = '$data(^AdventDesk.Events("since"))
+        // An issue that an order answered while SCO was analysing it is closed now
+        do ##class(AdventDesk.Orders.Desk).Settle()
         do ..Issues(first, .published)
         do ..Deliveries(first, .published)
         if first set ^AdventDesk.Events("since") = $zdatetime($ztimestamp, 3, 1)

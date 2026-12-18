@@ -73,11 +73,8 @@ ClassMethod Read(Output p, history As %Boolean = 1)
         set p("truck", truck, "units", item) = $get(p("truck", truck, "units", item)) + $list(line, 5)
     }
     // What a unit of a part costs: the value of its purchase order lines by their units
-    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT productId, SUM(""value"") AS spent, SUM(quantity) AS units FROM SC_Data.PurchaseOrderLine WHERE ""value"" > 0 AND quantity > 0 GROUP BY productId")
-    if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message)
-    while rs.%Next() {
-        if +rs.%Get("units") > 0 set p("cost", $zconvert(rs.%Get("productId"), "U")) = +$fnumber(rs.%Get("spent") / rs.%Get("units"), "", 2)
-    }
+    do ##class(AdventDesk.Core.Impact).Costs(.cost)
+    merge p("cost") = cost
     do ##class(AdventDesk.API.Shipments).Names("SC_Data.Product", .names)
     merge p("name", "product") = names
     do ##class(AdventDesk.API.Shipments).Names("SC_Data.Supplier", .names)

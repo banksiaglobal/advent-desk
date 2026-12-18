@@ -30,6 +30,19 @@ ClassMethod DeliveryWeek(status As %String, arrived As %String) As %String
     quit ##class(AdventDesk.Core.Dates).ToISO(##class(AdventDesk.Core.Dates).WeekStart(arrivedH))
 }
 
+/// Whether a delivery is inside the days the supplier numbers are reported on
+/// (AdventDesk.Core.Dates.ReportWeek(), the last 7 days up to the application
+/// date): "Last 7 days" or "Earlier". It depends on the application date, so the
+/// delivery cube is built again when the date moves, as the lot cube is.
+ClassMethod DeliveryWindow(status As %String, arrived As %String) As %String
+{
+    if $zconvert(status, "U") '= "DELIVERED" quit ""
+    set arrivedH = ##class(AdventDesk.Core.Dates).ToH(arrived)
+    if arrivedH = "" quit ""
+    do ##class(AdventDesk.Core.Dates).ReportWeek(##class(AdventDesk.Config).TodayH(), .from, .to)
+    quit $select((arrivedH >= from) && (arrivedH <= to): "Last 7 days", 1: "Earlier")
+}
+
 /// How a purchase order was delivered, by the supply shipments that carried it:
 /// "On time" when every one of them arrived on or before its committed day, "Late"
 /// when at least one arrived after it, "Not delivered" while a shipment of the order
@@ -100,6 +113,14 @@ ClassMethod LotStatus(quantity As %Numeric, expiration As %String) As %String
     quit $case(status, "empty": "Empty", "expired": "Expired", "too-close": "Too close to ship", : "Shippable")
 }
 
+/// Whether a lot has stock: "In stock" or "Empty". The row of a lot that was
+/// packed out or written off stays in SC_Data.ProductInventory with quantity 0;
+/// it is no lot on the shelves, and a share of the lots is of those with stock.
+ClassMethod LotStock(quantity As %Numeric) As %String
+{
+    quit $select(+quantity > 0: "In stock", 1: "Empty")
+}
+
 /// A day of the humidity forecast on the application date: "Damp" or "Normal" for
 /// a day the desk looks ahead to, "Later", "Past", or "Not in use" for a day of the
 /// scenario that is not shown. It depends on the date, the threshold and the
@@ -122,10 +143,13 @@ ClassMethod DayOutlook(date As %String, humidity As %Numeric, scenario As %Strin
     quit ##class(AdventDesk.Weather.Forecast).Outlook(##class(AdventDesk.Core.Dates).ToH(date), humidity, scenario, ##class(AdventDesk.Config).TodayH(), ##class(AdventDesk.Config).HumidityThreshold(), ##class(AdventDesk.Weather.Forecast).Scenario())
 }
 
-/// How a supplier stands in the reported week, by the share of its deliveries of
-/// that week that arrived on time: "Naughty list", "Warning", "Watching",
-/// "On time", or "No deliveries". The same counting as GET /suppliers. It depends
-/// on the date and on the deliveries, so the supplier cube is built again every night.
+/// How a supplier stands in the reported days (the last 7, AdventDesk.Core.Dates.
+/// ReportWeek()), by the share of its deliveries of those days that arrived on
+/// time: "Naughty list", "Warning", "Watching", "On time", "Too few deliveries"
+/// for a supplier with fewer deliveries in them than it takes to judge it
+/// (AdventDesk.API.Suppliers.Judged()), or "No deliveries". The same counting and
+/// the same rule as GET /suppliers. It depends on the date and on the deliveries,
+/// so the supplier cube is built again every night.
 ClassMethod SupplierWeek(supplierId As %String) As %String
 {
     do ##class(AdventDesk.Core.Dates).ReportWeek(##class(AdventDesk.Config).TodayH(), .weekStart, .weekEnd)
@@ -139,6 +163,7 @@ ClassMethod SupplierWeek(supplierId As %String) As %String
         if arrived <= committed set onTime = onTime + 1
     }
     if deliveries = 0 quit "No deliveries"
+    if '##class(AdventDesk.API.Suppliers).Judged(deliveries) quit "Too few deliveries"
     set pct = ##class(AdventDesk.Core.Dates).Pct(onTime, deliveries)
     if ##class(AdventDesk.API.Suppliers).Naughty(deliveries, pct) quit "Naughty list"
     quit $case(##class(AdventDesk.Config).RateHigh(pct, ##class(AdventDesk.Config).SupplierWatchingPct(), ##class(AdventDesk.Config).SupplierWarningPct()), "warning": "Warning", "watching": "Watching", : "On time")

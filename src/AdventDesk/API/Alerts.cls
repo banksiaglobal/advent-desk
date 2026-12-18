@@ -1,5 +1,6 @@
 /// The alerts of the desk (AdventDesk.Data.Alert, raised by AdventDesk.Alerts.Rules):
-///   GET  /alerts            the list, the unread first and the most severe on top
+///   GET  /alerts            the list, the unread first and the most severe on top;
+///                           an alert that is no longer true says so and is not unread
 ///   POST /alerts/read       marks alerts as read
 ///   GET  /alerts/settings   the thresholds of the rules and the state of the channels
 ///   PUT  /alerts/settings   changes a threshold, switches a configured channel off or on
@@ -58,8 +59,15 @@ ClassMethod AlertObject(row As %List) As %DynamicObject
     set alert.params = ..Object($list(row, 9), {})
     set impact = ..Object($list(row, 10), "")
     if $isobject(impact) { set alert.impact = impact } else { do alert.%Set("impact", "", "null") }
-    do alert.%Set("read", $list(row, 11) '= "", "boolean")
+    // An alert that is no longer true asks for no look: it is read, whoever read it or not
+    set goneAt = $listget(row, 17)
+    do alert.%Set("read", ($list(row, 11) '= "") || (goneAt '= ""), "boolean")
     do alert.%Set("readAt", ..Stamp($list(row, 11)), $select($list(row, 11) = "": "null", 1: "string"))
+    if goneAt = "" {
+        do alert.%Set("noLongerTrue", "", "null")
+    } else {
+        set alert.noLongerTrue = {"at": (..Stamp(goneAt)), "reason": ($listget(row, 18))}
+    }
     set alert.delivery = {"email": ($select($list(row, 12) = "": "pending", 1: $list(row, 12))), "telegram": ($select($list(row, 13) = "": "pending", 1: $list(row, 13)))}
     quit alert
 }
@@ -150,7 +158,8 @@ ClassMethod SettingsBody() As %DynamicObject
 ///   {"thresholds": {"lateChancePct": 60, "humidityPct": 85},
 ///    "channels": {"email": {"enabled": false}, "telegram": {"enabled": true}}}
 /// A new threshold is applied at once: the rules look again, and the answer says
-/// how many alerts that raised.
+/// how many alerts that raised and how many alerts about damp air it left no
+/// longer true.
 ClassMethod SetSettings() As %Status
 {
     set request = ..JsonBody()
@@ -169,13 +178,14 @@ ClassMethod SetSettings() As %Status
     for channel = "email", "telegram" {
         if $data(change("channel", channel)) do ##class(AdventDesk.Alerts.Channels).Switch(channel, change("channel", channel))
     }
-    set raised = 0
+    set (raised, gone) = 0
     if $data(change("lateChancePct")) || $data(change("humidityPct")) {
         do ##class(AdventDesk.Alerts.Rules).Run(, .report)
-        if $isobject($get(report)) set raised = report.raised
+        if $isobject($get(report)) set raised = report.raised, gone = report.noLongerTrue
     }
     set body = ..SettingsBody()
     do body.%Set("raised", raised, "number")
+    do body.%Set("noLongerTrue", gone, "number")
     quit ..Send(body)
 }
 

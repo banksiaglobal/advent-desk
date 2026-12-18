@@ -62,6 +62,12 @@ Parameter SUPPLIERROUNDS = "Advent Desk supplier rounds";
 /// Simulated suppliers: idle unless ADVENT_DESK_SUPPLIER_SIMULATOR is set
 Parameter SUPPLIERSIMULATOR = "Advent Desk supplier simulator";
 
+/// Writes the purchase orders of the "order now" button with the SCO Data API
+Parameter ORDEROPERATION = "Advent Desk purchase order";
+
+/// Where the REST API asks for a purchase order: a service without an adapter
+Parameter ORDERSERVICE = "Advent Desk order desk";
+
 Parameter CATEGORY = "Advent Desk";
 
 /// Seconds an item gets to stop when it is restarted: longer than the weather
@@ -192,6 +198,17 @@ ClassMethod Install() As %Status
             $$$ThrowOnError(production.Items.Insert(item))
             set added = added + 1
         }
+        if '$isobject(production.FindItemByConfigName(..#ORDEROPERATION)) {
+            set item = ..NewItem(..#ORDEROPERATION, "AdventDesk.Orders.Operation", "Creates and cancels the purchase orders of the desk with the SCO Data API")
+            $$$ThrowOnError(production.Items.Insert(item))
+            set added = added + 1
+        }
+        if '$isobject(production.FindItemByConfigName(..#ORDERSERVICE)) {
+            set item = ..NewItem(..#ORDERSERVICE, "AdventDesk.Orders.Service", "Where the REST API hands in an order for a basket at risk, and takes one back")
+            do ..Setting(item, "Host", "TargetConfigName", ..#ORDEROPERATION)
+            $$$ThrowOnError(production.Items.Insert(item))
+            set added = added + 1
+        }
         set running = ##class(Ens.Director).IsProductionRunning(name)
         if added > 0 {
             $$$ThrowOnError(production.%Save())
@@ -200,7 +217,7 @@ ClassMethod Install() As %Status
             // The classes may have just been compiled again: a running item keeps the
             // old code until it is restarted. An item that was disabled by hand stays disabled.
             set restart = ""
-            for item = ..#OPERATION, ..#SERVICE, ..#WEATHEROPERATION, ..#WEATHERSERVICE, ..#ANALYSIS, ..#ISSUEOPERATION, ..#ISSUESERVICE, ..#BASKETSLOST, ..#SCENARIOSERVICE, ..#TASKOPERATION, ..#TASKSERVICE, ..#SUPPLIEROPERATION, ..#SUPPLIERSERVICE, ..#SUPPLIERROUNDS, ..#SUPPLIERSIMULATOR {
+            for item = ..#OPERATION, ..#SERVICE, ..#WEATHEROPERATION, ..#WEATHERSERVICE, ..#ANALYSIS, ..#ISSUEOPERATION, ..#ISSUESERVICE, ..#BASKETSLOST, ..#SCENARIOSERVICE, ..#TASKOPERATION, ..#TASKSERVICE, ..#SUPPLIEROPERATION, ..#SUPPLIERSERVICE, ..#SUPPLIERROUNDS, ..#SUPPLIERSIMULATOR, ..#ORDEROPERATION, ..#ORDERSERVICE {
                 if ##class(Ens.Director).IsItemEnabled(item) set restart = restart_$listbuild(item)
             }
             for i = 1:1:$listlength(restart) {

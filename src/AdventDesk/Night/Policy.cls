@@ -108,7 +108,7 @@ ClassMethod Body() As %DynamicObject
     }
     set body.letters = {}
     do body.letters.%Set("leave", ..LettersLeave(), "boolean")
-    set body.letters.note = $select(..LettersLeave(): "An approved letter leaves by the e-mail channel of the alerts, to the address of the alerts: the dataset has no addresses of stores.", 1: "No letter leaves this server: an approved letter stays a draft. A server sends them only when ADVENT_DESK_NIGHT_LETTERS is set and the e-mail channel of the alerts is on.")
+    set body.letters.note = $select(..LettersLeave(): "An approved letter leaves by the e-mail channel of the alerts, to the address of the alerts: the dataset has no addresses of stores.", 1: "No letter leaves this server: an approved letter stays a draft. A server sends them only when its operator has switched the letters on and the e-mail channel of the alerts is on.")
     quit body
 }
 

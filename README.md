@@ -17,7 +17,7 @@ Open the [online demo](https://advent-desk.sandbox.banksia.global) as `sam` (pas
 http://localhost:52773/advent-desk/index.html. The five decisions of Sam's morning,
 each with its screen and the section that explains it:
 
-1. [**Whom to call.**](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/suppliers) The supplier that was late last week (SCO
+1. [**Whom to call.**](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/suppliers) The supplier that was late in the last 7 days (SCO
    Business KPI) and its truck with the highest chance of arriving late
    (IntegratedML): [The late-delivery model](#the-late-delivery-model).
 2. [**Which lot to pack first.**](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/lots) The lot the next-lot rule picks,
@@ -56,6 +56,7 @@ Issue Management and checks the next day whether the truck came:
   - [The issues](#the-issues)
   - [Similar past cases](#similar-past-cases)
   - [Baskets at risk](#baskets-at-risk)
+  - [Order now: the decision goes back into SCO](#order-now-the-decision-goes-back-into-sco)
   - [The price of a decision](#the-price-of-a-decision)
   - [The portfolio of decisions](#the-portfolio-of-decisions)
   - [Following a call through](#following-a-call-through)
@@ -209,7 +210,7 @@ raw.githubusercontent.com. It
 - adds the humidity objects to the SCO data model and reads the weather forecast
   (when the server reaches api.open-meteo.com; without it the forecast is empty);
 - adds its services and operations to the SCO production, trains the late-delivery
-  model, builds the cubes and creates the ten Business KPIs.
+  model, builds the cubes and creates the eleven Business KPIs.
 
 The package does not carry the web interface (it is built by Docker Compose) and does
 not create a user. Call the API with any SCO user, or create the application account
@@ -224,8 +225,9 @@ of the Docker installation:
 
   ```
   [installer]   SupplierOnTimeDelivery = 59.6% (994 of 1667)
+  [installer]   SupplierOnTimeLast7Days = 34.6% (112 of 324)
   [installer]   PurchaseOrdersOnTime = 53.8% (672 of 1250)
-  [installer]   InventoryExpiringSoon = 42.5% (51 of 120)
+  [installer]   InventoryExpiringSoon = 42.9% (51 of 119)
   [installer]   InventoryExpired = 8
   [installer]   SalesOrdersLate = 26.8% (1054 of 3934)
   ```
@@ -275,6 +277,10 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Supplier/*.cls          "the supplier answers himself": the BPL process that asks, waits and
                           weighs the answer, the door a supplier answers at without an account,
                           the reader of the Telegram chat, the simulator, who keeps their word
+  Data/Order.cls          the journal of "order now": the purchase orders the desk placed in SCO
+  Orders/*.cls            "order now": what to order for a short basket and from whom, the
+                          service and operation of the SCO production that write the purchase
+                          order with the SCO Data API, taking an order back
   Data/RoadRoute.cls      the roads a routing service gave, one per pair of places, deleted before they are 30 days old
   Data/NightAction.cls    the journal of the night shift: what the desk did itself and what it prepared
   Night/*.cls             the night shift: the run, the policy of what the desk may do by itself,
@@ -282,7 +288,7 @@ src/AdventDesk/           ObjectScript classes, loaded into the SC namespace
   Data/PastCase.cls       past cases with a vector each, searched by IRIS Vector Search
   Data/Event.cls          the log of events: issues opened and closed, write-offs, late deliveries,
                           promises kept and broken, alerts raised
-  Data/Alert.cls          the alerts of the desk, one per cause, with the read mark
+  Data/Alert.cls          the alerts of the desk, one per cause, with the read mark and what is no longer true
   Events/*.cls            what the desk notices by looking at SCO, the sign-in page and
                           the WebSocket that pushes the events to the screens
   Analytics/*.cls         six cubes of the desk and the SCO Business KPIs
@@ -438,7 +444,7 @@ forecast comes from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0, no key).
   made by the installer, because the object it stands on does not exist before.
 - **On the desk.** `GET /humidity` returns the seven days, the threshold and the
   stock of the goods that go stale first. The Today screen gets the coupon
-  "Dock humidity peak" and, when a damp day is ahead, the to-do "Clear the loading
+  "Dampest day ahead" and, when a damp day is ahead, the to-do "Clear the loading
   dock by ... evening". The advent calendar shows the forecast in its windows.
 
   ```bash
@@ -489,18 +495,20 @@ curl -u sam "http://localhost:52773/api/SC/scdata/v1/issues?status=open"
 - **SCO raises them.** Four Business KPIs are issue KPIs (`issueKpi: true`), and
   SCO raises one issue for every record behind such a KPI: an expired lot that
   still has stock (`InventoryExpired`), a damp day of the forecast
-  (`HumidityDampDays`), a supplier with fewer than 10% of this week's deliveries
-  on time (`SuppliersOnNaughtyList`) and a basket that is short even if every
-  truck arrives (`BasketsShort`). When the record stops matching, SCO closes
+  (`HumidityDampDays`), a supplier with fewer than 10% of its deliveries of the
+  last 7 days on time, of at least 3 (`SuppliersOnNaughtyList`), and a basket that
+  is short even if every truck arrives (`BasketsShort`). When the record stops matching, SCO closes
   the issue by itself: write a lot off and its issue is gone, move the humidity
-  threshold up and the damp days close. On December 11 that is 8 lots, one
-  supplier, 2 baskets and whatever the weather brings.
+  threshold up and the damp days close. On December 11 that is 8 lots, 2 baskets
+  and whatever the weather brings; no supplier is on the naughty list that day
+  (the worst, North Pole Confections, has 15 of 56 deliveries of Dec 5–11 on
+  time).
 - **A BPL process of the SCO production writes the advice.** The KPIs name
   `Advent Desk issue analysis` as their analysis service. SCO queues an analysis
   for every new issue and sends it to that process, which looks at the record and
   writes the recommendation, the cause and the impact into SCO's analysis record:
   which lot to pack instead of the expired one, how many trucks of the supplier are
-  on the road and who delivers on time this week, by which evening to clear the
+  on the road and who delivers on time in the last 7 days, by which evening to clear the
   dock, how many units of which part to order. It also gives the issue its title, since SCO starts every issue of a KPI
   with the description of the KPI. SCO starts one analysis every half a minute, so
   the advice of a dozen issues arrives over a few minutes.
@@ -601,11 +609,137 @@ shipment on the road, and `short` when even that is not enough. On December 11 t
 baskets are short, four wait for trucks and two are covered: Dark Chocolate Santas
 are needed 4,247 times, 380 are on the shelf and 1,898 on eight trucks.
 
-The Today screen gets the coupon "Baskets at risk by Dec 24" and the to-do
-"Order 1,969 more Dark Chocolate Santas today". The short baskets are counted by
+The Today screen gets the coupon "Baskets short by Dec 24" (2 / 8: the two that
+stay short even if every truck arrives, with "4 more wait for trucks on the road"
+under the figure) and the to-do "Order 1,969 more Dark Chocolate Santas today". The short baskets are counted by
 the SCO Business KPI `BasketsShort` on the cube `AdventDeskBaskets`, so SCO raises
 an issue about each of them and the analysis process writes what to order, see
 [The issues](#the-issues).
+
+### Order now: the decision goes back into SCO
+
+The desk does not stop at "Order more today." For a basket that stays short even if
+every truck arrives it says what to order, from whom and for which day, and one
+press writes that decision into SCO as a purchase order.
+
+```bash
+# What the desk would order. Changes nothing.
+curl -u sam http://localhost:52773/api/advent-desk/v1/baskets/PROD008/order
+# The press of the button: the purchase order is in SCO
+curl -u sam -X POST -H 'Content-Type: application/json' \
+  -d '{"note":"Agreed with purchasing by phone."}' \
+  http://localhost:52773/api/advent-desk/v1/baskets/PROD008/order
+# The orders the desk placed, and where each stands in SCO now
+curl -u sam http://localhost:52773/api/advent-desk/v1/orders
+# Take one back while the supplier has not shipped it
+curl -u sam -X POST http://localhost:52773/api/advent-desk/v1/orders/ADV-PO-1001/cancel
+# The same order, asked of SCO itself
+curl -u sam http://localhost:52773/api/SC/scdata/v1/purchaseorders/ADV-PO-1001
+```
+
+On December 14 the proposal for the Office Party Sharing Tray reads (shortened):
+
+```json
+{
+  "basket": { "id": "PROD008", "name": "Office Party Sharing Tray", "short": 45, "status": "short" },
+  "orderable": true,
+  "orders": [{
+    "supplierId": "SUP-0006", "supplierName": "Ribbon & Box Packaging",
+    "why": "Ribbon & Box Packaging has the best record of the 6 suppliers that deliver Dark Chocolate Santas: 17 of 29 trucks on time in the last 7 days. Its trucks are 3 days on the road, the median of its 285 deliveries.",
+    "requestedShipDate": "2026-12-15", "requestedDeliveryDate": "2026-12-18", "arrivesByHorizon": true,
+    "lines": [{ "item": "PART008", "itemName": "Dark Chocolate Santas", "units": 264, "unitPrice": 3.25, "value": 858,
+                "needed": 3202, "onShelf": 1758, "onRoad": 1180 }]
+  }],
+  "summary": "Order 264 Dark Chocolate Santas from Ribbon & Box Packaging for $858.00, requested for Dec 18, before the end of Dec 24.",
+  "saves": { "baskets": 74, "revenue": 4214.26, "display": "74 baskets, $4,214" },
+  "limits": { "daily": 10, "placedToday": 0, "remaining": 10 }
+}
+```
+
+`POST` orders exactly that and nothing else: the body takes a note and no figures.
+It answers `201` with the order as the desk keeps it and as SCO holds it, read back
+from SCO:
+
+```json
+{
+  "orderId": "ADV-PO-1001", "state": "open", "cancellable": true,
+  "placedBy": "sam", "placedOn": "2026-12-14", "note": "Agreed with purchasing by phone.",
+  "issue": { "id": "DAD1384B-F953-11F1-BEA5-064185AD4C34", "state": "closed",
+             "note": "Ordered 264 Dark Chocolate Santas from Ribbon & Box Packaging: purchase order ADV-PO-1001, requested for Dec 18. Agreed with purchasing by phone." },
+  "sco": { "uid": "ADV-PO-1001", "orderStatus": "Open", "supplierId": "SUP-0006", "orderValue": 858,
+           "requestedShipDate": "2026-12-15", "requestedDeliveryDate": "2026-12-18", "dataSource": "advent-desk",
+           "lines": [{ "uid": "ADV-PO-1001-10", "productId": "PART008", "quantity": 264, "value": 858, "status": "Active" }] }
+}
+```
+
+What happens with one press:
+
+1. **A purchase order in SCO.** One `SC_Data.PurchaseOrder` per supplier with a
+   line per part, status `Open`, `dataSource` `advent-desk`, ids `ADV-PO-1001`,
+   `ADV-PO-1002`, ... It is written by SCO's own Data API
+   (`SC.Core.API.Data.PurchaseOrderApiImpl.CreatePurchaseOrder`), called by an
+   operation of the SCO production: the business user of the desk may read purchase
+   orders and not write them, the production may
+   ([docs/sco-notes.md](docs/sco-notes.md#purchase-orders-through-the-sco-data-api)).
+   All orders of a press are written or none.
+2. **The issue is answered.** The open issue of SCO Issue Management about the basket
+   is closed with what was ordered as its resolution. SCO closes no issue while it
+   analyses it; then the order stands, the answer says `"state": "pending"`, and the
+   desk closes the issue as soon as SCO lets it. The issue of another basket that
+   waits for the same part stays open, and its recommendation now names the order:
+   "264 Dark Chocolate Santas are on order from Ribbon & Box Packaging (ADV-PO-1001),
+   requested for Dec 18. Watch that it ships."
+3. **The screens hear of it.** An `order.placed` event goes to every open screen
+   ([Alerts in real time](#alerts-in-real-time)). `GET /baskets` and
+   `GET /baskets/{id}` carry the order next to the basket (`orders`,
+   `limitingItemOnOrder`, `parts[].onOrder`), the verdict says "264 units are on
+   order from Ribbon & Box Packaging (ADV-PO-1001), requested for Dec 18, before the
+   end of Dec 24." instead of "Order more today.", and the "Order ... more" line
+   leaves the to-do list of `GET /today`.
+4. **The supplier ships it.** The daily feed ships a desk order on its requested
+   ship day, whatever else is due that day, as the truck
+   `feed-<day>-ss-<order id>`. From then on the units are on the road: the board
+   counts them, the late-delivery model gives the truck its chance of arriving late,
+   and the order reads `shipped`, then `delivered`, in `GET /orders`.
+
+The board does not count an order that has not shipped. A basket with an order
+stays `short` with the same figures, and the order stands next to them: a purchase
+order is a request, a truck on the road is a fact.
+
+**Taking it back.** `POST /orders/{id}/cancel` gives the order and its lines the
+status `Cancelled` in SCO (`UpdatePurchaseOrder` and `UpdatePurchaseOrderLine` of
+the Data API) while SCO has the order as `Open`. The journal keeps who took it back
+and when, the issue about the basket is opened again and analysed afresh, and the
+basket can be ordered for again. Once the order has shipped the answer is `409`
+with the truck and the day it is due.
+
+**Guardrails.** A button that spends money is fenced:
+
+- The quantities are counted, never sent. A body with anything but `note` is a `400`.
+- One open order of the desk per part. The second press, for the same basket or for
+  another one that waits for the same part, is a `409` that names the first order.
+- At most 10 purchase orders a day, by the day of the server (UTC). Then `429`
+  until tomorrow. `ADVENT_DESK_ORDERS_DAILY` in `.env` sets another limit, and `0`
+  switches ordering off; the proposal still answers and says so in `limits`.
+- `?today=` and `?scenario=` look at another day and change nothing, so they go
+  with `GET` only: an order for a day that has not come is a `400`.
+- Presses are served one at a time, and every one is in the journal
+  (`AdventDesk_Data.DeskOrder`) with the person, the moment, the reason for the
+  supplier and what the order was to save.
+
+What is data and what is an assumption. The proposal says it itself, in `fromData`
+and `assumptions`:
+
+| | Where it comes from |
+|---|---|
+| Units | Data: what the demand plan to the horizon needs of the part, less the shelf and the trucks on the road, over every basket that uses it. The figure of the verdict and of the to-do line. |
+| Supplier | Data: among the suppliers that have delivered the part (`SC_Data.SupplyShipment`), one that can have it here by the horizon, and of those the best record: by the reported days when it has enough deliveries in them, else by all its deliveries, as `GET /suppliers` counts them. |
+| Price | Data: the value of the lines of the part in the purchase orders of SCO divided by their units. |
+| Days on the road | Data: the median of the delivered trucks of that supplier. An assumption (3 days) only for a supplier with no delivered truck. |
+| Baskets and revenue saved | Data, by the one rule of [The price of a decision](#the-price-of-a-decision). Counted only when the order is here by the horizon; otherwise the proposal says "too late for this plan". |
+| The order leaves the next day | Assumption: one day to handle a rush order, as in [The portfolio of decisions](#the-portfolio-of-decisions). |
+| No rush premium | Assumption: the order is valued at the usual price of the part. The data has no price for "at once". |
+| The supplier accepts | Assumption: a purchase order is a request. In the demo the daily feed ships it on the requested day; the committed day of the truck is then the supplier's own, drawn from its history like any other truck of the feed. |
 
 ### The price of a decision
 
@@ -618,6 +752,22 @@ curl -u sam http://localhost:52773/api/advent-desk/v1/today
 curl -u sam http://localhost:52773/api/advent-desk/v1/shipments/1a2c5e98-262c-4ae9-b0a0-178b0b37234e/delay
 ```
 
+A line can be marked done for the day, and the mark taken back:
+
+```bash
+curl -u sam -X PUT http://localhost:52773/api/advent-desk/v1/today/todos/writeoff/done
+curl -u sam -X DELETE http://localhost:52773/api/advent-desk/v1/today/todos/writeoff/done
+```
+
+`key` names a line by its `kind` and what it is about (`writeoff`, `dock`,
+`pack-PART003`, `order-PROD008`, `call-SUP-0001`), not by its rank, which follows
+the data. A line that is done stays in the list, in its place, with `done` saying
+when and by whom; the brief starts with the other lines and names the ones that are
+done, and the PDF report marks them. The mark is of the application day only: the
+next day, and a look ahead with `?today=`, start unmarked. It closes nothing else: a
+task to call is answered in `POST /tasks/{id}/complete`, a lot is written off in
+`POST /writeoff`.
+
 Nothing is estimated. The figure is the board of [Baskets at risk](#baskets-at-risk)
 counted twice: the baskets a supply builds, less the baskets it builds without (or
 with) the units the line is about, each basket at its average price in the store
@@ -628,13 +778,31 @@ orders (`SC_Data.SalesOrderLine`). One method counts every line
   shelf and the road.
 - **Call a supplier**: the shelf and the road against the same without the trucks
   of that supplier. `late` is the part of the figure that waits for its trucks past
-  the committed date or likely late by the model.
+  the committed date or likely late by the model. While the warehouse manager has
+  open tasks to call (`GET /tasks`), the line is the first of them and not the
+  supplier with the worst last 7 days: the truck with the most revenue waiting for it,
+  counted against the same supply without that one truck. `calls.open` says how
+  many calls are open.
 - **Pack a lot first**: the shelf and the road against the same without the lot.
   When no basket waits for it, `protects` says what packing it first saves.
-- **Pull expired lots, clear the dock**: no figure. Expired lots are already left
-  out of every count, and the desk knows the soft goods in the warehouse, not which
-  of them stand on the dock. These are safety lines (`kind: safety`,
+- **Pull expired lots, clear the dock**: no basket figure. Expired lots are already
+  left out of every count, and the desk knows the soft goods in the warehouse, not
+  which of them stand on the dock. These are safety lines (`kind: safety`,
   `baskets: null`), and `protects` says what they keep out of the boxes.
+
+A line that is about goods themselves carries a second figure, `stock`: what those
+goods cost to buy. It is the units of every part times the purchase price of a
+unit, the value of the lines of the part in the purchase orders divided by their
+units (`SC_Data.PurchaseOrderLine`), read in the one place the
+[portfolio](#the-portfolio-of-decisions) prices an order from
+(`AdventDesk.Core.Impact.Costs`). "Pull expired lots" has the expired units still
+on the shelves, "Clear the dock" all the soft goods the line names (the most the
+damp air can touch), "Pack a lot first" the older lots of the part that expire
+before they could reach a store, and the coupon `LOT` every unit that can no
+longer ship ("61,189 units can't ship, $317,034 of stock"). An alert about a lot
+that can no longer ship names what the lot cost. The value is never added to the
+revenue of baskets and does not move the order of the list; a part that no
+purchase order prices adds none, and the figure says so.
 
 The list is ordered by it, and `todoOrder` gives the rule: safety lines first,
 because no sum outranks what goes into the boxes, then the lines by their revenue,
@@ -642,11 +810,11 @@ largest first. On the contest dataset (December 11):
 
 | | To-do | `impact.display` | Behind the figure |
 |---|---|---|---|
-| 1 | Pull 8 expired lots off the shelves | Safety first | 5,091 expired units in 8 lots |
-| 2 | Clear the loading dock by Sunday evening | Safety first | there when the forecast has a damp day |
+| 1 | Pull 8 expired lots off the shelves | Safety first, $24,601 of stock | 5,091 expired units in 8 lots, at what they cost to buy |
+| 2 | Clear the loading dock by Sunday evening | Safety first, $164,965 of stock | there when the forecast has a damp day: the 34,276 units of soft goods in the warehouse |
 | 3 | Order 1,969 more Dark Chocolate Santas today | 553 baskets, $31,609 | 313 Office Party Sharing Trays at $54.99 and 240 Chocolate Deluxe Baskets at $59.99 |
 | 4 | Call North Pole Confections | 96 baskets, $5,489 | 340 of the 1,898 Santas on the road are on two of its trucks |
-| 5 | Pack Butter Sugar Cookies from LOT-003-006 | No baskets at stake | without the lot there are 12,256 cookies for a plan that needs 2,477; packing it first saves its 2,960 units |
+| 5 | Pack Butter Sugar Cookies from LOT-003-006 | No baskets at stake; $80,300 of stock | without the lot there are 12,256 cookies for a plan that needs 2,477; packing it first saves its 2,960 units. The 18,894 units in 5 older lots can no longer ship |
 
 The order moves with the data. On a stack frozen three days later
 (`ADVENT_DESK_TODAY=2026-12-14`) trucks have arrived and 264 Santas are missing
@@ -780,7 +948,10 @@ trucks on the road, three past their date, and together they hold 96 baskets
 ([`AdventDesk.Data.Promise`](src/AdventDesk/Data/Promise.cls)) and written into SCO
 Issue Management, the way the desk writes every issue: into the open issue about the
 truck or the supplier when there is one, into a new issue about the supplier
-otherwise. The analysis process of the SCO production then renews the
+otherwise ("Supplier promise" is its source in the list of issues). A promise for the
+committed day of the truck or an earlier one opens no new issue: a truck that is
+promised on time is nothing to act on, so it is only written down and checked. The
+analysis process of the SCO production then renews the
 recommendation of that issue: "North Pole Confections promised a truck for Dec 16.
 Check on Dec 17." One open promise per truck; a promise for a day that has passed,
 for a truck of another supplier or for one that has arrived is refused with the
@@ -1181,6 +1352,13 @@ those are switched on.
 | `promise.broken` | a supplier broke what it promised on the phone ([Following a call through](#following-a-call-through)) | |
 | `request.unanswered` | the desk asked a supplier about a truck itself and that settled nothing: no answer, "I don't know", "not coming" or a day past the horizon ([The supplier answers himself](#the-supplier-answers-himself)) | |
 
+`lateChancePct` is the one line of "likely late" on the desk
+(`AdventDesk.ML.LateDelivery:LikelyLatePct()`): the inbound list, the call sheet, the
+baskets, the suppliers, the calendar, the price of a delay and the advice of an issue
+read the same setting, so a truck that gets an alert is marked likely late on every
+screen and the other way round. The accuracy of the model is still measured against
+the line of the model itself (50), and its answer names both.
+
 The rules need no scheduler of their own. They run at the end of the nightly feed
 (`AdventDesk.Feed.Daily`), when the SCO production stores a new weather forecast,
 when a threshold is changed and at the end of an installation. One cause is one
@@ -1191,6 +1369,13 @@ Christmas Eve, the baskets the lot would have built, a safety line for damp air.
 The severity follows from it: `high` when baskets wait for the truck, when the
 promised truck is not here or the damp air comes today or tomorrow; `low` for a
 truck or a lot that costs no basket.
+
+An alert about damp air is the one alert the desk takes back. When a later forecast,
+a moved threshold or the calendar leaves none of its days above the threshold, the
+alert says so in `noLongerTrue`, when and why ("The forecast of Dec 16 has 78%
+for Monday and 80% for Tuesday, not above the 80% threshold."). It stays in
+the list, is no longer counted as unread, and the open screens hear of it as an
+event `alert.noLongerTrue`. Days that turn damp again after that are a new alert.
 
 ```bash
 curl -u sam "http://localhost:52773/api/advent-desk/v1/alerts"
@@ -1209,7 +1394,9 @@ list. There are no accounts behind the desk, so "read" is one mark for everybody
 who opens it. Every new alert is also an event, `alert.raised`
 ([Alerts in real time](#alerts-in-real-time)), so a screen that is open shows it at
 once. `PUT /alerts/settings` moves the two thresholds; the rules look again at
-once, and the answer says how many alerts that raised.
+once, and the answer says how many alerts that raised and how many alerts about
+damp air it left no longer true. `PUT /humidity/threshold` does the same for the
+humidity threshold.
 
 On the contest dataset (December 11) the installation raises seven alerts about
 likely late trucks, one of them high: "Prairie Crunch Snacks: the truck due Dec 12
@@ -1312,12 +1499,16 @@ the stack without the profile `mail`, so `GET /alerts/settings` answers
 
 The call sheet tells Sam whom to call. Most of those calls ask one thing, "is your
 truck on time?", and the supplier could answer that without Sam. So the desk asks
-for him, and gives Sam the call only when the answer settles nothing.
+for him, and gives Sam the call only when the answer settles nothing and baskets
+wait for the truck.
 
 ```text
 question ──> supplier ──> answer in time ──> "on time" or a day by the horizon ──> a promise, no call
                 │                        └─> "don't know", "not coming", a day past the horizon ─┐
-                └─> no answer within the wait ──────────────────────────────────────────────────┴─> a task to call, an alert
+                └─> no answer within the wait ──────────────────────────────────────────────────┤
+                                                                                                 │
+                              baskets wait for the truck ──> a task to call, an alert <──────────┤
+                              no basket waits for it ──────> closed, no call needed <────────────┘
 ```
 
 One question is one run of a BPL process in the SCO production,
@@ -1342,6 +1533,11 @@ supplier answers`):
    the process gives the role "Warehouse manager" a Workflow task ("Call North Pole
    Confections: no answer to the question of the desk about the truck due Dec 12, 67
    baskets, $3,814 at stake") and the desk raises the alert `request.unanswered`.
+   That is so only when baskets wait for the truck by the count of the desk
+   ([The price of a decision](#the-price-of-a-decision)). A truck no basket waits
+   for is worth no call: its question is closed at once with `noCall: true` ("Golden
+   Oven Bakery did not answer about the truck due Dec 7. No call needed: no basket
+   waits for the truck."), no task is made and no alert is raised.
    The task is in `GET /tasks` next to the tasks of the scenario analyses, and is
    answered the same way; the answer closes the question.
 
@@ -1387,11 +1583,19 @@ curl -X POST -H 'Content-Type: application/json' \
 question and the answers it takes (a truck past its date cannot be "on time").
 Nothing of the plan of the warehouse is in it. `POST` is the answer. A moment later
 `GET /supplier-requests` says "Harvest Hollow Nut Co. answered about the truck due
-Dec 16: it arrives on Dec 17. No call needed.", with the price ("1 day late it
+Dec 16 with 490 Dark Chocolate Santas and 410 Candy Canes: it arrives on Dec 17. No
+call needed.", with the price ("1 day late it
 arrives on Dec 17, still by Dec 24: no basket of the plan changes"), and
 `GET /suppliers/SUP-0004/promises` has the promise with `source: supplier`. Half a
 minute to some minutes later `scenario` of the question has what SCO counted for the
 same day: "No baskets lost".
+
+The sentences the desk writes for the warehouse manager (a task of `GET /tasks`, the
+row of a question, the journal of the night, an alert) name a truck by its supplier,
+its committed day and what it carries, never by its id, and carry no clock time: a
+moment is a field of its own (`askedAt` of a task, `waitUntil` of a question), which
+the screen shows in the time of its reader. The letter to the supplier keeps the
+number of the shipment, which is the supplier's own.
 
 The web interface has no reply page yet, so the link in a message is the address
 of the API. `ADVENT_DESK_SUPPLIER_REPLY_URL` puts a page there instead
@@ -1543,11 +1747,15 @@ December 14 the first run makes eight actions:
 ```text
 While the desk was closed it did 1 thing itself and prepared 7 for a signature.
 
-done      truck.issue   Log an issue in SCO: the truck due Dec 12 of North Pole Confections
-                        is past its committed date by 2 days            67 baskets, $3,814
-awaiting  truck.ask     Ask North Pole Confections when the truck due Dec 12 arrives
+done      truck.issue   Log an issue in SCO: the truck due Dec 12 with 340 Roasted Cinnamon
+                        Almonds, 240 Dark Chocolate Santas and 1 more part of North Pole
+                        Confections is past its committed date by 2 days
                                                                          67 baskets, $3,814
-awaiting  lot.writeoff  Write off 10 expired lots: 7,691 units           Safety first
+awaiting  truck.ask     Ask North Pole Confections when the truck due Dec 12 with 340 Roasted
+                        Cinnamon Almonds, 240 Dark Chocolate Santas and 1 more part arrives
+                                                                         67 baskets, $3,814
+awaiting  lot.writeoff  Write off 10 expired lots: 7,691 units
+                                                    Safety first, $34,521 of stock
 awaiting  store.letter  Write to Evergreen Grocers: 13 baskets it has on order may be short
                                                                          13 baskets, $750
 awaiting  store.letter  ... and four more stores
@@ -1624,6 +1832,11 @@ What the feed guarantees:
   never on the clock or on `$random`, so two installations show the same December 15.
 - Its records are easy to tell apart: their ids start with `feed-`, new lots carry a
   storage date and a lot number such as `FEED-20261212-001`.
+- A purchase order the desk placed
+  ([Order now](#order-now-the-decision-goes-back-into-sco)) ships on its requested
+  ship day on a truck of its own, on top of the 40 trucks a day the feed ships at
+  most and outside their numbering, so the other trucks of the day are the same
+  with and without it.
 
 To freeze the date, set `ADVENT_DESK_TODAY` in `.env` and restart:
 
@@ -1702,7 +1915,8 @@ every screen, and **Ask the desk** at the bottom left takes a question in plain 
   [On the floor](#on-the-floor)).
 - **Write-off list** has the expired lots that still have stock. Sam ticks the ones
   to pull, confirms, and SCO sets them to zero.
-- **Suppliers** has the on-time share of every supplier, overall and for the week, its
+- **Suppliers** has the on-time share of every supplier, overall and for the last 7
+  days (a supplier with fewer than 3 deliveries in them is not judged by them), its
   open orders and the trucks on the road with their chance of being late (see
   [The late-delivery model](#the-late-delivery-model)). The card of a supplier has the
   weeks as a chart, a verdict and a button that logs a late-delivery issue in SCO.
@@ -1784,7 +1998,7 @@ The API also describes itself, from its own routes: `GET /docs`, see
 
 - Base URL: `http://localhost:52773/api/advent-desk/v1`
 - Authentication: HTTP Basic with the application account
-- Implemented: `/meta`, `/today`, `/summary`, `/items`, `/lots/next`, `/lots`, `/writeoff`
+- Implemented: `/meta`, `/today`, `/today/todos/{key}/done` (PUT and DELETE), `/summary`, `/items`, `/lots/next`, `/lots`, `/writeoff`
   (GET and POST), `/suppliers`, `/suppliers/{id}`, `/suppliers/{id}/call-sheet`,
   `/suppliers/{id}/promises` (GET and POST), `/suppliers/word`, `/shipments/inbound`,
   `/shipments/map`, `/shipments/{id}/delay`, `/shipments/{id}/scenario` (POST),
@@ -1794,7 +2008,8 @@ The API also describes itself, from its own routes: `GET /docs`, see
   `/humidity` (GET), `/humidity/threshold` (PUT), `/humidity/history`, `/humidity/grid`,
   `/advent`,
   `/issues` (GET and POST), `/issues/{id}/resolve`, `/issues/{id}/similar`, `/baskets`,
-  `/baskets/{id}`, `/report.pdf`, `/events`, `/alerts`, `/alerts/read` (POST),
+  `/baskets/{id}`, `/baskets/{id}/order` (GET and POST), `/orders`, `/orders/{id}/cancel` (POST),
+  `/report.pdf`, `/events`, `/alerts`, `/alerts/read` (POST),
   `/alerts/settings` (GET and PUT), `/alerts/test` (POST), `/ask` (POST), `/ask/examples`,
   `/mcp` (POST), `/model/late-delivery/accuracy`, `/contest`
 - Apart from these, with no account: `/api/advent-desk/supplier/v1/reply/{token}` (GET
@@ -2010,13 +2225,14 @@ values without Advent Desk.
 | KPI | What it says | Cube | On Dec 11 |
 | --- | --- | --- | --- |
 | `SupplierOnTimeDelivery` | share of deliveries that arrived on the committed day or earlier | `AdventDeskDeliveries` | 59.6% (994 of 1,667) |
+| `SupplierOnTimeLast7Days` | the same share over the deliveries of the last 7 days up to the application date: the headline of the coupon "Suppliers on time" | `AdventDeskDeliveries` | 34.6% (112 of 324) |
 | `PurchaseOrdersOnTime` | share of closed purchase orders whose every supply shipment arrived on the committed day or earlier | `AdventDeskPurchaseOrders` | 53.8% (672 of 1,250) |
-| `InventoryExpiringSoon` | share of warehouse lots too close to their expiration to ship | `AdventDeskLots` | 51 of 120 |
+| `InventoryExpiringSoon` | share of the warehouse lots with stock that are too close to their expiration to ship | `AdventDeskLots` | 51 of 119 |
 | `InventoryExpired` | expired lots that still have stock; raises an issue per lot | `AdventDeskLots` | 8 |
 | `SalesOrdersLate` | share of store deliveries that arrived late | `SalesShipmentCube` (SCO) | 26.8% (1,054 of 3,934) |
 | `WarehouseHumidityHigh` | highest daily average humidity of the next seven days of the forecast | `AdventDeskHumidity` | depends on the weather |
 | `HumidityDampDays` | days of the next seven with a daily average above the threshold; raises an issue per day | `AdventDeskHumidity` | depends on the weather |
-| `SuppliersOnNaughtyList` | suppliers with fewer than 10% of this week's deliveries on time; raises an issue per supplier | `AdventDeskSuppliers` | 1 |
+| `SuppliersOnNaughtyList` | suppliers with fewer than 10% of their deliveries of the last 7 days on time, of at least 3 deliveries; raises an issue per supplier | `AdventDeskSuppliers` | 0 |
 | `BasketsShort` | baskets the warehouse cannot build for the demand plan even if every truck arrives; raises an issue per basket | `AdventDeskBaskets` | 2 |
 | `RevenueByBasket` | value of the lines of the store orders; expanded by basket it is the revenue block of the Today screen | `SalesOrderLineCube` (SCO) | $361,968 over 8 baskets |
 
@@ -2034,22 +2250,30 @@ real clock and Advent Desk lives on its application date, and because SCO ships 
 cube over purchase orders:
 
 - `AdventDeskDeliveries` holds the delivered supply shipments with a level that says
-  `On time` or `Late` by calendar day, the supplier and the week of arrival.
+  `On time` or `Late` by calendar day, the supplier and the week of arrival. Its
+  level `Window` says whether a delivery is in the `Last 7 days` up to the
+  application date or `Earlier`: the base of `SupplierOnTimeLast7Days`. That level
+  depends on the date, so the cube is built again when the date moves, as the lot
+  cube is, and a cube built for another day is not asked: SQL stands in.
 - `AdventDeskPurchaseOrders` holds the closed purchase orders with the same two
   members, decided by the supply shipments that carried the order, the supplier and
   the week the last shipment arrived, see
   [Purchase orders on time](#purchase-orders-on-time).
 - `AdventDeskLots` holds the lots with the status of the next-lot rule (`Expired`,
-  `Too close to ship`, `Shippable`, `Empty`). The status depends on the date, so the
+  `Too close to ship`, `Shippable`, `Empty`) and whether a lot has stock (`In stock`,
+  `Empty`): the share of lots too close to ship is of the lots with stock, so a lot
+  that was packed out or written off no longer makes the base larger. An SCO that
+  has `InventoryExpiringSoon` with the older base gets the new one when the stack
+  starts. The status depends on the date, so the
   nightly task rebuilds the cube after the feed has written the new day, and a
   write-off synchronises it at once.
 - `AdventDeskHumidity` holds the days of the humidity forecast with the outlook
   `Damp` or `Normal` for the seven days ahead. It is built again with every forecast,
   every night and when the threshold changes, see
   [The humidity forecast](#the-humidity-forecast).
-- `AdventDeskSuppliers` holds the suppliers with their standing in the week of the
-  application date (`Naughty list`, `Warning`, `Watching`, `On time`,
-  `No deliveries`), by the same rule as the Suppliers screen. It is what lets SCO
+- `AdventDeskSuppliers` holds the suppliers with their standing in the last 7 days
+  up to the application date (`Naughty list`, `Warning`, `Watching`, `On time`,
+  `Too few deliveries`, `No deliveries`), by the same rule as the Suppliers screen. It is what lets SCO
   raise an issue about a supplier, see [The issues](#the-issues).
 - `AdventDeskBaskets` holds the products with their standing on the board of
   baskets at risk (`Short`, `Waiting for trucks`, `Covered`, `Not a basket`), see
@@ -2133,27 +2357,28 @@ its cube, or the calculation of the desk and the tables it reads), the day it is
 
 | Coupon | `kind` | The numbers | On Dec 11 |
 | --- | --- | --- | --- |
-| `BSK` baskets at risk | `share` | baskets the shelf alone does not cover, out of all baskets; the terms split them into short and waiting for trucks | 6 of 8: 2 short, 4 waiting |
-| `SUP` suppliers on time | `share` | supply shipments that arrived by the committed day, out of all delivered | 994 of 1,667, 59.6% |
-| `LOT` lots expiring | `share` | lots that expire within the ship window, out of all lots of the warehouse | 51 of 120, 42.5% |
+| `BSK` baskets short | `share` | baskets that stay short even if every truck on the road arrives, out of all baskets; the note has the ones that wait for trucks | 2 of 8, and 4 more wait for trucks |
+| `SUP` suppliers on time | `share` | supply shipments delivered in the last 7 days that arrived by the committed day, out of all delivered in those days; the note has the share over all deliveries. With no delivery in those days, the share over all of them | 112 of 324, 34.6%; 59.6% of all since Nov 20 |
+| `LOT` lots expiring | `share` | lots that expire within the ship window, out of the lots of the warehouse with stock (the row of a lot that was packed out or written off is not counted) | 51 of 119, 42.9% |
 | `EXP` expired lots | `sum` | expired lots with stock, part by part | 8: 2 of Caramel Popcorn Tin, 1 of six other parts |
-| `HUM` humidity peak | `highest` | the average humidity of every day of the forecast | the highest of 7 days |
+| `HUM` dampest day ahead | `highest` | the average humidity of every day of the forecast | the highest of 7 days |
 | `STR` late store deliveries | `share` | store shipments that arrived late, out of all delivered | 1,054 of 3,934, 26.8% |
-| `ISS` open issues | `sum` | open issues of SCO by what raised them | 13: 8 expiry, 2 baskets, 2 humidity, 1 supplier KPI |
+| `ISS` open issues | `sum` | open issues of SCO by what raised them; a warning when one of them has high severity, watching without one | 12: 8 expiry, 2 baskets, 2 humidity; 10 of high severity, a warning |
 
 ```bash
 curl -u sam http://localhost:52773/api/advent-desk/v1/today
 ```
 
 ```json
-{"code": "SUP", "value": 59.6, "display": "59.6%", "source": "sco-kpi", "kpi": "SupplierOnTimeDelivery",
+{"code": "SUP", "value": 34.6, "display": "34.6%", "source": "sco-kpi", "kpi": "SupplierOnTimeLast7Days",
+ "note": "in Dec 5–11; 59.6% of all deliveries since Nov 20",
  "how": {"kind": "share",
-         "formula": "Delivered supply shipments that arrived on the committed day or earlier, as a share of all delivered supply shipments.",
-         "numerator": {"label": "arrived on the committed day or earlier", "value": 994},
-         "denominator": {"label": "delivered supply shipments", "value": 1667},
-         "pct": 59.6, "terms": [],
-         "source": "SCO Business KPI SupplierOnTimeDelivery (cube AdventDeskDeliveries)",
-         "asOf": "2026-12-11", "period": {"from": "2026-11-20", "to": "2026-12-11"}}}
+         "formula": "Supply shipments delivered in the last 7 days (Dec 5–11) that arrived on the committed day or earlier, as a share of all supply shipments delivered in those days. Over all deliveries since Nov 20 the share is 59.6% (994 of 1,667).",
+         "numerator": {"label": "arrived on the committed day or earlier", "value": 112},
+         "denominator": {"label": "supply shipments delivered in the last 7 days", "value": 324},
+         "pct": 34.6, "terms": [],
+         "source": "SCO Business KPI SupplierOnTimeLast7Days (cube AdventDeskDeliveries, level Window)",
+         "asOf": "2026-12-11", "period": {"from": "2026-12-05", "to": "2026-12-11"}}}
 ```
 
 The numbers of a block give the figure of its coupon exactly, and the server checks
@@ -2196,7 +2421,7 @@ The tiles:
 | Warehouse lots too close to ship | KPI `InventoryExpiringSoon` |
 | Late store deliveries | KPI `SalesOrdersLate` |
 | Baskets short by Christmas Eve | KPI `BasketsShort` |
-| Dock humidity peak in the days ahead | KPI `WarehouseHumidityHigh` |
+| The dampest day ahead on the dock | KPI `WarehouseHumidityHigh` |
 | Expired lots still on the shelves | KPI `InventoryExpired` |
 | Supply deliveries by supplier: on time and late | cube `AdventDeskDeliveries` |
 | On-time deliveries by week | KPI `SupplierOnTimeDelivery`, expanded |
@@ -2371,7 +2596,9 @@ Things to know:
 ### The late-delivery model
 
 `GET /shipments/inbound` gives every supply shipment on the road a chance of arriving
-after its committed delivery date. The answer comes from an IntegratedML model, read
+after its committed delivery date. The list is ordered by that date, the soonest
+promised truck first, and an estimate of the carrier that has already passed is
+left out (`eta: null`): the truck is not here, so the day says nothing. The answer comes from an IntegratedML model, read
 with plain SQL:
 
 ```sql
@@ -2437,7 +2664,8 @@ With fewer than 30 deliveries to compare the answer is `enough: false` with the
 reason in words, and no percentage at all.
 
 What comes back: `called` (how many deliveries the model called likely late, at a
-chance of 50% or more, and how many of them were late), `notCalled` (the rest, and
+chance of 50% or more, the line of the model itself whatever `lateChancePct` the
+desk is set to, and how many of them were late), `notCalled` (the rest, and
 how many of them were late all the same), `overall` (the share of late deliveries,
 what a guess without a model gets), `bands` (the same by the chance the model gave:
 0 to 24%, 25 to 49%, 50 to 74%, 75 to 100%, with the average chance next to the share
@@ -2512,9 +2740,9 @@ curl -u sam http://localhost:52773/api/advent-desk/v1/summary
 leaves the server:
 
 > 13 days to Christmas Eve, and 6 of the 7 numbers on the desk need a look. Baskets
-> at risk by Dec 24: 6 / 8 (2 short even if every truck arrives); Expired, still on
-> shelves: 8 lots (5,091 units to write off); Dock humidity peak: 92% (Tue,
-> forecast). Start with: pull 8 expired lots off the shelves; then clear the loading
+> short by Dec 24: 2 / 8 (4 more wait for trucks on the road); Suppliers on time:
+> 34.6% (in Dec 5–11; 59.6% of all deliveries since Nov 20); Expired, still on
+> shelves: 8 lots (5,091 units to write off). Start with: pull 8 expired lots off the shelves; then clear the loading
 > dock by Sunday evening; then order 1,969 more Dark Chocolate Santas today (553
 > baskets, $31,609).
 

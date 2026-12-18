@@ -174,6 +174,12 @@ Method TestTooClose()
             do ##class(AdventDesk.Core.Impact).Prices(.price)
             do ##class(AdventDesk.Core.Impact).Order(.board, item, found.quantity, .price, .worth)
             do $$$AssertEquals(alert.impact.baskets_"|"_alert.impact.revenue, worth("baskets")_"|"_worth("revenue"), "its figure is what as many more units would build: "_alert.impact.summary)
+            // And what the lot cost to buy, a figure of its own next to the baskets
+            do ##class(AdventDesk.Core.Impact).Costs(.cost)
+            if $data(cost($zconvert(item, "U")), each) {
+                do $$$AssertEquals(alert.impact.stock.units_"|"_alert.impact.stock.value, found.quantity_"|"_(+$fnumber(found.quantity * each, "", 2)), "with the units of the lot at their purchase price: "_alert.impact.stock.summary)
+                do $$$AssertTrue((alert.impact.display [ alert.impact.stock.display) && (alert.text [ ("Its units cost "_##class(AdventDesk.API.Impact).Money(alert.impact.stock.value)_" to buy.")), "which the figure and the text of the alert name: "_alert.impact.display)
+            }
         } else {
             do $$$AssertEquals(alert.severity, "low", "low: the plan has no basket that needs the part")
         }
@@ -246,6 +252,93 @@ Method TestHumidity()
     }
     for n = 1:1:$listlength(abouts) { do ##class(AdventDesk.Alerts.Rules).Forget($list(abouts, n)) }
     for i = -1:1:25 { kill ^AdventDesk.Alerts("damp", d + i) }
+}
+
+/// An alert about damp air that a later forecast takes back says so: when, why,
+/// not unread any more; days that turn damp again are a new alert. All of it in a
+/// transaction that is rolled back: the look takes every alert about damp air of
+/// the desk, and those that are there already are not to be touched.
+Method TestDampAirNoLongerTrue()
+{
+    // Days no forecast of the desk reaches
+    set d = $zdateh("2031-03-01", 3)
+    tstart
+    try {
+        // The alerts about damp air that are on the desk stand aside for the test
+        do ##class(AdventDesk.Data.Alert).Standing("humidity.high", .there)
+        for n = 1:1:there { do ##class(AdventDesk.Data.Alert).NoLongerTrue($list(there(n), 1), "Set aside by a test.") }
+        for i = -1:1:30 { kill ^AdventDesk.Alerts("damp", d + i) }
+
+        set forecast = ..Forecast(d, d, $listbuild(70, 86, 91, 60, 85, 70, 70))
+        do $$$AssertEquals(##class(AdventDesk.Alerts.Rules).Humidity(forecast), 2, "two spells, two alerts")
+        set first = ##class(AdventDesk.Data.Alert).IdOf("humidity|2031-03-02"), second = ##class(AdventDesk.Data.Alert).IdOf("humidity|2031-03-05")
+        do ##class(AdventDesk.Data.Alert).Counts(.unread, .total)
+        do $$$AssertEquals(##class(AdventDesk.Alerts.Rules).Dried(forecast), 0, "while the forecast has their days damp, both hold")
+        do $$$AssertEquals(##class(AdventDesk.Alerts.Rules).Dried(..Forecast(d, d, $listbuild(70, 80, 91, 60, 85, 70, 70))), 0, "a spell with one of its days still damp holds too")
+
+        // The next forecast has both days of the first spell at or below the threshold
+        set forecast = ..Forecast(d, d, $listbuild(70, 80, 78, 60, 85, 70, 70))
+        set forecast.fetchedAt = "2031-03-01T18:48:03Z"
+        do $$$AssertEquals(##class(AdventDesk.Alerts.Rules).Dried(forecast), 1, "a spell the forecast has taken back is no longer true")
+        do ##class(AdventDesk.Data.Alert).Row(first, .row)
+        set alert = ##class(AdventDesk.API.Alerts).AlertObject(row)
+        do $$$AssertEquals(alert.noLongerTrue.reason, "The forecast of Mar 1 has 80% for "_$zdate(d + 1, 12)_" and 78% for "_$zdate(d + 2, 12)_", not above the 80% threshold.", "the alert says why, with the forecast and its figures")
+        do $$$AssertTrue(alert.noLongerTrue.at ? 4N1"-"2N1"-"2N1"T"2N1":"2N1":"2N1"Z", "and when: "_alert.noLongerTrue.at)
+        do $$$AssertEquals(alert.read_"|"_alert.%GetTypeOf("readAt")_"|"_alert.title, "1|null|Damp air ahead: humidity 86% "_$zdate(d + 1, 12)_" and 91% "_$zdate(d + 2, 12)_", above the 80% threshold", "it asks for no look, nobody has read it, and what it said stays")
+        do ##class(AdventDesk.Data.Alert).Counts(.unreadNow, .totalNow)
+        do $$$AssertEquals((unreadNow - unread)_"|"_(totalNow - total), "-1|0", "one unread alert fewer, and none deleted")
+        set listed = 0, iterator = ##class(AdventDesk.API.Alerts).ListBody(1, "", 500).alerts.%GetIterator()
+        while iterator.%GetNext(.index, .each) {
+            if each.id = first set listed = 1
+        }
+        do $$$AssertTrue('listed, "unread=true leaves it out")
+        do $$$AssertTrue(##class(AdventDesk.Data.Event).Has("alert|"_first_"|noLongerTrue"), "the open screens are told")
+        do ##class(AdventDesk.Data.Event).After(##class(AdventDesk.Data.Event).LastId() - 1, 1, .found)
+        set event = ##class(AdventDesk.Events.Log).Event(found(1))
+        do $$$AssertEquals(event.type_"|"_event.title_"|"_event.target_"|"_event.params.alert, "alert.noLongerTrue|No longer true: "_alert.title_"|humidity|"_first, "by the event alert.noLongerTrue, with the id of the alert")
+        do ##class(AdventDesk.Data.Alert).Row(second, .row)
+        do $$$AssertEquals($list(row, 17)_"|"_##class(AdventDesk.API.Alerts).AlertObject(row).%GetTypeOf("noLongerTrue"), "|null", "the other spell is still damp and holds")
+        do $$$AssertEquals(##class(AdventDesk.Alerts.Rules).Dried(forecast), 0, "a second look marks nothing")
+        do $$$AssertEquals(##class(AdventDesk.Data.Alert).MarkAllRead(), unreadNow, "marking all as read counts the unread, not the one that is no longer true")
+
+        // The days turn damp again: a new alert, as the first time
+        do $$$AssertEquals(##class(AdventDesk.Alerts.Rules).Humidity(..Forecast(d, d, $listbuild(70, 86, 91, 60, 85, 70, 70))), 1, "days that turn damp again are a new alert")
+        set again = ##class(AdventDesk.Data.Alert).IdOf("humidity|2031-03-02")
+        do $$$AssertTrue((again > 0) && (again '= first), "another one than the alert that is no longer true: "_again_" and "_first)
+
+        // Days that have passed are damp no more
+        set forecast = ..Forecast(d + 5, d + 5, $listbuild(70, 70))
+        do $$$AssertEquals(##class(AdventDesk.Alerts.Rules).Dried(forecast), 2, "the days of both alerts have passed")
+        do ##class(AdventDesk.Data.Alert).Row(again, .row)
+        do $$$AssertEquals($list(row, 18), "Mar 2 and Mar 3 have passed.", "two days")
+        do ##class(AdventDesk.Data.Alert).Row(second, .row)
+        do $$$AssertEquals($list(row, 18), "Mar 5 has passed.", "one day")
+
+        // A day this forecast does not reach is not judged by it
+        do $$$AssertEquals(##class(AdventDesk.Alerts.Rules).Humidity(..Forecast(d + 5, d + 5, $listbuild(70, 70, 70, 70, 70, 90))), 1, "a damp day five days ahead")
+        set far = ##class(AdventDesk.Data.Alert).IdOf("humidity|2031-03-11")
+        do $$$AssertEquals(##class(AdventDesk.Alerts.Rules).Dried(..Forecast(d + 5, d + 5, $listbuild(70, 70))), 0, "holds while the forecast says nothing about it")
+        // A higher threshold takes it back as a drier forecast does
+        set forecast = ..Forecast(d + 5, d + 5, $listbuild(70, 70, 70, 70, 70, 90))
+        do forecast.%Set("threshold", 95, "number")
+        do forecast.forecast.%Get(5).%Set("above", 0, "boolean")
+        do $$$AssertEquals(##class(AdventDesk.Alerts.Rules).Dried(forecast), 1, "at a threshold of 95% a day of 90% is not damp")
+        do ##class(AdventDesk.Data.Alert).Row(far, .row)
+        do $$$AssertEquals($list(row, 18), "The forecast has 90% for "_$zdate(d + 10, 12)_", not above the 95% threshold.", "and the alert names the new threshold")
+
+        // A day that joined a spell silently is one of its days
+        do $$$AssertEquals(##class(AdventDesk.Alerts.Rules).Humidity(..Forecast(d + 20, d + 19, $listbuild(90, 70))), 1, "a spell of one day")
+        do $$$AssertEquals(##class(AdventDesk.Alerts.Rules).Humidity(..Forecast(d + 20, d + 20, $listbuild(90, 88))), 0, "that the next day joins")
+        set spell = ##class(AdventDesk.Data.Alert).IdOf("humidity|2031-03-21")
+        do $$$AssertEquals(##class(AdventDesk.Alerts.Rules).Dried(..Forecast(d + 21, d + 21, $listbuild(88, 70))), 0, "it holds while the day that joined is damp")
+        do $$$AssertEquals(##class(AdventDesk.Alerts.Rules).Dried(..Forecast(d + 21, d + 21, $listbuild(75, 70), "storm")), 1, "and no longer when that day is dry too")
+        do ##class(AdventDesk.Data.Alert).Row(spell, .row)
+        do $$$AssertEquals($list(row, 18), "Mar 21 has passed, and the storm scenario has 75% for today, not above the 80% threshold.", "a day that passed and a day that dried, in the storm scenario")
+        do $$$AssertTrue('$data(^AdventDesk.Alerts("damp", d + 20)) && '$data(^AdventDesk.Alerts("damp", d + 21)), "its days are forgotten")
+    } catch ex {
+        do $$$AssertStatusOK(ex.AsStatus(), "no error on the way")
+    }
+    trollback
 }
 
 /// A request that only looks ahead raises nothing
@@ -380,7 +473,7 @@ Method TestSettings()
         // Not configured: a channel says what it needs and cannot be switched on
         set %AdventDeskAlertSetting("alertTelegramToken") = "", %AdventDeskAlertSetting("alertSmtpHost") = ""
         set state = ##class(AdventDesk.Alerts.Channels).State("telegram")
-        do $$$AssertEquals(state.configured_"|"_state.enabled_"|"_state.state_"|"_state.%GetTypeOf("to")_"|"_state.hint, "0|0|not configured|null|Telegram is not configured: set ADVENT_DESK_TELEGRAM_TOKEN and ADVENT_DESK_TELEGRAM_CHAT_ID in .env and start the stack again.", "Telegram without a token is not configured and says what it needs")
+        do $$$AssertEquals(state.configured_"|"_state.enabled_"|"_state.state_"|"_state.%GetTypeOf("to")_"|"_state.hint, "0|0|not configured|null|Telegram is not configured: the operator of the server gives it the token of a bot and the chat the alerts go to, and starts the stack again.", "Telegram without a token is not configured and says what it needs")
         do $$$AssertEquals(##class(AdventDesk.Alerts.Channels).State("email").state, "not configured", "e-mail without a server is not configured")
         do $$$AssertEquals(##class(AdventDesk.API.Alerts).SettingsRequest({"channels": {"telegram": {"enabled": true}}}, .change), ##class(AdventDesk.Alerts.Channels).Needs("telegram"), "it cannot be switched on from the desk")
         do $$$AssertEquals(##class(AdventDesk.API.Alerts).SettingsRequest({"channels": {"telegram": {"enabled": false}}}, .change), "", "switching it off is taken")
@@ -620,7 +713,7 @@ Method TestLockedChannels()
         do $$$AssertEquals(state.enabled_"|"_state.state_"|"_state.locked, "1|on|1", "with the lock the channel is on although it was switched off before")
         for on = 0, 1 {
             set sc = ##class(AdventDesk.Alerts.Channels).Switch("telegram", on)
-            do $$$AssertTrue($$$ISERR(sc) && ($system.Status.GetOneErrorText(sc) [ "ADVENT_DESK_ALERTS_LOCKED"), "and is not switched "_$select(on: "on", 1: "off")_" through the desk")
+            do $$$AssertTrue($$$ISERR(sc) && ($system.Status.GetOneErrorText(sc) [ "are set by its operator and are not switched here.") && ($system.Status.GetOneErrorText(sc) '[ "ADVENT_DESK_"), "and is not switched "_$select(on: "on", 1: "off")_" through the desk")
         }
         do $$$AssertEquals(##class(AdventDesk.Alerts.Channels).Enabled("telegram"), 1, "it stays on")
         do $$$AssertEquals(##class(AdventDesk.API.Alerts).SettingsRequest({"thresholds": {"lateChancePct": 60}}, .change), "", "a threshold is still a valid request")

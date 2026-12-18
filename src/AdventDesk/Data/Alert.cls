@@ -6,8 +6,12 @@
 /// "about" names what an alert is about, the kind included ("late-chance|<shipment>",
 /// "too-close|<lot>", "humidity|<day>", "promise|<id>"). It is unique: the same
 /// cause never becomes a second alert, whoever looks and however often.
-/// Of a row only the read mark and the delivery change. The read mark is one for
-/// the desk: the application has one account and no users of its own.
+/// Of a row only the read mark and the delivery change, and one thing more: an
+/// alert the desk finds no longer true (damp days that a later forecast takes
+/// back) says so, when and why, and gives its "about" up, so that the same cause
+/// can become an alert again ("humidity|<day>|alert <id>"). Such an alert stays in
+/// the list and no longer counts as unread. No row is ever deleted. The read mark
+/// is one for the desk: the application has one account and no users of its own.
 ///
 /// All SQL here is embedded, so the caller needs no SQL privilege on the table.
 Class AdventDesk.Data.Alert Extends %Persistent [ SqlTableName = Alert ]
@@ -63,6 +67,13 @@ Property pending As %Boolean [ InitialExpression = 1 ];
 
 Index PendingIndex On pending;
 
+/// Server time the desk found the alert no longer true, UTC; empty while it holds
+Property noLongerTrueAt As %TimeStamp;
+
+/// Why, in a sentence: "The forecast of Dec 16, 18:48 UTC has 80% for Tuesday,
+/// not above the 80% threshold."
+Property noLongerTrueWhy As %String(MAXLEN = 500);
+
 /// Adds an alert and returns its id. 0 when there is one about the same already,
 /// or when it could not be saved.
 ClassMethod Add(kind As %String, severity As %String, title As %String, body As %String, target As %String, params As %String = "{}", impact As %String = "", revenue As %Numeric = 0, about As %String, raisedOn As %String = "") As %Integer
@@ -92,22 +103,23 @@ ClassMethod IdOf(about As %String) As %Integer
 }
 
 /// One alert: row = $listbuild(id, raisedAt, raisedOn, kind, severity, title, body,
-/// target, params, impact, readAt, email, telegram, pending, about, revenue).
-/// 0 when there is no such alert.
+/// target, params, impact, readAt, email, telegram, pending, about, revenue,
+/// noLongerTrueAt, noLongerTrueWhy). 0 when there is no such alert.
 ClassMethod Row(id As %Integer, Output row As %List) As %Boolean
 {
     set row = ""
-    &sql(SELECT raisedAt, raisedOn, kind, severity, title, body, target, params, impact, readAt, email, telegram, pending, about, revenue
-           INTO :raisedAt, :raisedOn, :kind, :severity, :title, :body, :target, :params, :impact, :readAt, :email, :telegram, :pending, :about, :revenue
+    &sql(SELECT raisedAt, raisedOn, kind, severity, title, body, target, params, impact, readAt, email, telegram, pending, about, revenue, noLongerTrueAt, noLongerTrueWhy
+           INTO :raisedAt, :raisedOn, :kind, :severity, :title, :body, :target, :params, :impact, :readAt, :email, :telegram, :pending, :about, :revenue, :goneAt, :goneWhy
            FROM AdventDesk_Data.Alert WHERE %ID = :id)
     if SQLCODE '= 0 quit 0
-    set row = $listbuild(+id, raisedAt, raisedOn, kind, severity, title, body, target, params, impact, readAt, email, telegram, pending, about, +revenue)
+    set row = $listbuild(+id, raisedAt, raisedOn, kind, severity, title, body, target, params, impact, readAt, email, telegram, pending, about, +revenue, goneAt, goneWhy)
     quit 1
 }
 
 /// The alerts as the desk lists them: the unread first, the most severe on top,
 /// then the one with the most revenue behind it, then the newest; the read ones
-/// after them, the newest first. rows = the number, rows(n) = a row of Row().
+/// after them, the newest first. An alert that is no longer true stands with the
+/// read ones, read or not. rows = the number, rows(n) = a row of Row().
 /// unread = 1: only the unread. since: only those raised at or after this moment
 /// (YYYY-MM-DD HH:MM:SS, UTC).
 ClassMethod Rows(Output rows, unread As %Boolean = 0, since As %String = "", limit As %Integer = 500) As %Status
@@ -117,10 +129,10 @@ ClassMethod Rows(Output rows, unread As %Boolean = 0, since As %String = "", lim
     &sql(DECLARE AlertCursor CURSOR FOR
          SELECT TOP :limit %ID
            FROM AdventDesk_Data.Alert
-          WHERE (:unread = 0 OR readAt IS NULL) AND (:since IS NULL OR raisedAt >= :since)
-          ORDER BY CASE WHEN readAt IS NULL THEN 0 ELSE 1 END,
-                   CASE WHEN readAt IS NULL THEN weight ELSE 0 END DESC,
-                   CASE WHEN readAt IS NULL THEN revenue ELSE 0 END DESC,
+          WHERE (:unread = 0 OR (readAt IS NULL AND noLongerTrueAt IS NULL)) AND (:since IS NULL OR raisedAt >= :since)
+          ORDER BY CASE WHEN readAt IS NULL AND noLongerTrueAt IS NULL THEN 0 ELSE 1 END,
+                   CASE WHEN readAt IS NULL AND noLongerTrueAt IS NULL THEN weight ELSE 0 END DESC,
+                   CASE WHEN readAt IS NULL AND noLongerTrueAt IS NULL THEN revenue ELSE 0 END DESC,
                    %ID DESC)
     &sql(OPEN AlertCursor)
     if SQLCODE < 0 quit $$$ERROR($$$SQLError, SQLCODE, $get(%msg))
@@ -137,11 +149,12 @@ ClassMethod Rows(Output rows, unread As %Boolean = 0, since As %String = "", lim
     quit sc
 }
 
-/// How many alerts are unread, and how many there are
+/// How many alerts are unread, and how many there are. An alert that is no longer
+/// true asks for no look: it is not counted as unread.
 ClassMethod Counts(Output unread As %Integer, Output total As %Integer)
 {
     set (unread, total) = 0
-    &sql(SELECT COUNT(*), SUM(CASE WHEN readAt IS NULL THEN 1 ELSE 0 END) INTO :total, :unread FROM AdventDesk_Data.Alert)
+    &sql(SELECT COUNT(*), SUM(CASE WHEN readAt IS NULL AND noLongerTrueAt IS NULL THEN 1 ELSE 0 END) INTO :total, :unread FROM AdventDesk_Data.Alert)
     set unread = +unread, total = +total
 }
 
@@ -149,7 +162,7 @@ ClassMethod Counts(Output unread As %Integer, Output total As %Integer)
 ClassMethod MarkRead(id As %Integer) As %Boolean
 {
     set readAt = $zdatetime($ztimestamp, 3, 1)
-    &sql(UPDATE AdventDesk_Data.Alert SET readAt = :readAt WHERE %ID = :id AND readAt IS NULL)
+    &sql(UPDATE AdventDesk_Data.Alert SET readAt = :readAt WHERE %ID = :id AND readAt IS NULL AND noLongerTrueAt IS NULL)
     quit (SQLCODE = 0) && (%ROWCOUNT > 0)
 }
 
@@ -157,8 +170,46 @@ ClassMethod MarkRead(id As %Integer) As %Boolean
 ClassMethod MarkAllRead() As %Integer
 {
     set readAt = $zdatetime($ztimestamp, 3, 1)
-    &sql(UPDATE AdventDesk_Data.Alert SET readAt = :readAt WHERE readAt IS NULL)
+    &sql(UPDATE AdventDesk_Data.Alert SET readAt = :readAt WHERE readAt IS NULL AND noLongerTrueAt IS NULL)
     quit $select(SQLCODE = 0: +%ROWCOUNT, 1: 0)
+}
+
+/// The alerts of a kind that still hold, oldest first: rows = the number,
+/// rows(n) = a row of Row()
+ClassMethod Standing(kind As %String, Output rows) As %Status
+{
+    kill rows
+    set rows = 0
+    &sql(DECLARE StandingCursor CURSOR FOR
+         SELECT %ID FROM AdventDesk_Data.Alert WHERE kind = :kind AND noLongerTrueAt IS NULL ORDER BY %ID)
+    &sql(OPEN StandingCursor)
+    if SQLCODE < 0 quit $$$ERROR($$$SQLError, SQLCODE, $get(%msg))
+    for {
+        &sql(FETCH StandingCursor INTO :id)
+        quit:SQLCODE'=0
+        set ids($increment(ids)) = id
+    }
+    set sc = $select(SQLCODE < 0: $$$ERROR($$$SQLError, SQLCODE, $get(%msg)), 1: $$$OK)
+    &sql(CLOSE StandingCursor)
+    for n = 1:1:+$get(ids) {
+        if ..Row(ids(n), .row) set rows($increment(rows)) = row
+    }
+    quit sc
+}
+
+/// The desk found an alert no longer true: when and why are written down. The
+/// alert gives its "about" up (its own id is added to it, which no other row
+/// has), so the same cause can be an alert again, and it is not sent out any more
+/// when the channels have not had their turn with it. 1 when it was marked now.
+ClassMethod NoLongerTrue(id As %Integer, why As %String) As %Boolean
+{
+    set at = $zdatetime($ztimestamp, 3, 1), why = $extract(why, 1, 500)
+    &sql(UPDATE AdventDesk_Data.Alert
+            SET noLongerTrueAt = :at, noLongerTrueWhy = :why, about = about || '|alert ' || :id, pending = 0,
+                email = CASE WHEN pending = 1 AND email IS NULL THEN 'off' ELSE email END,
+                telegram = CASE WHEN pending = 1 AND telegram IS NULL THEN 'off' ELSE telegram END
+          WHERE %ID = :id AND noLongerTrueAt IS NULL)
+    quit (SQLCODE = 0) && (%ROWCOUNT > 0)
 }
 
 ClassMethod Exists(id As %Integer) As %Boolean
@@ -202,6 +253,13 @@ ClassMethod Delivered(id As %Integer, email As %String, telegram As %String) As 
 ClassMethod Forget(about As %String) As %Integer
 {
     &sql(DELETE FROM AdventDesk_Data.Alert WHERE about = :about)
+    quit $select(SQLCODE = 0: +%ROWCOUNT, 1: 0)
+}
+
+/// Takes one alert away by its id, for a test
+ClassMethod ForgetId(id As %Integer) As %Integer
+{
+    &sql(DELETE FROM AdventDesk_Data.Alert WHERE %ID = :id)
     quit $select(SQLCODE = 0: +%ROWCOUNT, 1: 0)
 }
 

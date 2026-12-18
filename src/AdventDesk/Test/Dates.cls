@@ -24,17 +24,19 @@ Method TestDaysBetween()
     do $$$AssertEquals(##class(AdventDesk.Core.Dates).DaysBetween("2028-02-28", "2028-03-01"), 2, "leap year")
 }
 
-/// Monday reports on the week that has just ended, any other day on the week so far
+/// The desk reports on the last 7 days up to and including the day, whatever the
+/// day of the week
 Method TestReportWeek()
 {
-    do $$$AssertEquals(##class(AdventDesk.Core.Dates).ReportWeek($zdateh("2026-12-11", 3), .from, .to), "this week", "Friday")
-    do $$$AssertEquals($zdate(from, 3)_" "_$zdate(to, 3), "2026-12-07 2026-12-11", "Friday: Monday to Friday")
-    do $$$AssertEquals(##class(AdventDesk.Core.Dates).ReportWeek($zdateh("2026-12-14", 3), .from, .to), "last week", "Monday")
-    do $$$AssertEquals($zdate(from, 3)_" "_$zdate(to, 3), "2026-12-07 2026-12-13", "Monday: the whole previous week")
-    do $$$AssertEquals(##class(AdventDesk.Core.Dates).ReportWeek($zdateh("2026-12-15", 3), .from, .to), "this week", "Tuesday")
-    do $$$AssertEquals($zdate(from, 3)_" "_$zdate(to, 3), "2026-12-14 2026-12-15", "Tuesday: two days")
-    do $$$AssertEquals(##class(AdventDesk.Core.Dates).ReportWeek($zdateh("2026-12-20", 3), .from, .to), "this week", "Sunday")
-    do $$$AssertEquals($zdate(from, 3)_" "_$zdate(to, 3), "2026-12-14 2026-12-20", "Sunday: the whole week")
+    do $$$AssertEquals(##class(AdventDesk.Core.Dates).ReportWeek($zdateh("2026-12-11", 3), .from, .to), "in the last 7 days", "Friday, and how sentences name the days")
+    do $$$AssertEquals($zdate(from, 3)_" "_$zdate(to, 3), "2026-12-05 2026-12-11", "Friday: Saturday to Friday")
+    do $$$AssertEquals(##class(AdventDesk.Core.Dates).ReportWeek($zdateh("2026-12-14", 3), .from, .to), "in the last 7 days", "Monday")
+    do $$$AssertEquals($zdate(from, 3)_" "_$zdate(to, 3), "2026-12-08 2026-12-14", "Monday: seven days with the Monday itself, not the week before")
+    do $$$AssertEquals(##class(AdventDesk.Core.Dates).ReportWeek($zdateh("2026-12-15", 3), .from, .to), "in the last 7 days", "Tuesday")
+    do $$$AssertEquals($zdate(from, 3)_" "_$zdate(to, 3), "2026-12-09 2026-12-15", "Tuesday: seven days, not two")
+    do $$$AssertEquals(##class(AdventDesk.Core.Dates).ReportWeek($zdateh("2027-01-03", 3), .from, .to), "in the last 7 days", "Sunday")
+    do $$$AssertEquals($zdate(from, 3)_" "_$zdate(to, 3), "2026-12-28 2027-01-03", "across a year")
+    do $$$AssertEquals(to - from + 1, ##class(AdventDesk.Core.Dates).#REPORTDAYS, "always that many days")
 }
 
 Method TestWeekStart()

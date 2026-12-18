@@ -1,8 +1,9 @@
 /// Tests of the night shift: the policy and what it can never allow, a run that
 /// only lists, the journal with its signatures and what can be taken back, the
-/// letter to a store and the lines of the morning. The rows they make live in a
-/// transaction that is rolled back; nothing is sent, SCO gets no issue and no lot
-/// leaves a shelf.
+/// letter to a store, the issues the desk tidies up and the lines of the morning.
+/// The rows they make live in a transaction that is rolled back, and so do the two
+/// issues and the two arrivals of the tidying test; nothing is sent, SCO keeps no
+/// issue and no lot leaves a shelf.
 Class AdventDesk.Test.Night Extends %UnitTest.TestCase
 {
 
@@ -35,6 +36,13 @@ Method OnAfterOneTest(testname As %String) As %Status
 ClassMethod Rows() As %Integer
 {
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM AdventDesk_Data.NightAction")
+    quit $select(rs.%Next(): +rs.%Get("n"), 1: 0)
+}
+
+/// The n of a query that counts
+ClassMethod Count(sql As %String, args...) As %Integer
+{
+    set rs = ##class(%SQL.Statement).%ExecDirect(, sql, args...)
     quit $select(rs.%Next(): +rs.%Get("n"), 1: 0)
 }
 
@@ -109,6 +117,12 @@ Method TestDryRun()
         if (action.kind = "lot.writeoff") || (action.kind = "store.letter"), action.level '= "sign" set wrong = wrong_" level"_index
         if action.kind = "truck.issue" set issues = issues + 1 if action.impact.baskets '> 0 set wrong = wrong_" figure"_index
         if action.kind = "truck.ask" set asks = asks + 1
+        // The journal names a truck by its supplier, its day and what it carries, never by its id, and has no clock time in its words
+        if (action.kind = "truck.issue") || (action.kind = "truck.ask") {
+            set carries = ##class(AdventDesk.Scenario.Desk).Carries(action.shipmentId)
+            if (action.what [ action.shipmentId) || (action.why [ action.shipmentId) || ((carries '= "") && (action.what '[ (" with "_carries))) set wrong = wrong_" truck"_index
+        }
+        if (action.what [ " UTC") || (action.why [ " UTC") || (action.result [ " UTC") set wrong = wrong_" clock"_index
         if action.kind = "lot.writeoff" set lots = lots + 1
     }
     do $$$AssertEquals(wrong, "", "every action is planned, says what and why, and has no id; a truck has baskets behind it; lots and letters wait for a person")
@@ -196,6 +210,81 @@ Method TestLots()
         do $$$AssertStatusOK(ex.AsStatus(), "the lots")
     }
     trollback
+}
+
+/// The desk tidies up what it opened and nothing else. An action that was signed
+/// when somebody had logged an issue about the truck already names that issue,
+/// and logged none: when the truck arrives the issue stays open for whoever
+/// logged it. The issue the desk logged itself is closed.
+Method TestTidy()
+{
+    if '##class(AdventDesk.Setup.Dataset).IsLoaded() do $$$AssertSkipped("The contest dataset is not loaded") quit
+    set shift = "AdventDesk.Night.Shift", sco = "AdventDesk.Issues.Sco", night = "2000-01-01"
+    // Two trucks on the road that no open issue is about
+    set (theirTruck, ownTruck) = ""
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.SupplyShipment WHERE status = 'Shipped' ORDER BY uid")
+    while rs.%Next() && (ownTruck = "") {
+        continue:'##class(AdventDesk.Core.Promises).Shipment(rs.%Get("uid"), .info)||'info("onTheRoad")
+        continue:$classmethod(sco, "OpenAbout", "SupplyShipment", info("id"))'=""
+        if theirTruck = "" { set theirTruck = info("id") } else { set ownTruck = info("id") }
+    }
+    if ownTruck = "" {
+        do $$$AssertTrue(1, "no two trucks on the road that no open issue is about")
+        quit
+    }
+    set issues = ..Count("SELECT COUNT(*) AS n FROM SC_Data.Issue"), number = $get(^AdventDesk.Config("issueNumber"))
+    set arrival = ##class(AdventDesk.Core.Dates).ToISO(##class(AdventDesk.Config).TodayH())_" 06:00:00"
+    tstart
+    try {
+        // The desk prepares an issue about a truck; before anybody signs, a person logs one
+        set prepared = $classmethod(shift, "New", "truck.issue", "truck.issue|unit-test-theirs", "sign", night, "test")
+        set prepared.what = "Log an issue in SCO: a truck of the unit test is likely late", prepared.why = "A test"
+        set prepared.baskets = 4, prepared.revenue = 200, prepared.display = "4 baskets, $200", prepared.shipmentId = theirTruck
+        do $$$AssertStatusOK(prepared.%Save(), "the desk prepares an issue about a truck")
+        do $$$AssertStatusOK($classmethod(sco, "Create", "Unit test: a person logged this about the truck", "supplier", 3, "SupplyShipment", theirTruck, .theirs), "and a person logs one about the same truck")
+        do $$$AssertEquals($classmethod(shift, "Sign", prepared.%Id(), 1, "sam", .signed, .code), "", "the proposal is approved all the same")
+        do $$$AssertEquals(signed.status_"|"_signed.issueId, "approved|"_theirs, "it names the issue that was there")
+        do $$$AssertTrue($extract(signed.result, 1, 15) = "Nothing logged:", "and says that it logged nothing: "_signed.result)
+        do $$$AssertEquals(..Count("SELECT COUNT(*) AS n FROM SC_Data.Issue"), issues + 1, "SCO has the one issue, not two")
+        do $$$AssertEquals($classmethod(shift, "Logged", signed), 0, "that issue is not one the desk logged")
+        do $$$AssertTrue($classmethod(shift, "CanUndo", signed) [ "is not the desk's to close", "so it cannot be taken back through the journal")
+        do $$$AssertEquals($classmethod(shift, "ActionObject", signed).can.cancel, 0, "and the screen offers no way to")
+
+        // An issue the desk did log, as Execute() writes it down
+        do $$$AssertStatusOK($classmethod(sco, "Create", "Unit test: the desk logged this about a truck", "supplier", 3, "SupplyShipment", ownTruck, .own), "the desk logs an issue about another truck")
+        set done = $classmethod(shift, "New", "truck.issue", "truck.issue|unit-test-own", "auto", night, "desk")
+        set done.what = "Log an issue in SCO: another truck of the unit test is likely late", done.why = "A test"
+        set done.shipmentId = ownTruck, done.issueId = own, done.result = "Issue "_own_" is in SCO Issue Management."
+        do $$$AssertStatusOK(done.%Save(), "and writes it into the journal")
+        do $$$AssertEquals($classmethod(shift, "Logged", done)_"|"_$classmethod(shift, "CanUndo", done), "1|", "that one is the desk's, and can be taken back")
+
+        // While the trucks are on the road nothing is closed
+        set report = {"closed": 0}
+        do $classmethod(shift, "Tidy", report)
+        do $$$AssertEquals($classmethod(sco, "Status", theirs)_"|"_$classmethod(sco, "Status", own), "open|open", "with both trucks on the road both issues stay open")
+
+        // Both trucks arrive
+        for truck = theirTruck, ownTruck {
+            set arrived = ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.SupplyShipment SET status = 'Delivered', actualTimeOfArrival = ? WHERE uid = ?", arrival, truck)
+            do $$$AssertEquals(arrived.%SQLCODE_"|"_arrived.%ROWCOUNT, "0|1", "a truck arrives")
+        }
+        set report = {"closed": 0}
+        do $classmethod(shift, "Tidy", report)
+        do $$$AssertEquals($classmethod(sco, "Status", theirs), "open", "the issue of the person stays open when its truck arrives: it is not the desk's to close")
+        do $$$AssertEquals($classmethod(sco, "Status", own), "closed", "the issue the desk logged is closed")
+        do $$$AssertTrue(report.closed >= 1, "and counted: "_report.closed)
+        do signed.%Reload(), done.%Reload()
+        do $$$AssertTrue(signed.result '[ "The truck arrived", "the journal says nothing more about the first: "_signed.result)
+        do $$$AssertTrue(done.result [ ": the desk closed the issue.", "and says that the desk closed the second: "_done.result)
+        do $classmethod(shift, "Tidy", report)
+        do $$$AssertEquals($classmethod(sco, "Status", theirs), "open", "another night leaves it alone as well")
+    } catch ex {
+        do $$$AssertStatusOK(ex.AsStatus(), "tidying up")
+    }
+    trollback
+    // The numbers of the two issues are free again
+    if number = "" { kill ^AdventDesk.Config("issueNumber") } else { set ^AdventDesk.Config("issueNumber") = number }
+    do $$$AssertEquals(..Count("SELECT COUNT(*) AS n FROM SC_Data.Issue")_"|"_..Count("SELECT COUNT(*) AS n FROM SC_Data.SupplyShipment WHERE status = 'Shipped' AND uid IN (?, ?)", theirTruck, ownTruck), issues_"|2", "the test left the issues of SCO as they were and both trucks on the road")
 }
 
 Method TestLetter()
