@@ -221,6 +221,19 @@ ClassMethod Close(uid As %String, comment As %String = "", own As %Boolean = 0) 
     quit sc
 }
 
+/// Did Close fail only because SCO has not finished analysing the issue? SCO closes
+/// no issue meanwhile and says so in one of two ways: "Issue Analysis for [ISS-1004]
+/// is in progress. Wait for the analysis to be completed." while the analysis waits
+/// for its turn, and "Error getting status of Custom Business Process run", seen
+/// once, right after a row of answers of the first kind. Both pass by themselves
+/// within a minute or two. Any other error is a refusal that waiting does not mend.
+ClassMethod Analysing(sc As %Status) As %Boolean
+{
+    if $$$ISOK(sc) quit 0
+    set text = $system.Status.GetOneErrorText(sc)
+    quit (text [ "is in progress") || (text [ "Error getting status of Custom Business Process run")
+}
+
 /// Did the desk close an issue itself? user and note are the user and the note of
 /// its resolution. The desk signs what it closes (Close with own = 1). What it
 /// closed before it did so is known by the wording of the note: these are the

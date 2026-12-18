@@ -287,6 +287,20 @@ Method TestTidy()
     do $$$AssertEquals(..Count("SELECT COUNT(*) AS n FROM SC_Data.Issue")_"|"_..Count("SELECT COUNT(*) AS n FROM SC_Data.SupplyShipment WHERE status = 'Shipped' AND uid IN (?, ?)", theirTruck, ownTruck), issues_"|2", "the test left the issues of SCO as they were and both trucks on the road")
 }
 
+/// What SCO answers when it is asked to close an issue it still analyses: the desk
+/// tells "wait" from a refusal by the text, so the night shift answers 409 and not 502
+Method TestAnalysing()
+{
+    set waiting = $$$ERROR($$$GeneralError, "Issue Analysis for [ISS-1004] is in progress. Wait for the analysis to be completed. The current status is [created]")
+    set running = $$$ERROR($$$GeneralError, "Error getting status of Custom Business Process run")
+    set down = $$$ERROR($$$GeneralError, "ErrProductionNotRunning: Production not running")
+    do $$$AssertTrue(##class(AdventDesk.Issues.Sco).Analysing(waiting), "an analysis that waits for its turn: wait")
+    do $$$AssertTrue(##class(AdventDesk.Issues.Sco).Analysing(running), "an analysis whose status SCO cannot read at that moment: wait")
+    do $$$AssertTrue('##class(AdventDesk.Issues.Sco).Analysing(down), "a production that is not running is a refusal, not a wait")
+    do $$$AssertTrue('##class(AdventDesk.Issues.Sco).Analysing($$$ERROR($$$GeneralError, "SCO did not close the issue")), "so is an issue that SCO left open with no word")
+    do $$$AssertTrue('##class(AdventDesk.Issues.Sco).Analysing($$$OK), "an issue that was closed is no wait")
+}
+
 Method TestLetter()
 {
     set board("basket", "PROD-A", "name") = "Winter Test Basket", board("basket", "PROD-A", "demand") = 1200

@@ -283,7 +283,10 @@ What the issues added (`AdventDesk.Issues`, `GET /issues`):
 - `CloseIssue` refuses an issue whose analysis is still waiting: "Issue Analysis for
   [ISS-1004] is in progress. Wait for the analysis to be completed. The current
   status is [created]". With one analysis every 30 seconds an issue that was just
-  opened or asked for a new analysis cannot be closed for a while. The daily check
+  opened or asked for a new analysis cannot be closed for a while. Once, 42 seconds
+  after an issue was opened and after 14 such answers, `CloseIssue` answered "Error
+  getting status of Custom Business Process run" instead; the desk takes both texts
+  for "wait" (`AdventDesk.Issues.Sco.Analysing`). The daily check
   of the promises (`AdventDesk.Core.Promises.Check`) therefore looks at its own open
   issues on every run, and closes the next day what it could not close today.
 - `RunIssueAnalysis` for an issue whose analysis is still waiting adds no second
