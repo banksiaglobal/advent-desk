@@ -15,7 +15,7 @@ bar brings all suppliers back.
 
 The workbook reads the view `AdventDesk_BI.SupplyDeliveries` live, over JDBC, with
 the read-only account for BI tools (see
-[SQL views for BI tools](../README.md#sql-views-for-bi-tools)). There is no data
+[SQL views for BI tools](../docs/documentation.md#sql-views-for-bi-tools)). There is no data
 and no password in the file. On time is blue and late is orange-red, as on the
 Superset dashboard.
 
