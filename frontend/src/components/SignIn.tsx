@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { signIn } from '../api/client'
+import { Logo } from './Logo'
 import './SignIn.css'
 
 /** Shown instead of the screens until the API accepts the Advent Desk account */
@@ -25,7 +26,7 @@ export function SignIn() {
   return (
     <main className="signin">
       <form className="signin__card paper" onSubmit={submit}>
-        <span className="signin__logo" aria-hidden>🎁</span>
+        <span className="signin__logo"><Logo size={72} /></span>
         <h1>Advent Desk</h1>
         <p className="signin__lead">Good morning, Sam. Sign in to see the warehouse.</p>
 

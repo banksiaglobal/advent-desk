@@ -14,8 +14,21 @@
 }
 
 .signin__logo {
-  font-size: 34px;
-  line-height: 1;
+  display: block;
+  justify-self: center;
+  line-height: 0;
+}
+
+.signin__logo svg {
+  display: block;
+  border-radius: 17px;
+  box-shadow: 0 6px 18px rgba(16, 21, 48, 0.25);
+}
+
+/* The logo, the name and the greeting stand on the middle line; the fields stay left */
+.signin__card h1,
+.signin__lead {
+  text-align: center;
 }
 
 .signin__lead {
