@@ -387,7 +387,8 @@ function drawForestRow(
    than the ground and a little smaller than what Dasher jumps over, so they read as
    far away. Never in the way: only the obstacles are. */
 
-const VILLAGE = { speed: 0.42, spacing: 130, base: GROUND - 4 }
+// Standing on the ground line, as the obstacles do: no gap under the walls
+const VILLAGE = { speed: 0.42, spacing: 130, base: GROUND + 1 }
 // Dimmed into the night, so the eye stays on the run: the village is drawn on a layer of
 // its own, the night laid over it there, and the layer put on the scene as a whole
 const VILLAGE_NIGHT = 'rgba(10, 14, 40, 0.5)'
