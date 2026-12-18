@@ -561,7 +561,7 @@ Verified while building `AdventDesk.API.Docs` (GET `/docs`, `/openapi.json`,
 ## Purchase orders through the SCO Data API
 
 What we learned about `SC.Core.API.Data.PurchaseOrderApiImpl` of SCO 1.7.3 while
-building [Order now](../README.md#order-now-the-decision-goes-back-into-sco). Every
+building [Order now](documentation.md#order-now-the-decision-goes-back-into-sco). Every
 point was tried on the SCO image.
 
 - `CreatePurchaseOrder(body)` with `lineItems` in the body creates the order and its
@@ -640,7 +640,7 @@ yet supported"; the limits on a custom object's description.
 ## The scenario analysis module
 
 What we learned about `SC.Core.Analytics.SAM` of SCO 1.7.3 (Community Edition) while
-building [What if it is late, asked of SCO](../README.md#what-if-it-is-late-asked-of-sco).
+building [What if it is late, asked of SCO](documentation.md#what-if-it-is-late-asked-of-sco).
 The module is there and works; its API is `/api/SC/scsam/v1`.
 
 How it runs:
