@@ -19,10 +19,12 @@
 // ahead it belongs to the one request and changes nothing on the server.
 
 import { contractExample } from './contract'
-import type { Meta } from './types'
+import type { Meta, Welcome } from './types'
 import { PREVIEW_LOCKED, daysBetween, getPreviewDay } from '../lib/preview'
 
 export const API_BASE = '/api/advent-desk/v1'
+/** The one address that asks for no account: what the sign-in screen may know */
+export const PUBLIC_BASE = '/api/advent-desk/public/v1'
 export const API_MODE: 'live' | 'mock' = import.meta.env.VITE_API_MODE === 'mock' ? 'mock' : 'live'
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE'
@@ -63,6 +65,29 @@ export function authHeaders(): Record<string, string> {
   return token ? { Authorization: `Basic ${token}` } : {}
 }
 
+/** The name this tab signed in with on the sign-in screen, or null (mock mode, or the dev proxy signs in) */
+export function signedInUser(): string | null {
+  const token = sessionStorage.getItem(AUTH_KEY)
+  if (!token) return null
+  try {
+    const text = new TextDecoder().decode(Uint8Array.from(atob(token), (c) => c.charCodeAt(0)))
+    return text.slice(0, text.indexOf(':')) || null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Forgets the account of this tab and loads the page again: every request is then a
+ * 401 and the sign-in screen comes. The reload also closes the socket of the events,
+ * and the session IRIS opened for it lapses on its own.
+ */
+export function signOut() {
+  sessionStorage.removeItem(AUTH_KEY)
+  location.hash = '#/'
+  location.reload()
+}
+
 /** Checks the account against the API and keeps it for this tab when it works */
 export async function signIn(user: string, password: string): Promise<'ok' | 'wrong' | 'error'> {
   const token = basic(user, password)
@@ -77,6 +102,21 @@ export async function signIn(user: string, password: string): Promise<'ok' | 'wr
     return 'ok'
   } catch {
     return 'error'
+  }
+}
+
+/**
+ * The account the server offers on the sign-in screen (GET /welcome), or null when it
+ * offers none or does not answer: the screen then asks for a name and a password.
+ */
+export async function welcomeAccount(): Promise<Welcome['demo']> {
+  try {
+    const response = await fetch(PUBLIC_BASE + '/welcome', { headers: { Accept: 'application/json' }, cache: 'no-store' })
+    if (!response.ok) return null
+    const body = (await response.json()) as Welcome
+    return body.demo?.user && body.demo.password ? body.demo : null
+  } catch {
+    return null
   }
 }
 

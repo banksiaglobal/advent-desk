@@ -3,7 +3,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { API_BASE } from '../api/client'
+import { API_BASE, signOut, signedInUser } from '../api/client'
 import { useEventsLink } from '../api/events'
 import { EventsLinkBadge } from './LiveEvents'
 import './PagesMenu.css'
@@ -63,6 +63,8 @@ export function PagesMenu() {
   const panelId = useId()
   const { pathname } = useLocation()
   const events = useEventsLink()
+  // Only an account given on the sign-in screen can be signed out of
+  const user = signedInUser()
 
   // A page chosen, or another way to a screen: the menu closes
   useEffect(() => setOpen(false), [pathname])
@@ -122,6 +124,12 @@ export function PagesMenu() {
             <div className="pages__foot">
               <span>Events reach this screen</span>
               <EventsLinkBadge />
+            </div>
+          )}
+          {user && (
+            <div className="pages__foot">
+              <span>Signed in as <strong>{user}</strong></span>
+              <button type="button" className="btn btn-small" onClick={signOut}>Sign out</button>
             </div>
           )}
         </nav>
