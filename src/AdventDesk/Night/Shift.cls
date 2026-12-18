@@ -465,9 +465,8 @@ ClassMethod Cancel(id As %Integer, by As %String, Output action As AdventDesk.Da
         if action.kind = "truck.issue" {
             set sc = ##class(AdventDesk.Issues.Sco).Close(action.issueId, "Withdrawn by "_by_": logged by the night shift of the desk.", 1)
             if $$$ISERR(sc) {
-                set text = $system.Status.GetOneErrorText(sc)
                 // SCO closes no issue while it analyses it: a matter of a minute or two
-                if text [ "is in progress" { set code = "conflict", why = "SCO is still analysing issue "_action.issueId_" and closes none meanwhile: take it back when the analysis is done, usually within a minute or two." } else { set code = "sco_unavailable", why = "SCO did not close issue "_action.issueId_": "_text }
+                if ##class(AdventDesk.Issues.Sco).Analysing(sc) { set code = "conflict", why = "SCO is still analysing issue "_action.issueId_" and closes none meanwhile: take it back when the analysis is done, usually within a minute or two." } else { set code = "sco_unavailable", why = "SCO did not close issue "_action.issueId_": "_$system.Status.GetOneErrorText(sc) }
                 quit
             }
             set action.result = action.result_" Taken back: issue "_action.issueId_" is closed in SCO."
