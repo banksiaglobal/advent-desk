@@ -9,9 +9,11 @@
 #   1. Docker, the compose plugin, swap
 #   2. copy the release into /opt/advent-desk (the data of the stack stays where it is)
 #   3. write .env: the demo compose file, the application account, the key of the AI
-#      summary, the Telegram channel of the alerts, the keys of the truck map
+#      summary, the Telegram channel and the mailbox of the alerts, the keys of the
+#      truck map
 #   4. docker compose up, wait until Advent Desk is installed
-#   5. smoke test on the server, then check what the public proxy passes
+#   5. smoke test on the server, then check what the public proxy passes and that
+#      an e-mail of the desk arrives in the mailbox
 #
 # Settings, all from the environment:
 #   STACK       name of the CloudFormation stack, the prefix of the settings in Parameter Store
@@ -205,6 +207,14 @@ ANTHROPIC_API_KEY=$AI_KEY
 ADVENT_DESK_TELEGRAM_TOKEN=$TG_TOKEN
 ADVENT_DESK_TELEGRAM_CHAT_ID=$TG_CHAT
 ADVENT_DESK_ALERTS_LOCKED=1
+# The alerts by e-mail go to a mailbox of the demo itself: the Mailpit of the
+# Compose profile mail, which takes every message and delivers none. It is read
+# at /mailbox/ of the demo with the account above (deploy/aws/nginx.conf). The
+# recipient is the warehouse manager of the README; no such address exists.
+COMPOSE_PROFILES=mail
+ADVENT_DESK_SMTP_HOST=mailpit
+ADVENT_DESK_SMTP_PORT=1025
+ADVENT_DESK_ALERT_TO=sam@crunchco.example
 # Where the links in a message lead. Empty: the address of the stack itself
 ADVENT_DESK_PUBLIC_URL=$PUBLIC_URL
 # The demo has no suppliers: a SIMULATOR answers the questions of the desk in
@@ -296,6 +306,40 @@ expect 200 -u "$APP_USER:$APP_PASSWORD" http://localhost/api/advent-desk/v1/meta
 expect 401 http://localhost/api/advent-desk/v1/meta
 expect 404 http://localhost/csp/sys/UtilHome.csp
 expect 404 -u "$APP_USER:$APP_PASSWORD" http://localhost/api/SC/scdata/v1/products
+
+step "the mailbox of the alerts"
+# It opens for the account of the demo and for nobody else, and takes no orders
+expect 401 http://localhost/mailbox/
+expect 200 -u "$APP_USER:$APP_PASSWORD" http://localhost/mailbox/
+expect 404 -u "$APP_USER:$APP_PASSWORD" -X DELETE http://localhost/mailbox/api/v1/messages
+# A test e-mail of the desk arrives in it. A channel sends six test messages in an
+# hour and visitors press the same button: when the hour is used up (429) there
+# is nothing to look for, and that is no fault of the deploy.
+in_mailbox() {
+  curl -s -G -u "$APP_USER:$APP_PASSWORD" http://localhost/mailbox/api/v1/search \
+    --data-urlencode 'query=subject:"Advent Desk: test message"' | sed -n 's/.*"messages_count":\([0-9]*\).*/\1/p'
+}
+mail_before="$(in_mailbox)"
+mail_test="$(curl -s -u "$APP_USER:$APP_PASSWORD" -X POST -H 'Content-Type: application/json' \
+  -d '{"channel":"email"}' -w '\n%{http_code}' http://localhost/api/advent-desk/v1/alerts/test)"
+case "${mail_test##*$'\n'}" in
+  200)
+    case "$mail_test" in
+      *'"sent":true'*) ;;
+      *) fail "the desk could not send a test e-mail to the mailbox: $(printf '%s' "${mail_test%$'\n'*}" | head -c 300)" ;;
+    esac
+    mail_after="$mail_before"
+    for _ in $(seq 1 10); do
+      mail_after="$(in_mailbox)"
+      [ "${mail_after:-0}" -gt "${mail_before:-0}" ] && break
+      sleep 1
+    done
+    [ "${mail_after:-0}" -gt "${mail_before:-0}" ] || fail "the desk sent a test e-mail and the mailbox does not have it"
+    step "the test e-mail of the desk is in the mailbox ($mail_after of them by now)"
+    ;;
+  429) step "no test e-mail: the test messages of this hour are used up" ;;
+  *) fail "POST /alerts/test answered ${mail_test##*$'\n'}, expected 200" ;;
+esac
 
 docker image prune --force >>"$LOG" 2>&1 || true
 step "done: Advent Desk $REF is up ($(df -h --output=avail / | tail -n 1 | tr -d ' ') of disk free)"
