@@ -19,10 +19,12 @@
 // ahead it belongs to the one request and changes nothing on the server.
 
 import { contractExample } from './contract'
-import type { Meta } from './types'
+import type { Meta, Welcome } from './types'
 import { PREVIEW_LOCKED, daysBetween, getPreviewDay } from '../lib/preview'
 
 export const API_BASE = '/api/advent-desk/v1'
+/** The one address that asks for no account: what the sign-in screen may know */
+export const PUBLIC_BASE = '/api/advent-desk/public/v1'
 export const API_MODE: 'live' | 'mock' = import.meta.env.VITE_API_MODE === 'mock' ? 'mock' : 'live'
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE'
@@ -77,6 +79,21 @@ export async function signIn(user: string, password: string): Promise<'ok' | 'wr
     return 'ok'
   } catch {
     return 'error'
+  }
+}
+
+/**
+ * The account the server offers on the sign-in screen (GET /welcome), or null when it
+ * offers none or does not answer: the screen then asks for a name and a password.
+ */
+export async function welcomeAccount(): Promise<Welcome['demo']> {
+  try {
+    const response = await fetch(PUBLIC_BASE + '/welcome', { headers: { Accept: 'application/json' }, cache: 'no-store' })
+    if (!response.ok) return null
+    const body = (await response.json()) as Welcome
+    return body.demo?.user && body.demo.password ? body.demo : null
+  } catch {
+    return null
   }
 }
 

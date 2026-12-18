@@ -6,6 +6,7 @@ import type { components } from './schema'
 type S = components['schemas']
 
 export type Meta = S['Meta']
+export type Welcome = S['Welcome']
 export type Status = S['Status']
 export type Screen = S['Screen']
 export type Coupon = S['Coupon']
