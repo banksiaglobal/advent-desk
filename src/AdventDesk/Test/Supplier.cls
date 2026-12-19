@@ -49,6 +49,43 @@ ClassMethod Question(ByRef info) As AdventDesk.Data.Request
     quit request
 }
 
+/// Words of the plan of the warehouse that no key of a card for a supplier holds
+Parameter PLANWORDS = "basket,revenue,price,slack,lateChance,stock";
+
+/// The keys of a card whose values are copied from the data as they are: ids and
+/// the names of suppliers, items and places. Such a value may hold any word
+/// (PART016 is the "Gift Basket & Wrap Set") and any sign.
+Parameter FROMDATA = "supplierId,supplierName,shipmentId,item,itemName,name,city";
+
+/// What a card tells a supplier of the plan of the warehouse, "" when nothing:
+/// the keys, through every object and list inside it, that hold one of PLANWORDS
+/// (whatever the case), and the keys and the texts written by the desk that hold
+/// a "$", marked " ($)". With commas between them, each with its path in the card.
+/// The values that come straight from the data (FROMDATA) are not read.
+ClassMethod Tells(node As %DynamicAbstractObject, path As %String = "") As %String
+{
+    set found = "", list = node.%IsA("%DynamicArray")
+    set iterator = node.%GetIterator()
+    while iterator.%GetNext(.key, .value) {
+        set here = $select(list: path_"["_key_"]", path = "": key, 1: path_"."_key)
+        set type = node.%GetTypeOf(key), named = 0
+        if 'list {
+            for i = 1:1:$length(..#PLANWORDS, ",") {
+                if $zconvert(key, "L") [ $zconvert($piece(..#PLANWORDS, ",", i), "L") set named = 1
+            }
+            if named set found = found_$listbuild(here)
+            if 'named && (key [ "$") set found = found_$listbuild(here_" ($)"), named = 1
+        }
+        if (type = "object") || (type = "array") {
+            set inside = ..Tells(value, here)
+            if inside '= "" set found = found_$listfromstring(inside)
+        } elseif 'named && (type = "string") && (value [ "$") && (list || '$listfind($listfromstring(..#FROMDATA), key)) {
+            set found = found_$listbuild(here_" ($)")
+        }
+    }
+    quit $listtostring(found)
+}
+
 Method TestSettings()
 {
     set desk = "AdventDesk.Supplier.Desk"
@@ -101,10 +138,7 @@ Method TestQuestion()
     do $$$AssertTrue(card.cargo.%Size() > 0, "the card names the cargo: "_card.cargo.%ToJSON())
     do $$$AssertEquals(card.earliestDate, ##class(AdventDesk.Config).Today(), "the earliest day to name is today")
     // The supplier is shown his own truck and nothing of the plan of the warehouse
-    set text = $zconvert(request.card, "L")
-    for word = "basket", "revenue", "price", "slack", "lateChance", "stock", "$" {
-        do $$$AssertTrue(text '[ $zconvert(word, "L"), "the card says nothing of '"_word_"'")
-    }
+    do $$$AssertEquals(..Tells(card), "", "the card says nothing of "_$replace(..#PLANWORDS, ",", ", ")_" and names no sum of money")
 
     do ##class(AdventDesk.Supplier.Desk).Text(request, .subject, .text)
     do $$$AssertTrue(subject [ card.warehouse.name, "the subject names the warehouse: "_subject)
@@ -124,6 +158,35 @@ Method TestQuestion()
         do $$$AssertNotEquals(##class(AdventDesk.Supplier.Desk).Check(request, $list(case, 1), .date, ""), "", "'"_$list(case, 1)_"' '"_date_"' is refused")
     }
     do $$$AssertNotEquals(##class(AdventDesk.Supplier.Desk).Check(request, "dont-know", "", $justify("", 501)), "", "and so is a note of 501 characters")
+}
+
+/// The check of the card does not depend on what the trucks of the day carry:
+/// a name from the data may hold any word, a key of the card may not
+Method TestCardTellsNothingOfThePlan()
+{
+    set card = {"supplierId": "SUP-0004", "supplierName": "Stock & Basket Supplies ($) Inc.", "shipmentId": "price-7", "truck": "The truck due Dec 14", "cargo": [{"item": "PART016", "itemName": "Gift Basket & Wrap Set", "quantity": 40}], "warehouse": {"name": "Revenue Road Warehouse", "city": "Stockton"}, "question": "Is your truck due Dec 14 on time?", "answers": ["on-time", "new-date"]}
+    do $$$AssertEquals(..Tells(card), "", "names from the data may hold such a word: "_card.cargo.%Get(0).itemName_", "_card.supplierName_", "_card.warehouse.city)
+
+    set leaking = {}.%FromJSON(card.%ToJSON())
+    set leaking.basketRisk = 12
+    do $$$AssertEquals(..Tells(leaking), "basketRisk", "a key that names baskets is caught")
+    set leaking = {}.%FromJSON(card.%ToJSON())
+    do leaking.cargo.%Get(0).%Set("price", 4.5, "number")
+    do $$$AssertEquals(..Tells(leaking), "cargo[0].price", "and so is one inside the list of the cargo")
+    set leaking = {}.%FromJSON(card.%ToJSON())
+    set leaking.warehouse.plan = {"lateChancePct": 71, "days": [{"stockOnHand": 3}]}
+    do $$$AssertEquals(..Tells(leaking), "warehouse.plan.lateChancePct,warehouse.plan.days[0].stockOnHand", "at any depth, in small letters or capitals")
+    set leaking = {}.%FromJSON(card.%ToJSON())
+    set leaking.slack = "2 days", leaking.Revenue = 5489.04
+    do $$$AssertEquals(..Tells(leaking), "slack,Revenue", "every such key is named")
+
+    set leaking = {}.%FromJSON(card.%ToJSON())
+    set leaking.question = "Is your truck on time? A day late costs us $5,489."
+    do $$$AssertEquals(..Tells(leaking), "question ($)", "a sum of money in the words of the desk is caught")
+    set leaking = {}.%FromJSON(card.%ToJSON())
+    do leaking.answers.%Push("pay $100")
+    set leaking."cost$" = 1
+    do $$$AssertEquals(..Tells(leaking), "answers[2] ($),cost$ ($)", "in a list and in a key too")
 }
 
 Method TestSimulator()
@@ -409,6 +472,30 @@ Method TestWriters()
     } catch ex {
         do $$$AssertStatusOK(ex.AsStatus(), "the writers of a question")
     }
+    trollback
+}
+
+/// A question whose row another process holds is not decided: nothing of it is
+/// read or changed without the lock of the row
+Method TestDecideWaitsForTheRow()
+{
+    set holder = 0
+    tstart
+    try {
+        set request = ##class(AdventDesk.Data.Request).%New()
+        set request.shipmentId = "unit-test-truck", request.supplierId = "SUP-TEST", request.token = ##class(AdventDesk.Supplier.Desk).NewToken(), request.card = "{}"
+        do $$$AssertStatusOK(request.%Save(), "a question that waits for its answer")
+        set id = request.%Id()
+        set holder = ##class(AdventDesk.Test.Holder).Hold($name(^AdventDesk.Supplier("row", id)))
+        do $$$AssertTrue(holder > 0, "another process holds the row of the question")
+        set subject = "?", message = "?"
+        do $$$AssertEquals(##class(AdventDesk.Supplier.Desk).Decide(id, .subject, .message, 0)_"|"_subject_"|"_message, "||", "the question is not decided: no verdict, nothing for the warehouse manager")
+        do request.%Reload()
+        do $$$AssertEquals(request.status_"|"_request.active_"|"_request.reason_"|"_request.closedAt, "waiting|1||", "and its row is as it was")
+    } catch ex {
+        do $$$AssertStatusOK(ex.AsStatus(), "deciding about a question whose row is held")
+    }
+    do ##class(AdventDesk.Test.Holder).Release(holder)
     trollback
 }
 

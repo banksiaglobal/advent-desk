@@ -451,10 +451,17 @@ ClassMethod By(request As AdventDesk.Data.Request) As %String [ CodeMode = expre
 /// for the truck by the count of the desk (AdventDesk.Core.Impact, the truck not
 /// here by the horizon). A truck no basket waits for is worth no call and no
 /// alert: its question is closed with noCall, and the reason stays written down.
-ClassMethod Decide(requestId As %Integer, Output subject As %String, Output message As %String) As %String
+/// The question is read and decided under the lock of its row. "" as well when
+/// another process holds that for timeout seconds: the question is then neither
+/// read nor changed, and the console log says so.
+ClassMethod Decide(requestId As %Integer, Output subject As %String, Output message As %String, timeout As %Integer = 30) As %String
 {
     set verdict = "", subject = "", message = ""
-    lock +^AdventDesk.Supplier("row", requestId):30
+    lock +^AdventDesk.Supplier("row", requestId):timeout
+    if '$test {
+        do ##class(AdventDesk.Alerts.Channels).Log("[supplier] question "_requestId_" was not decided: its row is held by another process")
+        quit ""
+    }
     try {
         set request = ##class(AdventDesk.Data.Request).%OpenId(requestId)
         if '$isobject(request) || (request.status '= "waiting") quit

@@ -1311,8 +1311,11 @@ The API also describes itself, from its own routes: `GET /docs`, see
   `/api/advent-desk/public/v1/welcome` (GET), where the sign-in screen asks whether
   the account of the server is a public one
   ([The account on the sign-in screen](#the-account-on-the-sign-in-screen))
-- A route that is put into the contract before it is built answers `501` with
-  `{"error":{"code":"not_implemented", ...}}`. There is none at the moment.
+- Every operation of the contract has a route, so nothing answers `501` with
+  `{"error":{"code":"not_implemented", ...}}` at the moment. The contract keeps that
+  answer for an operation that is described before it is built: `GET /openapi.json`
+  lists such operations under `notImplemented` (none today), and the web interface
+  shows the example of the contract for a `GET` that answers `501`.
 
 The lot to pack next (contest task 2):
 
@@ -1862,6 +1865,13 @@ assistant logs is on the Issues screen and in SCO Workbench a moment later.
 `ADVENT_DESK_MCP_READONLY=1` takes them away altogether; the list then has seventeen
 tools, all marked read-only.
 
+**A page in a browser may call it only from where the desk is.** A request with an
+`Origin` header is answered when the origin is `localhost`, the address in
+`ADVENT_DESK_PUBLIC_URL` or one named in `ADVENT_DESK_MCP_ORIGINS`, and gets `403`
+otherwise. The `Host` header of the request does not count: a page whose name leads
+to the server (DNS rebinding) has the same `Origin` and `Host`, and is refused as
+any other. A client that is no browser sends no `Origin` and is not asked.
+
 ### The morning report as PDF
 
 The same morning on paper, for the huddle at the dock door or for a mail to the
@@ -1950,9 +1960,12 @@ idempotent. The install log is `/durable/advent-desk/install.log` in the contain
 docker compose exec sco tail -n 40 /durable/advent-desk/install.log
 ```
 
-Tests. The unit tests run inside the SCO container. The smoke test calls every
-implemented endpoint and opens the WebSocket of the events; it changes nothing unless
-it is run with `SMOKE_WRITE=1`:
+Tests. The unit tests run inside the SCO container. The output of every test class
+ends with a line of its own, `All PASSED` or `Some FAILED`; the end of the whole
+output is the run: the list of what failed, when anything did, and as the last line
+`ADVENT_DESK_TESTS=OK` or `ADVENT_DESK_TESTS=FAILED` (the exit code is 0 or 1). The
+smoke test calls every implemented endpoint and opens the WebSocket of the events;
+it changes nothing unless it is run with `SMOKE_WRITE=1`:
 
 ```bash
 docker compose exec -T sco /opt/advent-desk/scripts/run-tests.sh

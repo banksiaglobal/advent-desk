@@ -157,6 +157,31 @@ Method TestPlaces()
     }
 }
 
+/// A sign-in that cannot have the count of the places gets none and writes nothing
+Method TestSignInWaitsForItsCount()
+{
+    set seconds = ##class(AdventDesk.Events.Session).#SECONDS, now = ##class(AdventDesk.Events.Watch).Seconds()
+    set holder = ##class(AdventDesk.Test.Holder).Hold($name(^AdventDesk.Events("signin")))
+    do $$$AssertTrue(holder > 0, "another process holds the count of the sign-ins")
+    // A sign-in whose session is long over: the next count takes it off the list
+    set ^AdventDesk.Events("signin", "unit-test-over") = now - (10 * seconds)
+    do $$$AssertEquals(##class(AdventDesk.Events.Session).Take("unit-test-held", 0), 0, "a sign-in that cannot have the count gets no place")
+    do $$$AssertEquals($data(^AdventDesk.Events("signin", "unit-test-held"))_"|"_$data(^AdventDesk.Events("signin", "unit-test-over")), "0|1", "and nothing of the list is written or tidied")
+    do $$$AssertEquals(##class(AdventDesk.Events.Session).Take("unit-test-held", 0), 0, "nor the next time, while the count is held")
+    do ##class(AdventDesk.Test.Holder).Release(holder)
+
+    set waiting = 0, id = ""
+    for {
+        set id = $order(^AdventDesk.Events("signin", id), 1, since)
+        quit:id=""
+        if $zabs(now - since) <= seconds set waiting = waiting + 1
+    }
+    set free = (waiting + ##class(AdventDesk.Events.Socket).Open()) < ##class(AdventDesk.Events.Socket).#SOCKETS
+    do $$$AssertEquals(##class(AdventDesk.Events.Session).Take("unit-test-held", 0), free, "once the count is free it is counted as any other: "_$select(free: "a place", 1: "every place is taken"))
+    do $$$AssertEquals($data(^AdventDesk.Events("signin", "unit-test-held"))_"|"_$data(^AdventDesk.Events("signin", "unit-test-over")), free_"|0", "and the list is kept again")
+    do ##class(AdventDesk.Events.Session).Arrived("unit-test-held")
+}
+
 /// The newest event about something: type|title|target|issue
 Method About(about As %String) As %String
 {

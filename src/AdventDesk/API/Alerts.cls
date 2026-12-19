@@ -233,6 +233,7 @@ ClassMethod SettingsRequest(request As %DynamicObject, Output change) As %String
 /// POST /alerts/test with {"channel": "email"}: sends one test message over a
 /// configured channel, switched on or not, and says how it went. A channel sends
 /// a few of them in an hour (AdventDesk.Alerts.Channels.TestsHourly()), then 429.
+/// 429 for a few seconds too while another test of the channel is being counted.
 ClassMethod Test() As %Status
 {
     set request = ..JsonBody()
@@ -240,8 +241,10 @@ ClassMethod Test() As %Status
     if '##class(AdventDesk.Alerts.Channels).Known(channel) quit ..BadRequest("The body is {""channel"": ""email""} or {""channel"": ""telegram""}.")
     if '##class(AdventDesk.Alerts.Channels).Configured(channel) quit ..BadRequest(##class(AdventDesk.Alerts.Channels).Needs(channel))
     // A test message reaches real people: a channel sends a few in an hour, not more
-    if '##class(AdventDesk.Alerts.Channels).TakeTest(channel, .wait) {
+    if '##class(AdventDesk.Alerts.Channels).TakeTest(channel, .wait, .busy) {
         do %response.SetHeader("Retry-After", wait)
+        // Another test of this channel is being counted: none is sent uncounted
+        if busy quit ..SendError("429 Too Many Requests", "rate_limited", "Another test message of this channel is being sent right now. Try again in "_wait_" s.")
         quit ..SendError("429 Too Many Requests", "rate_limited", "The channel has sent its "_##class(AdventDesk.Alerts.Channels).TestsHourly()_" test messages of this hour. Try again in "_((wait + 59) \ 60)_" min.")
     }
     set nl = $char(10)
