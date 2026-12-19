@@ -1950,9 +1950,12 @@ idempotent. The install log is `/durable/advent-desk/install.log` in the contain
 docker compose exec sco tail -n 40 /durable/advent-desk/install.log
 ```
 
-Tests. The unit tests run inside the SCO container. The smoke test calls every
-implemented endpoint and opens the WebSocket of the events; it changes nothing unless
-it is run with `SMOKE_WRITE=1`:
+Tests. The unit tests run inside the SCO container. The output of every test class
+ends with a line of its own, `All PASSED` or `Some FAILED`; the end of the whole
+output is the run: the list of what failed, when anything did, and as the last line
+`ADVENT_DESK_TESTS=OK` or `ADVENT_DESK_TESTS=FAILED` (the exit code is 0 or 1). The
+smoke test calls every implemented endpoint and opens the WebSocket of the events;
+it changes nothing unless it is run with `SMOKE_WRITE=1`:
 
 ```bash
 docker compose exec -T sco /opt/advent-desk/scripts/run-tests.sh
