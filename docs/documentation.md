@@ -1311,8 +1311,11 @@ The API also describes itself, from its own routes: `GET /docs`, see
   `/api/advent-desk/public/v1/welcome` (GET), where the sign-in screen asks whether
   the account of the server is a public one
   ([The account on the sign-in screen](#the-account-on-the-sign-in-screen))
-- A route that is put into the contract before it is built answers `501` with
-  `{"error":{"code":"not_implemented", ...}}`. There is none at the moment.
+- Every operation of the contract has a route, so nothing answers `501` with
+  `{"error":{"code":"not_implemented", ...}}` at the moment. The contract keeps that
+  answer for an operation that is described before it is built: `GET /openapi.json`
+  lists such operations under `notImplemented` (none today), and the web interface
+  shows the example of the contract for a `GET` that answers `501`.
 
 The lot to pack next (contest task 2):
 

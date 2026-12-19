@@ -59,10 +59,4 @@ ClassMethod JsonBody(Output given As %Boolean) As %DynamicObject
     quit $select($isobject(request) && request.%IsA("%DynamicObject"): request, 1: "")
 }
 
-/// Answer of an endpoint that is in the contract but not built yet
-ClassMethod NotImplemented(id As %String = "") As %Status
-{
-    quit ..SendError("501 Not Implemented", "not_implemented", "This endpoint is in the API contract but is not implemented yet.")
-}
-
 }

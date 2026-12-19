@@ -1,7 +1,6 @@
 /// REST API of Advent Desk, web application /api/advent-desk/v1.
-/// The contract is api/openapi.yaml. A route that is in the contract before it is
-/// built answers 501 (Base:NotImplemented), so the frontend can tell "not yet"
-/// from a wrong URL.
+/// The contract is api/openapi.yaml. Every operation of it has a route here; one
+/// that had none would be listed under "notImplemented" by GET /openapi.json.
 /// 
 /// The class documents itself: GET /docs is an interactive page built from the
 /// UrlMap below and enriched from the contract, GET /openapi.json and
