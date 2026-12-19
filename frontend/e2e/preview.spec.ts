@@ -17,9 +17,11 @@ test.describe('Looking ahead', () => {
     const input = panel.getByLabel('Look ahead to')
     await expect(input).toHaveAttribute('min', '2026-12-11')
     await expect(input).toHaveAttribute('max', '2027-01-10')
-    await expect(panel.getByRole('button')).toHaveText([/Tomorrow\s*Dec 12/, /In a week\s*Dec 18/, /Christmas Eve\s*Dec 24/])
+    await expect(panel.getByRole('button')).toHaveText(['Look', /Tomorrow\s*Dec 12/, /In a week\s*Dec 18/, /Christmas Eve\s*Dec 24/])
     await page.keyboard.press('Escape')
     await expect(panel).toHaveCount(0)
+    // Esc gives the focus back to the date in the header
+    await expect(button).toBeFocused()
     await expect(page.locator('.preview-note')).toHaveCount(0)
   })
 
@@ -42,10 +44,19 @@ test.describe('Looking ahead', () => {
     await expect(page.locator('.day-picker__button')).toHaveText(/Friday, December 11/)
   })
 
-  test('a day typed in the field is looked at too', async ({ page }) => {
+  test('a day typed in the field waits for Look, or Enter, and is looked at then', async ({ page }) => {
     await page.locator('.day-picker__button').click()
-    await page.getByLabel('Look ahead to').fill('2026-12-24')
+    const input = page.getByLabel('Look ahead to')
+    await input.fill('2026-12-24')
+    // Not yet: arrows and typing only move the draft
+    await expect(page.locator('.preview-note')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Look', exact: true }).click()
     await expect(page.locator('.preview-note')).toContainText('Thursday, December 24, in 13 days')
+
+    await page.locator('.day-picker__button').click()
+    await page.getByLabel('Look ahead to').fill('2026-12-20')
+    await page.getByLabel('Look ahead to').press('Enter')
+    await expect(page.locator('.preview-note')).toContainText('Sunday, December 20, in 9 days')
   })
 
   test('nothing that writes can be pressed on a day that has not come', async ({ page }) => {

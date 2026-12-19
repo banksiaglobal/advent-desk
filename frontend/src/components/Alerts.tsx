@@ -94,7 +94,12 @@ export function AlertBell() {
 
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setOpen(false)
+      // Back to the button that opened it (the first button of the box)
+      box.current?.querySelector<HTMLButtonElement>('button')?.focus()
+    }
     // The card of the tour is no click elsewhere: the tour shows the bell open
     const onDown = (e: PointerEvent) =>
       !box.current?.contains(e.target as Node) && !(e.target as Element).closest?.('.tour__card') && setOpen(false)

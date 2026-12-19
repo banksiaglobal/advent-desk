@@ -68,7 +68,7 @@ function Settings() {
   const s = settings.data.data
   return (
     <aside className="alerts-page__side">
-      <Thresholds key={`${s.thresholds.lateChancePct}-${s.thresholds.humidityPct}`} thresholds={s.thresholds} />
+      <Thresholds thresholds={s.thresholds} />
       <section className="panel">
         <div className="section-title"><h2>Where they go</h2></div>
         <div className="channels">
@@ -84,13 +84,26 @@ function Settings() {
 function Thresholds({ thresholds: t }: { thresholds: AlertSettings['thresholds'] }) {
   const save = useSetAlertSettings()
   const ahead = !!usePreviewDay()
-  const [late, setLate] = useState(String(t.lateChancePct))
-  const [damp, setDamp] = useState(String(t.humidityPct))
-  const changed = Number(late) !== t.lateChancePct || Number(damp) !== t.humidityPct
+  // What Sam typed; null follows the server, so a value saved elsewhere shows up here
+  const [lateDraft, setLate] = useState<string | null>(null)
+  const [dampDraft, setDamp] = useState<string | null>(null)
+  const late = lateDraft ?? String(t.lateChancePct)
+  const damp = dampDraft ?? String(t.humidityPct)
+  const lateChanged = Number(late) !== t.lateChancePct
+  const dampChanged = Number(damp) !== t.humidityPct
 
   function submit(e: FormEvent) {
     e.preventDefault()
-    save.mutate({ thresholds: { lateChancePct: Number(late), humidityPct: Number(damp) } })
+    // Only what changed: the other threshold stays as the server has it
+    const thresholds: Partial<AlertSettings['thresholds']> = {}
+    if (lateChanged) thresholds.lateChancePct = Number(late)
+    if (dampChanged) thresholds.humidityPct = Number(damp)
+    save.mutate({ thresholds }, {
+      onSuccess: () => {
+        setLate(null)
+        setDamp(null)
+      },
+    })
   }
 
   return (
@@ -110,7 +123,7 @@ function Thresholds({ thresholds: t }: { thresholds: AlertSettings['thresholds']
           A lot alerts when it is fewer than <strong>{t.shipWindowDays} days</strong> from its date: the rule of the Lots screen.
         </p>
         <div className="thresholds__go">
-          <button type="submit" className="btn btn-primary" disabled={!changed || save.isPending || ahead} title={ahead ? PREVIEW_LOCKED : undefined}>
+          <button type="submit" className="btn btn-primary" disabled={!(lateChanged || dampChanged) || save.isPending || ahead} title={ahead ? PREVIEW_LOCKED : undefined}>
             {save.isPending ? 'Saving…' : 'Save'}
           </button>
           {save.isSuccess && (
@@ -171,8 +184,8 @@ function Channel({ name, label, channel: c }: { name: 'email' | 'telegram'; labe
             type="button"
             className="btn btn-small"
             onClick={() => test.mutate(name)}
-            disabled={ahead || test.isPending || !c.enabled}
-            title={ahead ? PREVIEW_LOCKED : !c.enabled ? 'Switch the channel on first' : undefined}
+            disabled={ahead || test.isPending}
+            title={ahead ? PREVIEW_LOCKED : !c.enabled ? 'The test goes out also while the channel is off' : undefined}
           >
             {test.isPending ? 'Sending…' : 'Send a test'}
           </button>

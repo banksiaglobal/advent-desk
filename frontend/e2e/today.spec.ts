@@ -101,6 +101,19 @@ test.describe('Today', () => {
     await expect(menu.getByRole('link', { name: 'On the floor' })).toHaveAttribute('href', '#/pick')
   })
 
+  test('Esc closes the menu and the bell, and the focus goes back to their buttons', async ({ page }) => {
+    const menuButton = page.getByRole('button', { name: 'Menu' })
+    await menuButton.click()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('navigation', { name: 'All pages' })).toHaveCount(0)
+    await expect(menuButton).toBeFocused()
+
+    const bell = page.getByRole('button', { name: /^Alerts/ })
+    await bell.click()
+    await page.keyboard.press('Escape')
+    await expect(bell).toBeFocused()
+  })
+
   test('the menu gives the address of the MCP server for an AI assistant', async ({ page }) => {
     await page.getByRole('button', { name: 'Menu' }).click()
     const ai = page.getByRole('region', { name: 'Connect an AI assistant' })

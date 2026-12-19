@@ -71,7 +71,12 @@ export function PagesMenu() {
 
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setOpen(false)
+      // Back to the button that opened it (the first button of the box)
+      box.current?.querySelector<HTMLButtonElement>('button')?.focus()
+    }
     const onDown = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false)
     document.addEventListener('keydown', onKey)
     document.addEventListener('pointerdown', onDown)

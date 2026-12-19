@@ -4,6 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { request, type Loaded, type Query } from './client'
 import { usePreviewDay } from '../lib/preview'
 import type {
+  AlertChannel,
   Advent, AlertList, AlertSettings, AskAnswer, AskExamples, BasketDetail, CallSheet, NewPromise, SupplierPromise, BasketList, Humidity, HumidityGrid, HumidityHistory, Issue, IssueList, IssueSource, ItemList, LotList, Meta, ModelAccuracy, ContestChecklist, NewIssue, NextLot, StoreList, SupplierDetail,
   NightAction, NightPolicy, TodoMark, OrderProposal, OrderPlaced, OrderCancelled, OrderList, ShipmentScenario, Task, TaskAnswer, TaskList, SupplierRequestList, SupplierRequestStarted, SupplierWordList, NightPolicyChange, NightReport, NightRun, PortfolioChoice, PortfolioCurve, ShipmentDelay, SimilarCase, Summary, SupplierList, InboundShipmentList, Today, TruckMap, Writeoff, WriteoffResult,
 } from './types'
@@ -351,8 +352,15 @@ export function useSetAlertSettings() {
   return useMutation({
     mutationFn: (body: { thresholds?: Partial<AlertSettings['thresholds']>; channels?: Partial<Record<AlertChannelName, { enabled: boolean }>> }) =>
       request<AlertSettings & { raised?: number; noLongerTrue?: number }>('PUT', '/alerts/settings', { body }),
-    onSuccess: ({ sample }) => {
-      if (!sample) client.invalidateQueries()
+    onSuccess: ({ sample }, body) => {
+      if (!sample) {
+        client.invalidateQueries()
+        return
+      }
+      // A sample answer (mock mode) changes nothing: the screen keeps the thresholds it sent
+      client.setQueriesData<Loaded<AlertSettings>>({ queryKey: ['/alerts/settings'] }, (old) =>
+        old && body.thresholds ? { ...old, data: { ...old.data, thresholds: { ...old.data.thresholds, ...body.thresholds } } } : old,
+      )
     },
   })
 }
@@ -362,7 +370,7 @@ export function useTestAlertChannel() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (channel: AlertChannelName) =>
-      request<{ channel: AlertChannelName; sent: boolean; error: string | null; state: string }>('POST', '/alerts/test', { body: { channel } }),
+      request<{ channel: AlertChannelName; sent: boolean; error: string | null; state: AlertChannel }>('POST', '/alerts/test', { body: { channel } }),
     onSuccess: ({ sample }) => {
       if (!sample) client.invalidateQueries({ queryKey: ['/alerts/settings'] })
     },
