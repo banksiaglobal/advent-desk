@@ -139,6 +139,25 @@ mcp() {
   echo "ok   POST /mcp $shown ($status)"
 }
 
+# foreign <what is asked> <curl arguments>...
+# The call as a page of another site makes it: with the Origin header of that page.
+# The web interface is served from the address of the API, so the desk answers no
+# other origin: no answer carries a CORS header (Access-Control-...), and a browser
+# hands a page of another site nothing of what the desk said.
+foreign() {
+  local shown="$1"; shift
+  local headers cors
+  headers="$(curl -s -D - -o /dev/null -H 'Origin: http://elsewhere.example' "$@" | tr -d '\r')"
+  if [ -z "$headers" ]; then
+    echo "FAIL $shown from another origin: no answer"; FAILED=1; return
+  fi
+  cors="$(grep -i '^access-control-' <<<"$headers" | tr '\n' ' ')"
+  if [ -n "$cors" ]; then
+    echo "FAIL $shown from another origin: answered with $cors"; FAILED=1; return
+  fi
+  echo "ok   $shown from another origin: no Access-Control header (${headers%%$'\n'*})"
+}
+
 # welcome <method> <path> <expected status> [text the body must contain]...
 # What the sign-in screen asks before a sign-in (/api/advent-desk/public/v1), asked
 # without an account
@@ -881,6 +900,15 @@ done
 echo "ok   /docs, /openapi.json and /openapi.yaml want the account (401 without)"
 status="$(curl -s -o /dev/null -w '%{http_code}' -u "$AUTH" -X POST "$BASE/docs")"
 [ "$status" = "404" ] && echo "ok   POST /docs (404)" || { echo "FAIL POST /docs: status $status, expected 404"; FAILED=1; }
+# A page of another site gets no CORS header from any door of the desk: the API
+# with the account, the question a browser asks before a POST, the documentation,
+# the MCP endpoint, and the two doors that ask for no account
+foreign "GET /meta" -u "$AUTH" "$BASE/meta"
+foreign "OPTIONS /writeoff (the question of a browser before a POST)" -u "$AUTH" -X OPTIONS -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: authorization, content-type' "$BASE/writeoff"
+foreign "GET /docs" -u "$AUTH" "$BASE/docs"
+foreign "POST /mcp" -u "$AUTH" -X POST -H 'Content-Type: application/json' --data-raw '{"jsonrpc":"2.0","id":24,"method":"ping"}' "$BASE/mcp"
+foreign "GET public/welcome" "${BASE%/v1}/public/v1/welcome"
+foreign "GET supplier/reply/{token}" "${BASE%/v1}/supplier/v1/reply/0000000000000000000000000000000000000000"
 # The page that opens the documentation in a browser is a static file, asked every time
 check "/advent-desk/docs/index.html" 200 '<title>Advent Desk API</title>' "/api/advent-desk/v1"
 fresh "/advent-desk/docs/index.html" 200

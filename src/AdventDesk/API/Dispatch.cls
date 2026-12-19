@@ -16,7 +16,12 @@ Parameter CONTENTTYPE = "application/json";
 
 Parameter CHARSET = "utf-8";
 
-Parameter HandleCorsRequest = 1;
+/// No page of another origin is answered: the web interface is served from the
+/// address of the API (and the Vite dev server passes /api on), so no call to it
+/// crosses origins. 0 and not empty: whatever the CORS allow-list of the web
+/// application says, and whatever the default handler of the IRIS version does
+/// with an Origin, no Access-Control header leaves here.
+Parameter HandleCorsRequest = 0;
 
 Parameter UseSession = 0;
 
