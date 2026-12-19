@@ -113,16 +113,18 @@ door() {
 # One message of the Model Context Protocol for POST /mcp. A client of the revision
 # without a handshake (2026-07-28 and later) repeats the method and the name of the
 # tool in headers, so these are taken from the message. ORIGIN=... sends the Origin
-# header a browser would.
+# header a browser would, MCP_HOST=... the Host header of a request that came to
+# another name of the server.
 mcp() {
   local revision="$1" json="$2" expected="$3"; shift 3
-  local body status shown="${json:0:120}" method="" tool="" origin="${ORIGIN:-}"
+  local body status shown="${json:0:120}" method="" tool="" origin="${ORIGIN:-}" host="${MCP_HOST:-}"
+  shown="$shown${origin:+ with Origin $origin}${host:+ to Host $host}"
   case "$revision" in "" | 2025-*) ;; *)
     method="$(sed -n 's/.*"method":"\([^"]*\)".*/\1/p' <<<"$json")"
     tool="$(sed -n 's/.*"method":"tools\/call","params":{"name":"\([^"]*\)".*/\1/p' <<<"$json")" ;;
   esac
   body="$(curl -s -u "$AUTH" -X POST -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
-    ${revision:+-H "MCP-Protocol-Version: $revision"} ${method:+-H "Mcp-Method: $method"} ${tool:+-H "Mcp-Name: $tool"} ${origin:+-H "Origin: $origin"} \
+    ${revision:+-H "MCP-Protocol-Version: $revision"} ${method:+-H "Mcp-Method: $method"} ${tool:+-H "Mcp-Name: $tool"} ${origin:+-H "Origin: $origin"} ${host:+-H "Host: $host"} \
     --data-raw "$json" -w $'\n%{http_code}' "$BASE/mcp")"
   status="${body##*$'\n'}"
   body="${body%$'\n'*}"
@@ -577,6 +579,10 @@ mcp "" '[{"jsonrpc":"2.0","id":18,"method":"ping"}]' 400 '"error":{"code":-32600
 check "/mcp" 405
 ORIGIN="https://elsewhere.example" mcp 2025-06-18 '{"jsonrpc":"2.0","id":19,"method":"ping"}' 403 '"error":{"code":-32600,"message":"'
 ORIGIN="http://localhost:6274" mcp 2025-06-18 '{"jsonrpc":"2.0","id":20,"method":"ping"}' 200 '"id":20,"result":{}'
+# Nor a page whose name was made to lead to this server (DNS rebinding): its Origin
+# is the Host of its own request, and that makes it no page of the desk
+MCP_HOST="rebound.example:52773" ORIGIN="http://rebound.example:52773" mcp 2025-06-18 '{"jsonrpc":"2.0","id":22,"method":"ping"}' 403 '"error":{"code":-32600,"message":"This origin may not call the MCP endpoint of the desk."'
+MCP_HOST="rebound.example:52773" mcp 2025-06-18 '{"jsonrpc":"2.0","id":23,"method":"ping"}' 200 '"id":23,"result":{}'
 status="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data-raw '{"jsonrpc":"2.0","id":21,"method":"ping"}' "$BASE/mcp")"
 [ "$status" = "401" ] && echo "ok   POST /mcp wants the account (401 without)" || { echo "FAIL POST /mcp without an account: status $status, expected 401"; FAILED=1; }
 # The late-delivery model against what happened. Whatever the sample, the answer

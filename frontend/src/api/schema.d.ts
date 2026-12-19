@@ -1902,10 +1902,11 @@ export interface paths {
          *     not speak: `400` with `-32022` and the revisions it does speak in
          *     `error.data.supported`. A method the desk does not have: `-32601`, as `404`
          *     in revision `2026-07-28` and as `200` after a handshake. A request with an
-         *     `Origin` header of a page the desk does not know: `403` (its own address,
-         *     the address in `ADVENT_DESK_PUBLIC_URL`, the origins named in
-         *     `ADVENT_DESK_MCP_ORIGINS` and `localhost` are known; a client that is no
-         *     browser sends no `Origin`).
+         *     `Origin` header of a page the desk does not know: `403` (the address in
+         *     `ADVENT_DESK_PUBLIC_URL`, the origins named in `ADVENT_DESK_MCP_ORIGINS`
+         *     and `localhost` are known; a client that is no browser sends no `Origin`).
+         *     The `Host` header of the request does not make an origin known: a page
+         *     whose name leads to this server (DNS rebinding) is refused as any other.
          *
          *     The account is the one of the API, sent as HTTP Basic with every POST: a
          *     tool that writes does so in its name. `?today=` is not accepted (`400`), as

@@ -328,17 +328,19 @@ ClassMethod Refuse(ByRef httpStatus As %String, status As %String, message As %D
 /// refuse an Origin it does not know, so that a web page somewhere cannot reach
 /// an MCP server through the browser of somebody who can (DNS rebinding).
 /// A request without an Origin is no browser and is not held up here. Known are:
-/// the address the request itself came to (host, the Host header: the pages of
-/// the desk), this machine (localhost: the tools of a developer), and the
-/// origins of allowed, a list of addresses with commas between them.
-ClassMethod OriginAllowed(origin As %String, host As %String = "", allowed As %String = "") As %Boolean
+/// this machine (localhost: the pages of a desk on this machine and the tools of
+/// a developer), and the origins of allowed, a list of addresses with commas
+/// between them: where the desk is for the world, and whatever else was named.
+/// The Host header of the request is no witness. Under DNS rebinding the page of
+/// an attacker has a name of its own that leads to this server, so its Origin
+/// and the Host of its request are the same.
+ClassMethod OriginAllowed(origin As %String, allowed As %String = "") As %Boolean
 {
     set origin = $zconvert($zstrip(origin, "<>W"), "L")
     if origin = "" quit 1
     set site = ..Site(origin)
     if site = "" quit 0
     set address = $piece(site, "://", 2)
-    if (host '= "") && (address = $zconvert($zstrip(host, "<>W"), "L")) quit 1
     // Without the port. An IPv6 address is written in brackets.
     set name = $select($extract(address) = "[": $piece(address, "]", 1)_"]", 1: $piece(address, ":", 1))
     if $listfind($listbuild("localhost", "127.0.0.1", "[::1]"), name) quit 1

@@ -1862,6 +1862,13 @@ assistant logs is on the Issues screen and in SCO Workbench a moment later.
 `ADVENT_DESK_MCP_READONLY=1` takes them away altogether; the list then has seventeen
 tools, all marked read-only.
 
+**A page in a browser may call it only from where the desk is.** A request with an
+`Origin` header is answered when the origin is `localhost`, the address in
+`ADVENT_DESK_PUBLIC_URL` or one named in `ADVENT_DESK_MCP_ORIGINS`, and gets `403`
+otherwise. The `Host` header of the request does not count: a page whose name leads
+to the server (DNS rebinding) has the same `Origin` and `Host`, and is refused as
+any other. A client that is no browser sends no `Origin` and is not asked.
+
 ### The morning report as PDF
 
 The same morning on paper, for the huddle at the dock door or for a mail to the
