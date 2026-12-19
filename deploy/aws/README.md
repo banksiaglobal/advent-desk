@@ -91,7 +91,7 @@ to the server or in a log. To change one, change it in GitHub and deploy again.
 
 ### The alerts of the demo in Telegram
 
-With the token and the chat the demo writes its alerts to that chat (README,
+With the token and the chat the demo writes its alerts to that chat ([docs/documentation.md](../../docs/documentation.md),
 "Telegram"). The server always sets `ADVENT_DESK_ALERTS_LOCKED=1`: the account of
 the demo is public, so no visitor switches a channel off, and a channel sends six
 test messages in an hour at most. The links in a message lead to the address of the
@@ -100,7 +100,7 @@ to the demo, open Alerts and press "Send a test" on the Telegram card.
 
 ### The keys of the truck map
 
-Two keys of one Google Cloud project (README, "Roads from Google Maps"). Restrict
+Two keys of one Google Cloud project ([docs/documentation.md](../../docs/documentation.md), "Roads from Google Maps"). Restrict
 each in the Google Cloud console (APIs & Services, Credentials), or anyone who finds
 it can spend the quota:
 
@@ -197,6 +197,8 @@ The Web Gateway serves everything IRIS has. The proxy in front of it
   login page.
 - `GET /api/SC/scbi/v1/kpi/definitions` and `/kpi/values`: the SCO Business KPIs
   behind the Today screen, read only
+- `/mailbox/`: the mailbox of the alerts by e-mail (Mailpit), for the account of the
+  demo, `GET` only
 
 Everything else answers 404: the Management Portal, the other SCO APIs (the ones
 that write data among them), `/api/atelier`, the cubes API. The IRIS superserver

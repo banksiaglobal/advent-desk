@@ -52,10 +52,15 @@ ClassMethod OnPage() As %Status
 /// Keeps a place for the socket a session is about to open. 0 when the sockets
 /// that are open and the sign-ins that wait for theirs take every place.
 /// ^AdventDesk.Events("signin", <session>) = when it signed in.
-ClassMethod Take(session As %String) As %Boolean
+/// The places are counted under a lock, so that two sign-ins never take the last
+/// one together. 0 as well when another sign-in holds that lock for timeout
+/// seconds: nothing is counted or written then, and the screen asks GET /events
+/// as when every place is taken.
+ClassMethod Take(session As %String, timeout As %Integer = 5) As %Boolean
 {
     set now = ##class(AdventDesk.Events.Watch).Seconds(), taken = 0
-    lock +^AdventDesk.Events("signin"):5
+    lock +^AdventDesk.Events("signin"):timeout
+    if '$test quit 0
     set id = ""
     for {
         set id = $order(^AdventDesk.Events("signin", id), 1, since)

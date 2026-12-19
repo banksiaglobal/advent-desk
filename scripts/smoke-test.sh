@@ -113,16 +113,18 @@ door() {
 # One message of the Model Context Protocol for POST /mcp. A client of the revision
 # without a handshake (2026-07-28 and later) repeats the method and the name of the
 # tool in headers, so these are taken from the message. ORIGIN=... sends the Origin
-# header a browser would.
+# header a browser would, MCP_HOST=... the Host header of a request that came to
+# another name of the server.
 mcp() {
   local revision="$1" json="$2" expected="$3"; shift 3
-  local body status shown="${json:0:120}" method="" tool="" origin="${ORIGIN:-}"
+  local body status shown="${json:0:120}" method="" tool="" origin="${ORIGIN:-}" host="${MCP_HOST:-}"
+  shown="$shown${origin:+ with Origin $origin}${host:+ to Host $host}"
   case "$revision" in "" | 2025-*) ;; *)
     method="$(sed -n 's/.*"method":"\([^"]*\)".*/\1/p' <<<"$json")"
     tool="$(sed -n 's/.*"method":"tools\/call","params":{"name":"\([^"]*\)".*/\1/p' <<<"$json")" ;;
   esac
   body="$(curl -s -u "$AUTH" -X POST -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
-    ${revision:+-H "MCP-Protocol-Version: $revision"} ${method:+-H "Mcp-Method: $method"} ${tool:+-H "Mcp-Name: $tool"} ${origin:+-H "Origin: $origin"} \
+    ${revision:+-H "MCP-Protocol-Version: $revision"} ${method:+-H "Mcp-Method: $method"} ${tool:+-H "Mcp-Name: $tool"} ${origin:+-H "Origin: $origin"} ${host:+-H "Host: $host"} \
     --data-raw "$json" -w $'\n%{http_code}' "$BASE/mcp")"
   status="${body##*$'\n'}"
   body="${body%$'\n'*}"
@@ -135,6 +137,25 @@ mcp() {
     fi
   done
   echo "ok   POST /mcp $shown ($status)"
+}
+
+# foreign <what is asked> <curl arguments>...
+# The call as a page of another site makes it: with the Origin header of that page.
+# The web interface is served from the address of the API, so the desk answers no
+# other origin: no answer carries a CORS header (Access-Control-...), and a browser
+# hands a page of another site nothing of what the desk said.
+foreign() {
+  local shown="$1"; shift
+  local headers cors
+  headers="$(curl -s -D - -o /dev/null -H 'Origin: http://elsewhere.example' "$@" | tr -d '\r')"
+  if [ -z "$headers" ]; then
+    echo "FAIL $shown from another origin: no answer"; FAILED=1; return
+  fi
+  cors="$(grep -i '^access-control-' <<<"$headers" | tr '\n' ' ')"
+  if [ -n "$cors" ]; then
+    echo "FAIL $shown from another origin: answered with $cors"; FAILED=1; return
+  fi
+  echo "ok   $shown from another origin: no Access-Control header (${headers%%$'\n'*})"
 }
 
 # welcome <method> <path> <expected status> [text the body must contain]...
@@ -577,6 +598,10 @@ mcp "" '[{"jsonrpc":"2.0","id":18,"method":"ping"}]' 400 '"error":{"code":-32600
 check "/mcp" 405
 ORIGIN="https://elsewhere.example" mcp 2025-06-18 '{"jsonrpc":"2.0","id":19,"method":"ping"}' 403 '"error":{"code":-32600,"message":"'
 ORIGIN="http://localhost:6274" mcp 2025-06-18 '{"jsonrpc":"2.0","id":20,"method":"ping"}' 200 '"id":20,"result":{}'
+# Nor a page whose name was made to lead to this server (DNS rebinding): its Origin
+# is the Host of its own request, and that makes it no page of the desk
+MCP_HOST="rebound.example:52773" ORIGIN="http://rebound.example:52773" mcp 2025-06-18 '{"jsonrpc":"2.0","id":22,"method":"ping"}' 403 '"error":{"code":-32600,"message":"This origin may not call the MCP endpoint of the desk."'
+MCP_HOST="rebound.example:52773" mcp 2025-06-18 '{"jsonrpc":"2.0","id":23,"method":"ping"}' 200 '"id":23,"result":{}'
 status="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data-raw '{"jsonrpc":"2.0","id":21,"method":"ping"}' "$BASE/mcp")"
 [ "$status" = "401" ] && echo "ok   POST /mcp wants the account (401 without)" || { echo "FAIL POST /mcp without an account: status $status, expected 401"; FAILED=1; }
 # The late-delivery model against what happened. Whatever the sample, the answer
@@ -875,6 +900,15 @@ done
 echo "ok   /docs, /openapi.json and /openapi.yaml want the account (401 without)"
 status="$(curl -s -o /dev/null -w '%{http_code}' -u "$AUTH" -X POST "$BASE/docs")"
 [ "$status" = "404" ] && echo "ok   POST /docs (404)" || { echo "FAIL POST /docs: status $status, expected 404"; FAILED=1; }
+# A page of another site gets no CORS header from any door of the desk: the API
+# with the account, the question a browser asks before a POST, the documentation,
+# the MCP endpoint, and the two doors that ask for no account
+foreign "GET /meta" -u "$AUTH" "$BASE/meta"
+foreign "OPTIONS /writeoff (the question of a browser before a POST)" -u "$AUTH" -X OPTIONS -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: authorization, content-type' "$BASE/writeoff"
+foreign "GET /docs" -u "$AUTH" "$BASE/docs"
+foreign "POST /mcp" -u "$AUTH" -X POST -H 'Content-Type: application/json' --data-raw '{"jsonrpc":"2.0","id":24,"method":"ping"}' "$BASE/mcp"
+foreign "GET public/welcome" "${BASE%/v1}/public/v1/welcome"
+foreign "GET supplier/reply/{token}" "${BASE%/v1}/supplier/v1/reply/0000000000000000000000000000000000000000"
 # The page that opens the documentation in a browser is a static file, asked every time
 check "/advent-desk/docs/index.html" 200 '<title>Advent Desk API</title>' "/api/advent-desk/v1"
 fresh "/advent-desk/docs/index.html" 200

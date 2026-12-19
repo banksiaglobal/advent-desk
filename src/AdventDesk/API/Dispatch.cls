@@ -1,7 +1,6 @@
 /// REST API of Advent Desk, web application /api/advent-desk/v1.
-/// The contract is api/openapi.yaml. A route that is in the contract before it is
-/// built answers 501 (Base:NotImplemented), so the frontend can tell "not yet"
-/// from a wrong URL.
+/// The contract is api/openapi.yaml. Every operation of it has a route here; one
+/// that had none would be listed under "notImplemented" by GET /openapi.json.
 /// 
 /// The class documents itself: GET /docs is an interactive page built from the
 /// UrlMap below and enriched from the contract, GET /openapi.json and
@@ -16,7 +15,12 @@ Parameter CONTENTTYPE = "application/json";
 
 Parameter CHARSET = "utf-8";
 
-Parameter HandleCorsRequest = 1;
+/// No page of another origin is answered: the web interface is served from the
+/// address of the API (and the Vite dev server passes /api on), so no call to it
+/// crosses origins. 0 and not empty: whatever the CORS allow-list of the web
+/// application says, and whatever the default handler of the IRIS version does
+/// with an Origin, no Access-Control header leaves here.
+Parameter HandleCorsRequest = 0;
 
 Parameter UseSession = 0;
 

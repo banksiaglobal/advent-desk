@@ -16,8 +16,6 @@
 Class AdventDesk.Analytics.HumidityCube
 {
 
-Parameter CUBE = "AdventDeskHumidity";
-
 /// The class made by Ensure(). It carries the name of its cube, as the cubes of SCO do.
 Parameter CUBECLASS = "AdventDesk.Analytics.AdventDeskHumidity";
 

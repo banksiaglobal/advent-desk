@@ -761,4 +761,34 @@ Method TestTestMessagesAreLimited()
     do ..Unconfigure()
 }
 
+/// A test that cannot have the count of its channel is refused and counts nothing
+Method TestTestMessageWaitsForItsCount()
+{
+    do ..Configure()
+    merge before = ^AdventDesk.Alerts("tests")
+    set holder = 0
+    try {
+        kill ^AdventDesk.Alerts("tests")
+        set hour = ##class(AdventDesk.Alerts.Channels).Hour()
+        set ^AdventDesk.Alerts("tests", "email", hour) = 1, ^AdventDesk.Alerts("tests", "email", hour - 1) = 4
+        set holder = ##class(AdventDesk.Test.Holder).Hold($name(^AdventDesk.Alerts("tests", "email")))
+        do $$$AssertTrue(holder > 0, "another process holds the count of the tests by e-mail")
+        do $$$AssertEquals(##class(AdventDesk.Alerts.Channels).TakeTest("email", .wait, .busy, 0)_"|"_busy_"|"_wait, "0|1|"_##class(AdventDesk.Alerts.Channels).#TESTBUSYWAIT, "a test that cannot have the count does not go out, and may ask again in a few seconds")
+        do $$$AssertEquals($get(^AdventDesk.Alerts("tests", "email", hour))_"|"_$get(^AdventDesk.Alerts("tests", "email", hour - 1)), "1|4", "the count is as it was, the hour before too")
+        do $$$AssertEquals(##class(AdventDesk.Alerts.Channels).TakeTest("telegram", .wait, .busy, 0)_"|"_busy_"|"_wait, "1|0|0", "the other channel is not held up")
+        // The refused call has let go of nothing: the count is still held
+        do $$$AssertEquals(##class(AdventDesk.Alerts.Channels).TakeTest("email", .wait, .busy, 0)_"|"_busy, "0|1", "and it is refused again while the count is held")
+        do ##class(AdventDesk.Test.Holder).Release(holder)
+        set holder = 0
+        do $$$AssertEquals(##class(AdventDesk.Alerts.Channels).TakeTest("email", .wait, .busy, 0)_"|"_busy_"|"_wait, "1|0|0", "once the count is free the test goes out")
+        do $$$AssertEquals($get(^AdventDesk.Alerts("tests", "email", hour))_"|"_$data(^AdventDesk.Alerts("tests", "email", hour - 1)), "2|0", "and is counted")
+    } catch ex {
+        do $$$AssertFailure("TestTestMessageWaitsForItsCount: "_ex.DisplayString())
+    }
+    do ##class(AdventDesk.Test.Holder).Release(holder)
+    kill ^AdventDesk.Alerts("tests")
+    merge ^AdventDesk.Alerts("tests") = before
+    do ..Unconfigure()
+}
+
 }

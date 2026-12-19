@@ -110,12 +110,24 @@ ClassMethod Hour() As %Integer [ CodeMode = expression ]
 (+$ztimestamp * 24) + ($piece($ztimestamp, ",", 2) \ 3600)
 }
 
+/// Seconds after which to ask again when the count of the tests of a channel is
+/// held by another request
+Parameter TESTBUSYWAIT = 5;
+
 /// May the channel send one more test message this hour? When it may, the
 /// message is counted. When not, wait is the seconds until the next hour.
-ClassMethod TakeTest(channel As %String, Output wait As %Integer) As %Boolean
+/// The count is read and written under its lock. When another request holds
+/// that for timeout seconds, the count is neither read nor changed and no test
+/// goes out: busy is 1 and wait is TESTBUSYWAIT, the seconds after which to ask
+/// again.
+ClassMethod TakeTest(channel As %String, Output wait As %Integer, Output busy As %Boolean, timeout As %Integer = 5) As %Boolean
 {
-    set wait = 0, hour = ..Hour()
-    lock +^AdventDesk.Alerts("tests", channel):5
+    set wait = 0, busy = 0, hour = ..Hour()
+    lock +^AdventDesk.Alerts("tests", channel):timeout
+    if '$test {
+        set busy = 1, wait = ..#TESTBUSYWAIT
+        quit 0
+    }
     set sent = +$get(^AdventDesk.Alerts("tests", channel, hour)), may = sent < ..TestsHourly()
     kill ^AdventDesk.Alerts("tests", channel)
     set ^AdventDesk.Alerts("tests", channel, hour) = sent + may

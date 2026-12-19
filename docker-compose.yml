@@ -79,8 +79,8 @@ services:
       ADVENT_DESK_ORDERS_DAILY: ${ADVENT_DESK_ORDERS_DAILY:-}
       # The desk for AI assistants (POST /mcp, see README). 1: the tools that write
       # into SCO are left out, an assistant only reads. And more origins a browser
-      # may call the endpoint from, with commas between them (the desk's own
-      # address and localhost always may).
+      # may call the endpoint from, with commas between them (ADVENT_DESK_PUBLIC_URL
+      # below and localhost always may; the Host header of a request does not count).
       ADVENT_DESK_MCP_READONLY: ${ADVENT_DESK_MCP_READONLY:-}
       ADVENT_DESK_MCP_ORIGINS: ${ADVENT_DESK_MCP_ORIGINS:-}
       # Alerts (GET /alerts): what Sam should know before he opens the desk. They are

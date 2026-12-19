@@ -283,7 +283,10 @@ What the issues added (`AdventDesk.Issues`, `GET /issues`):
 - `CloseIssue` refuses an issue whose analysis is still waiting: "Issue Analysis for
   [ISS-1004] is in progress. Wait for the analysis to be completed. The current
   status is [created]". With one analysis every 30 seconds an issue that was just
-  opened or asked for a new analysis cannot be closed for a while. The daily check
+  opened or asked for a new analysis cannot be closed for a while. Once, 42 seconds
+  after an issue was opened and after 14 such answers, `CloseIssue` answered "Error
+  getting status of Custom Business Process run" instead; the desk takes both texts
+  for "wait" (`AdventDesk.Issues.Sco.Analysing`). The daily check
   of the promises (`AdventDesk.Core.Promises.Check`) therefore looks at its own open
   issues on every run, and closes the next day what it could not close today.
 - `RunIssueAnalysis` for an issue whose analysis is still waiting adds no second
@@ -558,7 +561,7 @@ Verified while building `AdventDesk.API.Docs` (GET `/docs`, `/openapi.json`,
 ## Purchase orders through the SCO Data API
 
 What we learned about `SC.Core.API.Data.PurchaseOrderApiImpl` of SCO 1.7.3 while
-building [Order now](../README.md#order-now-the-decision-goes-back-into-sco). Every
+building [Order now](documentation.md#order-now-the-decision-goes-back-into-sco). Every
 point was tried on the SCO image.
 
 - `CreatePurchaseOrder(body)` with `lineItems` in the body creates the order and its
@@ -637,7 +640,7 @@ yet supported"; the limits on a custom object's description.
 ## The scenario analysis module
 
 What we learned about `SC.Core.Analytics.SAM` of SCO 1.7.3 (Community Edition) while
-building [What if it is late, asked of SCO](../README.md#what-if-it-is-late-asked-of-sco).
+building [What if it is late, asked of SCO](documentation.md#what-if-it-is-late-asked-of-sco).
 The module is there and works; its API is `/api/SC/scsam/v1`.
 
 How it runs:

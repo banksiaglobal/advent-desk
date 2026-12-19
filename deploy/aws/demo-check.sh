@@ -2,8 +2,9 @@
 # Looks at the online demo the way a visitor does, from the outside:
 #   deploy/aws/demo-check.sh https://dxxxxxxxxxxxxx.cloudfront.net
 # The web interface opens, the API answers for the application account, the events
-# come over a WebSocket, the daily feed has written today, and what the demo must
-# not show is closed.
+# come over a WebSocket, the mailbox of the alerts opens for that account and is
+# read only, the daily feed has written today, and what the demo must not show is
+# closed.
 # It only reads, and needs nothing but curl. Credentials come from ADVENT_DESK_USER / ADVENT_DESK_PASSWORD,
 # or from the local demo defaults in .env.example.
 set -uo pipefail
@@ -59,6 +60,14 @@ status 404 "$URL/csp/sys/UtilHome.csp"
 status 404 -u "$AUTH" "$URL/api/SC/scdata/v1/products"
 status 404 -u "$AUTH" -X POST "$URL/api/SC/scbi/v1/kpi/definitions"
 status 404 -u "$AUTH" "$URL/api/atelier/"
+
+# The mailbox of the alerts by e-mail: for the application account, and to read.
+# No message is deleted through the proxy, and none is sent.
+status 401 "$URL/mailbox/"
+status 200 -u "$AUTH" "$URL/mailbox/"
+status 200 -u "$AUTH" "$URL/mailbox/api/v1/messages?limit=1"
+status 404 -u "$AUTH" -X DELETE "$URL/mailbox/api/v1/messages"
+status 404 -u "$AUTH" -X POST "$URL/mailbox/api/v1/send"
 
 # The events of the desk. Without a sign-in the proxy answers 401: IRIS would show
 # its login page, and start a session for it. And no class of IRIS is reached with

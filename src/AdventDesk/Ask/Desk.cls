@@ -235,12 +235,19 @@ ClassMethod Admit(Output refusal As %DynamicObject, Output slot As %Integer) As 
 /// Adds what a question took to the tokens of the day, kept as a list of input
 /// and output tokens next to the count of questions. For whoever pays for the
 /// key: zwrite ^AdventDesk.Ask in an IRIS terminal shows the day.
-ClassMethod Spent(sent As %Integer, written As %Integer)
+/// The sum is read and written under the lock of the count. When that is held
+/// for timeout seconds, the sum is left as it is and the tokens of this
+/// question go to the console log instead.
+ClassMethod Spent(sent As %Integer, written As %Integer, timeout As %Integer = 5)
 {
     if (+sent = 0) && (+written = 0) quit
     do ..Now(.day)
     set scope = ..Scope()
-    lock +^AdventDesk.Ask(scope, "count"):5
+    lock +^AdventDesk.Ask(scope, "count"):timeout
+    if '$test {
+        do ..Log("the tokens of a question were not added to those of the day, the count was held: "_+sent_" sent, "_+written_" written")
+        quit
+    }
     set had = $get(^AdventDesk.Ask(scope, "tokens", day))
     set ^AdventDesk.Ask(scope, "tokens", day) = $listbuild($listget(had, 1) + sent, $listget(had, 2) + written)
     lock -^AdventDesk.Ask(scope, "count")

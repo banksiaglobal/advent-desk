@@ -1737,7 +1737,9 @@ export interface paths {
          *     A test message reaches real people, so a channel sends six of them in an
          *     hour (`ADVENT_DESK_ALERT_TESTS_HOURLY` on the server). After that the answer
          *     is `429` with `Retry-After`, the seconds to the next hour of the clock, and
-         *     nothing is sent.
+         *     nothing is sent. Two tests of one channel are counted one after the other:
+         *     the one that would have to wait for the other longer than a few seconds is
+         *     `429` as well, with a `Retry-After` of a few seconds.
          */
         post: operations["testAlertChannel"];
         delete?: never;
@@ -1902,10 +1904,11 @@ export interface paths {
          *     not speak: `400` with `-32022` and the revisions it does speak in
          *     `error.data.supported`. A method the desk does not have: `-32601`, as `404`
          *     in revision `2026-07-28` and as `200` after a handshake. A request with an
-         *     `Origin` header of a page the desk does not know: `403` (its own address,
-         *     the address in `ADVENT_DESK_PUBLIC_URL`, the origins named in
-         *     `ADVENT_DESK_MCP_ORIGINS` and `localhost` are known; a client that is no
-         *     browser sends no `Origin`).
+         *     `Origin` header of a page the desk does not know: `403` (the address in
+         *     `ADVENT_DESK_PUBLIC_URL`, the origins named in `ADVENT_DESK_MCP_ORIGINS`
+         *     and `localhost` are known; a client that is no browser sends no `Origin`).
+         *     The `Host` header of the request does not make an origin known: a page
+         *     whose name leads to this server (DNS rebinding) is refused as any other.
          *
          *     The account is the one of the API, sent as HTTP Basic with every POST: a
          *     tool that writes does so in its name. `?today=` is not accepted (`400`), as
@@ -10521,7 +10524,7 @@ export interface operations {
             /** @description The channel has sent its test messages of this hour */
             429: {
                 headers: {
-                    /** @description Seconds until the next hour of the clock */
+                    /** @description Seconds until the next hour of the clock, or the few seconds until another test of the channel is counted */
                     "Retry-After"?: number;
                     [name: string]: unknown;
                 };

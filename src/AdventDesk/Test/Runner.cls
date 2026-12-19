@@ -4,7 +4,11 @@
 Class AdventDesk.Test.Runner
 {
 
-/// Runs every test case and prints "ADVENT_DESK_TESTS=OK" or "ADVENT_DESK_TESTS=FAILED"
+/// Runs every test case. %UnitTest.Manager ends the output of each class with a
+/// line of its own, "All PASSED" or "Some FAILED", which speaks of that class
+/// only. So the run ends with what is true of all of it: the classes, methods and
+/// assertions that failed, when any did, and as the last line
+/// "ADVENT_DESK_TESTS=OK" or "ADVENT_DESK_TESTS=FAILED".
 ClassMethod Run() As %Status
 {
     // The manager wants a root directory even when nothing is loaded from it
@@ -20,34 +24,79 @@ ClassMethod Run() As %Status
         quit $$$ERROR($$$GeneralError, "No test classes found")
     }
 
-    set failed = 0
+    set failures = 0, classes = 0
     for i = 1:1:$listlength(specs) {
-        set sc = ##class(%UnitTest.Manager).RunTest(":"_$list(specs, i), "/noload/nodelete/norecursive")
+        set class = $list(specs, i), had = failures
+        set before = $order(^UnitTest.Result(""), -1)
+        set sc = ##class(%UnitTest.Manager).RunTest(":"_class, "/noload/nodelete/norecursive")
         if $$$ISERR(sc) {
             do $system.Status.DisplayError(sc)
-            set failed = 1
-            continue
+            set failures($increment(failures)) = class_": did not run. "_$system.Status.GetOneErrorText(sc)
+        } else {
+            set instance = $order(^UnitTest.Result(""), -1)
+            if instance = before {
+                set failures($increment(failures)) = class_": the run left no result"
+            } else {
+                do ..Failures(instance, class, .failures)
+            }
         }
-        if ..LastRunFailed() set failed = 1
+        if failures > had set classes = classes + 1
     }
 
-    write !, "ADVENT_DESK_TESTS="_$select(failed: "FAILED", 1: "OK"), !
-    quit $select(failed: $$$ERROR($$$GeneralError, "Unit tests failed"), 1: $$$OK)
+    write !, $translate($justify("", 79), " ", "="), !
+    if failures {
+        write "FAILED: ", classes, " of the ", $listlength(specs), " test classes. The lines ""All PASSED"" above are each of one class.", !
+        for n = 1:1:failures {
+            write "  ", failures(n), !
+        }
+    } else {
+        write "Passed: all ", $listlength(specs), " test classes.", !
+    }
+    write !, "ADVENT_DESK_TESTS="_$select(failures: "FAILED", 1: "OK"), !
+    quit $select(failures: $$$ERROR($$$GeneralError, "Unit tests failed"), 1: $$$OK)
 }
 
-/// True when the latest test run has a failed or errored suite, case, method or assertion
-ClassMethod LastRunFailed() As %Boolean
+/// Adds what failed in a run of the manager (instance, an id of ^UnitTest.Result)
+/// to failures, a line each: a method with the assertions that failed in it, a
+/// class or a suite that failed outside its methods. class is the class that was
+/// asked for: it names the run when its results cannot be read, which counts as
+/// a failure. Returns the number of lines added.
+ClassMethod Failures(instance As %Integer, class As %String, ByRef failures) As %Integer
 {
-    set instance = $order(^UnitTest.Result(""), -1)
-    if instance = "" quit 1
+    set had = +$get(failures)
     // Status: 0 failed, 1 passed, 2 skipped
-    for table = "%UnitTest_Result.TestSuite", "%UnitTest_Result.TestCase", "%UnitTest_Result.TestMethod", "%UnitTest_Result.TestAssert" {
-        set path = $case(table, "%UnitTest_Result.TestSuite": "TestInstance", "%UnitTest_Result.TestCase": "TestSuite->TestInstance", "%UnitTest_Result.TestMethod": "TestCase->TestSuite->TestInstance", : "TestMethod->TestCase->TestSuite->TestInstance")
-        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS failed FROM "_table_" WHERE "_path_" = ? AND Status = 0", instance)
-        if rs.%SQLCODE < 0 return 1
-        if rs.%Next() && (rs.%Get("failed") > 0) return 1
+    set methods = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID, Name, TestCase->Name AS TestClass, ErrorAction, ErrorDescription FROM %UnitTest_Result.TestMethod WHERE TestCase->TestSuite->TestInstance = ? AND Status = 0 ORDER BY ID", instance)
+    if methods.%SQLCODE < 0 set failures($increment(failures)) = class_": the results could not be read. "_methods.%Message quit failures - had
+    while methods.%Next() {
+        set failures($increment(failures)) = methods.%Get("TestClass")_":"_methods.%Get("Name")_..Reason(methods.%Get("ErrorAction"), methods.%Get("ErrorDescription"))
+        set named(methods.%Get("TestClass")) = 1
+        set asserts = ##class(%SQL.Statement).%ExecDirect(, "SELECT Action, Description, Location FROM %UnitTest_Result.TestAssert WHERE TestMethod = ? AND Status = 0 ORDER BY Counter", methods.%Get("ID"))
+        while (asserts.%SQLCODE = 0) && asserts.%Next() {
+            set failures($increment(failures)) = "    "_asserts.%Get("Action")_": "_$extract(asserts.%Get("Description"), 1, 300)_$select(asserts.%Get("Location") = "": "", 1: " ("_asserts.%Get("Location")_")")
+        }
     }
-    quit 0
+    // A class that failed outside its methods (OnBeforeAllTests), a suite that failed outside its classes
+    set cases = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name, ErrorAction, ErrorDescription FROM %UnitTest_Result.TestCase WHERE TestSuite->TestInstance = ? AND Status = 0 ORDER BY ID", instance)
+    if cases.%SQLCODE < 0 set failures($increment(failures)) = class_": the results could not be read. "_cases.%Message quit failures - had
+    while cases.%Next() {
+        if $data(named(cases.%Get("Name"))) continue
+        set failures($increment(failures)) = cases.%Get("Name")_": the class itself"_..Reason(cases.%Get("ErrorAction"), cases.%Get("ErrorDescription"))
+        set named = 1
+    }
+    set suites = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name, ErrorAction, ErrorDescription FROM %UnitTest_Result.TestSuite WHERE TestInstance = ? AND Status = 0 ORDER BY ID", instance)
+    if suites.%SQLCODE < 0 set failures($increment(failures)) = class_": the results could not be read. "_suites.%Message quit failures - had
+    while suites.%Next() {
+        if $data(named) continue
+        set failures($increment(failures)) = class_": the suite "_suites.%Get("Name")_..Reason(suites.%Get("ErrorAction"), suites.%Get("ErrorDescription"))
+    }
+    quit failures - had
+}
+
+/// ": action, description" of an error the manager wrote down, "" when it wrote none
+ClassMethod Reason(action As %String, description As %String) As %String [ Private ]
+{
+    set text = action_$select((action '= "") && (description '= ""): ", ", 1: "")_$extract(description, 1, 300)
+    quit $select(text = "": "", 1: ": "_text)
 }
 
 }
