@@ -475,6 +475,30 @@ Method TestWriters()
     trollback
 }
 
+/// A question whose row another process holds is not decided: nothing of it is
+/// read or changed without the lock of the row
+Method TestDecideWaitsForTheRow()
+{
+    set holder = 0
+    tstart
+    try {
+        set request = ##class(AdventDesk.Data.Request).%New()
+        set request.shipmentId = "unit-test-truck", request.supplierId = "SUP-TEST", request.token = ##class(AdventDesk.Supplier.Desk).NewToken(), request.card = "{}"
+        do $$$AssertStatusOK(request.%Save(), "a question that waits for its answer")
+        set id = request.%Id()
+        set holder = ##class(AdventDesk.Test.Holder).Hold($name(^AdventDesk.Supplier("row", id)))
+        do $$$AssertTrue(holder > 0, "another process holds the row of the question")
+        set subject = "?", message = "?"
+        do $$$AssertEquals(##class(AdventDesk.Supplier.Desk).Decide(id, .subject, .message, 0)_"|"_subject_"|"_message, "||", "the question is not decided: no verdict, nothing for the warehouse manager")
+        do request.%Reload()
+        do $$$AssertEquals(request.status_"|"_request.active_"|"_request.reason_"|"_request.closedAt, "waiting|1||", "and its row is as it was")
+    } catch ex {
+        do $$$AssertStatusOK(ex.AsStatus(), "deciding about a question whose row is held")
+    }
+    do ##class(AdventDesk.Test.Holder).Release(holder)
+    trollback
+}
+
 /// The sender of the test: writes down what would have left, and for where
 ClassMethod Send(channel As %String, subject As %String, text As %String, Output error As %String) As %Boolean
 {

@@ -1737,7 +1737,9 @@ export interface paths {
          *     A test message reaches real people, so a channel sends six of them in an
          *     hour (`ADVENT_DESK_ALERT_TESTS_HOURLY` on the server). After that the answer
          *     is `429` with `Retry-After`, the seconds to the next hour of the clock, and
-         *     nothing is sent.
+         *     nothing is sent. Two tests of one channel are counted one after the other:
+         *     the one that would have to wait for the other longer than a few seconds is
+         *     `429` as well, with a `Retry-After` of a few seconds.
          */
         post: operations["testAlertChannel"];
         delete?: never;
@@ -10522,7 +10524,7 @@ export interface operations {
             /** @description The channel has sent its test messages of this hour */
             429: {
                 headers: {
-                    /** @description Seconds until the next hour of the clock */
+                    /** @description Seconds until the next hour of the clock, or the few seconds until another test of the channel is counted */
                     "Retry-After"?: number;
                     [name: string]: unknown;
                 };

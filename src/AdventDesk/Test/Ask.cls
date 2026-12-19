@@ -255,6 +255,21 @@ Method TestTemplate()
     do $$$AssertTrue(known, "and each has an answer of the rules on today's data")
 }
 
+/// The tokens of a question are added under the lock of the count, or not at all
+Method TestTokensWaitForTheCount()
+{
+    set day = +$ztimestamp
+    do ##class(AdventDesk.Ask.Desk).Spent(1000, 50, 0)
+    do $$$AssertEquals($listtostring($get(^AdventDesk.Ask("test", "tokens", day))), "1000,50", "the tokens of a question are added to those of the day")
+    set holder = ##class(AdventDesk.Test.Holder).Hold($name(^AdventDesk.Ask("test", "count")))
+    do $$$AssertTrue(holder > 0, "another process holds the count")
+    do ##class(AdventDesk.Ask.Desk).Spent(300, 20, 0)
+    do $$$AssertEquals($listtostring($get(^AdventDesk.Ask("test", "tokens", day))), "1000,50", "while the count is held the sum is left as it is")
+    do ##class(AdventDesk.Test.Holder).Release(holder)
+    do ##class(AdventDesk.Ask.Desk).Spent(300, 20, 0)
+    do $$$AssertEquals($listtostring($get(^AdventDesk.Ask("test", "tokens", day))), "1300,70", "and added to again once it is free")
+}
+
 /// The model calls a tool, gets its result and answers
 Method TestModelWithTools()
 {
