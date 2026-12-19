@@ -61,6 +61,16 @@
   color: var(--paper-ink-soft);
 }
 
+.day-picker__pick {
+  display: flex;
+  gap: var(--s2);
+}
+
+.day-picker__pick .day-picker__input {
+  flex: 1;
+  min-width: 0;
+}
+
 .day-picker__input {
   box-sizing: border-box;
   height: var(--control-h);

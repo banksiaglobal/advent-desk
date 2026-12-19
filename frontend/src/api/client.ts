@@ -6,9 +6,9 @@
 //   itself: the app signs Sam in with its own form (SignIn) and sends the account as
 //   HTTP Basic on every call. The dev server's proxy adds it on its own.
 // - mock: every answer is the example from the contract, nothing is sent.
-// In live mode a GET that answers 501 (in the contract, not built yet) is shown with
-// its example from the contract and marked `sample`. A POST or PUT that answers 501
-// is an error.
+// In live mode a GET that answers 501 is shown with its example from the contract and
+// marked `sample`. Every route of the server is built; the live e2e tests use it to
+// answer what they do not stub themselves. A POST or PUT that answers 501 is an error.
 //
 // Looking ahead (lib/preview.ts): while Sam looks at a later day, every GET carries
 // ?today=<day>, and nothing is sent that would change data: a POST or PUT answers
@@ -84,6 +84,10 @@ export function signedInUser(): string | null {
  */
 export function signOut() {
   sessionStorage.removeItem(AUTH_KEY)
+  // The API docs keep their own copy of the account in this tab (api-docs:auth:<base>)
+  for (const key of Object.keys(sessionStorage)) {
+    if (key.startsWith('api-docs:auth:')) sessionStorage.removeItem(key)
+  }
   location.hash = '#/'
   location.reload()
 }

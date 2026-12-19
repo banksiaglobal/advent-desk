@@ -28,7 +28,12 @@ export function DayPicker({ meta }: { meta: Meta }) {
   // Closes on Escape and on a click anywhere else
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setOpen(false)
+      // Back to the button that opened it (the first button of the box)
+      box.current?.querySelector<HTMLButtonElement>('button')?.focus()
+    }
     const onDown = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false)
     document.addEventListener('keydown', onKey)
     document.addEventListener('pointerdown', onDown)
@@ -37,6 +42,12 @@ export function DayPicker({ meta }: { meta: Meta }) {
       document.removeEventListener('pointerdown', onDown)
     }
   }, [open])
+
+  const [draft, setDraft] = useState(meta.today)
+  // Each opening starts from the day on the screen
+  useEffect(() => {
+    if (open) setDraft(meta.today)
+  }, [open, meta.today])
 
   const choose = (day: string) => {
     look(day, meta)
@@ -72,15 +83,29 @@ export function DayPicker({ meta }: { meta: Meta }) {
           <p className="day-picker__text">
             The desk on a later day, up to {fmtDay(meta.previewUntil)}, with the data as it is now.
           </p>
-          <input
-            id={inputId}
-            type="date"
-            className="day-picker__input"
-            min={meta.applicationDate}
-            max={meta.previewUntil}
-            value={meta.today}
-            onChange={(e) => within(e.target.value) && choose(e.target.value)}
-          />
+          {/* A draft: arrows and typing move it, Enter or the button looks at it */}
+          <div className="day-picker__pick">
+            <input
+              id={inputId}
+              type="date"
+              className="day-picker__input"
+              min={meta.applicationDate}
+              max={meta.previewUntil}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && within(draft) && draft !== meta.today) choose(draft)
+              }}
+            />
+            <button
+              type="button"
+              className="btn btn-small btn-primary"
+              disabled={!within(draft) || draft === meta.today}
+              onClick={() => choose(draft)}
+            >
+              Look
+            </button>
+          </div>
           {quick.length > 0 && (
             <div className="day-picker__quick">
               {quick.map((q) => (

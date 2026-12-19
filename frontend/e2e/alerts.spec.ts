@@ -57,6 +57,11 @@ test.describe('Alerts', () => {
     await late.fill('40')
     await page.getByRole('button', { name: 'Save' }).click()
     await expect(page.locator('.thresholds__done')).toHaveText('Saved. The rules looked again: 6 new alerts.')
+    // The answer stays, and so does the value saved
+    await page.waitForTimeout(500)
+    await expect(page.locator('.thresholds__done')).toBeVisible()
+    await expect(late).toHaveValue('40')
+    await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled()
 
     // E-mail is on and can be tested; Telegram says how to set it up
     const email = page.locator('.channel').filter({ hasText: 'E-mail' })

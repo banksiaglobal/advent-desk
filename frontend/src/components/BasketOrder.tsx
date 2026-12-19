@@ -65,7 +65,14 @@ function OrderDialog({ basket, onClose, onPlaced }: { basket: BasketDetail; onCl
 
   const p = proposal.data?.data
   return (
-    <dialog ref={dialog} className="order-dialog" aria-labelledby="order-title" onClose={onClose}>
+    <dialog
+      ref={dialog}
+      className="order-dialog"
+      aria-labelledby="order-title"
+      onClose={onClose}
+      // Esc waits while SCO places the order: its answer is the confirmation
+      onCancel={(e) => place.isPending && e.preventDefault()}
+    >
       <h2 id="order-title">Order for {basket.name}</h2>
       {proposal.isPending ? (
         <p className="muted">Counting what to order…</p>
@@ -113,7 +120,7 @@ function OrderDialog({ basket, onClose, onPlaced }: { basket: BasketDetail; onCl
       )}
       {place.isError && <p className="order-dialog__error" role="alert">{place.error.message}</p>}
       <div className="order-dialog__actions">
-        <button type="button" className="btn" onClick={() => dialog.current?.close()}>Cancel</button>
+        <button type="button" className="btn" disabled={place.isPending} onClick={() => dialog.current?.close()}>Cancel</button>
         <button
           type="button"
           className="btn btn-primary"
