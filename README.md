@@ -9,6 +9,8 @@ Eve, and SCO raises an issue for each problem with what to do about it.
 
 ![Advent Desk: a Monday-morning control desk for holiday gift-basket warehouses](docs/img/header.png)
 
+Watch the 3-minute video: [Advent Desk on YouTube](https://youtu.be/DHtgN3C44ew).
+
 ## Summary
 
 Advent Desk is our entry for the
@@ -32,11 +34,7 @@ endpoint or how a number is computed, see the
 
 ## Video
 
-_Coming soon._
-
-<!-- When the video is ready, replace the line above with:
-[Advent Desk in five minutes](https://www.youtube.com/watch?v=VIDEO_ID)
--->
+[![Advent Desk on YouTube](docs/img/video-preview.png)](https://youtu.be/DHtgN3C44ew)
 
 ## Online Demo
 
@@ -277,7 +275,7 @@ More about each of these: [docs/documentation.md](docs/documentation.md).
 | Complete the Survey |  |  |
 | First Article on Developer Community |  |  |
 | Second Article on Developer Community |  |  |
-| Video |  |  |
+| Video | [Advent Desk on YouTube](https://youtu.be/DHtgN3C44ew), 3:23 | + |
 
 ## Developers of Project
 
