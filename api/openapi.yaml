@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Advent Desk API
-  version: 0.1.1
+  version: 0.1.2
   description: |
     REST API of Advent Desk, a Monday-morning desk for Sam, the warehouse manager at
     CrunchCo Distribution. It runs inside InterSystems Supply Chain Orchestrator (SCO)
@@ -190,7 +190,7 @@ paths:
               schema: { $ref: "#/components/schemas/Meta" }
               example:
                 app: advent-desk
-                version: 0.1.1
+                version: 0.1.2
                 today: "2026-12-11"
                 clock: live
                 christmasEve: "2026-12-24"
@@ -7258,7 +7258,7 @@ paths:
                       _meta:
                         global.banksia.advent-desk/sources:
                           - { operation: "GET /suppliers/{id}/call-sheet", params: { id: SUP-0001 } }
-                        io.modelcontextprotocol/serverInfo: { name: advent-desk, title: Advent Desk, version: 0.1.1 }
+                        io.modelcontextprotocol/serverInfo: { name: advent-desk, title: Advent Desk, version: 0.1.2 }
                       resultType: complete
                 discover:
                   summary: "The answer of server/discover (instructions shortened)"
@@ -7273,7 +7273,7 @@ paths:
                       cacheScope: public
                       resultType: complete
                       _meta:
-                        io.modelcontextprotocol/serverInfo: { name: advent-desk, title: Advent Desk, version: 0.1.1 }
+                        io.modelcontextprotocol/serverInfo: { name: advent-desk, title: Advent Desk, version: 0.1.2 }
                 refused:
                   summary: A tool that cannot answer says why, for the assistant to correct itself by
                   value:

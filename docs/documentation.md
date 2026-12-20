@@ -181,7 +181,7 @@ zpm "load /tmp/advent-desk"
 
 **3. Check that it worked.**
 
-- `zpm "list"` shows `advent-desk 0.1.1` next to `isc-supply-chain 1.7.3`.
+- `zpm "list"` shows `advent-desk 0.1.2` next to `isc-supply-chain 1.7.3`.
 - The installation ends with the KPI values of the contest dataset and
   `Activate SUCCESS`:
 

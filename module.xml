@@ -3,7 +3,7 @@
   <Document name="advent-desk.ZPM">
     <Module>
       <Name>advent-desk</Name>
-      <Version>0.1.1</Version>
+      <Version>0.1.2</Version>
       <Description>Advent Desk for Supply Chain: a Monday-morning desk for a warehouse manager, built on InterSystems Supply Chain Orchestrator</Description>
       <Keywords>supply chain,SCO,Supply Chain Orchestrator,KPI,analytics,REST</Keywords>
       <Packaging>module</Packaging>
