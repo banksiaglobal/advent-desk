@@ -100,7 +100,7 @@ zpm "load /tmp/advent-desk"
 ```
 
 - Check that it worked: the installation ends with `Activate SUCCESS`, and
-  `zpm "list"` shows `advent-desk 0.1.0`.
+  `zpm "list"` shows `advent-desk 0.1.1`.
 
 More: [Install with IPM](docs/documentation.md#install-with-ipm).
 

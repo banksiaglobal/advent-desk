@@ -11,7 +11,7 @@ Class AdventDesk.Config
 {
 
 /// Version of the application, reported by GET /meta
-Parameter VERSION = "0.1.0";
+Parameter VERSION = "0.1.1";
 
 /// Last day of the contest dataset: the latest date anything happened in it
 Parameter SNAPSHOTDATE = "2026-12-11";
