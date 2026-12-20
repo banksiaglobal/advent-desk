@@ -76,7 +76,6 @@ http://localhost:52773/
 
 Also available:
 
-- API: http://localhost:52773/api/advent-desk/v1/meta (the same account)
 - API in Swagger UI: http://localhost:52773/advent-desk/swagger.html
 - SCO Management Portal: http://localhost:52773/csp/sys/%25CSP.Portal.Home.zen?$NAMESPACE=SC
   (user `SuperUser`, the default account of the SCO image)
