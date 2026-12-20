@@ -25,7 +25,8 @@ Parameter DATALENGTH = 512;
 /// conditions of a KPI, and an open issue closed when its record no longer does.
 /// SCO does the same every minute (task SC_MasterTask); this is for the moment
 /// right after a change. A KPI whose cube is out of date is left to wait.
-/// report is {"<kpi>": {"new", "existing", "closed", "reopened"}, ...}.
+/// A record that has two open issues of a KPI is left with one (RemoveDuplicates).
+/// report is {"<kpi>": {"new", "existing", "closed", "reopened", "duplicates"}, ...}.
 ClassMethod Raise(Output report As %DynamicObject) As %Status
 {
     set sc = $$$OK, report = {}
@@ -51,6 +52,8 @@ ClassMethod Raise(Output report As %DynamicObject) As %Status
             do entry.%Set("closed", +answer.closedIssue, "number")
             set sc = $system.Status.AppendStatus(sc, ..Reopen(definition, .reopened))
             do entry.%Set("reopened", +$get(reopened), "number")
+            set sc = $system.Status.AppendStatus(sc, ..RemoveDuplicates(name, .removed))
+            do entry.%Set("duplicates", +$get(removed), "number")
             do report.%Set(name, entry)
         }
     } catch ex {
@@ -111,6 +114,98 @@ ClassMethod OpenAgain(uid As %String) As %Status
         set sc = ex.AsStatus()
     }
     quit sc
+}
+
+/// SCO keeps no rule of one issue per KPI and record. When two callers have it
+/// look at a KPI in the same moment (the installer and SC_MasterTask, which looks
+/// every minute), each raises an issue for every record and SCO keeps both. Here
+/// the issues a KPI raised that are not closed are looked through, and a record
+/// that has more than one is left with one: the others are deleted.
+/// Kept is the issue a row of the desk points to (an order, a promise, a scenario
+/// analysis, an action of the night shift) or that waits in a workflow of SCO;
+/// failing that the one with a recommendation; failing that the oldest. An issue
+/// the desk points to is never deleted, and one whose analysis runs at this very
+/// moment is left for the next look. Issues logged by hand or by the night shift,
+/// issues of another KPI and closed issues are not looked at.
+/// One caller at a time: who comes meanwhile leaves, the work is being done.
+/// removed is the number of issues deleted.
+ClassMethod RemoveDuplicates(name As %String, Output removed As %Integer) As %Status
+{
+    set sc = $$$OK, removed = 0
+    if name = "" quit sc
+    lock +^AdventDesk.Issues("duplicates", name):5
+    // Somebody else is removing them
+    if '$test quit sc
+    try {
+        // Oldest first, so the first of a rank is the oldest of it
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT %ID AS id, uid, status, impactedObjectType, impactedObjectId FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = ? ORDER BY recordCreatedTime, %ID", name)
+        if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message)
+        while rs.%Next() {
+            continue:$zconvert(rs.%Get("status"), "L")="closed"
+            continue:rs.%Get("impactedObjectId")=""
+            set record = rs.%Get("impactedObjectType")_"|"_rs.%Get("impactedObjectId")
+            set issue(record, $increment(issue(record))) = $listbuild(rs.%Get("uid"), rs.%Get("id"), rs.%Get("status"))
+        }
+        set record = ""
+        for {
+            set record = $order(issue(record), 1, count)
+            quit:record=""
+            continue:count<2
+            kill rank, busy
+            set keep = 0, best = -1
+            for n = 1:1:count {
+                set rank(n) = ..Rank($list(issue(record, n), 1), $list(issue(record, n), 2), $list(issue(record, n), 3), .running)
+                set busy(n) = running
+                if rank(n) > best set best = rank(n), keep = n
+            }
+            for n = 1:1:count {
+                continue:n=keep
+                continue:(rank(n)=2)||busy(n)
+                set gone = ..Delete($list(issue(record, n), 1))
+                if $$$ISOK(gone) { set removed = removed + 1 } else { set sc = $system.Status.AppendStatus(sc, gone) }
+            }
+        }
+    } catch ex {
+        set sc = $system.Status.AppendStatus(sc, ex.AsStatus())
+    }
+    lock -^AdventDesk.Issues("duplicates", name)
+    quit sc
+}
+
+/// RemoveDuplicates for every issue KPI: for the end of the installation, when
+/// the issues SCO raised at the same moment as the installer are all there.
+ClassMethod RemoveAllDuplicates(Output removed As %Integer) As %Status
+{
+    set sc = $$$OK, removed = 0
+    set kpis = ##class(AdventDesk.Analytics.Kpi).IssueKpis()
+    for i = 1:1:$listlength(kpis) {
+        set sc = $system.Status.AppendStatus(sc, ..RemoveDuplicates($list(kpis, i), .some))
+        set removed = removed + $get(some)
+    }
+    quit sc
+}
+
+/// How much hangs on an issue, for RemoveDuplicates. 2: a row of the desk points
+/// to it, or it waits in a workflow of SCO. 1: an analysis of it has ended with a
+/// recommendation. 0: nothing. id is its row in SC_Data.Issue, which is what its
+/// analyses know it by. running: an analysis of it is under way at this moment.
+ClassMethod Rank(uid As %String, id As %Integer, status As %String, Output running As %Boolean) As %Integer [ Private ]
+{
+    set running = 0, rank = 0
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT status, recommendation FROM SC_Core_Data_Internal.IssueAnalysis WHERE issueId = ?", id)
+    if rs.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rs.%SQLCODE, rs.%Message)
+    while rs.%Next() {
+        set state = $zconvert(rs.%Get("status"), "L")
+        if state = "completed" {
+            if rs.%Get("recommendation") '= "" set rank = 1
+        } elseif '$listfind($listbuild("created", "failed", "terminated"), state) {
+            // Taken by the production: in progress, with a process, in a workflow
+            set running = 1
+        }
+    }
+    if (status '= "") && ($zconvert(status, "L") '= "open") quit 2
+    if ##class(AdventDesk.Data.Order).HasIssue(uid) || ##class(AdventDesk.Data.Promise).HasIssue(uid) || ##class(AdventDesk.Data.Scenario).HasIssue(uid) || ##class(AdventDesk.Data.NightAction).HasIssue(uid) quit 2
+    quit rank
 }
 
 /// The records that meet the conditions of a KPI now: record(uid) = 1.
@@ -301,7 +396,8 @@ ClassMethod Analyse(uid As %String) As %Status
 }
 
 /// Deletes an issue with the SCO data API. For the tests, which clean up after
-/// themselves: the desk itself never deletes an issue.
+/// themselves, and for the second issue SCO raised for one record of a KPI
+/// (RemoveDuplicates): the desk deletes no other issue.
 ClassMethod Delete(uid As %String) As %Status
 {
     set sc = $$$OK
@@ -309,13 +405,20 @@ ClassMethod Delete(uid As %String) As %Status
     try {
         set %request = ##class(%CSP.Request).%New(), %response = ##class(%CSP.Response).%New()
         // SCO leaves the analyses of a deleted issue behind: they go first
+        set id = ""
         set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT %ID AS ID FROM SC_Data.Issue WHERE uid = ?", uid)
         if (rs.%SQLCODE = 0) && rs.%Next() {
-            set gone = ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM SC_Core_Data_Internal.IssueAnalysis WHERE issueId = ?", rs.%Get("ID"))
+            set id = rs.%Get("ID")
+            set gone = ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM SC_Core_Data_Internal.IssueAnalysis WHERE issueId = ?", id)
             if gone.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(gone.%SQLCODE, gone.%Message)
         }
         do ##class(AdventDesk.Analytics.Kpi).Quietly(##class(SC.Core.API.Data.IssueApiImpl).%New(), "DeleteIssue", uid)
-        if ..Exists(uid) set sc = $$$ERROR($$$GeneralError, "SCO did not delete issue "_uid)
+        if ..Exists(uid) {
+            set sc = $$$ERROR($$$GeneralError, "SCO did not delete issue "_uid)
+        } elseif id '= "" {
+            // and once more: SCO queues an analysis for a new issue every minute, also in the moment between
+            do ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM SC_Core_Data_Internal.IssueAnalysis WHERE issueId = ?", id)
+        }
     } catch ex {
         set sc = ex.AsStatus()
     }

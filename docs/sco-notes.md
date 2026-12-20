@@ -256,6 +256,18 @@ What the issues added (`AdventDesk.Issues`, `GET /issues`):
 - SCO checks "is there an issue for this record" through the issue cube, which is
   synchronised once a minute. A record whose issue was deleted a moment ago is not
   raised again until then.
+- SCO keeps no rule of one issue per KPI and record: `SC.Data.Issue` has an index on
+  `uid` and no other. When two callers have SCO look at a KPI in the same moment, each
+  raises an issue for every record behind it and SCO keeps both. It happened in 2 of
+  147 installations in GitHub Actions between Dec 14 and 20: the install log said
+  `SCO issues: 10 raised, 4 already there` on an empty database, and every expired
+  lot had two issues. The other caller was most likely `SC_MasterTask` (both
+  installations ended on a full minute); we did not catch it in the act. So
+  `AdventDesk.Issues.Sco.Raise` ends with `RemoveDuplicates` for each KPI, and the
+  installer runs it once more as its last step: of the open issues of one KPI about
+  one record it keeps the one a row of the desk points to, else the one with a
+  recommendation, else the oldest, and deletes the others with the SCO data API. A
+  duplicate that appears later is gone at the next `Raise`.
 - The records behind a KPI are a drill-through of its cube with one `%FILTER` per
   condition: `DRILLTHROUGH SELECT FROM [cube] %FILTER ... RETURN uid`.
 - The analysis: `SC_MasterTask` creates a row in `SC_Core_Data_Internal.IssueAnalysis`

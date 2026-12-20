@@ -1,7 +1,7 @@
 /// Tests of the issues: what the desk says about a lot, a supplier and a damp day,
 /// the issue KPIs in SCO and the records behind them, the issues SCO raises from
 /// them, logging and closing an issue through the SCO APIs, the context of the
-/// analysis process, and an issue that is opened again.
+/// analysis process, an issue that is opened again, and an issue SCO raised twice.
 /// An issue a test logs is deleted again; an issue a test changes is put back.
 /// None of them waits for the production: that is what scripts/smoke-test.sh does.
 Class AdventDesk.Test.Issues Extends %UnitTest.TestCase
@@ -474,6 +474,106 @@ Method TestReopen()
     do $$$AssertStatusOK(issue.%Save(), "the issue is put back")
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT %ID AS id FROM SC_Core_Data_Internal.IssueAnalysis WHERE %ID > ? AND issueId = ? AND status = 'created'", analyses, issue.%Id())
     while rs.%Next() { do ##class(SC.Core.Data.Internal.IssueAnalysis).%DeleteId(rs.%Get("id")) }
+}
+
+/// SCO keeps two issues of one KPI for one record when two callers had it look at
+/// the same moment. The desk leaves one: the one something hangs on, or else the
+/// older. An issue logged by hand about the same record is not the desk's to remove.
+Method TestDuplicates()
+{
+    if '##class(AdventDesk.Setup.Dataset).IsLoaded() {
+        do $$$AssertSkipped("no data, no KPIs")
+        quit
+    }
+    set sco = "AdventDesk.Issues.Sco", kpi = "InventoryExpired"
+    set (twin, manual, older, newer, newest) = "", (action, second) = 0
+    try {
+        do ##class(AdventDesk.Analytics.Kpi).Synchronize()
+        do ##class(AdventDesk.Issues.Sco).Raise()
+        // An expired lot on the shelves with the one issue SCO raised for it
+        do ##class(AdventDesk.Issues.Sco).Records(##class(AdventDesk.Analytics.Kpi).Definition(kpi), .record)
+        set (first, lot, type) = ""
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, impactedObjectType, impactedObjectId FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = ? AND status = 'open' ORDER BY %ID", kpi)
+        while rs.%Next() {
+            continue:'$data(record(rs.%Get("impactedObjectId")))
+            continue:..OpenOf(kpi, rs.%Get("impactedObjectId"))'=1
+            set first = rs.%Get("uid"), lot = rs.%Get("impactedObjectId"), type = rs.%Get("impactedObjectType")
+            quit
+        }
+        if first = "" {
+            do $$$AssertSkipped("no expired lot on the shelves with one open issue")
+            quit
+        }
+
+        // SCO raises a second one, and somebody logs an issue about the same lot by hand
+        do $$$AssertStatusOK(..Twin(kpi, type, lot, .twin), "a second issue of the KPI for a lot that has one")
+        do $$$AssertStatusOK($classmethod(sco, "Create", "Unit test: the label of the lot is torn", "manual", 5, type, lot, .manual), "and an issue logged by hand about the same lot")
+        do $$$AssertEquals(..OpenOf(kpi, lot), 2, "the lot has two open issues of the KPI")
+        do $$$AssertStatusOK($classmethod(sco, "Raise", .report), "SCO looks at the issue KPIs")
+        do $$$AssertEquals(..OpenOf(kpi, lot), 1, "and the lot is left with one")
+        do $$$AssertEquals($classmethod(sco, "Status", first)_" "_$classmethod(sco, "Exists", twin), "open 0", "the older one, which the lot had before: the second is gone")
+        do $$$AssertTrue(report.%Get(kpi).duplicates >= 1, "the report counts what was removed")
+        do $$$AssertEquals($classmethod(sco, "Status", manual), "open", "the issue logged by hand is left alone")
+        do $$$AssertStatusOK($classmethod(sco, "RemoveDuplicates", kpi, .removed), "a second look")
+        do $$$AssertEquals(removed, 0, "removes nothing")
+
+        // Something hangs on the newer of two: it is the one to stay. Issues of a KPI
+        // that raises none in SCO, so that SCO leaves them alone meanwhile.
+        set none = "InventoryExpiringSoon"
+        do $$$AssertEquals($listfind(##class(AdventDesk.Analytics.Kpi).IssueKpis(), none)_" "_..Number("SELECT COUNT(*) FROM SC_Data.Issue WHERE triggerObjectId = ?", none), "0 0", none_" raises no issues, and has none")
+        do $$$AssertStatusOK(..Twin(none, type, lot, .older), "an issue of that KPI")
+        do $$$AssertStatusOK(..Twin(none, type, lot, .newer), "and a later one for the same record")
+        do $$$AssertStatusOK(..Points(newer, .action), "which an action of the night shift points to")
+        do $$$AssertStatusOK($classmethod(sco, "RemoveDuplicates", none, .removed), "the desk looks at the issues of that KPI")
+        do $$$AssertEquals(removed_" "_$classmethod(sco, "Exists", older)_" "_$classmethod(sco, "Status", newer), "1 0 open", "the older one goes: nothing hangs on it")
+        // An issue the desk points to is never removed, also when that leaves two
+        do $$$AssertStatusOK(..Twin(none, type, lot, .newest), "a third issue for the record")
+        do $$$AssertStatusOK(..Points(newest, .second), "which another action points to")
+        do $$$AssertStatusOK($classmethod(sco, "RemoveDuplicates", none, .removed), "the desk looks again")
+        do $$$AssertEquals(removed_" "_$classmethod(sco, "Status", newer)_" "_$classmethod(sco, "Status", newest), "0 open open", "both stay: each has a row of the desk that points to it")
+        do $$$AssertEquals($classmethod(sco, "Status", first)_" "_$classmethod(sco, "Status", manual), "open open", "and neither the issue of the real KPI nor the one logged by hand was touched")
+    } catch ex {
+        do $$$AssertStatusOK(ex.AsStatus(), "no error on the way")
+    }
+    for id = action, second {
+        if id do $$$AssertStatusOK(##class(AdventDesk.Data.NightAction).Forget(id), "the action of the test is deleted")
+    }
+    for each = twin, manual, older, newer, newest {
+        if (each '= "") && $classmethod(sco, "Exists", each) do $$$AssertStatusOK($classmethod(sco, "Delete", each), "the test issue "_each_" is deleted")
+    }
+}
+
+/// An issue as SCO raises one from a KPI for a record, made by hand: a second one
+/// when the record has one already. SCO notes the time it was made by itself.
+Method Twin(kpi As %String, type As %String, record As %String, Output uid As %String) As %Status
+{
+    set uid = ""
+    set issue = ##class(SC.Data.Issue).%New()
+    set issue.uid = $system.Util.CreateGUID(), issue.description = "Unit test: an issue SCO raised twice"
+    set issue.triggerType = "KPI", issue.triggerObjectId = kpi, issue.impactedObjectType = type, issue.impactedObjectId = record
+    set issue.status = issue.#STATUSOPEN, issue.severity = 5
+    set sc = issue.%Save()
+    if $$$ISOK(sc) set uid = issue.uid
+    quit sc
+}
+
+/// A row of the desk that points to an issue: an action of the night shift, of a
+/// night long ago and of no kind the night shift knows, so nothing lists it
+Method Points(uid As %String, Output id As %Integer) As %Status
+{
+    set id = 0
+    set action = ##class(AdventDesk.Data.NightAction).%New()
+    set action.kind = "unit.test", action.cause = "unit test|duplicates|"_uid, action.level = "auto", action.status = "done"
+    set action.nightOf = "2000-01-01", action.issueId = uid
+    set sc = action.%Save()
+    if $$$ISOK(sc) set id = action.%Id()
+    quit sc
+}
+
+/// The issues of a KPI about a record that are not closed
+Method OpenOf(kpi As %String, record As %String) As %Integer
+{
+    quit ..Number("SELECT COUNT(*) FROM SC_Data.Issue WHERE triggerType = 'KPI' AND triggerObjectId = ? AND impactedObjectId = ? AND (status IS NULL OR status <> 'closed')", kpi, record)
 }
 
 /// Closes an issue the way SCO or a person would have

@@ -345,7 +345,10 @@ curl -u sam "http://localhost:52773/api/SC/scdata/v1/issues?status=open"
   threshold up and the damp days close. On December 11 that is 8 lots, 2 baskets
   and whatever the weather brings; no supplier is on the naughty list that day
   (the worst, North Pole Confections, has 15 of 56 deliveries of Dec 5–11 on
-  time).
+  time). SCO itself keeps no rule of one issue per KPI and record: when its
+  own task and the installer look at a KPI in the same moment, a record gets two.
+  The desk deletes the second one the next time it has SCO look
+  (`AdventDesk.Issues.Sco.RemoveDuplicates`).
 - **A BPL process of the SCO production writes the advice.** The KPIs name
   `Advent Desk issue analysis` as their analysis service. SCO queues an analysis
   for every new issue and sends it to that process, which looks at the record and

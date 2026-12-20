@@ -133,6 +133,15 @@ ClassMethod AskedSince(stamp As %String) As %Integer
     quit +count
 }
 
+/// Did a run, active or over, ask SCO about this issue?
+ClassMethod HasIssue(issueId As %String) As %Boolean
+{
+    if issueId = "" quit 0
+    set found = 0
+    &sql(SELECT COUNT(*) INTO :found FROM AdventDesk_Data.Scenario WHERE issueId = :issueId)
+    quit (SQLCODE = 0) && (found > 0)
+}
+
 /// The active run whose issue this is, 0 when there is none
 ClassMethod ActiveIssue(issueId As %String) As %Integer
 {
