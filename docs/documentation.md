@@ -1290,7 +1290,10 @@ The API also describes itself, from its own routes: `GET /docs`, see
 [The API documents itself](#the-api-documents-itself).
 
 - Base URL: `http://localhost:52773/api/advent-desk/v1`
-- Authentication: HTTP Basic with the application account
+- Authentication: HTTP Basic with the application account. A request without it gets
+  `401` and no sign-in window, so a browser shows an error at these addresses. On a
+  local stack, with the demo account:
+  `curl -u sam:cookies-before-coffee http://localhost:52773/api/advent-desk/v1/meta`
 - Implemented: `/meta`, `/today`, `/today/todos/{key}/done` (PUT and DELETE), `/summary`, `/items`, `/lots/next`, `/lots`, `/writeoff`
   (GET and POST), `/suppliers`, `/suppliers/{id}`, `/suppliers/{id}/call-sheet`,
   `/suppliers/{id}/promises` (GET and POST), `/suppliers/word`, `/shipments/inbound`,
