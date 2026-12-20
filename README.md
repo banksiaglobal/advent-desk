@@ -294,6 +294,28 @@ process "Advent Desk baskets lost" how many gift baskets could not be built.
 
 More about each of these: [docs/documentation.md](docs/documentation.md).
 
+## What Was Hard
+
+- **No AutoML in the image.** The SCO Community image has no AutoML provider, so
+  IntegratedML cannot fit a model there by itself. We fit the late-delivery model in
+  Embedded Python with numpy, write it out as PMML and import it with the PMML
+  provider, which the image does have.
+- **The contest data ends on December 11.** A nightly task writes each new day of
+  orders, shipments and lots, and two installations write the same days.
+- **The bill of materials did not load.** The data loader of SCO reports success and
+  does not load the contest `BOM.csv`. Our installer loads that file itself.
+- **Two issues for one expired lot.** In 2 of 147 installations in GitHub Actions
+  every expired lot got two SCO issues. We did not catch the second caller in the
+  act, so the desk removes such duplicates each time it has SCO look at the KPIs.
+- **Eight licence units.** A browser session holds one for 15 minutes, and in our
+  test one user took seven of the eight. The requests of the REST API hold none.
+- **IPM on the SCO image.** The usual installer of IPM fails in the `SC` namespace of
+  the image. It works from `%SYS`.
+
+We wrote up the seven problems we met in SCO, each with the steps to reproduce it:
+[docs/sco-bug-reports/](docs/sco-bug-reports/README.md). What else we learned
+about the image is in [docs/sco-notes.md](docs/sco-notes.md).
+
 ## Bonus Table
 
 | Bonus Title | Proof | Added |
