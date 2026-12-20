@@ -1,0 +1,34 @@
+# Line endings. Docker Compose mounts this folder into Linux containers as it is
+# (docker-compose.yml: ./ is /repo and /opt/advent-desk), and the containers run the
+# scripts and load the sources from it. A clone on Windows with git's default
+# core.autocrlf would give every text file CRLF, and a shell script with CRLF does not
+# start in Linux. So every text file is checked out with LF on every system.
+* text=auto eol=lf
+
+# Run or read inside the containers: LF whatever git thinks of the content
+*.sh      text eol=lf
+*.py      text eol=lf
+*.cls     text eol=lf
+*.xml     text eol=lf
+*.yml     text eol=lf
+*.yaml    text eol=lf
+*.conf    text eol=lf
+*.ini     text eol=lf
+*.sha256  text eol=lf
+Dockerfile text eol=lf
+.env.*    text eol=lf
+
+# The own dataset is loaded byte for byte as it was committed
+*.csv     -text
+
+# Not text
+*.png     binary
+*.jpg     binary
+*.jpeg    binary
+*.gif     binary
+*.ico     binary
+*.pdf     binary
+*.woff    binary
+*.woff2   binary
+*.ttf     binary
+*.tgz     binary
