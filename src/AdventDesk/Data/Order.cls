@@ -90,6 +90,15 @@ Index OrderIndex On orderId [ Unique ];
 
 Index StatusIndex On status;
 
+/// Does an order of the desk answer this issue?
+ClassMethod HasIssue(issueId As %String) As %Boolean
+{
+    if issueId = "" quit 0
+    set found = 0
+    &sql(SELECT COUNT(*) INTO :found FROM AdventDesk_Data.DeskOrder WHERE issueId = :issueId)
+    quit (SQLCODE = 0) && (found > 0)
+}
+
 /// The row of a purchase order, 0 when the desk did not place it
 ClassMethod ByOrder(orderId As %String) As %Integer
 {

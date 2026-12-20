@@ -90,6 +90,15 @@ Index NightIndex On nightOf;
 
 Index StatusIndex On status;
 
+/// Did an action of the night shift log this issue, or does one belong to it?
+ClassMethod HasIssue(issueId As %String) As %Boolean
+{
+    if issueId = "" quit 0
+    set found = 0
+    &sql(SELECT COUNT(*) INTO :found FROM AdventDesk_Data.NightAction WHERE issueId = :issueId)
+    quit (SQLCODE = 0) && (found > 0)
+}
+
 /// The row of a cause, 0 when the desk has none
 ClassMethod ByCause(cause As %String) As %Integer
 {

@@ -72,7 +72,8 @@ ClassMethod Issues(first As %Boolean, ByRef published As %Integer) [ Private ]
         set ^AdventDesk.Events("issue", uid) = status
     }
 
-    // An issue SCO no longer has was never there: the desk deletes none, a test does
+    // An issue SCO no longer has was never there: a test deleted it, or the desk did
+    // because SCO had raised it twice (AdventDesk.Issues.Sco.RemoveDuplicates)
     set uid = ""
     for {
         set uid = $order(^AdventDesk.Events("issue", uid))

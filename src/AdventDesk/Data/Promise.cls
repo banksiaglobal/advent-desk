@@ -149,6 +149,15 @@ ClassMethod SetIssue(id As %Integer, issueId As %String, opened As %Boolean) As 
     quit promise.%Save()
 }
 
+/// Is a promise written into this issue?
+ClassMethod HasIssue(issueId As %String) As %Boolean
+{
+    if issueId = "" quit 0
+    set found = 0
+    &sql(SELECT COUNT(*) INTO :found FROM AdventDesk_Data.Promise WHERE issueId = :issueId)
+    quit (SQLCODE = 0) && (found > 0)
+}
+
 /// Was an issue opened for a promise? 0 for an issue that was open before a
 /// promise was written into it, and for one no promise knows
 ClassMethod Opened(issueId As %String) As %Boolean

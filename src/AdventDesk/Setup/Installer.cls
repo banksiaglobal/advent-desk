@@ -68,6 +68,7 @@ ClassMethod Run(appDir As %String = "", datasetDir As %String = "", today As %St
         do ..SetUpViews()
         write !, "[installer] alerts"
         do ..RaiseAlerts()
+        do ..RemoveDuplicateIssues()
         write !, "[installer] done"
     } catch ex {
         set sc = ex.AsStatus()
@@ -222,6 +223,8 @@ ClassMethod SetUpViews()
 /// Has the issue KPIs raise SCO issues: the ones an older installation created
 /// without the issue flag get it, and SCO looks at them now instead of a minute
 /// later. The analysis process of the production then writes the recommendations.
+/// SCO looks by itself every minute too: when that falls on this very moment a
+/// record gets two issues, and the second goes here or in RemoveDuplicateIssues.
 ClassMethod SetUpIssues()
 {
     set sc = ##class(AdventDesk.Analytics.Kpi).EnsureIssues(.changed)
@@ -229,12 +232,25 @@ ClassMethod SetUpIssues()
     if changed write !, "[installer] ", changed, " Business KPI(s) now raise issues"
     set sc = ##class(AdventDesk.Issues.Sco).Raise(.report)
     if $$$ISERR(sc) write !, "[installer] WARNING: issues: ", $system.Status.GetOneErrorText(sc)
-    set (new, existing, closed, reopened) = 0
+    set (new, existing, closed, reopened, duplicates) = 0
     set iterator = report.%GetIterator()
     while iterator.%GetNext(.name, .entry) {
-        set new = new + entry.new, existing = existing + entry.existing, closed = closed + entry.closed, reopened = reopened + entry.reopened
+        set new = new + entry.new, existing = existing + entry.existing, closed = closed + entry.closed, reopened = reopened + entry.reopened, duplicates = duplicates + entry.duplicates
     }
     write !, "[installer] SCO issues: ", new, " raised, ", existing, " already there, ", closed, " closed, ", reopened, " opened again"
+    if duplicates write ", ", duplicates, " duplicate(s) removed"
+}
+
+/// The last step: the issues SCO raised by itself in the moment the installer
+/// had it look at the issue KPIs are all there by now, and a record that got two
+/// issues of one KPI keeps one (AdventDesk.Issues.Sco.RemoveDuplicates).
+/// A failure is reported and does not stop the installation.
+ClassMethod RemoveDuplicateIssues()
+{
+    if '##class(AdventDesk.Setup.Dataset).IsLoaded() quit
+    set sc = ##class(AdventDesk.Issues.Sco).RemoveAllDuplicates(.removed)
+    if $$$ISERR(sc) write !, "[installer] WARNING: duplicate issues: ", $system.Status.GetOneErrorText(sc)
+    if removed write !, "[installer] SCO issues: ", removed, " duplicate(s) removed, raised by SCO at the same moment as by the installer"
 }
 
 /// Trains the late-delivery model when there is none and has the shipments on the
