@@ -97,6 +97,15 @@ Also available:
 - SCO Management Portal: http://localhost:52773/csp/sys/%25CSP.Portal.Home.zen?$NAMESPACE=SC
   (user `SuperUser`, the default account of the SCO image)
 
+Two settings, both in `.env` (copy [.env.example](.env.example) to `.env`) and both
+set before `docker compose up -d`:
+
+- **Port 52773 or 1972 is taken.** 1972 is also the port of an IRIS installed on the
+  same machine. Set `WEB_PORT` or `SCO_SUPERSERVER_PORT` to a free port.
+- **The date.** The desk follows the real date, and its season ends on Christmas Eve.
+  To see a day of the season after December 24, set `ADVENT_DESK_TODAY=2026-12-23`
+  before the first start.
+
 ### 2. Install via IPM
 
 For an SCO instance that is already running. The package
