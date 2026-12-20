@@ -102,9 +102,10 @@ set before `docker compose up -d`:
 
 - **Port 52773 or 1972 is taken.** 1972 is also the port of an IRIS installed on the
   same machine. Set `WEB_PORT` or `SCO_SUPERSERVER_PORT` to a free port.
-- **The date.** The desk follows the real date, and its season ends on Christmas Eve.
-  To see a day of the season after December 24, set `ADVENT_DESK_TODAY=2026-12-23`
-  before the first start.
+- **The date.** The desk follows the real date up to Christmas Eve, the last day of
+  its season, and stays on December 24 after it. To start it on an earlier day of the
+  season, set `ADVENT_DESK_TODAY`, for example `ADVENT_DESK_TODAY=2026-12-18`, before
+  the first start.
 
 ### 2. Install via IPM
 
@@ -157,7 +158,8 @@ from a copy of this repo: [Install with IPM](docs/documentation.md#install-with-
 - dashboards in SCO Workbench, Apache Superset and Tableau.
 
 The contest dataset ends on December 11, so a nightly task writes each new day of
-orders, shipments and lots, and the desk always shows the real date.
+orders, shipments and lots, and the desk shows the real date. Its season ends on
+Christmas Eve: after December 24 the desk stays on that day.
 
 ### Cubes and Business KPIs
 

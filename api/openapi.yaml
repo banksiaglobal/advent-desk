@@ -17,7 +17,8 @@ info:
     - Quantities are integers in units ("Each").
     - Every date-dependent number is computed against the application date ("today"),
       see `/meta`. It follows the server clock (UTC) and is never earlier than
-      `2026-12-11`, the last day of the contest dataset. After that date a daily feed
+      `2026-12-11`, the last day of the contest dataset, and never later than
+      `2026-12-24`, the last day of the season. After `2026-12-11` a daily feed
       adds one day of orders, shipments and lots every night, so the numbers change
       from day to day. The `example` values below are the ones of `2026-12-11`.
       The date can be frozen for tests and demos (`clock: frozen`).

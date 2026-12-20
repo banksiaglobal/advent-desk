@@ -46,7 +46,8 @@ ClassMethod Today() As %String
 }
 
 /// Application date in $HOROLOG day format: the frozen date when there is one,
-/// the server date otherwise, and in both cases not earlier than the data goes.
+/// the server date otherwise, and in both cases not earlier than the data goes and
+/// not later than Christmas Eve of the season (see Resolve()).
 /// For a request that looks ahead, the day it looks at.
 ClassMethod TodayH() As %Integer
 {
@@ -89,11 +90,22 @@ ClassMethod Preview() As %Boolean
     quit $get(%AdventDeskPreview) '= ""
 }
 
-/// The rule behind TodayH(), separated so that it can be tested with any clock
+/// The rule behind TodayH(), separated so that it can be tested with any clock.
+/// The season of the desk ends on Christmas Eve: after it the desk stays on that
+/// day, with the clock and with a frozen date alike, so that it does not count down
+/// to the Christmas Eve of next year. Days that were written are never hidden.
 ClassMethod Resolve(frozen As %String, clockH As %Integer, dataEndH As %Integer) As %Integer
 {
     set day = $select(frozen = "": clockH, 1: $zdateh(frozen, 3, , , , , , , clockH))
+    set seasonEndH = ..SeasonEndH()
+    if day > seasonEndH set day = seasonEndH
     quit $select(day < dataEndH: dataEndH, 1: day)
+}
+
+/// Last day of the season the dataset is about: Christmas Eve of its year
+ClassMethod SeasonEndH() As %Integer
+{
+    quit $zdateh($extract(..#SNAPSHOTDATE, 1, 4)_"-12-24", 3)
 }
 
 /// "frozen" when the application date is fixed, "live" when it follows the server

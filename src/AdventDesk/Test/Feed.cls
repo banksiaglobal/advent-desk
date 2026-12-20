@@ -4,6 +4,7 @@ Class AdventDesk.Test.Feed Extends %UnitTest.TestCase
 {
 
 /// The application date follows the clock, but never goes back before the data ends
+/// and never past Christmas Eve of the season
 Method TestApplicationDate()
 {
     set snapshot = $zdateh("2026-12-11", 3)
@@ -14,6 +15,17 @@ Method TestApplicationDate()
     do $$$AssertEquals(##class(AdventDesk.Config).Resolve("2026-12-18", snapshot + 30, snapshot), snapshot + 7, "a frozen date wins over the clock")
     do $$$AssertEquals(##class(AdventDesk.Config).Resolve("2026-12-11", snapshot + 30, snapshot + 3), snapshot + 3, "a frozen date cannot go back before the data ends either")
     do $$$AssertEquals(##class(AdventDesk.Config).Resolve("someday", snapshot + 2, snapshot), snapshot + 2, "an invalid frozen date is ignored")
+
+    // The season ends on Christmas Eve, and the desk stays on that day afterwards
+    set eve = $zdateh("2026-12-24", 3)
+    do $$$AssertEquals(##class(AdventDesk.Config).SeasonEndH(), eve, "the season of the dataset ends on its Christmas Eve")
+    do $$$AssertEquals(##class(AdventDesk.Config).Resolve("", eve, snapshot), eve, "on Christmas Eve the desk is on it")
+    do $$$AssertEquals(##class(AdventDesk.Config).Resolve("", eve + 2, snapshot), eve, "after Christmas Eve the desk stays on it")
+    do $$$AssertEquals(##class(AdventDesk.Config).Resolve("", eve + 300, eve), eve, "for as long as it runs")
+    do $$$AssertEquals(##class(AdventDesk.Config).Resolve("2026-12-26", eve + 2, snapshot), eve, "a frozen date after the season is the last day of the season")
+    do $$$AssertEquals(##class(AdventDesk.Config).Resolve("2026-12-20", eve + 2, snapshot), eve - 4, "a frozen date inside the season is kept")
+    do $$$AssertEquals(##class(AdventDesk.Config).Resolve("", eve + 2, eve + 1), eve + 1, "days that were written after it are not hidden")
+    do $$$AssertEquals(##class(AdventDesk.Config).ChristmasEve($zdate(##class(AdventDesk.Config).Resolve("", eve + 2, snapshot), 3)), "2026-12-24", "so the desk never counts down to next year's")
 }
 
 Method TestChristmasEve()

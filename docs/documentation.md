@@ -1103,7 +1103,9 @@ shelves taken on December 11. Advent Desk continues it:
 - **The application date** is the date every calculation is made against (`today` in
   `GET /meta`). It follows the server clock, which is UTC in the container, and is
   never earlier than the last day the data covers. Started before December 11, the
-  desk shows December 11. Started later, it shows the real date.
+  desk shows December 11. Started later, it shows the real date, up to Christmas
+  Eve: the season of the dataset ends on December 24, 2026, and after it the desk
+  stays on that day, also when `ADVENT_DESK_TODAY` names a later one.
 - **The daily feed** (`AdventDesk.Feed.Daily`) writes each day after December 11, in
   the order a warehouse day goes: supply shipments on the road arrive and become new
   lots, purchase orders that are due ship, new purchase orders are placed, shipments
