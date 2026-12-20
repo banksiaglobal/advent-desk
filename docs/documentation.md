@@ -155,16 +155,29 @@ s r=##class(%Net.HttpRequest).%New(),r.Server="pm.community.intersystems.com",r.
 zpm "enable -map -globally"
 ```
 
-**2. Advent Desk.** In the `SC` namespace, from a copy of this repository on the server
-(for a container: `docker cp advent-desk <sco container>:/tmp/advent-desk`):
+**2. Advent Desk.** In the `SC` namespace, from the registry of the Developer
+Community, where the package is
+[advent-desk](https://openexchange.intersystems.com/package/advent-desk):
+
+```objectscript
+zn "SC"
+zpm "repo -reset-defaults"
+zpm "install advent-desk"
+```
+
+`zpm "repo -reset-defaults"` tells IPM where the registry is
+(`https://pm.community.intersystems.com`). A fresh IPM on the SCO image has no
+repository in the `SC` namespace, and without that line the installation stops with
+`ERROR! No repositories are configured and enabled in this namespace.`
+
+For development the same package loads from a copy of this repository on the server,
+with no registry (for a container:
+`docker cp advent-desk <sco container>:/tmp/advent-desk`):
 
 ```objectscript
 zn "SC"
 zpm "load /tmp/advent-desk"
 ```
-
-Once the package is in the registry of the Developer Community, the command is
-`zpm "install advent-desk"`, and no copy of the repository is needed.
 
 **3. Check that it worked.**
 

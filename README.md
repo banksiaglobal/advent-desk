@@ -99,27 +99,34 @@ Also available:
 
 ### 2. Install via IPM
 
-For an SCO instance that is already running. The package installs the SCO components
-and the REST API, without the web interface.
+For an SCO instance that is already running. The package
+[advent-desk](https://openexchange.intersystems.com/package/advent-desk) is in the
+registry of the Developer Community. It installs the SCO components and the REST
+API, without the web interface.
 
-- The SCO image has no IPM. Install it in the `%SYS` namespace:
+- The SCO image has no IPM. Install it in the `%SYS` namespace
+  (`docker exec -it <sco container> iris session IRIS -U %SYS`):
 
 ```objectscript
 s r=##class(%Net.HttpRequest).%New(),r.Server="pm.community.intersystems.com",r.SSLConfiguration="ISC.FeatureTracker.SSL.Config" d r.Get("/packages/zpm/latest/installer"),$system.OBJ.LoadStream(r.HttpResponse.Data,"c")
 zpm "enable -map -globally"
 ```
 
-- Copy this repo to the server and load it in the `SC` namespace:
+- Install the package in the `SC` namespace. The second line tells IPM where the
+  registry is: a fresh IPM on the SCO image has no repository, and without that line
+  it answers `No repositories are configured and enabled in this namespace`.
 
 ```objectscript
 zn "SC"
-zpm "load /tmp/advent-desk"
+zpm "repo -reset-defaults"
+zpm "install advent-desk"
 ```
 
 - Check that it worked: the installation ends with `Activate SUCCESS`, and
   `zpm "list"` shows `advent-desk 0.1.1`.
 
-More: [Install with IPM](docs/documentation.md#install-with-ipm).
+More, with the unit tests of the installed package and the way to load the package
+from a copy of this repo: [Install with IPM](docs/documentation.md#install-with-ipm).
 
 ## Description of System
 
@@ -286,7 +293,7 @@ More about each of these: [docs/documentation.md](docs/documentation.md).
 | Business Intelligence Visualization | Tableau workbook [tableau/advent-desk.twb](tableau/advent-desk.twb), connected live to the SCO data over JDBC: the dashboard "Whom to call". [Details](docs/documentation.md#dashboard-in-tableau) | + |
 | Embedded Python | The weather service of the SCO production: [`AdventDesk.Weather.OpenMeteo`](src/AdventDesk/Weather/OpenMeteo.cls). The fit of the late-delivery model: [`AdventDesk.ML.LateDelivery`](src/AdventDesk/ML/LateDelivery.cls). The PDF report: [`AdventDesk.Report.Morning`](src/AdventDesk/Report/Morning.cls) | + |
 | Docker Container Usage | `docker compose up -d`, see [Install via GitHub](#1-install-via-github) | + |
-| IPM Package Deployment | [module.xml](module.xml), see [Install via IPM](#2-install-via-ipm) | + |
+| IPM Package Deployment | `zpm "install advent-desk"`: the package [advent-desk](https://openexchange.intersystems.com/package/advent-desk) built from [module.xml](module.xml). The steps and how to check the installation: [Install via IPM](#2-install-via-ipm) | + |
 | Online Demo | [advent-desk.sandbox.banksia.global](https://advent-desk.sandbox.banksia.global), user `sam`, password `cookies-before-coffee` | + |
 | Implement an InterSystems Community Idea | [DP-I-110, Real-Time IntegratedML Utility](https://ideas.intersystems.com/ideas/DP-I-110): [`AdventDesk.RealTimeML`](src/AdventDesk/RealTimeML). [DPI-I-282, PDF reports for IRIS BI](https://ideas.intersystems.com/ideas/DPI-I-282): [`AdventDesk.Report.Morning`](src/AdventDesk/Report/Morning.cls). [DPI-I-767, Automatically Expose Interactive API Documentation](https://ideas.intersystems.com/ideas/DPI-I-767): [`AdventDesk.API.Docs`](src/AdventDesk/API/Docs.cls) | + |
 | Find a Bug in Supply Chain Orchestrator | Filed in [sco-bug-reports](https://github.com/intersystems-community/sco-bug-reports): [#42](https://github.com/intersystems-community/sco-bug-reports/issues/42), [#43](https://github.com/intersystems-community/sco-bug-reports/issues/43), [#44](https://github.com/intersystems-community/sco-bug-reports/issues/44). All seven problems we met, with steps to reproduce: [docs/sco-bug-reports/](docs/sco-bug-reports/README.md) | + |
