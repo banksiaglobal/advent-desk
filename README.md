@@ -271,7 +271,7 @@ More about each of these: [docs/documentation.md](docs/documentation.md).
 | Online Demo | [advent-desk.sandbox.banksia.global](https://advent-desk.sandbox.banksia.global), user `sam`, password `cookies-before-coffee` | + |
 | Implement an InterSystems Community Idea | [DP-I-110, Real-Time IntegratedML Utility](https://ideas.intersystems.com/ideas/DP-I-110): [`AdventDesk.RealTimeML`](src/AdventDesk/RealTimeML). [DPI-I-282, PDF reports for IRIS BI](https://ideas.intersystems.com/ideas/DPI-I-282): [`AdventDesk.Report.Morning`](src/AdventDesk/Report/Morning.cls). [DPI-I-767, Automatically Expose Interactive API Documentation](https://ideas.intersystems.com/ideas/DPI-I-767): [`AdventDesk.API.Docs`](src/AdventDesk/API/Docs.cls) | + |
 | Find a Bug in Supply Chain Orchestrator | Filed in [sco-bug-reports](https://github.com/intersystems-community/sco-bug-reports): [#42](https://github.com/intersystems-community/sco-bug-reports/issues/42), [#43](https://github.com/intersystems-community/sco-bug-reports/issues/43), [#44](https://github.com/intersystems-community/sco-bug-reports/issues/44). All seven problems we met, with steps to reproduce: [docs/sco-bug-reports/](docs/sco-bug-reports/README.md) | + |
-| Complete the Survey |  |  |
+| Complete the Survey | Survey completed | + |
 | First Article on Developer Community | [Meet Advent Desk: a Monday-morning desk on InterSystems Supply Chain Orchestrator](https://community.intersystems.com/post/meet-advent-desk-monday-morning-desk-intersystems-supply-chain-orchestrator) | + |
 | Second Article on Developer Community |  |  |
 | Video | [Advent Desk on YouTube](https://youtu.be/DHtgN3C44ew), 3:23 | + |
