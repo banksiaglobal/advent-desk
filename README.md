@@ -1,5 +1,9 @@
 # Advent Desk for Supply Chain
 
+![Advent Desk: a Monday-morning control desk for holiday gift-basket warehouses](docs/img/header.png)
+
+## TL;DR
+
 Advent Desk is a Monday-morning screen for Sam, the warehouse manager at CrunchCo,
 built on
 [InterSystems Supply Chain Orchestrator](https://www.intersystems.com/products/supply-chain-orchestrator/)
@@ -7,17 +11,30 @@ built on
 too damp for the loading dock and which gift baskets will not be ready by Christmas
 Eve, and SCO raises an issue for each problem with what to do about it.
 
-![Advent Desk: a Monday-morning control desk for holiday gift-basket warehouses](docs/img/header.png)
-
-Watch the 3-minute video: [Advent Desk on YouTube](https://youtu.be/DHtgN3C44ew).
-
-## Summary
-
-Advent Desk is our entry for the
-[InterSystems "Holiday Rush Supply Chain" contest](https://community.intersystems.com/post/intersystems-programming-contest-holiday-rush-supply-chain).
-It has a supplier KPI, a next-expiring lot API, humidity alerts and a warehouse
-dashboard. Everything runs inside the contest image
+It is our entry for the
+[InterSystems "Holiday Rush Supply Chain" contest](https://community.intersystems.com/post/intersystems-programming-contest-holiday-rush-supply-chain),
+and everything runs inside the contest image
 `intersystems/supplychainorchestrator-community:2026.1-1.7.3`.
+
+- **Online demo**: [advent-desk.sandbox.banksia.global](https://advent-desk.sandbox.banksia.global),
+  user `sam`, password `cookies-before-coffee`.
+- **Video**: [Advent Desk on YouTube](https://youtu.be/DHtgN3C44ew), 3:23.
+- **Contest checklist**: [the four contest tasks on one screen of the demo](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/contest),
+  each checked when the page opens.
+- **For a reviewer**: [Five minutes for a reviewer](docs/documentation.md#five-minutes-for-a-reviewer),
+  the five decisions of Sam's morning with a link to the screen of each.
+- **To run it**: `docker compose up -d` in a clone of this repo
+  ([Install via GitHub](#1-install-via-github)), or `zpm "install advent-desk"` on an
+  SCO instance that is already running ([Install via IPM](#2-install-via-ipm)).
+
+The four contest tasks:
+
+| Contest task | SCO features | Screen |
+|---|---|---|
+| 1. Supplier Performance KPI | Analytics cubes `AdventDeskDeliveries` and `AdventDeskPurchaseOrders`. Business KPIs `SupplierOnTimeDelivery` and `PurchaseOrdersOnTime`, expanded by supplier | [Suppliers](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/suppliers), see [Cubes and Business KPIs](#cubes-and-business-kpis) |
+| 2. Next-Expiring Lot API | SCO inventory data (`SC_Data.ProductInventory`). IRIS REST API: `GET /api/advent-desk/v1/lots/next?item=` | [Pick next lot](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/lots), see [API](#api) |
+| 3. Humidity Alerts | Data integration: a Business Service of the SCO production reads the forecast of Open-Meteo. Business KPIs `WarehouseHumidityHigh` and `HumidityDampDays`. Issue Management: an SCO issue for every damp day | [Humidity](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/humidity), see [The humidity forecast](#the-humidity-forecast) |
+| 4. Warehouse Dashboard | Business KPIs over analytics cubes, among them `InventoryExpiringSoon`, `InventoryExpired`, `SalesOrdersLate` and `RevenueByBasket`. The same cubes and KPIs on a dashboard in SCO Workbench | [Today](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/), see [Today](#today) |
 
 This README is the short version. If you want to know more about a screen, an
 endpoint or how a number is computed, see the
@@ -80,29 +97,46 @@ Also available:
 - SCO Management Portal: http://localhost:52773/csp/sys/%25CSP.Portal.Home.zen?$NAMESPACE=SC
   (user `SuperUser`, the default account of the SCO image)
 
+Two settings, both in `.env` (copy [.env.example](.env.example) to `.env`) and both
+set before `docker compose up -d`:
+
+- **Port 52773 or 1972 is taken.** 1972 is also the port of an IRIS installed on the
+  same machine. Set `WEB_PORT` or `SCO_SUPERSERVER_PORT` to a free port.
+- **The date.** The desk follows the real date up to Christmas Eve, the last day of
+  its season, and stays on December 24 after it. To start it on an earlier day of the
+  season, set `ADVENT_DESK_TODAY`, for example `ADVENT_DESK_TODAY=2026-12-18`, before
+  the first start.
+
 ### 2. Install via IPM
 
-For an SCO instance that is already running. The package installs the SCO components
-and the REST API, without the web interface.
+For an SCO instance that is already running. The package
+[advent-desk](https://openexchange.intersystems.com/package/advent-desk) is in the
+registry of the Developer Community. It installs the SCO components and the REST
+API, without the web interface.
 
-- The SCO image has no IPM. Install it in the `%SYS` namespace:
+- The SCO image has no IPM. Install it in the `%SYS` namespace
+  (`docker exec -it <sco container> iris session IRIS -U %SYS`):
 
 ```objectscript
 s r=##class(%Net.HttpRequest).%New(),r.Server="pm.community.intersystems.com",r.SSLConfiguration="ISC.FeatureTracker.SSL.Config" d r.Get("/packages/zpm/latest/installer"),$system.OBJ.LoadStream(r.HttpResponse.Data,"c")
 zpm "enable -map -globally"
 ```
 
-- Copy this repo to the server and load it in the `SC` namespace:
+- Install the package in the `SC` namespace. The second line tells IPM where the
+  registry is: a fresh IPM on the SCO image has no repository, and without that line
+  it answers `No repositories are configured and enabled in this namespace`.
 
 ```objectscript
 zn "SC"
-zpm "load /tmp/advent-desk"
+zpm "repo -reset-defaults"
+zpm "install advent-desk"
 ```
 
 - Check that it worked: the installation ends with `Activate SUCCESS`, and
-  `zpm "list"` shows `advent-desk 0.1.0`.
+  `zpm "list"` shows `advent-desk 0.1.2`.
 
-More: [Install with IPM](docs/documentation.md#install-with-ipm).
+More, with the unit tests of the installed package and the way to load the package
+from a copy of this repo: [Install with IPM](docs/documentation.md#install-with-ipm).
 
 ## Description of System
 
@@ -124,14 +158,54 @@ More: [Install with IPM](docs/documentation.md#install-with-ipm).
 - dashboards in SCO Workbench, Apache Superset and Tableau.
 
 The contest dataset ends on December 11, so a nightly task writes each new day of
-orders, shipments and lots, and the desk always shows the real date.
+orders, shipments and lots, and the desk shows the real date. Its season ends on
+Christmas Eve: after December 24 the desk stays on that day.
+
+### Cubes and Business KPIs
+
+Contest task 1, supplier performance. `SupplierOnTimeDelivery` and
+`PurchaseOrdersOnTime` are SCO Business KPIs over our own analytics cubes, and both
+expand by supplier. The Suppliers screen shows every supplier and names the one to
+call.
+
+```bash
+curl -u sam:cookies-before-coffee "http://localhost:52773/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier"
+```
+
+![The card of North Pole Confections: the verdict, the weeks and the trucks on the road](docs/img/supplier-card.png)
+
+### API
+
+Contest task 2, the lot to pack next for an item. The answer is the in-stock lot
+that expires first. Expired lots and lots that expire in fewer than 21 days are
+skipped, because they cannot reach a store in time.
+
+```bash
+curl -u sam:cookies-before-coffee "http://localhost:52773/api/advent-desk/v1/lots/next?item=PART003"
+```
+
+![The lot to take on a phone, and the QR labels of the shelves](docs/img/pick-on-phone.png)
+
+### The humidity forecast
+
+Contest task 3, humidity alerts. A Business Service in the SCO production reads the
+forecast for the warehouse from Open-Meteo every hour (Embedded Python). A day above
+the threshold of the Business KPI `WarehouseHumidityHigh` is damp: SCO raises an
+issue for it, and the to-do list tells Sam by which evening to clear the loading
+dock.
+
+The map of the trucks on the road shows the same forecast along their ways. One
+slider moves the trucks and the weather together, up to Christmas Eve.
+
+![Trucks on the road, with the humidity forecast over the map](docs/img/truck-map-humidity.png)
 
 ### Today
 
-The warehouse dashboard, and the first screen after signing in: seven coupons
-(baskets short by Christmas Eve, suppliers on time, lots expiring soon, expired lots,
-the dampest day ahead, late store deliveries, open issues) and the to-do list. Each
-coupon says where its number comes from and opens the screen behind it.
+Contest task 4, the warehouse dashboard. It is the first screen after signing in:
+seven coupons (baskets short by Christmas Eve, suppliers on time, lots expiring soon,
+expired lots, the dampest day ahead, late store deliveries, open issues) and the
+to-do list. Each coupon says where its number comes from and opens the screen behind
+it.
 
 ![Today, the first screen after signing in: the seven coupons](docs/img/hero-today.png)
 
@@ -169,43 +243,6 @@ worked then. IRIS Vector Search finds them among earlier seasons and the issues 
 were closed with a comment.
 
 ![An issue with "Seen this before?" open: two past cases and what worked](docs/img/issues-seen-before.png)
-
-### Cubes and Business KPIs
-
-Supplier performance. `SupplierOnTimeDelivery` and `PurchaseOrdersOnTime` are SCO
-Business KPIs over our own analytics cubes, and both expand by supplier. The
-Suppliers screen shows every supplier and names the one to call.
-
-```bash
-curl -u sam:cookies-before-coffee "http://localhost:52773/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier"
-```
-
-![The card of North Pole Confections: the verdict, the weeks and the trucks on the road](docs/img/supplier-card.png)
-
-### API
-
-The lot to pack next for an item. The answer is the in-stock lot that expires
-first. Expired lots and lots that expire in fewer than 21 days are skipped, because
-they cannot reach a store in time.
-
-```bash
-curl -u sam:cookies-before-coffee "http://localhost:52773/api/advent-desk/v1/lots/next?item=PART003"
-```
-
-![The lot to take on a phone, and the QR labels of the shelves](docs/img/pick-on-phone.png)
-
-### The humidity forecast
-
-Humidity alerts. A Business Service in the SCO production reads the forecast for
-the warehouse from Open-Meteo every hour (Embedded Python). A day above
-the threshold of the Business KPI `WarehouseHumidityHigh` is damp: SCO raises an
-issue for it, and the to-do list tells Sam by which evening to clear the loading
-dock.
-
-The map of the trucks on the road shows the same forecast along their ways. One
-slider moves the trucks and the weather together, up to Christmas Eve.
-
-![Trucks on the road, with the humidity forecast over the map](docs/img/truck-map-humidity.png)
 
 ### Ask the desk
 
@@ -259,6 +296,28 @@ process "Advent Desk baskets lost" how many gift baskets could not be built.
 
 More about each of these: [docs/documentation.md](docs/documentation.md).
 
+## What Was Hard
+
+- **No AutoML in the image.** The SCO Community image has no AutoML provider, so
+  IntegratedML cannot fit a model there by itself. We fit the late-delivery model in
+  Embedded Python with numpy, write it out as PMML and import it with the PMML
+  provider, which the image does have.
+- **The contest data ends on December 11.** A nightly task writes each new day of
+  orders, shipments and lots, and two installations write the same days.
+- **The bill of materials did not load.** The data loader of SCO reports success and
+  does not load the contest `BOM.csv`. Our installer loads that file itself.
+- **Two issues for one expired lot.** In 2 of 147 installations in GitHub Actions
+  every expired lot got two SCO issues. We did not catch the second caller in the
+  act, so the desk removes such duplicates each time it has SCO look at the KPIs.
+- **Eight licence units.** A browser session holds one for 15 minutes, and in our
+  test one user took seven of the eight. The requests of the REST API hold none.
+- **IPM on the SCO image.** The usual installer of IPM fails in the `SC` namespace of
+  the image. It works from `%SYS`.
+
+We wrote up the seven problems we met in SCO, each with the steps to reproduce it:
+[docs/sco-bug-reports/](docs/sco-bug-reports/README.md). What else we learned
+about the image is in [docs/sco-notes.md](docs/sco-notes.md).
+
 ## Bonus Table
 
 | Bonus Title | Proof | Added |
@@ -267,11 +326,11 @@ More about each of these: [docs/documentation.md](docs/documentation.md).
 | Business Intelligence Visualization | Tableau workbook [tableau/advent-desk.twb](tableau/advent-desk.twb), connected live to the SCO data over JDBC: the dashboard "Whom to call". [Details](docs/documentation.md#dashboard-in-tableau) | + |
 | Embedded Python | The weather service of the SCO production: [`AdventDesk.Weather.OpenMeteo`](src/AdventDesk/Weather/OpenMeteo.cls). The fit of the late-delivery model: [`AdventDesk.ML.LateDelivery`](src/AdventDesk/ML/LateDelivery.cls). The PDF report: [`AdventDesk.Report.Morning`](src/AdventDesk/Report/Morning.cls) | + |
 | Docker Container Usage | `docker compose up -d`, see [Install via GitHub](#1-install-via-github) | + |
-| IPM Package Deployment | [module.xml](module.xml), see [Install via IPM](#2-install-via-ipm) | + |
+| IPM Package Deployment | `zpm "install advent-desk"`: the package [advent-desk](https://openexchange.intersystems.com/package/advent-desk) built from [module.xml](module.xml). The steps and how to check the installation: [Install via IPM](#2-install-via-ipm) | + |
 | Online Demo | [advent-desk.sandbox.banksia.global](https://advent-desk.sandbox.banksia.global), user `sam`, password `cookies-before-coffee` | + |
 | Implement an InterSystems Community Idea | [DP-I-110, Real-Time IntegratedML Utility](https://ideas.intersystems.com/ideas/DP-I-110): [`AdventDesk.RealTimeML`](src/AdventDesk/RealTimeML). [DPI-I-282, PDF reports for IRIS BI](https://ideas.intersystems.com/ideas/DPI-I-282): [`AdventDesk.Report.Morning`](src/AdventDesk/Report/Morning.cls). [DPI-I-767, Automatically Expose Interactive API Documentation](https://ideas.intersystems.com/ideas/DPI-I-767): [`AdventDesk.API.Docs`](src/AdventDesk/API/Docs.cls) | + |
 | Find a Bug in Supply Chain Orchestrator | Filed in [sco-bug-reports](https://github.com/intersystems-community/sco-bug-reports): [#42](https://github.com/intersystems-community/sco-bug-reports/issues/42), [#43](https://github.com/intersystems-community/sco-bug-reports/issues/43), [#44](https://github.com/intersystems-community/sco-bug-reports/issues/44). All seven problems we met, with steps to reproduce: [docs/sco-bug-reports/](docs/sco-bug-reports/README.md) | + |
-| Complete the Survey | Survey completed | + |
+| Complete the Survey | Survey completed, the answers were submitted to InterSystems through the contest form | + |
 | First Article on Developer Community | [Meet Advent Desk: a Monday-morning desk on InterSystems Supply Chain Orchestrator](https://community.intersystems.com/post/meet-advent-desk-monday-morning-desk-intersystems-supply-chain-orchestrator) | + |
 | Second Article on Developer Community | [Tutorial: IntegratedML without AutoML. A late-truck model in Supply Chain Orchestrator](https://community.intersystems.com/post/tutorial-integratedml-without-automl-late-truck-model-supply-chain-orchestrator) | + |
 | Video | [Advent Desk on YouTube](https://youtu.be/DHtgN3C44ew), 3:23 | + |

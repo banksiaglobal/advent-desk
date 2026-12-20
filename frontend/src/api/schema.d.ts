@@ -5568,7 +5568,7 @@ export interface operations {
                     /**
                      * @example {
                      *       "app": "advent-desk",
-                     *       "version": "0.1.0",
+                     *       "version": "0.1.2",
                      *       "today": "2026-12-11",
                      *       "clock": "live",
                      *       "christmasEve": "2026-12-24",

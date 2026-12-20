@@ -155,20 +155,33 @@ s r=##class(%Net.HttpRequest).%New(),r.Server="pm.community.intersystems.com",r.
 zpm "enable -map -globally"
 ```
 
-**2. Advent Desk.** In the `SC` namespace, from a copy of this repository on the server
-(for a container: `docker cp advent-desk <sco container>:/tmp/advent-desk`):
+**2. Advent Desk.** In the `SC` namespace, from the registry of the Developer
+Community, where the package is
+[advent-desk](https://openexchange.intersystems.com/package/advent-desk):
+
+```objectscript
+zn "SC"
+zpm "repo -reset-defaults"
+zpm "install advent-desk"
+```
+
+`zpm "repo -reset-defaults"` tells IPM where the registry is
+(`https://pm.community.intersystems.com`). A fresh IPM on the SCO image has no
+repository in the `SC` namespace, and without that line the installation stops with
+`ERROR! No repositories are configured and enabled in this namespace.`
+
+For development the same package loads from a copy of this repository on the server,
+with no registry (for a container:
+`docker cp advent-desk <sco container>:/tmp/advent-desk`):
 
 ```objectscript
 zn "SC"
 zpm "load /tmp/advent-desk"
 ```
 
-Once the package is in the registry of the Developer Community, the command is
-`zpm "install advent-desk"`, and no copy of the repository is needed.
-
 **3. Check that it worked.**
 
-- `zpm "list"` shows `advent-desk 0.1.0` next to `isc-supply-chain 1.7.3`.
+- `zpm "list"` shows `advent-desk 0.1.2` next to `isc-supply-chain 1.7.3`.
 - The installation ends with the KPI values of the contest dataset and
   `Activate SUCCESS`:
 
@@ -1090,7 +1103,9 @@ shelves taken on December 11. Advent Desk continues it:
 - **The application date** is the date every calculation is made against (`today` in
   `GET /meta`). It follows the server clock, which is UTC in the container, and is
   never earlier than the last day the data covers. Started before December 11, the
-  desk shows December 11. Started later, it shows the real date.
+  desk shows December 11. Started later, it shows the real date, up to Christmas
+  Eve: the season of the dataset ends on December 24, 2026, and after it the desk
+  stays on that day, also when `ADVENT_DESK_TODAY` names a later one.
 - **The daily feed** (`AdventDesk.Feed.Daily`) writes each day after December 11, in
   the order a warehouse day goes: supply shipments on the road arrive and become new
   lots, purchase orders that are due ship, new purchase orders are placed, shipments

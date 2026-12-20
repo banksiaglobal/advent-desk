@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Advent Desk API
-  version: 0.1.0
+  version: 0.1.2
   description: |
     REST API of Advent Desk, a Monday-morning desk for Sam, the warehouse manager at
     CrunchCo Distribution. It runs inside InterSystems Supply Chain Orchestrator (SCO)
@@ -17,7 +17,8 @@ info:
     - Quantities are integers in units ("Each").
     - Every date-dependent number is computed against the application date ("today"),
       see `/meta`. It follows the server clock (UTC) and is never earlier than
-      `2026-12-11`, the last day of the contest dataset. After that date a daily feed
+      `2026-12-11`, the last day of the contest dataset, and never later than
+      `2026-12-24`, the last day of the season. After `2026-12-11` a daily feed
       adds one day of orders, shipments and lots every night, so the numbers change
       from day to day. The `example` values below are the ones of `2026-12-11`.
       The date can be frozen for tests and demos (`clock: frozen`).
@@ -190,7 +191,7 @@ paths:
               schema: { $ref: "#/components/schemas/Meta" }
               example:
                 app: advent-desk
-                version: 0.1.0
+                version: 0.1.2
                 today: "2026-12-11"
                 clock: live
                 christmasEve: "2026-12-24"
@@ -7258,7 +7259,7 @@ paths:
                       _meta:
                         global.banksia.advent-desk/sources:
                           - { operation: "GET /suppliers/{id}/call-sheet", params: { id: SUP-0001 } }
-                        io.modelcontextprotocol/serverInfo: { name: advent-desk, title: Advent Desk, version: 0.1.0 }
+                        io.modelcontextprotocol/serverInfo: { name: advent-desk, title: Advent Desk, version: 0.1.2 }
                       resultType: complete
                 discover:
                   summary: "The answer of server/discover (instructions shortened)"
@@ -7273,7 +7274,7 @@ paths:
                       cacheScope: public
                       resultType: complete
                       _meta:
-                        io.modelcontextprotocol/serverInfo: { name: advent-desk, title: Advent Desk, version: 0.1.0 }
+                        io.modelcontextprotocol/serverInfo: { name: advent-desk, title: Advent Desk, version: 0.1.2 }
                 refused:
                   summary: A tool that cannot answer says why, for the assistant to correct itself by
                   value:
