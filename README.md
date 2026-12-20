@@ -273,7 +273,7 @@ More about each of these: [docs/documentation.md](docs/documentation.md).
 | Find a Bug in Supply Chain Orchestrator | Filed in [sco-bug-reports](https://github.com/intersystems-community/sco-bug-reports): [#42](https://github.com/intersystems-community/sco-bug-reports/issues/42), [#43](https://github.com/intersystems-community/sco-bug-reports/issues/43), [#44](https://github.com/intersystems-community/sco-bug-reports/issues/44). All seven problems we met, with steps to reproduce: [docs/sco-bug-reports/](docs/sco-bug-reports/README.md) | + |
 | Complete the Survey | Survey completed | + |
 | First Article on Developer Community | [Meet Advent Desk: a Monday-morning desk on InterSystems Supply Chain Orchestrator](https://community.intersystems.com/post/meet-advent-desk-monday-morning-desk-intersystems-supply-chain-orchestrator) | + |
-| Second Article on Developer Community |  |  |
+| Second Article on Developer Community | [Tutorial: IntegratedML without AutoML. A late-truck model in Supply Chain Orchestrator](https://community.intersystems.com/post/tutorial-integratedml-without-automl-late-truck-model-supply-chain-orchestrator) | + |
 | Video | [Advent Desk on YouTube](https://youtu.be/DHtgN3C44ew), 3:23 | + |
 
 ## Developers of Project
