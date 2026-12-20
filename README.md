@@ -1,5 +1,9 @@
 # Advent Desk for Supply Chain
 
+![Advent Desk: a Monday-morning control desk for holiday gift-basket warehouses](docs/img/header.png)
+
+## TL;DR
+
 Advent Desk is a Monday-morning screen for Sam, the warehouse manager at CrunchCo,
 built on
 [InterSystems Supply Chain Orchestrator](https://www.intersystems.com/products/supply-chain-orchestrator/)
@@ -7,17 +11,30 @@ built on
 too damp for the loading dock and which gift baskets will not be ready by Christmas
 Eve, and SCO raises an issue for each problem with what to do about it.
 
-![Advent Desk: a Monday-morning control desk for holiday gift-basket warehouses](docs/img/header.png)
-
-Watch the 3-minute video: [Advent Desk on YouTube](https://youtu.be/DHtgN3C44ew).
-
-## Summary
-
-Advent Desk is our entry for the
-[InterSystems "Holiday Rush Supply Chain" contest](https://community.intersystems.com/post/intersystems-programming-contest-holiday-rush-supply-chain).
-It has a supplier KPI, a next-expiring lot API, humidity alerts and a warehouse
-dashboard. Everything runs inside the contest image
+It is our entry for the
+[InterSystems "Holiday Rush Supply Chain" contest](https://community.intersystems.com/post/intersystems-programming-contest-holiday-rush-supply-chain),
+and everything runs inside the contest image
 `intersystems/supplychainorchestrator-community:2026.1-1.7.3`.
+
+- **Online demo**: [advent-desk.sandbox.banksia.global](https://advent-desk.sandbox.banksia.global),
+  user `sam`, password `cookies-before-coffee`.
+- **Video**: [Advent Desk on YouTube](https://youtu.be/DHtgN3C44ew), 3:23.
+- **Contest checklist**: [the four contest tasks on one screen of the demo](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/contest),
+  each checked when the page opens.
+- **For a reviewer**: [Five minutes for a reviewer](docs/documentation.md#five-minutes-for-a-reviewer),
+  the five decisions of Sam's morning with a link to the screen of each.
+- **To run it**: `docker compose up -d` in a clone of this repo
+  ([Install via GitHub](#1-install-via-github)), or `zpm "install advent-desk"` on an
+  SCO instance that is already running ([Install via IPM](#2-install-via-ipm)).
+
+The four contest tasks:
+
+| Contest task | SCO features | Screen |
+|---|---|---|
+| 1. Supplier Performance KPI | Analytics cubes `AdventDeskDeliveries` and `AdventDeskPurchaseOrders`. Business KPIs `SupplierOnTimeDelivery` and `PurchaseOrdersOnTime`, expanded by supplier | [Suppliers](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/suppliers), see [Cubes and Business KPIs](#cubes-and-business-kpis) |
+| 2. Next-Expiring Lot API | SCO inventory data (`SC_Data.ProductInventory`). IRIS REST API: `GET /api/advent-desk/v1/lots/next?item=` | [Pick next lot](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/lots), see [API](#api) |
+| 3. Humidity Alerts | Data integration: a Business Service of the SCO production reads the forecast of Open-Meteo. Business KPIs `WarehouseHumidityHigh` and `HumidityDampDays`. Issue Management: an SCO issue for every damp day | [Humidity](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/humidity), see [The humidity forecast](#the-humidity-forecast) |
+| 4. Warehouse Dashboard | Business KPIs over analytics cubes, among them `InventoryExpiringSoon`, `InventoryExpired`, `SalesOrdersLate` and `RevenueByBasket`. The same cubes and KPIs on a dashboard in SCO Workbench | [Today](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/), see [Today](#today) |
 
 This README is the short version. If you want to know more about a screen, an
 endpoint or how a number is computed, see the
@@ -126,12 +143,51 @@ More: [Install with IPM](docs/documentation.md#install-with-ipm).
 The contest dataset ends on December 11, so a nightly task writes each new day of
 orders, shipments and lots, and the desk always shows the real date.
 
+### Cubes and Business KPIs
+
+Contest task 1, supplier performance. `SupplierOnTimeDelivery` and
+`PurchaseOrdersOnTime` are SCO Business KPIs over our own analytics cubes, and both
+expand by supplier. The Suppliers screen shows every supplier and names the one to
+call.
+
+```bash
+curl -u sam:cookies-before-coffee "http://localhost:52773/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier"
+```
+
+![The card of North Pole Confections: the verdict, the weeks and the trucks on the road](docs/img/supplier-card.png)
+
+### API
+
+Contest task 2, the lot to pack next for an item. The answer is the in-stock lot
+that expires first. Expired lots and lots that expire in fewer than 21 days are
+skipped, because they cannot reach a store in time.
+
+```bash
+curl -u sam:cookies-before-coffee "http://localhost:52773/api/advent-desk/v1/lots/next?item=PART003"
+```
+
+![The lot to take on a phone, and the QR labels of the shelves](docs/img/pick-on-phone.png)
+
+### The humidity forecast
+
+Contest task 3, humidity alerts. A Business Service in the SCO production reads the
+forecast for the warehouse from Open-Meteo every hour (Embedded Python). A day above
+the threshold of the Business KPI `WarehouseHumidityHigh` is damp: SCO raises an
+issue for it, and the to-do list tells Sam by which evening to clear the loading
+dock.
+
+The map of the trucks on the road shows the same forecast along their ways. One
+slider moves the trucks and the weather together, up to Christmas Eve.
+
+![Trucks on the road, with the humidity forecast over the map](docs/img/truck-map-humidity.png)
+
 ### Today
 
-The warehouse dashboard, and the first screen after signing in: seven coupons
-(baskets short by Christmas Eve, suppliers on time, lots expiring soon, expired lots,
-the dampest day ahead, late store deliveries, open issues) and the to-do list. Each
-coupon says where its number comes from and opens the screen behind it.
+Contest task 4, the warehouse dashboard. It is the first screen after signing in:
+seven coupons (baskets short by Christmas Eve, suppliers on time, lots expiring soon,
+expired lots, the dampest day ahead, late store deliveries, open issues) and the
+to-do list. Each coupon says where its number comes from and opens the screen behind
+it.
 
 ![Today, the first screen after signing in: the seven coupons](docs/img/hero-today.png)
 
@@ -169,43 +225,6 @@ worked then. IRIS Vector Search finds them among earlier seasons and the issues 
 were closed with a comment.
 
 ![An issue with "Seen this before?" open: two past cases and what worked](docs/img/issues-seen-before.png)
-
-### Cubes and Business KPIs
-
-Supplier performance. `SupplierOnTimeDelivery` and `PurchaseOrdersOnTime` are SCO
-Business KPIs over our own analytics cubes, and both expand by supplier. The
-Suppliers screen shows every supplier and names the one to call.
-
-```bash
-curl -u sam:cookies-before-coffee "http://localhost:52773/api/SC/scbi/v1/kpi/values/SupplierOnTimeDelivery?expandDimension=supplier"
-```
-
-![The card of North Pole Confections: the verdict, the weeks and the trucks on the road](docs/img/supplier-card.png)
-
-### API
-
-The lot to pack next for an item. The answer is the in-stock lot that expires
-first. Expired lots and lots that expire in fewer than 21 days are skipped, because
-they cannot reach a store in time.
-
-```bash
-curl -u sam:cookies-before-coffee "http://localhost:52773/api/advent-desk/v1/lots/next?item=PART003"
-```
-
-![The lot to take on a phone, and the QR labels of the shelves](docs/img/pick-on-phone.png)
-
-### The humidity forecast
-
-Humidity alerts. A Business Service in the SCO production reads the forecast for
-the warehouse from Open-Meteo every hour (Embedded Python). A day above
-the threshold of the Business KPI `WarehouseHumidityHigh` is damp: SCO raises an
-issue for it, and the to-do list tells Sam by which evening to clear the loading
-dock.
-
-The map of the trucks on the road shows the same forecast along their ways. One
-slider moves the trucks and the weather together, up to Christmas Eve.
-
-![Trucks on the road, with the humidity forecast over the map](docs/img/truck-map-humidity.png)
 
 ### Ask the desk
 
