@@ -35,7 +35,8 @@ and everything runs inside the contest image
 
 - **Online demo**: [advent-desk.sandbox.banksia.global](https://advent-desk.sandbox.banksia.global),
   user `sam`, password `cookies-before-coffee`.
-- **Video**: [Advent Desk on YouTube](https://youtu.be/DHtgN3C44ew), 3:23.
+- **Video**: [the demo of Sam's Monday morning](https://youtu.be/dwimqH_CbnE), and the
+  [promotion video](https://youtu.be/DHtgN3C44ew), 3:23.
 - **Contest checklist**: [the four contest tasks on one screen of the demo](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/contest),
   each checked when the page opens.
 - **For a reviewer**: [Five minutes for a reviewer](docs/documentation.md#five-minutes-for-a-reviewer),
@@ -104,7 +105,10 @@ endpoint or how a number is computed, see the
 
 ## Video
 
-[![Advent Desk on YouTube](docs/img/video-preview.png)](https://youtu.be/DHtgN3C44ew)
+- **Demo**: [Advent Desk demo: Sam's Monday morning on InterSystems Supply Chain Orchestrator](https://youtu.be/dwimqH_CbnE)
+- **Promotion**: [Advent Desk on YouTube](https://youtu.be/DHtgN3C44ew), 3:23
+
+[![The promotion video of Advent Desk on YouTube](docs/img/video-preview.png)](https://youtu.be/DHtgN3C44ew)
 
 ## Online Demo
 
@@ -423,7 +427,7 @@ about the image is in [docs/sco-notes.md](docs/sco-notes.md).
 | Complete the Survey | Survey completed, the answers were submitted to InterSystems through the contest form | + |
 | First Article on Developer Community | [Meet Advent Desk: a Monday-morning desk on InterSystems Supply Chain Orchestrator](https://community.intersystems.com/post/meet-advent-desk-monday-morning-desk-intersystems-supply-chain-orchestrator) | + |
 | Second Article on Developer Community | [Tutorial: IntegratedML without AutoML. A late-truck model in Supply Chain Orchestrator](https://community.intersystems.com/post/tutorial-integratedml-without-automl-late-truck-model-supply-chain-orchestrator) | + |
-| Video | [Advent Desk on YouTube](https://youtu.be/DHtgN3C44ew), 3:23 | + |
+| Video | The demo: [Advent Desk demo: Sam's Monday morning on InterSystems Supply Chain Orchestrator](https://youtu.be/dwimqH_CbnE) | + |
 
 ## Developers of Project
 
