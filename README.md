@@ -35,7 +35,7 @@ and everything runs inside the contest image
 
 - **Online demo**: [advent-desk.sandbox.banksia.global](https://advent-desk.sandbox.banksia.global),
   user `sam`, password `cookies-before-coffee`.
-- **Video**: [the demo of Sam's Monday morning](https://youtu.be/dwimqH_CbnE), and the
+- **Video**: [the demo of Sam's Monday morning](https://youtu.be/dwimqH_CbnE), 3:36, and the
   [promotion video](https://youtu.be/DHtgN3C44ew), 3:23.
 - **Contest checklist**: [the four contest tasks on one screen of the demo](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/contest),
   each checked when the page opens.
@@ -105,7 +105,7 @@ endpoint or how a number is computed, see the
 
 ## Video
 
-**Demo**: [Advent Desk demo: Sam's Monday morning on InterSystems Supply Chain Orchestrator](https://youtu.be/dwimqH_CbnE)
+**Demo**: [Advent Desk demo: Sam's Monday morning on InterSystems Supply Chain Orchestrator](https://youtu.be/dwimqH_CbnE), 3:36
 
 [![The demo video of Advent Desk on YouTube: Sam's Monday morning](docs/img/demo-video-preview.png)](https://youtu.be/dwimqH_CbnE)
 
@@ -430,7 +430,7 @@ about the image is in [docs/sco-notes.md](docs/sco-notes.md).
 | Complete the Survey | Survey completed, the answers were submitted to InterSystems through the contest form | + |
 | First Article on Developer Community | [Meet Advent Desk: a Monday-morning desk on InterSystems Supply Chain Orchestrator](https://community.intersystems.com/post/meet-advent-desk-monday-morning-desk-intersystems-supply-chain-orchestrator) | + |
 | Second Article on Developer Community | [Tutorial: IntegratedML without AutoML. A late-truck model in Supply Chain Orchestrator](https://community.intersystems.com/post/tutorial-integratedml-without-automl-late-truck-model-supply-chain-orchestrator) | + |
-| Video | The demo: [Advent Desk demo: Sam's Monday morning on InterSystems Supply Chain Orchestrator](https://youtu.be/dwimqH_CbnE) | + |
+| Video | The demo: [Advent Desk demo: Sam's Monday morning on InterSystems Supply Chain Orchestrator](https://youtu.be/dwimqH_CbnE), 3:36 | + |
 
 ## Developers of Project
 
