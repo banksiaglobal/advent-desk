@@ -105,8 +105,11 @@ endpoint or how a number is computed, see the
 
 ## Video
 
-- **Demo**: [Advent Desk demo: Sam's Monday morning on InterSystems Supply Chain Orchestrator](https://youtu.be/dwimqH_CbnE)
-- **Promotion**: [Advent Desk on YouTube](https://youtu.be/DHtgN3C44ew), 3:23
+**Demo**: [Advent Desk demo: Sam's Monday morning on InterSystems Supply Chain Orchestrator](https://youtu.be/dwimqH_CbnE)
+
+[![The demo video of Advent Desk on YouTube: Sam's Monday morning](docs/img/demo-video-preview.png)](https://youtu.be/dwimqH_CbnE)
+
+**Promotion**: [Advent Desk on YouTube](https://youtu.be/DHtgN3C44ew), 3:23
 
 [![The promotion video of Advent Desk on YouTube](docs/img/video-preview.png)](https://youtu.be/DHtgN3C44ew)
 
