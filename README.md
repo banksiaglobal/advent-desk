@@ -4,12 +4,29 @@
 
 ## TL;DR
 
-Advent Desk is a Monday-morning screen for Sam, the warehouse manager at CrunchCo,
-built on
+On the morning of December 11, the last day of the contest dataset, Advent Desk
+tells Sam, the warehouse manager at CrunchCo, three things:
+
+- **Pull 5,091 expired units off the shelves.** They are in 8 lots, $24,601 of
+  stock.
+- **Order 1,969 more Dark Chocolate Santas today.** The demand plan needs 4,247 of
+  them from December 11 to Christmas Eve, and the shelf plus every truck on the road
+  gives 2,278. Without them 553 gift baskets cannot be built, $31,609 of revenue.
+- **Call North Pole Confections.** Of its 56 deliveries of December 5–11 only 15
+  came on time, and two of its trucks on the road carry 340 of the Santas.
+
+**The desk lives by the real calendar and works while Sam sleeps.** The contest data
+ends on December 11, so a nightly task writes each new day of orders, shipments and
+lots, and the desk shows the real date up to Christmas Eve. At night it goes through
+the new day by itself: it logs an SCO issue for a truck at risk, asks the supplier
+when the truck arrives and prepares the write-off of expired lots for Sam's
+signature. In the morning Sam reads what was done and what waits for him.
+
+Advent Desk is built on
 [InterSystems Supply Chain Orchestrator](https://www.intersystems.com/products/supply-chain-orchestrator/)
-(SCO). It tells him which supplier to call, which lot to pack first, which days are
-too damp for the loading dock and which gift baskets will not be ready by Christmas
-Eve, and SCO raises an issue for each problem with what to do about it.
+(SCO). Besides the three lines above it tells Sam which lot to pack first, which
+days are too damp for the loading dock and which gift baskets will not be ready by
+Christmas Eve, and SCO raises an issue for each problem with what to do about it.
 
 It is our entry for the
 [InterSystems "Holiday Rush Supply Chain" contest](https://community.intersystems.com/post/intersystems-programming-contest-holiday-rush-supply-chain),
@@ -35,6 +52,42 @@ The four contest tasks:
 | 2. Next-Expiring Lot API | SCO inventory data (`SC_Data.ProductInventory`). IRIS REST API: `GET /api/advent-desk/v1/lots/next?item=` | [Pick next lot](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/lots), see [API](#api) |
 | 3. Humidity Alerts | Data integration: a Business Service of the SCO production reads the forecast of Open-Meteo. Business KPIs `WarehouseHumidityHigh` and `HumidityDampDays`. Issue Management: an SCO issue for every damp day | [Humidity](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/humidity), see [The humidity forecast](#the-humidity-forecast) |
 | 4. Warehouse Dashboard | Business KPIs over analytics cubes, among them `InventoryExpiringSoon`, `InventoryExpired`, `SalesOrdersLate` and `RevenueByBasket`. The same cubes and KPIs on a dashboard in SCO Workbench | [Today](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/), see [Today](#today) |
+
+### Proof
+
+- **254 unit tests** (`%UnitTest`, [src/AdventDesk/Test](src/AdventDesk/Test)) and
+  an API smoke test ([scripts/smoke-test.sh](scripts/smoke-test.sh)) run in GitHub
+  Actions against the real SCO image with the contest dataset, on December 11 and on
+  December 14, when the nightly task has written three more days.
+- **178 Playwright tests** in 43 spec files ([frontend/e2e](frontend/e2e)) go through
+  the screens of the web interface in Chrome.
+- **The late-delivery model is right about "late or not" for 79.3% of the trucks**,
+  against 57.5% for always answering "on time" (AUC 0.887). Counted on the contest
+  dataset: 1,667 delivered shipments, of which every fifth (334) is held out and
+  asked of a model that has not seen it. "Was the model right?" on the
+  [Suppliers screen](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/suppliers)
+  sets the chances the desk gave the trucks against how they arrived
+  ([how it is compared](docs/documentation.md#the-model-against-what-happened)).
+- **The three lines at the top** are what an installation started with
+  `ADVENT_DESK_TODAY=2026-12-11` shows, and the smoke test checks them there.
+- **The four contest tasks** are checked on
+  [one screen of the demo](https://advent-desk.sandbox.banksia.global/advent-desk/index.html#/contest)
+  each time the page opens.
+
+### Limits
+
+- **The days after December 11 are synthetic.** The contest dataset ends there, and
+  the nightly task writes each later day itself: how early or late a truck or a store
+  delivery arrives is copied from what the same supplier or store did in the
+  dataset. The online demo shows the real date, so its numbers today are those of a
+  simulated season and not the three lines at the top. The weather forecast is the
+  only part of a later day that is real.
+- **The model has seen three weeks.** It is a logistic regression fitted on the
+  deliveries of November 20 to December 11 from six suppliers, and after December 11
+  it is retrained on synthetic deliveries.
+- **The humidity is outdoor air** at the address of the warehouse, from Open-Meteo,
+  not a sensor inside the building.
+- **The season ends on Christmas Eve.** After December 24 the desk stays on that day.
 
 This README is the short version. If you want to know more about a screen, an
 endpoint or how a number is computed, see the
@@ -142,24 +195,38 @@ from a copy of this repo: [Install with IPM](docs/documentation.md#install-with-
 
 ### Features
 
+One thought holds them together: the desk lives by the real calendar and works while
+Sam sleeps.
+
+It lives by the real calendar:
+
+- the contest dataset ends on December 11, so a nightly task writes each new day of
+  orders, shipments and lots, and the desk shows the real date. Its season ends on
+  Christmas Eve: after December 24 the desk stays on that day;
+- the humidity forecast for the warehouse, read every hour, and an SCO issue for
+  every damp day;
+- the gift baskets that cannot be built by Christmas Eve, and the part each waits for.
+
+It works while Sam sleeps:
+
+- the night shift logs SCO issues for trucks at risk, asks their suppliers and
+  prepares write-offs and letters to stores for Sam's signature;
+- every truck gets its chance of arriving late within seconds of being shipped
+  (IntegratedML);
+- alerts by e-mail and Telegram when no screen is open.
+
+In the morning Sam decides:
+
 - seven numbers and a to-do list on one screen, ordered by the gift baskets and the
   revenue that depend on each line;
-- on-time delivery for every supplier, and the chance of each truck on the road to
-  arrive late (IntegratedML);
+- on-time delivery for every supplier, and the supplier to call;
 - the lot to pack first for an item, on the desk and on a phone at the shelf;
-- the humidity forecast for the warehouse, and an SCO issue for every damp day;
-- the gift baskets that cannot be built by Christmas Eve, and the part each waits for;
 - SCO issues with advice for each, written by a BPL process, and similar past cases
   found by IRIS Vector Search;
 - questions in plain words ("What if North Pole is two days late?"), with every
   figure of the answer checked against the data;
-- alerts by e-mail and Telegram, the morning report as a PDF, and an MCP server for
-  AI assistants;
-- dashboards in SCO Workbench, Apache Superset and Tableau.
-
-The contest dataset ends on December 11, so a nightly task writes each new day of
-orders, shipments and lots, and the desk shows the real date. Its season ends on
-Christmas Eve: after December 24 the desk stays on that day.
+- the morning report as a PDF, an MCP server for AI assistants, and dashboards in
+  SCO Workbench, Apache Superset and Tableau.
 
 ### Cubes and Business KPIs
 
@@ -296,6 +363,29 @@ process "Advent Desk baskets lost" how many gift baskets could not be built.
 
 More about each of these: [docs/documentation.md](docs/documentation.md).
 
+### Community ideas
+
+Advent Desk implements three ideas that have the status Community Opportunity on the
+[InterSystems Ideas Portal](https://ideas.intersystems.com/). What each of them
+gives Sam:
+
+- **[DP-I-110, Real-Time IntegratedML Utility](https://ideas.intersystems.com/ideas/DP-I-110).**
+  A truck gets its chance of arriving late within seconds of being shipped and not
+  once a night, so the supplier to call is already the right one when Sam opens the
+  desk. Package [`AdventDesk.RealTimeML`](src/AdventDesk/RealTimeML), see
+  [Real-time IntegratedML utility](docs/documentation.md#real-time-integratedml-utility).
+- **[DPI-I-282, PDF reports for IRIS BI](https://ideas.intersystems.com/ideas/DPI-I-282).**
+  Sam takes the morning to the huddle at the dock door on two or three printed
+  pages, or mails it to his boss, with the same numbers as the screens. Class
+  [`AdventDesk.Report.Morning`](src/AdventDesk/Report/Morning.cls), see
+  [The morning report as PDF](docs/documentation.md#the-morning-report-as-pdf).
+- **[DPI-I-767, Automatically Expose Interactive API Documentation](https://ideas.intersystems.com/ideas/DPI-I-767).**
+  When Sam's IT colleague connects a scanner, a script or a BI tool to the desk, the
+  page with every address of the API is already there and cannot fall behind the
+  code, so Sam does not wait for anyone to write it. Class
+  [`AdventDesk.API.Docs`](src/AdventDesk/API/Docs.cls), see
+  [The API documents itself](docs/documentation.md#the-api-documents-itself).
+
 ## What Was Hard
 
 - **No AutoML in the image.** The SCO Community image has no AutoML provider, so
@@ -328,7 +418,7 @@ about the image is in [docs/sco-notes.md](docs/sco-notes.md).
 | Docker Container Usage | `docker compose up -d`, see [Install via GitHub](#1-install-via-github) | + |
 | IPM Package Deployment | `zpm "install advent-desk"`: the package [advent-desk](https://openexchange.intersystems.com/package/advent-desk) built from [module.xml](module.xml). The steps and how to check the installation: [Install via IPM](#2-install-via-ipm) | + |
 | Online Demo | [advent-desk.sandbox.banksia.global](https://advent-desk.sandbox.banksia.global), user `sam`, password `cookies-before-coffee` | + |
-| Implement an InterSystems Community Idea | [DP-I-110, Real-Time IntegratedML Utility](https://ideas.intersystems.com/ideas/DP-I-110): [`AdventDesk.RealTimeML`](src/AdventDesk/RealTimeML). [DPI-I-282, PDF reports for IRIS BI](https://ideas.intersystems.com/ideas/DPI-I-282): [`AdventDesk.Report.Morning`](src/AdventDesk/Report/Morning.cls). [DPI-I-767, Automatically Expose Interactive API Documentation](https://ideas.intersystems.com/ideas/DPI-I-767): [`AdventDesk.API.Docs`](src/AdventDesk/API/Docs.cls) | + |
+| Implement an InterSystems Community Idea | Three ideas with the status Community Opportunity, and what each gives Sam ([Community ideas](#community-ideas)). [DP-I-110, Real-Time IntegratedML Utility](https://ideas.intersystems.com/ideas/DP-I-110): a truck gets its chance of arriving late within seconds of being shipped, so the supplier to call is already the right one when Sam opens the desk ([`AdventDesk.RealTimeML`](src/AdventDesk/RealTimeML)). [DPI-I-282, PDF reports for IRIS BI](https://ideas.intersystems.com/ideas/DPI-I-282): Sam takes the morning to the huddle at the dock door on paper, or mails it to his boss ([`AdventDesk.Report.Morning`](src/AdventDesk/Report/Morning.cls)). [DPI-I-767, Automatically Expose Interactive API Documentation](https://ideas.intersystems.com/ideas/DPI-I-767): whoever connects a scanner or a BI tool to the desk finds every address of the API on a page that cannot fall behind the code ([`AdventDesk.API.Docs`](src/AdventDesk/API/Docs.cls)) | + |
 | Find a Bug in Supply Chain Orchestrator | Filed in [sco-bug-reports](https://github.com/intersystems-community/sco-bug-reports): [#42](https://github.com/intersystems-community/sco-bug-reports/issues/42), [#43](https://github.com/intersystems-community/sco-bug-reports/issues/43), [#44](https://github.com/intersystems-community/sco-bug-reports/issues/44). All seven problems we met, with steps to reproduce: [docs/sco-bug-reports/](docs/sco-bug-reports/README.md) | + |
 | Complete the Survey | Survey completed, the answers were submitted to InterSystems through the contest form | + |
 | First Article on Developer Community | [Meet Advent Desk: a Monday-morning desk on InterSystems Supply Chain Orchestrator](https://community.intersystems.com/post/meet-advent-desk-monday-morning-desk-intersystems-supply-chain-orchestrator) | + |
